@@ -8,10 +8,10 @@ test('Neon deployment guard reads the Android-pinned license key and API URL', a
   // Parse each Gradle property within its own declaration block. This is
   // resilient to multiline provider chains and prevents another property's
   // getOrElse default from being mistaken for the pinned license key.
-  const licenseKeyBlock = /val\\s+guardianLicensePublicKey\\s*=([\\s\\S]*?)(?=\\nval\\s+)/.exec(gradle)?.[1] ?? '';
-  const apiUrlBlock = /val\\s+guardianLicenseApiBaseUrl\\s*=([\\s\\S]*?)(?=\\nval\\s+)/.exec(gradle)?.[1] ?? '';
-  const publicKey = /\\.getOrElse\\("([^"]+)"\\)/.exec(licenseKeyBlock)?.[1];
-  const apiUrl = /\\.getOrElse\\("([^"]+)"\\)/.exec(apiUrlBlock)?.[1];
+  const licenseKeyBlock = /val\s+guardianLicensePublicKey\s*=([\s\S]*?)(?=\nval\s+)/.exec(gradle)?.[1] ?? '';
+  const apiUrlBlock = /val\s+guardianLicenseApiBaseUrl\s*=([\s\S]*?)(?=\nval\s+)/.exec(gradle)?.[1] ?? '';
+  const publicKey = /\.getOrElse\("([^"]+)"\)/.exec(licenseKeyBlock)?.[1];
+  const apiUrl = /\.getOrElse\("([^"]+)"\)/.exec(apiUrlBlock)?.[1];
 
   assert.ok(publicKey, 'Android must define a default license verifier public key.');
   assert.ok(publicKey.length >= 300, 'Android verifier key must be a substantial X.509 RSA key.');
