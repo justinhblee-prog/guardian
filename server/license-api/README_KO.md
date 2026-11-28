@@ -4,6 +4,7 @@ Node.js 22 + PostgreSQL 기반의 라이선스 발급/기기 활성화 API와 �
 
 ## 포함 기능
 - 관리자 인증이 필요한 Pro 라이선스 발급, 최근 200건 조회, 고객명·이메일 기반 고객 디렉터리(최대 200명), 최근 100건 감사 기록 조회, 정지/활성 기기 해제
+- 관리자 채널 인증 확인과 비공개 Stable/Beta/Dev 업데이트 채널. APK는 비공개 오브젝트 저장소에 올리고 SHA-256·서명 인증서·파일 크기를 서버에서 검증한 뒤 짧은 만료시간의 다운로드 URL을 발급
 - 라이선스 키는 화면에 발급 순간 한 번만 노출합니다. DB에는 임의 salt 기반 scrypt 해시와 서버 HMAC 조회 인덱스만 저장합니다.
 - 기기별 활성화 수 제한, 동일 기기 재활성화, 만료/정지 라이선스 거부
 - 앱 검증기와 호환되는 정확한 UTF-8 key=value payload 및 RSA-SHA256 PKCS#1 v1.5 서명 토큰
@@ -119,7 +120,7 @@ PowerShell 7.2에서 저장소의 `server/license-api/windows` 폴더에서 다�
    npx neon@latest env pull --file .env
    ```
    로그인/프로젝트 선택은 Neon 계정 소유자 승인이 필요합니다. `.env`는 로컬 비밀정보 파일이므로 Git에 커밋하지 않습니다.
-3. Neon SQL Editor 또는 `psql`의 `DATABASE_URL_UNPOOLED` 연결로 신규 프로젝트의 `schema.sql`을 실행하고 migration `002_shared_rate_limit_buckets.sql`부터 `005_shared_guardian_product.sql`까지 순서대로 적용합니다. 기존 DB에 적용할 때는 먼저 백업/스냅샷을 확보하고 이미 적용된 migration을 재실행하지 않습니다.
+3. Neon SQL Editor 또는 `psql`의 `DATABASE_URL_UNPOOLED` 연결로 신규 프로젝트의 `schema.sql`을 실행하고 migration `002_shared_rate_limit_buckets.sql`부터 `006_private_update_channels.sql`까지 순서대로 적용합니다. 기존 DB에 적용할 때는 먼저 백업/스냅샷을 확보하고 이미 적용된 migration을 재실행하지 않습니다.
 4. RSA 3072비트 개인키와 공개키를 생성합니다.
    ```sh
    openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out guardian-license-private.pem
@@ -144,7 +145,7 @@ PowerShell 7.2에서 저장소의 `server/license-api/windows` 폴더에서 다�
 ### 보안·배포 원칙
 
 - 함수 런타임의 DB 주소는 Neon이 주입하는 `DATABASE_URL_UNPOOLED`(트랜잭션 사용) 또는 `DATABASE_URL`을 사용합니다. DB 주소와 RSA 개인키, 관리자 토큰, HMAC 비밀값을 소스에 저장하지 않습니다.
-- 기존 `Guardian License API` 워크플로는 단위/통합 테스트와 배포 ZIP 검증만 수행합니다. 운영 배포는 별도 수동 실행 워크플로 `.github/workflows/guardian-neon-production-deploy.yml`에서만 수행하며, 필수 Secret/Variable이 준비되지 않으면 배포 전에 중단합니다. 이 워크플로는 Neon 배포 완료와 실제 `/ready` 응답의 `ok=true`까지 확인합니다. 설정 항목과 키 보존 원칙은 [`docs/GUARDIAN_CLOUD_OPERATIONS_KO.md`](../../docs/GUARDIAN_CLOUD_OPERATIONS_KO.md)를 참조하세요.
+- 기존 `Guardian License API` 워크플로는 단위/통합 테스트와 루트 `index.mjs` Neon Function ZIP 생성·스모크 테스트·아티팩트 검증을 수행합니다. Neon 수동 배포 workflow는 `NEON_DATABASE_URL` Secret으로 migration 006을 먼저 적용하고, `NEON_API_KEY`, 프로젝트/브랜치 ID, 관리자 토큰, 라이선스 HMAC 비밀값, RSA 개인키 및 Android 빌드에 주입되는 공개키/API 주소가 모두 준비되어야 배포를 진행합니다. 운영 배포는 별도 수동 실행 워크플로 `.github/workflows/guardian-neon-production-deploy.yml`에서만 수행하며, 필수 Secret/Variable이 준비되지 않으면 배포 전에 중단합니다. 이 워크플로는 Neon 배포 완료와 실제 `/ready` 응답의 `ok=true`까지 확인합니다. 설정 항목과 키 보존 원칙은 [`docs/GUARDIAN_CLOUD_OPERATIONS_KO.md`](../../docs/GUARDIAN_CLOUD_OPERATIONS_KO.md)를 참조하세요.
 - DB 연결, 서명키, 관리자 인증 설정이 없거나 무료 사용량이 소진되면 발급/갱신은 실패 처리합니다. 검증 우회나 임의 PRO 권한 부여는 하지 않습니다.
 - Neon 계정 연결, 프로젝트 생성 및 최초 배포는 소유자 계정의 인증이 필요합니다. 저장소만으로 외부 계정을 만들거나 비밀값을 추정해 배포하지 않습니다.
 
@@ -153,6 +154,12 @@ PowerShell 7.2에서 저장소의 `server/license-api/windows` 폴더에서 다�
 - `POST /v1/licenses/refresh`: `{ "deviceBinding": "<64 hex>", "licenseRef": "..." }`
 - `POST /v1/licenses/deactivate`: `{ "deviceBinding": "<64 hex>", "licenseRef": "..." }`
 - `POST /v1/licenses/status`: `{ "deviceBinding": "<64 hex>", "licenseRef": "..." }`
+- `GET /v1/admin/auth/verify`: 관리자 Bearer 토큰을 확인하고 `{ "authenticated": true, "channels": ["admin"] }` 반환. DB·라이선스 서명키 readiness와 분리되어 관리자 인증만 독립 확인
+- `GET /v1/updates/stable`: 공개 안정판 manifest 조회
+- `GET /v1/updates/beta`, `GET /v1/updates/dev`: 관리자 인증이 필요한 비공개 테스트 채널 manifest 조회
+- `GET /v1/admin/updates`: 관리자 인증 후 채널별 게시 버전 조회
+- `POST /v1/admin/updates/upload-url`: 검증된 APK 메타데이터로 10분 만료 업로드 URL 발급
+- `POST /v1/admin/updates/publish`: 업로드 객체를 다시 읽어 크기·SHA-256 확인 후 manifest 게시
 - `GET /v1/admin/licenses`: `Authorization: Bearer <GUARDIAN_ADMIN_TOKEN>`
 - `GET /v1/admin/events`: 최근 발급/활성화/비활성화/정지 감사 기록 100건
 - `POST /v1/admin/licenses`: 관리자 인증 + `{ "validDays": 365, "maxDevices": 1 }`
