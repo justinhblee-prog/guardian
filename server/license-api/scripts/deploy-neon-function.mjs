@@ -189,6 +189,28 @@ async function main() {
     payload => payload?.authenticated === true && payload?.channels?.includes('admin'), adminHeaders);
   await verifyEndpoint('v1/admin/updates', 200,
     payload => Array.isArray(payload?.updates), adminHeaders);
+  // Create (but do not upload) a short-lived PUT URL to prove the private
+  // storage credentials and bucket binding are available in the live function.
+  const uploadProbe = await fetch(new URL('v1/admin/updates/upload-url', functionOrigin), {
+    method: 'POST',
+    headers: { accept: 'application/json', 'content-type': 'application/json', ...adminHeaders },
+    body: JSON.stringify({
+      channel: 'dev',
+      versionCode: 999999,
+      versionName: '0.0.1-dev',
+      sha256: '0'.repeat(64),
+      signerSha256: 'a'.repeat(64),
+      sizeBytes: 1024,
+      minSupportedVersionCode: 1,
+      releaseNotes: 'Deployment storage capability probe'
+    }),
+    signal: AbortSignal.timeout(15_000)
+  });
+  const uploadPayload = await uploadProbe.json().catch(() => ({}));
+  if (uploadProbe.status !== 200 || uploadPayload?.method !== 'PUT' ||
+      typeof uploadPayload?.uploadUrl !== 'string' || !uploadPayload.uploadUrl.startsWith('https://')) {
+    throw new Error('Neon deployment completed, but the private APK storage upload-URL probe failed.');
+  }
   if (values.LICENSE_READY) {
     await verifyEndpoint('ready', 200, payload => payload?.ok === true);
     console.log('Guardian API deployment completed; health, admin channel, database schema and full license readiness passed.');
