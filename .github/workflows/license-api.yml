@@ -66,10 +66,13 @@ jobs:
           ruby - <<'RUBY'
           require 'yaml'
           workflow = YAML.load_file('../../.github/workflows/guardian-neon-production-deploy.yml', aliases: true)
-          abort 'Neon deployment must be workflow_dispatch only.' unless workflow.fetch('on').keys == ['workflow_dispatch']
+          triggers = workflow.fetch('on')
+          abort 'Neon deployment must support manual dispatch and post-CI workflow_run only.' unless triggers.keys.sort == ['workflow_dispatch', 'workflow_run'].sort
+          abort 'Neon auto-deploy must follow only Guardian License API completion.' unless triggers.dig('workflow_run', 'workflows') == ['Guardian License API'] && triggers.dig('workflow_run', 'types') == ['completed']
+          abort 'Neon deployment must be restricted to successful main push runs.' unless workflow.dig('jobs', 'deploy', 'if').include?("head_branch == 'main'") && workflow.dig('jobs', 'deploy', 'if').include?("event == 'push'") && workflow.dig('jobs', 'deploy', 'if').include?("conclusion == 'success'")
           abort 'Neon deployment must be restricted to main.' unless workflow.dig('jobs', 'deploy', 'steps').any? { |item| item['name'] == 'Require the protected main branch' }
           abort 'Neon deployment must use serialized production concurrency.' unless workflow.dig('concurrency', 'cancel-in-progress') == false
-          abort 'Neon deployment must not run on a PR or push trigger.' if workflow.fetch('on').key?('pull_request') || workflow.fetch('on').key?('push')
+          abort 'Neon deployment must not run on a PR or push trigger directly.' if triggers.key?('pull_request') || triggers.key?('push')
           puts 'Guarded Neon production deployment workflow YAML and trigger policy passed.'
           RUBY
       - name: Validate Docker Compose deployment configuration
