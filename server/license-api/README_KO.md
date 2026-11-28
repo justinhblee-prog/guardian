@@ -161,6 +161,12 @@ PowerShell 7.2에서 저장소의 `server/license-api/windows` 폴더에서 다�
 - `GET /v1/admin/updates`: 관리자 인증 후 채널별 게시 버전 조회
 - `POST /v1/admin/updates/upload-url`: 검증된 APK 메타데이터로 10분 만료 업로드 URL 발급
 - `POST /v1/admin/updates/publish`: 업로드 객체를 다시 읽어 크기·SHA-256 확인 후 manifest 게시
+**관리자 토큰 운영**
+- 이 토큰은 관리자 채널 인증, 비공개 업데이트 manifest 조회, APK 업로드 URL 발급 및 게시에만 사용합니다. 일반 광고 차단이나 일반 사용자 PRO 라이선스를 활성화하지 않습니다.
+- 앱에는 Android Keystore 기반 암호화 저장소로 저장되며 화면에 다시 표시하지 않습니다. 인증 해제 시 앱에 저장된 토큰만 삭제됩니다.
+- 토큰은 서버에서 원문을 조회해 복구할 수 없습니다. 분실 시 새 48바이트 이상 난수 토큰을 생성해 GitHub Actions Secret `GUARDIAN_ADMIN_TOKEN`과 Neon Function 환경 변수 `GUARDIAN_ADMIN_TOKEN`을 함께 교체한 뒤 Neon 배포 workflow를 실행하고, 앱에서 기존 인증을 해제한 후 새 토큰으로 다시 인증합니다.
+- 토큰을 Git, APK, 공개 로그 또는 공개 이슈에 넣지 않습니다.
+
 - `GET /v1/admin/licenses`: `Authorization: Bearer <GUARDIAN_ADMIN_TOKEN>`
 - `GET /v1/admin/events`: 최근 발급/활성화/비활성화/정지 감사 기록 100건
 - `POST /v1/admin/licenses`: 관리자 인증 + `{ "validDays": 365, "maxDevices": 1 }`
