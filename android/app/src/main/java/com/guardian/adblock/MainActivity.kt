@@ -152,7 +152,8 @@ class MainActivity : Activity() {
         savedInstanceState?.getStringArrayList(STATE_TAB_BACK_STACK)?.let { tabBackStack.addAll(it) }
         val restoreLicenseFocus = savedInstanceState?.getBoolean(STATE_FOCUS_LICENSE_ACTIVATION, false) == true
         val restoreInlineRuleDraft = restoredTab == "settings" &&
-            retainedRuleDraft?.inlineSettingsExpanded == true &&
+            (retainedRuleDraft?.inlineSettingsExpanded == true ||
+                savedInstanceState?.getBoolean(STATE_INLINE_RULES_EDITOR_EXPANDED, false) == true) &&
             getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE)
                 .getString("settings_selected_section_v1", "general") == "filtering"
         restoreInlineRulesEditor = restoreInlineRuleDraft
@@ -162,9 +163,15 @@ class MainActivity : Activity() {
                 blockRulesInput.setText(draft.blockRules)
                 allowRulesInput.setText(draft.allowRules)
             }
-        } else if (restoreInlineRuleDraft && retainedRuleDraft != null) {
-            blockRulesInput.setText(retainedRuleDraft.blockRules)
-            allowRulesInput.setText(retainedRuleDraft.allowRules)
+        } else if (restoreInlineRuleDraft) {
+            blockRulesInput.setText(
+                retainedRuleDraft?.blockRules
+                    ?: savedInstanceState?.getString(STATE_INLINE_BLOCK_RULES_DRAFT).orEmpty()
+            )
+            allowRulesInput.setText(
+                retainedRuleDraft?.allowRules
+                    ?: savedInstanceState?.getString(STATE_INLINE_ALLOW_RULES_DRAFT).orEmpty()
+            )
             inlineRulesEditorExpanded = true
         }
         if (restoredScrollY > 0 && !restoreLicenseFocus) {
@@ -305,6 +312,12 @@ class MainActivity : Activity() {
         outState.putStringArrayList(STATE_TAB_BACK_STACK, ArrayList(tabBackStack))
         outState.putBoolean(STATE_FOCUS_LICENSE_ACTIVATION, focusLicenseActivationOnBuild)
         outState.putInt(STATE_SCROLL_Y, savedScrollY)
+        outState.putBoolean(STATE_INLINE_RULES_EDITOR_EXPANDED, inlineRulesEditorExpanded)
+        if (currentTab == "settings" && inlineRulesEditorExpanded &&
+            ::blockRulesInput.isInitialized && ::allowRulesInput.isInitialized) {
+            outState.putString(STATE_INLINE_BLOCK_RULES_DRAFT, blockRulesInput.text.toString())
+            outState.putString(STATE_INLINE_ALLOW_RULES_DRAFT, allowRulesInput.text.toString())
+        }
         super.onSaveInstanceState(outState)
     }
 
@@ -4710,5 +4723,8 @@ class MainActivity : Activity() {
         private const val PREF_LAST_SELECTED_TAB = "last_selected_tab"
         private const val STATE_FOCUS_LICENSE_ACTIVATION = "guardian.ui.focus_license_activation"
         private const val STATE_SCROLL_Y = "guardian.ui.scroll_y"
+        private const val STATE_INLINE_RULES_EDITOR_EXPANDED = "guardian.ui.inline_rules_editor_expanded"
+        private const val STATE_INLINE_BLOCK_RULES_DRAFT = "guardian.ui.inline_block_rules_draft"
+        private const val STATE_INLINE_ALLOW_RULES_DRAFT = "guardian.ui.inline_allow_rules_draft"
     }
 }
