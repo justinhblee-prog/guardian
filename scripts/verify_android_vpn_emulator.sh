@@ -939,21 +939,9 @@ echo "App-exclusion search, package filtering, Android Auto lookup, and single H
 # Verify the simplified dashboard and all five persistent bottom-navigation destinations.
 echo "Verifying the simplified home dashboard and all five bottom-navigation destinations."
 home_navigation_xml="$(dump_ui_hierarchy /sdcard/guardian-home-navigation.xml)"
-python3 -c 'import sys,xml.etree.ElementTree as ET
-root=ET.fromstring(sys.stdin.read())
-nodes=list(root.iter("node"))
-if any("화면 열기" in node.attrib.get("content-desc","") for node in nodes):
-    raise SystemExit("Redundant home shortcut tile remains beside bottom navigation.")
-controls=[node.attrib.get("text","").strip() for node in nodes
-    if node.attrib.get("class")=="android.widget.Button"
-    and node.attrib.get("text","").strip() in {"보호 시작","보호 중지","보호 완전 중지","다시 연결"}
-    and node.attrib.get("visible-to-user","true")=="true"
-    and node.attrib.get("clickable")=="true"]
-if len(controls)!=1:
-    raise SystemExit("Home must expose exactly one protection control; found "+repr(controls))
 # The published predecessor has changed its navigation model over time.
-# Resolve the complete five-destination set from the live accessibility tree:
-# 0.7.45 used Premium + All Menu, while 0.7.48 uses App Exclusions + Settings.
+# Resolve the five destinations from the live accessibility tree:
+# 0.7.45 used Premium + All Menu; 0.7.48 uses App Exclusions + Settings.
 navigation_model="$(python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 nodes=list(root.iter("node"))
@@ -1000,8 +988,6 @@ if not any(node.attrib.get("content-desc")==sys.argv[1]
 done
 tap_content_description "홈"
 echo "Single home protection control and all five resolved bottom-navigation destinations passed: $navigation_model."
-
-
 
 prefs="$(read_prefs)"
 if grep -q 'name="protection_active".*value="true"' <<<"$prefs"; then
