@@ -1622,9 +1622,22 @@ if ! grep -Fq '일반' <<<"$general_settings_xml" || ! grep -Fq '프로그램 �
   echo "$general_settings_xml"
   exit 1
 fi
-tap_text "프로그램 업데이트 확인"
-sleep 1
-updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates.xml)"
+tap_content_description "프로그램 업데이트 확인 내용 펼치기"
+updates_xml=""
+updates_expanded=0
+for attempt in $(seq 1 8); do
+  sleep 0.4
+  updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates.xml)"
+  if grep -Fq '프로그램 업데이트 확인 내용 접기' <<<"$updates_xml"; then
+    updates_expanded=1
+    break
+  fi
+done
+if [[ "$updates_expanded" -ne 1 ]]; then
+  echo "The Program Updates accordion did not enter its expanded state."
+  echo "$updates_xml"
+  exit 1
+fi
 # The updater is embedded in the right-hand Settings workspace. On a phone,
 # its install control can be below the initial viewport even though the panel
 # expanded correctly. Verify the panel header/check action first, then scroll
