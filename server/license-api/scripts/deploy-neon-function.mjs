@@ -42,13 +42,18 @@ async function validateSecrets() {
   const gradlePath = new URL('../../../android/app/build.gradle.kts', import.meta.url);
   const gradleSource = await readFile(gradlePath, 'utf8');
   const pinnedMatch = /val guardianLicensePublicKey\s*=\s*[\s\S]*?\.getOrElse\("([A-Za-z0-9+/=]+)"\)/.exec(gradleSource);
-  if (!pinnedMatch) throw new Error('Could not read the default license public key pinned in Android build configuration.');
-  const defaultPinnedPublicKey = pinnedMatch[1];
+  // Production builds intentionally inject the public key at build time; do
+  // not invent or commit a fallback key. A repository variable is acceptable
+  // only when it is the same value passed to the Android release build.
+  const defaultPinnedPublicKey = pinnedMatch?.[1] || '';
   // A coordinated production keypair may replace the development fallback.
   // The same repository variable is injected into the production Android
   // build, so validate the private key against that exact public key instead
   // of rejecting every safely provisioned non-default keypair.
   const expectedPublicKey = (process.env.GUARDIAN_LICENSE_PUBLIC_KEY || defaultPinnedPublicKey).trim();
+  if (!expectedPublicKey) {
+    throw new Error('GUARDIAN_LICENSE_PUBLIC_KEY must be supplied as a repository variable and injected into the Android release build.');
+  }
   let expectedKey;
   try {
     expectedKey = createPublicKey({
@@ -68,8 +73,10 @@ async function validateSecrets() {
     throw new Error('License private key does not match GUARDIAN_LICENSE_PUBLIC_KEY (or the Android default when no override is configured). Refusing deployment.');
   }
   const apiUrlMatch = /val guardianLicenseApiBaseUrl\s*=\s*[\s\S]*?\.getOrElse\("([^"]+)"\)/.exec(gradleSource);
-  if (!apiUrlMatch) throw new Error('Could not read the default license API URL pinned in Android build configuration.');
-  values.GUARDIAN_LICENSE_API_BASE_URL = (process.env.GUARDIAN_LICENSE_API_BASE_URL || apiUrlMatch[1]).trim().replace(/\/+$/, '');
+  values.GUARDIAN_LICENSE_API_BASE_URL = (process.env.GUARDIAN_LICENSE_API_BASE_URL || apiUrlMatch?.[1] || '').trim().replace(/\/+$/, '');
+  if (!values.GUARDIAN_LICENSE_API_BASE_URL) {
+    throw new Error('GUARDIAN_LICENSE_API_BASE_URL must be supplied as a repository variable and injected into the Android release build.');
+  }
 
   values.GUARDIAN_LICENSE_PRIVATE_KEY = pem;
   values.GUARDIAN_LICENSE_PUBLIC_KEY = expectedPublicKey;
