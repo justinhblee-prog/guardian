@@ -68,7 +68,8 @@ internal object GuardianPrivateUpdateManager {
         val connection = (URL(update.apkUrl).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15000
             readTimeout = 45000
-            instanceFollowRedirects = true
+            // Presigned URLs are bearer credentials; never forward them through redirects.
+            instanceFollowRedirects = false
             setRequestProperty("User-Agent", "Guardian-AdBlock-Android")
             setRequestProperty("Accept", "application/vnd.android.package-archive")
         }
@@ -153,6 +154,7 @@ internal object GuardianPrivateUpdateManager {
             uri.host.equals(STORAGE_HOST, true) &&
             (uri.port == -1 || uri.port == 443) &&
             uri.rawPath.startsWith(STORAGE_BUCKET_PATH) &&
+            !uri.rawQuery.isNullOrBlank() &&
             uri.rawUserInfo == null && uri.rawFragment == null
     }.getOrDefault(false)
 
