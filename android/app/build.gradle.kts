@@ -30,7 +30,7 @@ val guardianManifestPublicKey = providers.gradleProperty("guardianManifestPublic
 val guardianLicensePublicKey = providers.gradleProperty("guardianLicensePublicKey")
     .orElse(providers.environmentVariable("GUARDIAN_LICENSE_PUBLIC_KEY")).getOrElse("")
 val guardianLicenseApiBaseUrl = providers.gradleProperty("guardianLicenseApiBaseUrl")
-    .orElse(providers.environmentVariable("GUARDIAN_LICENSE_API_BASE_URL")).getOrElse("")
+    .orElse(providers.environmentVariable("GUARDIAN_LICENSE_API_BASE_URL")).getOrElse("https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech")
 val guardianReleaseStoreFile = providers.gradleProperty("guardianReleaseStoreFile")
     .orElse(providers.environmentVariable("GUARDIAN_RELEASE_STORE_FILE")).orNull
 val guardianReleaseStorePassword = providers.gradleProperty("guardianReleaseStorePassword")
