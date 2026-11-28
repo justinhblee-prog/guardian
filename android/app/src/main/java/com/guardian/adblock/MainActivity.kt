@@ -1441,6 +1441,7 @@ class MainActivity : Activity() {
                 isEnabled = false
                 installButton.isEnabled = false
                 downloaded = null
+                privateBetaCheckButton?.isEnabled = false
                 feedback.text = if (developmentBuild && AdminChannelAuthClient.loadToken(this@MainActivity) != null) "비공개 DEV 채널 확인 중…"
                     else if (developmentBuild) "공식 개발 릴리스 확인 중…" else "공식 정식 릴리스 확인 중…"
                 thread(name = "guardian-app-update-menu") {
@@ -1511,6 +1512,7 @@ class MainActivity : Activity() {
                             downloaded = null
                             installButton.isEnabled = false
                             feedback.text = "업데이트 확인 또는 다운로드 실패: " + SafeFailureSummary.describe(error)
+                            privateBetaCheckButton?.isEnabled = AdminChannelAuthClient.loadToken(this@MainActivity) != null
                             isEnabled = true
                         }
                     }
@@ -1593,7 +1595,11 @@ class MainActivity : Activity() {
 
         body.addView(text("관리자 채널 인증", 16f, white, true).withTop(24))
         body.addView(text(
-            "운영자가 발급한 관리자 토큰을 서버에서 확인합니다. 인증 정보는 이 기기의 Android Keystore로 암호화해 보관합니다.",
+            if (developmentBuild) {
+                "운영자가 발급한 토큰을 서버에서 확인합니다. 인증 후 비공개 DEV/BETA 채널을 사용할 수 있으며, 토큰은 Android Keystore로 암호화해 보관합니다."
+            } else {
+                "운영자가 발급한 토큰을 서버에서 확인합니다. 인증 정보는 Android Keystore로 암호화해 보관합니다."
+            },
             12f, Color.WHITE, false
         ).withTop(5))
         val adminTokenInput = EditText(this).apply {
@@ -1659,7 +1665,7 @@ class MainActivity : Activity() {
 
         body.addView(text(
             if (developmentBuild) {
-                "개발판은 공식 개발 릴리스의 APK SHA-256, 패키지 ID, 버전 및 개발 서명 인증서를 검증합니다. 업데이트는 사용자가 직접 확인하고 설치합니다."
+                "개발판은 관리자 인증 시 비공개 DEV/BETA 채널을 우선 확인하고, 미인증 시 공식 DEV 릴리스를 사용합니다. APK SHA-256, 패키지 ID, 버전 및 현재 설치 앱과 동일한 서명 인증서를 검증한 뒤 직접 설치합니다."
             } else {
                 "정식판은 공식 HTTPS Release manifest, APK SHA-256, 패키지 ID, 버전 및 운영 서명 인증서를 검증한 뒤 Android 설치 화면을 엽니다."
             },
