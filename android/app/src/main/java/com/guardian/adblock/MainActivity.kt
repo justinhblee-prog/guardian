@@ -81,6 +81,8 @@ class MainActivity : Activity() {
     private var usageAccessSettingsOpened = false
     private var syncingCompatibilitySwitch = false
     private var focusAppExclusionsOnBuild = false
+    private var inlineRulesEditorExpanded = false
+    private var restoreInlineRulesEditor = false
     private var blockRateValue: TextView? = null
     private var blockedCountValue: TextView? = null
     private var queryCountValue: TextView? = null
@@ -155,6 +157,10 @@ class MainActivity : Activity() {
                 blockRulesInput.setText(draft.blockRules)
                 allowRulesInput.setText(draft.allowRules)
             }
+        } else if (restoredTab == "settings" && retainedRuleDraft?.inlineSettingsExpanded == true) {
+            blockRulesInput.setText(retainedRuleDraft.blockRules)
+            allowRulesInput.setText(retainedRuleDraft.allowRules)
+            inlineRulesEditorExpanded = true
         }
         if (restoredScrollY > 0 && !restoreLicenseFocus) {
             contentScrollView?.let { scroll ->
@@ -297,12 +303,26 @@ class MainActivity : Activity() {
         super.onSaveInstanceState(outState)
     }
 
-    private data class RuleEditorDraft(val blockRules: String, val allowRules: String)
+    private data class RuleEditorDraft(
+        val blockRules: String,
+        val allowRules: String,
+        val inlineSettingsExpanded: Boolean = false
+    )
 
     override fun onRetainNonConfigurationInstance(): Any? {
-        if (currentTab != "rules" || !::blockRulesInput.isInitialized || !::allowRulesInput.isInitialized) return null
-        val draft = RuleEditorDraft(blockRulesInput.text.toString(), allowRulesInput.text.toString())
-        android.util.Log.i("GuardianUI", "Retaining rule editor draft; blockChars=${draft.blockRules.length} allowChars=${draft.allowRules.length}")
+        val keepRulesDraft = currentTab == "rules"
+        val keepInlineSettingsDraft = currentTab == "settings" && inlineRulesEditorExpanded
+        if ((!keepRulesDraft && !keepInlineSettingsDraft) ||
+            !::blockRulesInput.isInitialized || !::allowRulesInput.isInitialized) return null
+        val draft = RuleEditorDraft(
+            blockRulesInput.text.toString(),
+            allowRulesInput.text.toString(),
+            inlineSettingsExpanded = keepInlineSettingsDraft
+        )
+        android.util.Log.i(
+            "GuardianUI",
+            "Retaining rule editor draft; inlineSettingsExpanded=${draft.inlineSettingsExpanded} blockChars=${draft.blockRules.length} allowChars=${draft.allowRules.length}"
+        )
         return draft
     }
 
@@ -2113,14 +2133,60 @@ class MainActivity : Activity() {
             savedRules(GuardianVpnService.KEY_USER_ALLOW),
             "등록된 사용자 허용 규칙이 없습니다."
         )
-        body.addView(Button(this).apply {
+        val editorPanel = card(panel, 14).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            visibility = View.GONE
+            addView(text("사용자 규칙 편집", 15f, white, true))
+            addView(text(
+                "도메인을 한 줄에 하나씩 입력하세요. 저장하면 보호 중인 VPN에도 즉시 다시 적용됩니다.",
+                11f, muted, false
+            ).withTop(5))
+            blockRulesInput = domainEditor("차단 도메인")
+            blockRulesInput.setText(prefs.getString(GuardianVpnService.KEY_USER_BLOCK, "") ?: "")
+            addView(text("차단 도메인", 13f, white, true).withTop(14))
+            addView(blockRulesInput, editorHeight().apply { topMargin = dp(7) })
+            allowRulesInput = domainEditor("허용 도메인")
+            allowRulesInput.setText(prefs.getString(GuardianVpnService.KEY_USER_ALLOW, "") ?: "")
+            addView(text("허용 도메인", 13f, white, true).withTop(14))
+            addView(allowRulesInput, editorHeight().apply { topMargin = dp(7) })
+            val feedback = text("변경 사항은 저장 전까지 적용되지 않습니다.", 11f, muted, false).withTop(9) as TextView
+            rulesFeedback = feedback
+            addView(Button(this@MainActivity).apply {
+                text = "규칙 저장 및 적용"
+                isAllCaps = false
+                setTextColor(bg)
+                background = shape(accent, 12)
+                contentDescription = "사용자 차단 및 허용 규칙 저장 및 적용"
+                setOnClickListener { saveUserRules() }
+            }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(12) })
+            addView(feedback)
+        }.withTop(10) as LinearLayout
+
+        val editButton = Button(this).apply {
             text = "전체 필터 규칙 편집"
             isAllCaps = false
             setTextColor(bg)
             background = shape(accent, 12)
             contentDescription = "전체 차단 및 허용 규칙 편집"
-            setOnClickListener { navigateToTab("rules") }
-        }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(12) })
+            setOnClickListener {
+                val expand = editorPanel.visibility != View.VISIBLE
+                inlineRulesEditorExpanded = expand
+                text = if (expand) "편집 닫기" else "전체 필터 규칙 편집"
+                contentDescription = if (expand) "전체 필터 규칙 편집 닫기" else "전체 차단 및 허용 규칙 편집"
+                animateSettingsPanel(editorPanel, expand)
+            }
+        }
+        body.addView(editButton, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(12) })
+        body.addView(editorPanel)
+
+        if (restoreInlineRulesEditor) {
+            inlineRulesEditorExpanded = true
+            editButton.text = "편집 닫기"
+            editButton.contentDescription = "전체 필터 규칙 편집 닫기"
+            editorPanel.visibility = View.VISIBLE
+            restoreInlineRulesEditor = false
+        }
     }
 
     private fun buildSettingsSources(body: LinearLayout) {
