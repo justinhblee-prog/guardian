@@ -174,12 +174,14 @@ class MainActivity : Activity() {
             )
             inlineRulesEditorExpanded = true
         }
-        if (restoredScrollY > 0 && !restoreLicenseFocus) {
+        val restoreEditorIntoView = restoreInlineRuleDraft ||
+            (restoredTab == "rules" && retainedRuleDraft != null)
+        if ((restoredScrollY > 0 || restoreEditorIntoView) && !restoreLicenseFocus) {
             contentScrollView?.let { scroll ->
                 scroll.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
                     override fun onGlobalLayout() {
                         scroll.viewTreeObserver.removeOnGlobalLayoutListener(this)
-                        if ((restoredTab == "rules" && retainedRuleDraft != null) || restoreInlineRuleDraft) {
+                        if (restoreEditorIntoView) {
                             // Keep the restored editor visible. The Filtering editor
                             // lives below its rule summaries inside the Settings scroll
                             // surface, so restoring only the previous scrollY can leave
