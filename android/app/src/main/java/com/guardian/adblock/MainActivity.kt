@@ -2164,26 +2164,27 @@ class MainActivity : Activity() {
             addView(feedback)
         }.withTop(10) as LinearLayout
 
+        body.addView(text("전체 필터 규칙", 14f, white, true).withTop(14))
         val editButton = Button(this).apply {
-            text = "전체 필터 규칙 편집"
+            text = "편집"
             isAllCaps = false
             setTextColor(bg)
             background = shape(accent, 12)
-            contentDescription = "전체 차단 및 허용 규칙 편집"
+            contentDescription = "전체 필터 규칙 편집"
             setOnClickListener {
                 val expand = editorPanel.visibility != View.VISIBLE
                 inlineRulesEditorExpanded = expand
-                text = if (expand) "편집 닫기" else "전체 필터 규칙 편집"
-                contentDescription = if (expand) "전체 필터 규칙 편집 닫기" else "전체 차단 및 허용 규칙 편집"
+                text = if (expand) "닫기" else "편집"
+                contentDescription = if (expand) "전체 필터 규칙 편집 닫기" else "전체 필터 규칙 편집"
                 animateSettingsPanel(editorPanel, expand)
             }
         }
-        body.addView(editButton, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(12) })
+        body.addView(editButton, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(7) })
         body.addView(editorPanel)
 
         if (restoreInlineRulesEditor) {
             inlineRulesEditorExpanded = true
-            editButton.text = "편집 닫기"
+            editButton.text = "닫기"
             editButton.contentDescription = "전체 필터 규칙 편집 닫기"
             editorPanel.visibility = View.VISIBLE
             restoreInlineRulesEditor = false
