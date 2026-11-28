@@ -8,6 +8,11 @@ test('Neon deployment guard consumes the same build-time key and API URL as Andr
   assert.match(gradle, /providers\.environmentVariable\("GUARDIAN_LICENSE_PUBLIC_KEY"\)/);
   assert.match(gradle, /providers\.environmentVariable\("GUARDIAN_LICENSE_API_BASE_URL"\)/);
 
+  const workflow = await readFile(new URL('../../../.github/workflows/guardian-neon-production-deploy.yml', import.meta.url), 'utf8');
+  assert.match(workflow, /current_setting\('neon\.project_id', true\)/);
+  assert.match(workflow, /current_setting\('neon\.branch_id', true\)/);
+  assert.match(workflow, /NEON_DATABASE_URL does not point to the configured Neon project\/branch/);
+
   const deployScript = await readFile(new URL('../scripts/deploy-neon-function.mjs', import.meta.url), 'utf8');
   assert.match(deployScript, /process\.env\.GUARDIAN_LICENSE_PUBLIC_KEY \|\| defaultPinnedPublicKey/);
   assert.match(deployScript, /derivedPublicKey !== expectedPublicKey/);
