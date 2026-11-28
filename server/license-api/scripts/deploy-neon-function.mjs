@@ -7,9 +7,7 @@ const required = [
   'NEON_API_KEY',
   'NEON_PROJECT_ID',
   'NEON_BRANCH_ID',
-  'GUARDIAN_ADMIN_TOKEN',
-  'GUARDIAN_LICENSE_LOOKUP_SECRET',
-  'GUARDIAN_LICENSE_PRIVATE_KEY'
+  'GUARDIAN_ADMIN_TOKEN'
 ];
 
 function requiredValue(name) {
@@ -25,64 +23,68 @@ async function validateSecrets() {
   if (values.GUARDIAN_ADMIN_TOKEN.length < 32) {
     throw new Error('GUARDIAN_ADMIN_TOKEN must contain at least 32 characters.');
   }
-  if (values.GUARDIAN_LICENSE_LOOKUP_SECRET.length < 32) {
-    throw new Error('GUARDIAN_LICENSE_LOOKUP_SECRET must contain at least 32 characters.');
-  }
 
-  const pem = values.GUARDIAN_LICENSE_PRIVATE_KEY.replace(/\\n/g, '\n');
-  const key = createPrivateKey(pem);
-  const bits = key.asymmetricKeyDetails?.modulusLength ?? 0;
-  if (key.asymmetricKeyType !== 'rsa' || bits < 2048 || bits > 4096) {
-    throw new Error('GUARDIAN_LICENSE_PRIVATE_KEY must be an RSA key between 2048 and 4096 bits.');
+  // Admin/private-update functionality can be deployed independently. License
+  // issuance remains unavailable until both signing secrets are provisioned.
+  const lookupSecret = (process.env.GUARDIAN_LICENSE_LOOKUP_SECRET || '').trim();
+  const privateKeyInput = process.env.GUARDIAN_LICENSE_PRIVATE_KEY || '';
+  if (Boolean(lookupSecret) !== Boolean(privateKeyInput.trim())) {
+    throw new Error('GUARDIAN_LICENSE_LOOKUP_SECRET and GUARDIAN_LICENSE_PRIVATE_KEY must be configured together.');
   }
-
-  // Bind the deployed signer to the key actually pinned by the Android source.
-  // A syntactically valid but unrelated RSA key would make every license fail
-  // verification on already-installed clients.
+  const licenseReady = Boolean(lookupSecret && privateKeyInput.trim());
   const gradlePath = new URL('../../../android/app/build.gradle.kts', import.meta.url);
   const gradleSource = await readFile(gradlePath, 'utf8');
-  const pinnedMatch = /val guardianLicensePublicKey\s*=\s*[\s\S]*?\.getOrElse\("([A-Za-z0-9+/=]+)"\)/.exec(gradleSource);
-  // Production builds intentionally inject the public key at build time; do
-  // not invent or commit a fallback key. A repository variable is acceptable
-  // only when it is the same value passed to the Android release build.
-  const defaultPinnedPublicKey = pinnedMatch?.[1] || '';
-  // A coordinated production keypair may replace the development fallback.
-  // The same repository variable is injected into the production Android
-  // build, so validate the private key against that exact public key instead
-  // of rejecting every safely provisioned non-default keypair.
-  const expectedPublicKey = (process.env.GUARDIAN_LICENSE_PUBLIC_KEY || defaultPinnedPublicKey).trim();
-  if (!expectedPublicKey) {
-    throw new Error('GUARDIAN_LICENSE_PUBLIC_KEY must be supplied as a repository variable and injected into the Android release build.');
+  const apiUrlMatch = /val guardianLicenseApiBaseUrl\\s*=\\s*[\\s\\S]*?\\.getOrElse\\("([^"]+)"\\)/.exec(gradleSource);
+  values.GUARDIAN_LICENSE_API_BASE_URL = (process.env.GUARDIAN_LICENSE_API_BASE_URL || apiUrlMatch?.[1] || '').trim().replace(/\\/+$/, '');
+  if (licenseReady && !values.GUARDIAN_LICENSE_API_BASE_URL) {
+    throw new Error('GUARDIAN_LICENSE_API_BASE_URL must be supplied when enabling license issuance.');
   }
-  let expectedKey;
-  try {
-    expectedKey = createPublicKey({
-      key: Buffer.from(expectedPublicKey, 'base64'),
-      format: 'der',
-      type: 'spki'
-    });
-  } catch {
-    throw new Error('GUARDIAN_LICENSE_PUBLIC_KEY must be a valid Base64 X.509 RSA public key.');
-  }
-  const expectedBits = expectedKey.asymmetricKeyDetails?.modulusLength ?? 0;
-  if (expectedKey.asymmetricKeyType !== 'rsa' || expectedBits < 2048 || expectedBits > 4096) {
-    throw new Error('GUARDIAN_LICENSE_PUBLIC_KEY must be an RSA key between 2048 and 4096 bits.');
-  }
-  const derivedPublicKey = createPublicKey(key).export({ type: 'spki', format: 'der' }).toString('base64');
-  if (derivedPublicKey !== expectedPublicKey) {
-    throw new Error('License private key does not match GUARDIAN_LICENSE_PUBLIC_KEY (or the Android default when no override is configured). Refusing deployment.');
-  }
-  const apiUrlMatch = /val guardianLicenseApiBaseUrl\s*=\s*[\s\S]*?\.getOrElse\("([^"]+)"\)/.exec(gradleSource);
-  values.GUARDIAN_LICENSE_API_BASE_URL = (process.env.GUARDIAN_LICENSE_API_BASE_URL || apiUrlMatch?.[1] || '').trim().replace(/\/+$/, '');
-  if (!values.GUARDIAN_LICENSE_API_BASE_URL) {
-    throw new Error('GUARDIAN_LICENSE_API_BASE_URL must be supplied as a repository variable and injected into the Android release build.');
+  if (values.GUARDIAN_LICENSE_API_BASE_URL) {
+    let apiUrl;
+    try { apiUrl = new URL(values.GUARDIAN_LICENSE_API_BASE_URL); }
+    catch { throw new Error('GUARDIAN_LICENSE_API_BASE_URL must be a valid HTTPS URL.'); }
+    if (apiUrl.protocol !== 'https:' || apiUrl.username || apiUrl.password || apiUrl.search || apiUrl.hash) {
+      throw new Error('GUARDIAN_LICENSE_API_BASE_URL must be an HTTPS URL without credentials, query or fragment.');
+    }
   }
 
-  values.GUARDIAN_LICENSE_PRIVATE_KEY = pem;
-  values.GUARDIAN_LICENSE_PUBLIC_KEY = expectedPublicKey;
+  if (licenseReady) {
+    if (lookupSecret.length < 32) {
+      throw new Error('GUARDIAN_LICENSE_LOOKUP_SECRET must contain at least 32 characters.');
+    }
+    const pem = privateKeyInput.replace(/\\\\n/g, '\\n');
+    const key = createPrivateKey(pem);
+    const bits = key.asymmetricKeyDetails?.modulusLength ?? 0;
+    if (key.asymmetricKeyType !== 'rsa' || bits < 2048 || bits > 4096) {
+      throw new Error('GUARDIAN_LICENSE_PRIVATE_KEY must be an RSA key between 2048 and 4096 bits.');
+    }
+    const pinnedMatch = /val guardianLicensePublicKey\\s*=\\s*[\\s\\S]*?\\.getOrElse\\("([A-Za-z0-9+/=]+)"\\)/.exec(gradleSource);
+    const defaultPinnedPublicKey = pinnedMatch?.[1] || '';
+    const expectedPublicKey = (process.env.GUARDIAN_LICENSE_PUBLIC_KEY || defaultPinnedPublicKey).trim();
+    if (!expectedPublicKey) {
+      throw new Error('GUARDIAN_LICENSE_PUBLIC_KEY must be supplied as a repository variable and injected into the Android release build.');
+    }
+    let expectedKey;
+    try {
+      expectedKey = createPublicKey({ key: Buffer.from(expectedPublicKey, 'base64'), format: 'der', type: 'spki' });
+    } catch {
+      throw new Error('GUARDIAN_LICENSE_PUBLIC_KEY must be a valid Base64 X.509 RSA public key.');
+    }
+    const expectedBits = expectedKey.asymmetricKeyDetails?.modulusLength ?? 0;
+    if (expectedKey.asymmetricKeyType !== 'rsa' || expectedBits < 2048 || expectedBits > 4096) {
+      throw new Error('GUARDIAN_LICENSE_PUBLIC_KEY must be an RSA key between 2048 and 4096 bits.');
+    }
+    const derivedPublicKey = createPublicKey(key).export({ type: 'spki', format: 'der' }).toString('base64');
+    if (derivedPublicKey !== expectedPublicKey) {
+      throw new Error('License private key does not match GUARDIAN_LICENSE_PUBLIC_KEY. Refusing deployment.');
+    }
+    values.GUARDIAN_LICENSE_LOOKUP_SECRET = lookupSecret;
+    values.GUARDIAN_LICENSE_PRIVATE_KEY = pem;
+    values.GUARDIAN_LICENSE_PUBLIC_KEY = expectedPublicKey;
+  }
+  values.LICENSE_READY = licenseReady;
   return values;
 }
-
 async function neonRequest(url, apiKey, init = {}) {
   const response = await fetch(url, {
     ...init,
@@ -111,8 +113,8 @@ async function main() {
   const base = `https://console.neon.tech/api/v2/projects/${encodeURIComponent(values.NEON_PROJECT_ID)}/branches/${encodeURIComponent(values.NEON_BRANCH_ID)}/functions/guardianapi`;
   const environment = {
     GUARDIAN_ADMIN_TOKEN: values.GUARDIAN_ADMIN_TOKEN,
-    GUARDIAN_LICENSE_LOOKUP_SECRET: values.GUARDIAN_LICENSE_LOOKUP_SECRET,
-    GUARDIAN_LICENSE_PRIVATE_KEY: values.GUARDIAN_LICENSE_PRIVATE_KEY,
+    ...(values.GUARDIAN_LICENSE_LOOKUP_SECRET ? { GUARDIAN_LICENSE_LOOKUP_SECRET: values.GUARDIAN_LICENSE_LOOKUP_SECRET } : {}),
+    ...(values.GUARDIAN_LICENSE_PRIVATE_KEY ? { GUARDIAN_LICENSE_PRIVATE_KEY: values.GUARDIAN_LICENSE_PRIVATE_KEY } : {}),
     PG_POOL_MAX: '5',
     GUARDIAN_RATE_LIMIT_WINDOW_MS: '60000',
     GUARDIAN_RATE_LIMIT_MAX: '30'
@@ -156,39 +158,44 @@ async function main() {
   if (typeof invocationUrl !== 'string' || !invocationUrl.startsWith('https://')) {
     throw new Error('Neon reports a completed deployment but did not return an HTTPS invocation URL.');
   }
-  if (values.GUARDIAN_LICENSE_API_BASE_URL !== invocationUrl.replace(/\/+$/, '')) {
+  if (values.GUARDIAN_LICENSE_API_BASE_URL && values.GUARDIAN_LICENSE_API_BASE_URL !== invocationUrl.replace(/\\/+$/, '')) {
     throw new Error('Android GUARDIAN_LICENSE_API_BASE_URL does not match the deployed Neon Function URL. Refusing to report a usable production API.');
   }
 
   const functionOrigin = invocationUrl.endsWith('/') ? invocationUrl : `${invocationUrl}/`;
-  for (const path of ['health', 'ready']) {
+  async function verifyEndpoint(path, expectedStatus, predicate = () => true, headers = {}) {
     let verified = false;
     for (let attempt = 1; attempt <= 6; attempt += 1) {
       try {
         const response = await fetch(new URL(path, functionOrigin), {
-          headers: { accept: 'application/json' },
+          headers: { accept: 'application/json', ...headers },
           signal: AbortSignal.timeout(15_000)
         });
-        if (response.ok) {
-          if (path === 'health') {
-            verified = true;
-          } else {
-            const payload = await response.json();
-            verified = payload?.ok === true;
-          }
-          if (verified) break;
+        const payload = await response.json().catch(() => ({}));
+        if (response.status === expectedStatus && predicate(payload)) {
+          verified = true;
+          break;
         }
       } catch {
         // Allow bounded retries for route propagation and cold-start delays.
       }
       if (attempt < 6) await delay(5_000);
     }
-    if (!verified) {
-      throw new Error(`Neon deployment completed, but /${path} did not pass its live check. Production API remains unverified.`);
-    }
+    if (!verified) throw new Error(`Neon deployment completed, but /${path} did not pass its expected live check (HTTP ${expectedStatus}).`);
   }
-
-  console.log('Guardian License API deployment completed; /health and /ready returned successful responses.');
+  await verifyEndpoint('health', 200, payload => payload?.ok === true);
+  const adminHeaders = { authorization: `Bearer ${values.GUARDIAN_ADMIN_TOKEN}` };
+  await verifyEndpoint('v1/admin/auth/verify', 200,
+    payload => payload?.authenticated === true && payload?.channels?.includes('admin'), adminHeaders);
+  await verifyEndpoint('v1/admin/updates', 200,
+    payload => Array.isArray(payload?.updates), adminHeaders);
+  if (values.LICENSE_READY) {
+    await verifyEndpoint('ready', 200, payload => payload?.ok === true);
+    console.log('Guardian API deployment completed; health, admin channel, database schema and full license readiness passed.');
+  } else {
+    await verifyEndpoint('ready', 503, payload => payload?.ok === false);
+    console.log('Guardian admin/private-update API deployment completed. License issuance remains disabled until HMAC and RSA signing secrets are provisioned.');
+  }
   console.log(`Invocation URL: ${invocationUrl}`);
 }
 
