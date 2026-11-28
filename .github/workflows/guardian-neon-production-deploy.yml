@@ -112,17 +112,21 @@ jobs:
           NEON_BRANCH_ID: ${{ vars.NEON_BRANCH_ID }}
         run: |
           set -euo pipefail
-          if [[ -z "${NEON_DATABASE_URL:-}" || -z "${NEON_PROJECT_ID:-}" || -z "${NEON_BRANCH_ID:-}" ]]; then
-            echo "::error::NEON_DATABASE_URL, NEON_PROJECT_ID and NEON_BRANCH_ID are required."
-            exit 1
+          if [[ -z "${NEON_DATABASE_URL:-}" ]]; then
+            echo "::notice::NEON_DATABASE_URL is not configured; migration 006 must already exist. The deployed /v1/admin/updates check will verify the schema."
+          else
+            if [[ -z "${NEON_PROJECT_ID:-}" || -z "${NEON_BRANCH_ID:-}" ]]; then
+              echo "::error::NEON_PROJECT_ID and NEON_BRANCH_ID are required when NEON_DATABASE_URL is configured."
+              exit 1
+            fi
+            actual_project="$(psql "$NEON_DATABASE_URL" -X -A -t -v ON_ERROR_STOP=1 -c "SELECT current_setting('neon.project_id', true)")"
+            actual_branch="$(psql "$NEON_DATABASE_URL" -X -A -t -v ON_ERROR_STOP=1 -c "SELECT current_setting('neon.branch_id', true)")"
+            if [[ "$actual_project" != "$NEON_PROJECT_ID" || "$actual_branch" != "$NEON_BRANCH_ID" ]]; then
+              echo "::error::NEON_DATABASE_URL does not point to the configured Neon project/branch."
+              exit 1
+            fi
+            psql "$NEON_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/006_private_update_channels.sql
           fi
-          actual_project="$(psql "$NEON_DATABASE_URL" -X -A -t -v ON_ERROR_STOP=1 -c "SELECT current_setting('neon.project_id', true)")"
-          actual_branch="$(psql "$NEON_DATABASE_URL" -X -A -t -v ON_ERROR_STOP=1 -c "SELECT current_setting('neon.branch_id', true)")"
-          if [[ "$actual_project" != "$NEON_PROJECT_ID" || "$actual_branch" != "$NEON_BRANCH_ID" ]]; then
-            echo "::error::NEON_DATABASE_URL does not point to the configured Neon project/branch."
-            exit 1
-          fi
-          psql "$NEON_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/006_private_update_channels.sql
 
       - name: Deploy to Neon and verify live readiness
         env:
