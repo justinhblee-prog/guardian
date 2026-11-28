@@ -1434,8 +1434,8 @@ echo "Activity rotation state restoration and custom-rule save passed."
 prefs="$(read_prefs)"
 saved_block_rule="$(python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
-node=root.find(".//string[@name=\"user_block_domains\"]")
-print((node.text or \"\") if node is not None else \"\")' <<<"$prefs")"
+node=next((item for item in root.findall(".//string") if item.get("name") == "user_block_domains"), None)
+print((node.text or "") if node is not None else "")' <<<"$prefs")"
 if [[ "$saved_block_rule" != "rotation-preserved.example" ]]; then
   echo "Saved custom block rule was not stored exactly once: ${saved_block_rule:-<missing>}"
   exit 1
@@ -2400,8 +2400,8 @@ echo "Activity rotation state restoration and custom-rule save passed."
 prefs="$(read_prefs)"
 saved_block_rule="$(python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
-node=root.find(".//string[@name=\"user_block_domains\"]")
-print((node.text or \"\") if node is not None else \"\")' <<<"$prefs")"
+node=next((item for item in root.findall(".//string") if item.get("name") == "user_block_domains"), None)
+print((node.text or "") if node is not None else "")' <<<"$prefs")"
 if [[ "$saved_block_rule" != "rotation-preserved.example" ]]; then
   echo "Saved custom block rule was not stored exactly once: ${saved_block_rule:-<missing>}"
   exit 1
