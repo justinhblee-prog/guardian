@@ -1418,6 +1418,30 @@ class MainActivity : Activity() {
         val developmentBuild = BuildConfig.DEBUG
         val stableUpdaterEnabled = BuildConfig.GUARDIAN_STABLE_UPDATER_ENABLED
         val adminUnlocked = GuardianUpdateAdminCredential.load(this) != null
+        // The platform's default Spinner text can inherit a dark theme color
+        // on Guardian's dark settings surface. Render both selected and
+        // dropdown channel labels explicitly in high-contrast white.
+        fun channelAdapter(channels: List<String>) =
+            object : ArrayAdapter<String>(this@MainActivity, android.R.layout.simple_spinner_item, channels) {
+                init {
+                    setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+                }
+
+                override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
+                    (super.getView(position, convertView, parent) as TextView).apply {
+                        setTextColor(Color.WHITE)
+                        textSize = 14f
+                        setPadding(dp(14), 0, dp(14), 0)
+                    }
+
+                override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View =
+                    (super.getDropDownView(position, convertView, parent) as TextView).apply {
+                        setTextColor(Color.WHITE)
+                        textSize = 14f
+                        setPadding(dp(14), dp(10), dp(14), dp(10))
+                        setBackgroundColor(panel2)
+                    }
+            }
         body.addView(text(
             if (adminUnlocked) "안정 채널은 모든 사용자에게 제공되며, 베타·개발 채널은 관리자 인증이 완료된 이 기기에서만 표시됩니다."
             else "안정 채널만 표시됩니다. 베타·개발 업데이트는 관리자 인증을 완료한 기기에서만 선택할 수 있습니다.",
@@ -1429,9 +1453,7 @@ class MainActivity : Activity() {
             channelNames += listOf("베타 (Beta)", "개발 (Dev)")
         }
         val channelSpinner = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_item, channelNames).also {
-                it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-            }
+            adapter = channelAdapter(channelNames)
             isEnabled = true
             contentDescription = "Guardian 업데이트 채널 선택"
         }
@@ -1468,9 +1490,7 @@ class MainActivity : Activity() {
             setOnClickListener {
                 if (GuardianUpdateAdminCredential.load(this@MainActivity) != null) {
                     GuardianUpdateAdminCredential.clear(this@MainActivity)
-                    channelSpinner.adapter = ArrayAdapter(
-                        this@MainActivity, android.R.layout.simple_spinner_item, listOf("안정 (Stable)")
-                    ).also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+                    channelSpinner.adapter = channelAdapter(listOf("안정 (Stable)"))
                     text = "관리자 채널 인증"
                     checkButton.isEnabled = developmentBuild || stableUpdaterEnabled
                     feedback.text = "관리자 인증이 이 기기에서 해제되었습니다. 안정 채널만 표시됩니다."
@@ -1496,11 +1516,9 @@ class MainActivity : Activity() {
                                     try {
                                         GuardianPrivateUpdateManager.authorize(this@MainActivity, token)
                                         runOnUiThread {
-                                            channelSpinner.adapter = ArrayAdapter(
-                                                this@MainActivity,
-                                                android.R.layout.simple_spinner_item,
+                                            channelSpinner.adapter = channelAdapter(
                                                 listOf("안정 (Stable)", "베타 (Beta)", "개발 (Dev)")
-                                            ).also { it.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+                                            )
                                             text = "관리자 채널 인증 해제"
                                             checkButton.isEnabled = true
                                             feedback.text = "관리자 인증 완료 · 이 기기에서 베타·개발 채널을 선택할 수 있습니다."
