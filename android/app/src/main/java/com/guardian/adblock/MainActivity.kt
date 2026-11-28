@@ -1413,7 +1413,8 @@ class MainActivity : Activity() {
         val stableUpdaterEnabled = BuildConfig.GUARDIAN_STABLE_UPDATER_ENABLED
         val feedback = text(
             when {
-                developmentBuild -> "개발 버전 업데이트 확인 전"
+                developmentBuild && AdminChannelAuthClient.loadToken(this) != null -> "비공개 DEV 업데이트 확인 전"
+            developmentBuild -> "개발 버전 업데이트 확인 전"
                 stableUpdaterEnabled -> "정식 업데이트 확인 전"
                 else -> "이 배포 유형에서는 인앱 업데이트가 비활성화되어 있습니다."
             },
@@ -1421,6 +1422,7 @@ class MainActivity : Activity() {
         ).withTop(12) as TextView
         body.addView(feedback)
         var downloaded: File? = null
+        var privateBetaCheckButton: Button? = null
         val installButton = Button(this).apply {
             text = "업데이트 설치"
             isAllCaps = false
@@ -1429,7 +1431,8 @@ class MainActivity : Activity() {
             background = shape(accent, 12)
         }
         val checkButton = Button(this).apply {
-            text = if (developmentBuild) "개발 업데이트 확인" else "정식 업데이트 확인"
+            text = if (developmentBuild && AdminChannelAuthClient.loadToken(this) != null) "비공개 DEV 업데이트 확인"
+                else if (developmentBuild) "개발 업데이트 확인" else "정식 업데이트 확인"
             isAllCaps = false
             isEnabled = developmentBuild || stableUpdaterEnabled
             setTextColor(bg)
@@ -1438,10 +1441,33 @@ class MainActivity : Activity() {
                 isEnabled = false
                 installButton.isEnabled = false
                 downloaded = null
-                feedback.text = if (developmentBuild) "공식 개발 릴리스 확인 중…" else "공식 정식 릴리스 확인 중…"
+                feedback.text = if (developmentBuild && AdminChannelAuthClient.loadToken(this@MainActivity) != null) "비공개 DEV 채널 확인 중…"
+                    else if (developmentBuild) "공식 개발 릴리스 확인 중…" else "공식 정식 릴리스 확인 중…"
                 thread(name = "guardian-app-update-menu") {
                     try {
-                        if (developmentBuild) {
+                        val privateDev = developmentBuild && AdminChannelAuthClient.loadToken(this@MainActivity) != null
+                        if (privateDev) {
+                            val update = GuardianPrivateUpdateManager.checkForUpdate(this@MainActivity, "dev")
+                            if (update == null) {
+                                runOnUiThread {
+                                    feedback.text = "현재 설치된 비공개 DEV 버전이 최신입니다."
+                                    isEnabled = true
+                                    privateBetaCheckButton?.isEnabled = true
+                                }
+                            } else {
+                                runOnUiThread {
+                                    feedback.text = "새 비공개 DEV 버전 ${update.versionName} 발견 · APK 다운로드 및 검증 중…"
+                                }
+                                val apk = GuardianPrivateUpdateManager.download(this@MainActivity, update)
+                                runOnUiThread {
+                                    downloaded = apk
+                                    feedback.text = "${update.versionName} 다운로드 완료 · SHA-256, 패키지 ID, 현재 설치 앱과 동일한 서명 인증서 검증 통과."
+                                    installButton.isEnabled = true
+                                    isEnabled = true
+                                    privateBetaCheckButton?.isEnabled = true
+                                }
+                            }
+                        } else if (developmentBuild) {
                             val update = DevUpdateManager.checkForUpdate()
                             if (update == null) {
                                 runOnUiThread {
@@ -1492,6 +1518,60 @@ class MainActivity : Activity() {
             }
         }
         body.addView(checkButton, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(14) })
+        if (developmentBuild) {
+            val betaButton = Button(this).apply {
+                text = "비공개 BETA 업데이트 확인"
+                isAllCaps = false
+                isEnabled = AdminChannelAuthClient.loadToken(this@MainActivity) != null
+                setTextColor(bg)
+                background = shape(panel, 12)
+            }
+            privateBetaCheckButton = betaButton
+            betaButton.setOnClickListener {
+                if (AdminChannelAuthClient.loadToken(this@MainActivity) == null) {
+                    feedback.text = "비공개 BETA 채널을 사용하려면 관리자 채널 인증을 먼저 완료하세요."
+                    return@setOnClickListener
+                }
+                betaButton.isEnabled = false
+                checkButton.isEnabled = false
+                installButton.isEnabled = false
+                downloaded = null
+                feedback.text = "비공개 BETA 채널 확인 중…"
+                thread(name = "guardian-private-beta-update") {
+                    try {
+                        val update = GuardianPrivateUpdateManager.checkForUpdate(this@MainActivity, "beta")
+                        if (update == null) {
+                            runOnUiThread {
+                                feedback.text = "현재 설치된 비공개 BETA 버전이 최신입니다."
+                                betaButton.isEnabled = true
+                                checkButton.isEnabled = true
+                            }
+                        } else {
+                            runOnUiThread {
+                                feedback.text = "새 비공개 BETA 버전 ${update.versionName} 발견 · APK 다운로드 및 검증 중…"
+                            }
+                            val apk = GuardianPrivateUpdateManager.download(this@MainActivity, update)
+                            runOnUiThread {
+                                downloaded = apk
+                                feedback.text = "${update.versionName} 다운로드 완료 · SHA-256, 패키지 ID, 현재 설치 앱과 동일한 서명 인증서 검증 통과."
+                                installButton.isEnabled = true
+                                betaButton.isEnabled = true
+                                checkButton.isEnabled = true
+                            }
+                        }
+                    } catch (error: Exception) {
+                        runOnUiThread {
+                            downloaded = null
+                            installButton.isEnabled = false
+                            feedback.text = "비공개 BETA 업데이트 실패: " + SafeFailureSummary.describe(error)
+                            betaButton.isEnabled = AdminChannelAuthClient.loadToken(this@MainActivity) != null
+                            checkButton.isEnabled = true
+                        }
+                    }
+                }
+            }
+            body.addView(betaButton, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
+        }
         installButton.setOnClickListener {
             val apk = downloaded ?: return@setOnClickListener
             try {
@@ -1527,7 +1607,7 @@ class MainActivity : Activity() {
         }
         body.addView(adminTokenInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
         val adminAuthStatus = text(
-            if (AdminChannelAuthClient.hasStoredToken(this)) "저장된 관리자 인증 정보가 있습니다." else "관리자 인증 전 · 일반 업데이트만 사용 가능",
+            if (AdminChannelAuthClient.loadToken(this) != null) "관리자 인증 완료 · 비공개 DEV/BETA 채널 사용 가능" else "관리자 인증 전 · 일반 개발 업데이트만 사용 가능",
             12f, Color.WHITE, false
         ).withTop(8) as TextView
         body.addView(adminAuthStatus)
@@ -1549,7 +1629,9 @@ class MainActivity : Activity() {
                         AdminChannelAuthClient.verifyAndStore(this@MainActivity, token)
                         runOnUiThread {
                             adminTokenInput.text?.clear()
-                            adminAuthStatus.text = "관리자 인증 성공 · 이 기기에 암호화해 저장했습니다."
+                            adminAuthStatus.text = "관리자 인증 성공 · 비공개 DEV/BETA 업데이트를 사용할 수 있습니다."
+                            checkButton.text = if (developmentBuild) "비공개 DEV 업데이트 확인" else "정식 업데이트 확인"
+                            privateBetaCheckButton?.isEnabled = developmentBuild
                             isEnabled = true
                         }
                     } catch (error: Exception) {
@@ -1570,6 +1652,8 @@ class MainActivity : Activity() {
             setOnClickListener {
                 AdminChannelAuthClient.clear(this@MainActivity)
                 adminAuthStatus.text = "관리자 인증이 해제되었습니다."
+                checkButton.text = if (developmentBuild) "개발 업데이트 확인" else "정식 업데이트 확인"
+                privateBetaCheckButton?.isEnabled = false
             }
         }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(6) })
 
