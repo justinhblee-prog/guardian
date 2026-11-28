@@ -21,6 +21,35 @@ test('Neon Function fails readiness closed until database and signing secrets ex
   assert.equal(response.status, 503);
 });
 
+const adminToken = 'guardian-admin-test-token-'.padEnd(64, 'x');
+const adminHandler = createNeonLicenseHandler({
+  NODE_ENV: 'test',
+  DATABASE_URL: '',
+  GUARDIAN_ADMIN_TOKEN: adminToken,
+  GUARDIAN_LICENSE_LOOKUP_SECRET: '',
+  GUARDIAN_LICENSE_PRIVATE_KEY: '',
+  GUARDIAN_RATE_LIMIT_MAX: '2',
+  GUARDIAN_RATE_LIMIT_WINDOW_MS: '60000'
+});
+
+test('Neon Function verifies administrator channel credentials without database readiness', async () => {
+  const invalid = await adminHandler.fetch(new Request('https://guardian.example/v1/admin/auth/verify', {
+    headers: { authorization: 'Bearer wrong-token' }
+  }));
+  assert.equal(invalid.status, 401);
+
+  const valid = await adminHandler.fetch(new Request('https://guardian.example/v1/admin/auth/verify', {
+    headers: { authorization: `Bearer ${adminToken}` }
+  }));
+  assert.equal(valid.status, 200);
+  assert.deepEqual(await valid.json(), { authenticated: true, channels: ['admin'] });
+
+  const limited = await adminHandler.fetch(new Request('https://guardian.example/v1/admin/auth/verify', {
+    headers: { authorization: `Bearer ${adminToken}` }
+  }));
+  assert.equal(limited.status, 429);
+});
+
 test('Neon Function serves admin HTML and all ES module assets', async () => {
   const html = await handler.fetch(new Request('https://guardian.example/admin'));
   assert.equal(html.status, 200);
