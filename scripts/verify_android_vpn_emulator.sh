@@ -1588,7 +1588,7 @@ python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 visible={node.attrib.get("text","").strip() for node in root.iter("node")
          if node.attrib.get("visible-to-user","true")=="true"}
-required={"사용자 차단 규칙","사용자 허용 규칙","전체 필터 규칙 편집"}
+required={"사용자 차단 규칙","사용자 허용 규칙","전체 필터 규칙"}
 missing=required-visible
 obsolete={"보호 및 필터 소스","앱별 제외"} & visible
 if missing or obsolete:
@@ -2546,7 +2546,7 @@ python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 visible={node.attrib.get("text","").strip() for node in root.iter("node")
          if node.attrib.get("visible-to-user","true")=="true"}
-required={"사용자 차단 규칙","사용자 허용 규칙","전체 필터 규칙 편집"}
+required={"사용자 차단 규칙","사용자 허용 규칙","전체 필터 규칙"}
 missing=required-visible
 obsolete={"보호 및 필터 소스","앱별 제외"} & visible
 if missing or obsolete:
