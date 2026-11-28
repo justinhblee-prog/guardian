@@ -1,3 +1,15 @@
+package com.guardian.adblock
+
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.MessageDigest
+
 internal data class GuardianPrivateUpdate(
     val channel: String,
     val versionName: String,
