@@ -646,6 +646,16 @@ for node in root.iter("node"):
   adb_cmd shell input tap "$x" "$y"
 }
 
+
+# Clear an existing one-line rule deterministically. CTRL+A is not consistently
+# delivered by the emulator's active soft keyboard after a reboot; moving to the
+# end and sending a bounded batch of DEL key events works across both states.
+clear_focused_edit_text() {
+  adb_cmd shell input keyevent KEYCODE_MOVE_END
+  local -a delete_keys=()
+  for _ in $(seq 1 160); do delete_keys+=(KEYCODE_DEL); done
+  adb_cmd shell input keyevent "${delete_keys[@]}"
+}
 echo "Verifying the app-exclusion search field is automatically revealed and filters installed apps."
 # The upgrade scenario starts on the previously published APK, whose
 # seven-item navigation still labels this destination "보호 설정". The
@@ -1374,7 +1384,7 @@ tap_first_edit_text
 # Replace any previously saved draft/rule instead of appending the same fixture
 # a second time; otherwise the test itself creates an invalid concatenated domain.
 sleep 0.3
-adb_cmd shell input keycombination 113 29
+clear_focused_edit_text
 adb_cmd shell input text 'rotation-preserved.example'
 adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
 before_rotation_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
@@ -1422,6 +1432,11 @@ echo "Activity rotation state restoration and custom-rule save passed."
 # Check a user-defined domain only after the candidate editor has actually
 # saved and applied the rule; the predecessor APK cannot satisfy this test.
 prefs="$(read_prefs)"
+saved_block_rule="$(sed -n 's/.*name="user_block_domains">\\([^<]*\\)<\\/string>.*/\\1/p' <<<"$prefs" | tail -1)"
+if [[ "$saved_block_rule" != "rotation-preserved.example" ]]; then
+  echo "Saved custom block rule was not stored exactly once: ${saved_block_rule:-<missing>}"
+  exit 1
+fi
 before_custom_blocked="$(sed -n 's/.*name="dns_blocked"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
 before_custom_blocked="${before_custom_blocked:-0}"
 echo "Triggering DNS lookup for the saved custom block rule."
@@ -2332,7 +2347,7 @@ tap_content_description "전체 필터 규칙 편집"
 sleep 1
 tap_first_edit_text
 # The post-reboot pass can inherit a saved user-rule value; replace it rather than append.
-adb_cmd shell input keycombination 113 29
+clear_focused_edit_text
 adb_cmd shell input text 'rotation-preserved.example'
 adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
 before_rotation_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
@@ -2380,6 +2395,11 @@ echo "Activity rotation state restoration and custom-rule save passed."
 # Check a user-defined domain only after the candidate editor has actually
 # saved and applied the rule; the predecessor APK cannot satisfy this test.
 prefs="$(read_prefs)"
+saved_block_rule="$(sed -n 's/.*name="user_block_domains">\\([^<]*\\)<\\/string>.*/\\1/p' <<<"$prefs" | tail -1)"
+if [[ "$saved_block_rule" != "rotation-preserved.example" ]]; then
+  echo "Saved custom block rule was not stored exactly once: ${saved_block_rule:-<missing>}"
+  exit 1
+fi
 before_custom_blocked="$(sed -n 's/.*name="dns_blocked"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
 before_custom_blocked="${before_custom_blocked:-0}"
 echo "Triggering DNS lookup for the saved custom block rule."
