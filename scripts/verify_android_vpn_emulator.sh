@@ -1367,7 +1367,7 @@ fi
 # is present. The tab and draft must survive rotation without saving to prefs.
 echo "Verifying filter-screen and unsaved rule state survive device rotation."
 open_settings_menu_item "필터링"
-tap_text "전체 필터 규칙 편집"
+tap_content_description "전체 필터 규칙 편집"
 sleep 1
 tap_first_edit_text
 # The emulator script repeats this rotation scenario after a full-device reboot.
@@ -2328,7 +2328,7 @@ fi
 # is present. The tab and draft must survive rotation without saving to prefs.
 echo "Verifying filter-screen and unsaved rule state survive device rotation."
 open_settings_menu_item "필터링"
-tap_text "전체 필터 규칙 편집"
+tap_content_description "전체 필터 규칙 편집"
 sleep 1
 tap_first_edit_text
 # The post-reboot pass can inherit a saved user-rule value; replace it rather than append.
