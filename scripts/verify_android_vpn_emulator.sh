@@ -2331,6 +2331,8 @@ open_settings_menu_item "필터링"
 tap_text "전체 필터 규칙 편집"
 sleep 1
 tap_first_edit_text
+# The post-reboot pass can inherit a saved user-rule value; replace it rather than append.
+adb_cmd shell input keycombination 113 29
 adb_cmd shell input text 'rotation-preserved.example'
 adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
 before_rotation_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
