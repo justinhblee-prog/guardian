@@ -1432,7 +1432,10 @@ echo "Activity rotation state restoration and custom-rule save passed."
 # Check a user-defined domain only after the candidate editor has actually
 # saved and applied the rule; the predecessor APK cannot satisfy this test.
 prefs="$(read_prefs)"
-saved_block_rule="$(sed -n 's/.*name="user_block_domains">\\([^<]*\\)<\\/string>.*/\\1/p' <<<"$prefs" | tail -1)"
+saved_block_rule="$(python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+node=root.find(".//string[@name=\"user_block_domains\"]")
+print((node.text or \"\") if node is not None else \"\")' <<<"$prefs")"
 if [[ "$saved_block_rule" != "rotation-preserved.example" ]]; then
   echo "Saved custom block rule was not stored exactly once: ${saved_block_rule:-<missing>}"
   exit 1
@@ -2395,7 +2398,10 @@ echo "Activity rotation state restoration and custom-rule save passed."
 # Check a user-defined domain only after the candidate editor has actually
 # saved and applied the rule; the predecessor APK cannot satisfy this test.
 prefs="$(read_prefs)"
-saved_block_rule="$(sed -n 's/.*name="user_block_domains">\\([^<]*\\)<\\/string>.*/\\1/p' <<<"$prefs" | tail -1)"
+saved_block_rule="$(python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+node=root.find(".//string[@name=\"user_block_domains\"]")
+print((node.text or \"\") if node is not None else \"\")' <<<"$prefs")"
 if [[ "$saved_block_rule" != "rotation-preserved.example" ]]; then
   echo "Saved custom block rule was not stored exactly once: ${saved_block_rule:-<missing>}"
   exit 1
