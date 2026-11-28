@@ -151,6 +151,7 @@ class MainActivity : Activity() {
         }
         savedInstanceState?.getStringArrayList(STATE_TAB_BACK_STACK)?.let { tabBackStack.addAll(it) }
         val restoreLicenseFocus = savedInstanceState?.getBoolean(STATE_FOCUS_LICENSE_ACTIVATION, false) == true
+        restoreInlineRulesEditor = restoredTab == "settings" && retainedRuleDraft?.inlineSettingsExpanded == true
         showTab(restoredTab, focusLicenseActivation = restoreLicenseFocus)
         if (restoredTab == "rules") {
             retainedRuleDraft?.let { draft ->
