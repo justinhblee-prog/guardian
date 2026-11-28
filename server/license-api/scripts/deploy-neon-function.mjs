@@ -34,8 +34,8 @@ async function validateSecrets() {
   const licenseReady = Boolean(lookupSecret && privateKeyInput.trim());
   const gradlePath = new URL('../../../android/app/build.gradle.kts', import.meta.url);
   const gradleSource = await readFile(gradlePath, 'utf8');
-  const apiUrlMatch = /val guardianLicenseApiBaseUrl\\s*=\\s*[\\s\\S]*?\\.getOrElse\\("([^"]+)"\\)/.exec(gradleSource);
-  values.GUARDIAN_LICENSE_API_BASE_URL = (process.env.GUARDIAN_LICENSE_API_BASE_URL || apiUrlMatch?.[1] || '').trim().replace(/\\/+$/, '');
+  const apiUrlMatch = /val guardianLicenseApiBaseUrl\s*=\s*[\s\S]*?\.getOrElse\("([^"]+)"\)/.exec(gradleSource);
+  values.GUARDIAN_LICENSE_API_BASE_URL = (process.env.GUARDIAN_LICENSE_API_BASE_URL || apiUrlMatch?.[1] || '').trim().replace(/\/+$/, '');
   if (licenseReady && !values.GUARDIAN_LICENSE_API_BASE_URL) {
     throw new Error('GUARDIAN_LICENSE_API_BASE_URL must be supplied when enabling license issuance.');
   }
@@ -52,13 +52,13 @@ async function validateSecrets() {
     if (lookupSecret.length < 32) {
       throw new Error('GUARDIAN_LICENSE_LOOKUP_SECRET must contain at least 32 characters.');
     }
-    const pem = privateKeyInput.replace(/\\\\n/g, '\\n');
+    const pem = privateKeyInput.replace(/\\n/g, '\n');
     const key = createPrivateKey(pem);
     const bits = key.asymmetricKeyDetails?.modulusLength ?? 0;
     if (key.asymmetricKeyType !== 'rsa' || bits < 2048 || bits > 4096) {
       throw new Error('GUARDIAN_LICENSE_PRIVATE_KEY must be an RSA key between 2048 and 4096 bits.');
     }
-    const pinnedMatch = /val guardianLicensePublicKey\\s*=\\s*[\\s\\S]*?\\.getOrElse\\("([A-Za-z0-9+/=]+)"\\)/.exec(gradleSource);
+    const pinnedMatch = /val guardianLicensePublicKey\s*=\s*[\s\S]*?\.getOrElse\("([A-Za-z0-9+/=]+)"\)/.exec(gradleSource);
     const defaultPinnedPublicKey = pinnedMatch?.[1] || '';
     const expectedPublicKey = (process.env.GUARDIAN_LICENSE_PUBLIC_KEY || defaultPinnedPublicKey).trim();
     if (!expectedPublicKey) {
@@ -158,7 +158,7 @@ async function main() {
   if (typeof invocationUrl !== 'string' || !invocationUrl.startsWith('https://')) {
     throw new Error('Neon reports a completed deployment but did not return an HTTPS invocation URL.');
   }
-  if (values.GUARDIAN_LICENSE_API_BASE_URL && values.GUARDIAN_LICENSE_API_BASE_URL !== invocationUrl.replace(/\\/+$/, '')) {
+  if (values.GUARDIAN_LICENSE_API_BASE_URL && values.GUARDIAN_LICENSE_API_BASE_URL !== invocationUrl.replace(/\/+$/, '')) {
     throw new Error('Android GUARDIAN_LICENSE_API_BASE_URL does not match the deployed Neon Function URL. Refusing to report a usable production API.');
   }
 
