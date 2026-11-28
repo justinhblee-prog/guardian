@@ -179,7 +179,11 @@ class MainActivity : Activity() {
                 scroll.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
                     override fun onGlobalLayout() {
                         scroll.viewTreeObserver.removeOnGlobalLayoutListener(this)
-                        if (restoredTab == "rules" && retainedRuleDraft != null) {
+                        if ((restoredTab == "rules" && retainedRuleDraft != null) || restoreInlineRuleDraft) {
+                            // Keep the restored editor visible. The Filtering editor
+                            // lives below its rule summaries inside the Settings scroll
+                            // surface, so restoring only the previous scrollY can leave
+                            // the expanded panel below the fixed bottom navigation.
                             val editorBounds = android.graphics.Rect()
                             blockRulesInput.getDrawingRect(editorBounds)
                             scroll.offsetDescendantRectToMyCoords(blockRulesInput, editorBounds)
