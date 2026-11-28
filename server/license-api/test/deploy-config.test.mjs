@@ -17,7 +17,10 @@ test('Neon deployment guard consumes the same build-time key and API URL as Andr
   assert.match(deployScript, /process\.env\.GUARDIAN_LICENSE_PUBLIC_KEY \|\| defaultPinnedPublicKey/);
   assert.match(deployScript, /derivedPublicKey !== expectedPublicKey/);
   assert.match(deployScript, /GUARDIAN_LICENSE_PUBLIC_KEY must be supplied as a repository variable/);
+  assert.match(deployScript, /License issuance remains disabled until HMAC and RSA signing secrets are provisioned/);
+  assert.match(deployScript, /v1\\/admin\\/updates/);
   assert.match(deployScript, /process\.env\.GUARDIAN_LICENSE_API_BASE_URL \|\| apiUrlMatch/);
-  assert.match(deployScript, /GUARDIAN_LICENSE_API_BASE_URL must be supplied as a repository variable/);
+  assert.match(deployScript, /GUARDIAN_LICENSE_API_BASE_URL must be supplied when enabling license issuance/);
+  assert.match(deployScript, /LICENSE_READY/);
   assert.match(deployScript, /GUARDIAN_LICENSE_PUBLIC_KEY must be a valid Base64 X\.509 RSA public key/);
 });
