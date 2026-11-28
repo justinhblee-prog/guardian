@@ -639,9 +639,13 @@ jobs:
           adb -s emulator-5554 shell settings put global window_animation_scale 0
           adb -s emulator-5554 shell settings put global transition_animation_scale 0
           adb -s emulator-5554 shell settings put global animator_duration_scale 0
-          bash scripts/verify_android_emulator.sh
-          bash scripts/verify_android_vpn_emulator.sh
-          bash scripts/verify_android_responsive_emulator.sh
+          # Bound each UI suite independently. The emulator/ADB stack can
+          # wedge without returning control to the workflow; preserve enough
+          # time for diagnostics and APK/report uploads instead of leaving the
+          # entire job indefinitely in the emulator step.
+          timeout --signal=TERM --kill-after=15s 12m bash scripts/verify_android_emulator.sh
+          timeout --signal=TERM --kill-after=15s 22m bash scripts/verify_android_vpn_emulator.sh
+          timeout --signal=TERM --kill-after=15s 8m bash scripts/verify_android_responsive_emulator.sh
 
       - name: Capture emulator diagnostics on failure
         if: steps.android_emulator.outcome == 'failure'
