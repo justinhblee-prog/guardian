@@ -82,12 +82,18 @@ async function readBody(req) {
   }
   return parsed;
 }
-function requireEnv() {
+function requireDatabase() {
   if (!pool) throw Object.assign(new Error('서버 데이터베이스가 구성되지 않았습니다.'), { status: 503 });
+}
+function requireEnv() {
+  requireDatabase();
   if (!LOOKUP_SECRET || LOOKUP_SECRET.length < 32) throw Object.assign(new Error('라이선스 조회용 서버 비밀값이 구성되지 않았습니다.'), { status: 503 });
   if (!ADMIN_TOKEN || ADMIN_TOKEN.length < 32) throw Object.assign(new Error('관리자 인증 토큰이 구성되지 않았습니다.'), { status: 503 });
 }
 function requireAdmin(req) {
+  if (!ADMIN_TOKEN || ADMIN_TOKEN.length < 32) {
+    throw Object.assign(new Error('관리자 인증 토큰이 서버에 구성되지 않았습니다.'), { status: 503 });
+  }
   const authorization = req.headers.authorization || '';
   const match = /^Bearer\s+([^\s]+)$/i.exec(authorization);
   const supplied = match?.[1] || '';
@@ -516,7 +522,7 @@ function validateUpdateMetadata(body) {
   };
 }
 async function createUpdateUploadUrl(body, req) {
-  requireEnv();
+  requireDatabase();
   requireAdmin(req);
   const metadata = validateUpdateMetadata(body);
   const objectKey = 'android/' + metadata.channel + '/' + metadata.versionCode + '-' + metadata.sha256 + '.apk';
@@ -527,7 +533,7 @@ async function createUpdateUploadUrl(body, req) {
   return { objectKey, uploadUrl: signed.url, method: signed.method, headers: signed.headers, expiresAt: signed.expiresAt };
 }
 async function publishUpdate(body, req) {
-  requireEnv();
+  requireDatabase();
   requireAdmin(req);
   const metadata = validateUpdateMetadata(body);
   const expectedKey = 'android/' + metadata.channel + '/' + metadata.versionCode + '-' + metadata.sha256 + '.apk';
@@ -592,7 +598,7 @@ async function getUpdateManifest(channel, req) {
   validateUpdateChannel(channel);
   if (!pool) throw Object.assign(new Error('서버 데이터베이스가 구성되지 않았습니다.'), { status: 503 });
   if (channel !== 'stable') {
-    requireEnv();
+    requireDatabase();
     requireAdmin(req);
   }
   const result = await pool.query(
@@ -619,7 +625,7 @@ async function getUpdateManifest(channel, req) {
   };
 }
 async function listAdminUpdates(req) {
-  requireEnv();
+  requireDatabase();
   requireAdmin(req);
   const result = await pool.query(
     `SELECT channel,version_code,version_name,sha256,size_bytes,published,published_at
