@@ -105,13 +105,21 @@ jobs:
           test "$(unzip -Z1 "$RUNNER_TEMP/guardianapi.zip" | tr -d '\\r')" = 'index.mjs'
           echo "Neon ZIP contains exactly one bundled root entrypoint: index.mjs"
 
-      - name: Apply additive private-update manifest migration to the selected Neon branch
+      - name: Verify Neon database URL targets the selected project and branch, then apply migration 006
         env:
           NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
+          NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+          NEON_BRANCH_ID: ${{ vars.NEON_BRANCH_ID }}
         run: |
           set -euo pipefail
-          if [[ -z "${NEON_DATABASE_URL:-}" ]]; then
-            echo "::error::NEON_DATABASE_URL is required to apply the production schema migration safely."
+          if [[ -z "${NEON_DATABASE_URL:-}" || -z "${NEON_PROJECT_ID:-}" || -z "${NEON_BRANCH_ID:-}" ]]; then
+            echo "::error::NEON_DATABASE_URL, NEON_PROJECT_ID and NEON_BRANCH_ID are required."
+            exit 1
+          fi
+          actual_project="$(psql "$NEON_DATABASE_URL" -X -A -t -v ON_ERROR_STOP=1 -c "SELECT current_setting('neon.project_id', true)")"
+          actual_branch="$(psql "$NEON_DATABASE_URL" -X -A -t -v ON_ERROR_STOP=1 -c "SELECT current_setting('neon.branch_id', true)")"
+          if [[ "$actual_project" != "$NEON_PROJECT_ID" || "$actual_branch" != "$NEON_BRANCH_ID" ]]; then
+            echo "::error::NEON_DATABASE_URL does not point to the configured Neon project/branch."
             exit 1
           fi
           psql "$NEON_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/006_private_update_channels.sql
