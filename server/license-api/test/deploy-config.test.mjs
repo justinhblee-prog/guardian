@@ -11,6 +11,7 @@ test('Neon deployment guard consumes the same build-time key and API URL as Andr
   const workflow = await readFile(new URL('../../../.github/workflows/guardian-neon-production-deploy.yml', import.meta.url), 'utf8');
   assert.match(workflow, /current_setting\('neon\.project_id', true\)/);
   assert.match(workflow, /current_setting\('neon\.branch_id', true\)/);
+  assert.match(workflow, /NEON_DATABASE_URL is not configured/);
   assert.match(workflow, /NEON_DATABASE_URL does not point to the configured Neon project\/branch/);
 
   const deployScript = await readFile(new URL('../scripts/deploy-neon-function.mjs', import.meta.url), 'utf8');
