@@ -151,14 +151,18 @@ class MainActivity : Activity() {
         }
         savedInstanceState?.getStringArrayList(STATE_TAB_BACK_STACK)?.let { tabBackStack.addAll(it) }
         val restoreLicenseFocus = savedInstanceState?.getBoolean(STATE_FOCUS_LICENSE_ACTIVATION, false) == true
-        restoreInlineRulesEditor = restoredTab == "settings" && retainedRuleDraft?.inlineSettingsExpanded == true
+        val restoreInlineRuleDraft = restoredTab == "settings" &&
+            retainedRuleDraft?.inlineSettingsExpanded == true &&
+            getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE)
+                .getString("settings_selected_section_v1", "general") == "filtering"
+        restoreInlineRulesEditor = restoreInlineRuleDraft
         showTab(restoredTab, focusLicenseActivation = restoreLicenseFocus)
         if (restoredTab == "rules") {
             retainedRuleDraft?.let { draft ->
                 blockRulesInput.setText(draft.blockRules)
                 allowRulesInput.setText(draft.allowRules)
             }
-        } else if (restoredTab == "settings" && retainedRuleDraft?.inlineSettingsExpanded == true) {
+        } else if (restoreInlineRuleDraft && retainedRuleDraft != null) {
             blockRulesInput.setText(retainedRuleDraft.blockRules)
             allowRulesInput.setText(retainedRuleDraft.allowRules)
             inlineRulesEditorExpanded = true
