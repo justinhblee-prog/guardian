@@ -6,8 +6,13 @@ import { readBoundedIntegerSetting } from '../src/license-api-runtime.mjs';
 test('Neon deployment guard reads the Android-pinned license key and API URL', async () => {
   const gradlePath = new URL('../../../android/app/build.gradle.kts', import.meta.url);
   const gradle = await readFile(gradlePath, 'utf8');
-  const publicKey = /val guardianLicensePublicKey\s*=\s*[\s\S]*?\.getOrElse\("([A-Za-z0-9+/=]+)"\)/.exec(gradle)?.[1];
-  const apiUrl = /val guardianLicenseApiBaseUrl\s*=\s*[\s\S]*?\.getOrElse\("([^"]+)"\)/.exec(gradle)?.[1];
+  // Parse each Gradle property within its own declaration block. This is
+  // resilient to multiline provider chains and prevents another property's
+  // getOrElse default from being mistaken for the pinned license key.
+  const licenseKeyBlock = /val\s+guardianLicensePublicKey\s*=([\s\S]*?)(?=\nval\s+)/.exec(gradle)?.[1] ?? '';
+  const apiUrlBlock = /val\s+guardianLicenseApiBaseUrl\s*=([\s\S]*?)(?=\nval\s+)/.exec(gradle)?.[1] ?? '';
+  const publicKey = /\.getOrElse\("([^"]+)"\)/.exec(licenseKeyBlock)?.[1];
+  const apiUrl = /\.getOrElse\("([^"]+)"\)/.exec(apiUrlBlock)?.[1];
 
   assert.ok(publicKey, 'Android must define a default license verifier public key.');
   assert.ok(publicKey.length >= 300, 'Android verifier key must be a substantial X.509 RSA key.');
