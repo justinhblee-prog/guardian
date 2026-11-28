@@ -16,6 +16,11 @@ test('Neon Function serves the shared license API health endpoint', async () => 
   assert.deepEqual(await response.json(), { ok: true, service: 'guardian-license-api' });
 });
 
+test('Neon Function fails administrator authentication closed when the server token is absent', async () => {
+  const response = await handler.fetch(new Request('https://guardian.example/v1/admin/auth/verify'));
+  assert.equal(response.status, 503);
+});
+
 test('Neon Function fails readiness closed until database and signing secrets exist', async () => {
   const response = await handler.fetch(new Request('https://guardian.example/ready'));
   assert.equal(response.status, 503);
