@@ -909,6 +909,35 @@ echo "Single home protection control and all five bottom-navigation destinations
 # Exercise a real Activity recreation in landscape while unsaved user-rule text
 # is present. The tab and draft must survive rotation without saving to prefs.
 echo "Verifying filter-screen and unsaved rule state survive device rotation."
+ensure_visible_rule_editor_element() {
+  local wanted="$1" kind="$2" attempt xml coordinates center_x start_y end_y
+  for attempt in $(seq 1 12); do
+    xml="$(dump_ui_hierarchy /sdcard/guardian-rule-editor-visibility.xml)"
+    if python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+wanted,kind=sys.argv[1:3]
+for node in root.iter("node"):
+    if (node.attrib.get("text","").strip()==wanted
+        and node.attrib.get("visible-to-user","true")=="true"
+        and (kind!="button" or (node.attrib.get("clickable")=="true" and node.attrib.get("enabled")=="true"))):
+        raise SystemExit(0)
+raise SystemExit(1)' "$wanted" "$kind" <<<"$xml"; then
+      return 0
+    fi
+    if ! coordinates="$(resolve_scroll_view_swipe "$xml" up)"; then
+      echo "Could not calculate a safe ScrollView swipe while locating rule-editor element: $wanted ($kind)."
+      echo "$xml"
+      return 1
+    fi
+    read -r center_x start_y end_y <<<"$coordinates"
+    echo "Scrolling to rule-editor element '$wanted' (attempt $attempt/12; x=$center_x y=$start_y->$end_y)."
+    adb_cmd shell input swipe "$center_x" "$start_y" "$center_x" "$end_y" 450
+    sleep 0.4
+  done
+  echo "Rule-editor element did not enter the visible viewport: $wanted ($kind)"
+  dump_ui_hierarchy /sdcard/guardian-rule-editor-visibility.xml
+  return 1
+}
 open_settings_menu_item "필터 관리"
 # The profile/source card can be taller than the viewport; scroll until the
 # inline editor's collapsed Edit control is actually visible before asserting.
@@ -940,15 +969,20 @@ if any(node.attrib.get("text","").strip() in {"차단 도메인","허용 도메�
   echo "Verifying full filter-rule editor expands inline and collapses."
   tap_text "편집"
   sleep 1
+  # UIAutomator omits off-screen descendants. Scroll each editor section into
+  # the viewport before asserting it exists; do not treat clipping as absence.
+  ensure_visible_rule_editor_element "차단 도메인" text
+  ensure_visible_rule_editor_element "허용 도메인" text
+  ensure_visible_rule_editor_element "규칙 저장 및 적용" button
+  ensure_visible_rule_editor_element "접기" button
   rules_expanded_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-expanded.xml)"
   python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
-all_text={node.attrib.get("text","").strip() for node in root.iter("node")}
-if not {"차단 도메인","허용 도메인","규칙 저장 및 적용"}.issubset(all_text):
-    raise SystemExit("Expanded full filter editor is missing block/allow rules or save action.")
-if not any(node.attrib.get("text","").strip()=="접기" and node.attrib.get("clickable")=="true"
+if not any(node.attrib.get("text","").strip()=="접기"
+           and node.attrib.get("clickable")=="true"
+           and node.attrib.get("visible-to-user","true")=="true"
            for node in root.iter("node")):
-    raise SystemExit("Expanded editor did not expose the collapse action.")' <<<"$rules_expanded_xml"
+    raise SystemExit("Expanded editor did not expose the visible collapse action.")' <<<"$rules_expanded_xml"
   tap_text "접기"
   sleep 1
   rules_recollapsed_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-recollapsed.xml)"
