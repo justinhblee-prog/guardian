@@ -892,9 +892,21 @@ controls=[node.attrib.get("text","").strip() for node in nodes
     and node.attrib.get("clickable")=="true"]
 if len(controls)!=1:
     raise SystemExit("Home must expose exactly one protection control; found "+repr(controls))
-# This phase runs against the published predecessor APK 0.7.45-dev.
-# That build already contains the five-destination navigation redesign.
-expected={"홈","보호","활동","Premium","전체 메뉴"}
+previous_navigation_layout="$(python3 scripts/android_navigation_compat.py navigation <<<"$home_navigation_xml")"
+case "$previous_navigation_layout" in
+  redesigned) previous_navigation_labels=("보호" "앱 제외" "활동" "설정") ;;
+  legacy:Premium) previous_navigation_labels=("보호" "활동" "Premium" "전체 메뉴") ;;
+  legacy:프리미엄) previous_navigation_labels=("보호" "활동" "프리미엄" "전체 메뉴") ;;
+  *)
+    echo "Unsupported previous APK navigation layout: $previous_navigation_layout"
+    exit 1
+    ;;
+esac
+previous_navigation_labels_csv="$(IFS=,; echo "${previous_navigation_labels[*]}")"
+python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+nodes=list(root.iter("node"))
+expected={"홈", *sys.argv[1].split(",")}
 actual={node.attrib.get("content-desc") for node in nodes
         if node.attrib.get("class")=="android.widget.LinearLayout"
         and node.attrib.get("clickable")=="true"}
@@ -902,8 +914,8 @@ if not expected.issubset(actual):
     raise SystemExit("Previous-version bottom navigation is missing destinations: "+repr(sorted(expected-actual)))
 if not any(node.attrib.get("content-desc")=="홈" and node.attrib.get("selected")=="true"
            for node in nodes):
-    raise SystemExit("Home is not the selected bottom-navigation destination.")' <<<"$home_navigation_xml"
-for navigation_label in "보호" "활동" "Premium" "전체 메뉴"; do
+    raise SystemExit("Home is not the selected bottom-navigation destination.")' "$previous_navigation_labels_csv" <<<"$home_navigation_xml"
+for navigation_label in "${previous_navigation_labels[@]}"; do
   tap_content_description "$navigation_label"
   sleep 1
   navigation_xml="$(dump_ui_hierarchy /sdcard/guardian-navigation.xml)"
