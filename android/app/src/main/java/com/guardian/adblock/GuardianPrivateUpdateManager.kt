@@ -21,10 +21,30 @@ internal data class GuardianPrivateUpdate(
     val notes: String
 )
 
+private const val GUARDIAN_PRIVATE_STORAGE_HOST = "br-shiny-mountain-bi4ia7g2.storage.c-5.ap-southeast-1.aws.neon.tech"
+private const val GUARDIAN_PRIVATE_STORAGE_BUCKET_PATH = "/guardian-private-updates/android/"
+
+internal fun isGuardianPrivateStorageUrl(address: String): Boolean = runCatching {
+    val uri = java.net.URI(address)
+    uri.scheme.equals("https", true) &&
+        uri.host.equals(GUARDIAN_PRIVATE_STORAGE_HOST, true) &&
+        (uri.port == -1 || uri.port == 443) &&
+        uri.rawPath.startsWith(GUARDIAN_PRIVATE_STORAGE_BUCKET_PATH) &&
+        !uri.rawQuery.isNullOrBlank() &&
+        uri.rawUserInfo == null && uri.rawFragment == null
+}.getOrDefault(false)
+
+internal fun isValidPrivateUpdateVersionName(channel: String, versionName: String): Boolean {
+    val pattern = when (channel) {
+        "beta" -> Regex("^[0-9]+\\.[0-9]+\\.[0-9]+-beta(?:\\.[0-9]+)?$")
+        "dev" -> Regex("^[0-9]+\\.[0-9]+\\.[0-9]+-dev$")
+        else -> return false
+    }
+    return pattern.matches(versionName)
+}
+
 internal object GuardianPrivateUpdateManager {
     private const val PACKAGE_NAME = "com.guardian.adblock"
-    private const val STORAGE_HOST = "br-shiny-mountain-bi4ia7g2.storage.c-5.ap-southeast-1.aws.neon.tech"
-    private const val STORAGE_BUCKET_PATH = "/guardian-private-updates/android/"
     private const val MAX_APK_BYTES = 100L * 1024L * 1024L
 
     fun checkForUpdate(context: Context, channel: String, onProgress: ((String) -> Unit)? = null): GuardianPrivateUpdate? {
@@ -45,22 +65,19 @@ internal object GuardianPrivateUpdateManager {
         require(update.optInt("minSupportedVersionCode", 1) <= BuildConfig.VERSION_CODE) {
             "이 업데이트는 현재 설치 버전에서 바로 적용할 수 없습니다."
         }
-        val versionPattern = if (channel == "beta") {
-            Regex("^[0-9]+\\.[0-9]+\\.[0-9]+-beta(?:\\.[0-9]+)?$")
-        } else {
-            Regex("^[0-9]+\\.[0-9]+\\.[0-9]+-dev$")
+        require(isValidPrivateUpdateVersionName(channel, versionName)) {
+            "업데이트 버전 이름과 채널이 일치하지 않습니다."
         }
-        require(versionPattern.matches(versionName)) { "업데이트 버전 이름과 채널이 일치하지 않습니다." }
         require(sha256.matches(Regex("^[a-f0-9]{64}$")) && signer.matches(Regex("^[a-f0-9]{64}$"))) {
             "업데이트 무결성 정보가 올바르지 않습니다."
         }
         require(size in 1..MAX_APK_BYTES) { "업데이트 APK 크기가 허용 범위를 벗어났습니다." }
-        require(isPrivateStorageUrl(apkUrl)) { "APK 다운로드 주소가 Guardian 비공개 저장소가 아닙니다." }
+        require(isGuardianPrivateStorageUrl(apkUrl)) { "APK 다운로드 주소가 Guardian 비공개 저장소가 아닙니다." }
         return GuardianPrivateUpdate(channel, versionName, versionCode, sha256, signer, size, apkUrl, update.optString("releaseNotes").take(4000))
     }
 
     fun download(context: Context, update: GuardianPrivateUpdate, onProgress: ((String) -> Unit)? = null): File {
-        require(isPrivateStorageUrl(update.apkUrl)) { "APK 다운로드 주소가 Guardian 비공개 저장소가 아닙니다." }
+        require(isGuardianPrivateStorageUrl(update.apkUrl)) { "APK 다운로드 주소가 Guardian 비공개 저장소가 아닙니다." }
         require(update.signerSha256 == installedSignerSha256(context)) {
             "업데이트 서명 인증서가 현재 설치된 앱과 다릅니다. 설치를 중단했습니다."
         }
@@ -75,7 +92,7 @@ internal object GuardianPrivateUpdateManager {
         }
         try {
             connection.connect()
-            check(isPrivateStorageUrl(connection.url.toString())) { "APK 다운로드가 허용되지 않은 서버로 이동했습니다." }
+            check(isGuardianPrivateStorageUrl(connection.url.toString())) { "APK 다운로드가 허용되지 않은 서버로 이동했습니다." }
             check(connection.responseCode in 200..299) { "비공개 APK 다운로드 실패: HTTP ${connection.responseCode}" }
             val expectedLength = connection.contentLengthLong
             check(expectedLength == update.sizeBytes && expectedLength in 1..MAX_APK_BYTES) {
@@ -147,16 +164,6 @@ internal object GuardianPrivateUpdateManager {
         val cert = signatures.firstOrNull()?.toByteArray() ?: error("현재 설치된 앱의 서명 인증서가 없습니다.")
         return MessageDigest.getInstance("SHA-256").digest(cert).joinToString("") { "%02x".format(it) }
     }
-
-    private fun isPrivateStorageUrl(address: String): Boolean = runCatching {
-        val uri = java.net.URI(address)
-        uri.scheme.equals("https", true) &&
-            uri.host.equals(STORAGE_HOST, true) &&
-            (uri.port == -1 || uri.port == 443) &&
-            uri.rawPath.startsWith(STORAGE_BUCKET_PATH) &&
-            !uri.rawQuery.isNullOrBlank() &&
-            uri.rawUserInfo == null && uri.rawFragment == null
-    }.getOrDefault(false)
 
     private fun request(context: Context, path: String, token: String): JSONObject {
         val base = LicenseApiClient.configuredBaseUrl(context).trimEnd('/')
