@@ -951,18 +951,38 @@ controls=[node.attrib.get("text","").strip() for node in nodes
     and node.attrib.get("clickable")=="true"]
 if len(controls)!=1:
     raise SystemExit("Home must expose exactly one protection control; found "+repr(controls))
-# This phase runs against the published predecessor APK 0.7.45-dev.
-# That build already contains the five-destination navigation redesign.
-expected={"홈","보호","활동","Premium","전체 메뉴"}
+# The published predecessor has changed its navigation model over time.
+# Resolve the complete five-destination set from the live accessibility tree:
+# 0.7.45 used Premium + All Menu, while 0.7.48 uses App Exclusions + Settings.
+navigation_model="$(python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+nodes=list(root.iter("node"))
 actual={node.attrib.get("content-desc") for node in nodes
         if node.attrib.get("class")=="android.widget.LinearLayout"
         and node.attrib.get("clickable")=="true"}
-if not expected.issubset(actual):
-    raise SystemExit("Previous-version bottom navigation is missing destinations: "+repr(sorted(expected-actual)))
+models=[
+    ["홈","보호","활동","Premium","전체 메뉴"],
+    ["홈","보호","앱 제외","활동","설정"],
+]
+for labels in models:
+    if set(labels).issubset(actual):
+        print("|".join(labels))
+        break
+else:
+    raise SystemExit("Published predecessor bottom navigation does not match a supported five-destination model: "+repr(sorted(actual)))' <<<"$home_navigation_xml")"
+IFS='|' read -r -a navigation_destinations <<<"$navigation_model"
+if [[ "${#navigation_destinations[@]}" -ne 5 ]]; then
+  echo "Expected exactly five resolved navigation destinations; got: $navigation_model"
+  exit 1
+fi
+if ! python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
 if not any(node.attrib.get("content-desc")=="홈" and node.attrib.get("selected")=="true"
-           for node in nodes):
-    raise SystemExit("Home is not the selected bottom-navigation destination.")' <<<"$home_navigation_xml"
-for navigation_label in "보호" "활동" "Premium" "전체 메뉴"; do
+           for node in root.iter("node")):
+    raise SystemExit("Home is not the selected bottom-navigation destination.")' <<<"$home_navigation_xml"; then
+  exit 1
+fi
+for navigation_label in "${navigation_destinations[@]:1}"; do
   tap_content_description "$navigation_label"
   sleep 1
   navigation_xml="$(dump_ui_hierarchy /sdcard/guardian-navigation.xml)"
@@ -979,7 +999,7 @@ if not any(node.attrib.get("content-desc")==sys.argv[1]
   fi
 done
 tap_content_description "홈"
-echo "Single home protection control and all five bottom-navigation destinations passed."
+echo "Single home protection control and all five resolved bottom-navigation destinations passed: $navigation_model."
 
 
 
