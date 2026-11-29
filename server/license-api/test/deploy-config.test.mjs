@@ -34,9 +34,9 @@ test('Neon deployment guard reads the explicit Android-pinned license key and AP
   assert.match(deployScript, /Boolean\(lookupSecret\) !== Boolean\(rawPrivateKey\)/);
   assert.ok(deployScript.includes('ready/updates'));
   const neonConfig = await readFile(new URL('../neon.ts', import.meta.url), 'utf8');
-  assert.ok(neonConfig.includes('GUARDIAN_LICENSE_LOOKUP_SECRET: { value: process.env.GUARDIAN_LICENSE_LOOKUP_SECRET, required: false }'));
-  assert.ok(neonConfig.includes('GUARDIAN_LICENSE_PRIVATE_KEY: { value: process.env.GUARDIAN_LICENSE_PRIVATE_KEY, required: false }'));
-  assert.ok(neonConfig.includes('GUARDIAN_LICENSE_PUBLIC_KEY: { value: process.env.GUARDIAN_LICENSE_PUBLIC_KEY, required: false }'));
+  assert.ok(neonConfig.includes("GUARDIAN_LICENSE_LOOKUP_SECRET: { value: process.env.GUARDIAN_LICENSE_LOOKUP_SECRET, required: false, onUndefined: 'skip' }"));
+  assert.ok(neonConfig.includes("GUARDIAN_LICENSE_PRIVATE_KEY: { value: process.env.GUARDIAN_LICENSE_PRIVATE_KEY, required: false, onUndefined: 'skip' }"));
+  assert.ok(neonConfig.includes("GUARDIAN_LICENSE_PUBLIC_KEY: { value: process.env.GUARDIAN_LICENSE_PUBLIC_KEY, required: false, onUndefined: 'skip' }"));
   assert.ok(neonConfig.includes('GOOGLE_PLAY_PRODUCT_IDS: { value: process.env.GOOGLE_PLAY_PRODUCT_IDS, required: false, onUndefined: \'skip\' }'));
   assert.ok(neonConfig.includes('GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: { value: process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON, required: false, onUndefined: \'skip\' }'));
   assert.ok(neonConfig.includes('GOOGLE_PLAY_RTDN_AUDIENCE: { value: process.env.GOOGLE_PLAY_RTDN_AUDIENCE, required: false, onUndefined: \'skip\' }'));
