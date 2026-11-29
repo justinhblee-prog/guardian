@@ -12,7 +12,6 @@ import java.net.URL
 import java.security.KeyStore
 import java.security.MessageDigest
 import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
@@ -30,7 +29,10 @@ internal object GuardianUpdateAdminCredential {
     }
 
     fun load(context: Context): String? {
-        GuardianAdminSessionStore.read(context)?.let { return it }
+        GuardianAdminSessionStore.read(context)?.let {
+            clearLegacy(context)
+            return it
+        }
         val legacy = loadLegacy(context) ?: return null
         return runCatching {
             GuardianAdminSessionStore.save(context, legacy)
