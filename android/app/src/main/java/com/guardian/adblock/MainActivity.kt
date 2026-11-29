@@ -1710,8 +1710,59 @@ class MainActivity : Activity() {
             }.withTop(8))
         }
 
+        body.addView(card(panel, 16).apply {
+            setPadding(dp(15), dp(15), dp(15), dp(15))
+            addView(text("DNS 보호 리포트", 15f, white, true))
+            addView(text(
+                "기기에 저장된 누적 DNS 카운터로 보호 현황을 요약합니다. 방문 기록이나 외부 전송은 포함하지 않습니다.",
+                11f, muted, false
+            ).withTop(6))
+            val dnsPrefs = getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE)
+            val recentSummary = DnsActivitySummary.recentBlockedDomains(
+                dnsPrefs.getString(GuardianVpnService.KEY_DNS_RECENT, null)
+            )
+            addView(text("최근 차단 도메인", 12f, accent, true).withTop(12))
+            addView(text(recentSummary, 11f, white, false).withTop(5))
+            addView(Button(this@MainActivity).apply {
+                text = "상세 리포트 보기"
+                isAllCaps = false
+                setTextColor(bg)
+                typeface = Typeface.DEFAULT_BOLD
+                background = shape(accent, 12)
+                setOnClickListener {
+                    val report = PremiumReportBuilder.build(
+                        PremiumReportSnapshot(
+                            totalQueries = dnsPrefs.getLong(GuardianVpnService.KEY_DNS_QUERIES, 0L),
+                            blockedQueries = dnsPrefs.getLong(GuardianVpnService.KEY_DNS_BLOCKED, 0L),
+                            forwardedQueries = dnsPrefs.getLong(GuardianVpnService.KEY_DNS_FORWARDED, 0L),
+                            failedQueries = dnsPrefs.getLong(GuardianVpnService.KEY_DNS_FAILED, 0L),
+                            adBlocked = dnsPrefs.getLong(GuardianVpnService.KEY_DNS_AD_BLOCKED, 0L),
+                            trackerBlocked = dnsPrefs.getLong(GuardianVpnService.KEY_DNS_TRACKER_BLOCKED, 0L),
+                            otherBlocked = dnsPrefs.getLong(GuardianVpnService.KEY_DNS_OTHER_BLOCKED, 0L),
+                            protectionActive = dnsPrefs.getBoolean(GuardianVpnService.KEY_ACTIVE, false)
+                        ),
+                        System.currentTimeMillis()
+                    )
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Guardian Premium · DNS 리포트")
+                        .setMessage(report)
+                        .setNegativeButton("닫기", null)
+                        .setPositiveButton("리포트 복사") { _, _ ->
+                            val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Guardian DNS report", report))
+                            Toast.makeText(this@MainActivity, "리포트를 클립보드에 복사했습니다.", Toast.LENGTH_SHORT).show()
+                        }
+                        .show()
+                        .apply {
+                            getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(accent)
+                            getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(muted)
+                        }
+                }
+            }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(12) })
+        }.withTop(14))
+
         body.addView(text(
-            "개발 미리보기는 UI와 기능 구성을 검토하기 위한 모드입니다. 실제 보안 동작은 각 기능의 엔진 구현과 테스트가 끝난 뒤에만 활성 상태로 표시합니다. 정식 배포 빌드에서는 서버 서명 라이선스로 이용 권한을 판정합니다.",
+            "리포트는 현재 기기에 저장된 DNS 누적 카운터만 사용합니다. 최근 차단 도메인 요약은 활동 화면의 제한된 최근 기록 범위에 한정됩니다.",
             10f, muted, false
         ).withTop(14))
     }
