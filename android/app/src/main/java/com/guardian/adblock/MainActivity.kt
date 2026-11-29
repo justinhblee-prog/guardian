@@ -1611,8 +1611,8 @@ class MainActivity : Activity() {
                     }
             }
         body.addView(text(
-            if (adminUnlocked) "안정 채널은 모든 사용자에게 제공되며, 베타·개발 채널은 관리자 인증이 완료된 이 기기에서만 표시됩니다."
-            else "안정 채널만 표시됩니다. 베타·개발 업데이트는 관리자 인증을 완료한 기기에서만 선택할 수 있습니다.",
+            if (adminUnlocked) "안정 채널은 모든 사용자에게 제공되며, 베타·개발 채널은 라이선스 관리자와 공통인 관리자 토큰으로 인증한 이 기기에서만 표시됩니다."
+            else "안정 채널만 표시됩니다. 라이선스 관리자와 같은 관리자 API 토큰으로 한 번 인증하면 베타·개발 업데이트도 이 기기에서 선택할 수 있습니다.",
             12f, accent, false
         ).withTop(9))
 
@@ -1653,7 +1653,7 @@ class MainActivity : Activity() {
             background = shape(accent, 12)
         }
         val adminButton = Button(this).apply {
-            text = if (adminUnlocked) "관리자 채널 인증 해제" else "관리자 채널 인증"
+            text = if (adminUnlocked) "공통 관리자 인증 해제" else "공통 관리자 인증"
             isAllCaps = false
             setTextColor(white)
             background = shape(panel2, 12)
@@ -1661,20 +1661,20 @@ class MainActivity : Activity() {
                 if (GuardianUpdateAdminCredential.load(this@MainActivity) != null) {
                     GuardianUpdateAdminCredential.clear(this@MainActivity)
                     channelSpinner.adapter = channelAdapter(listOf("안정 (Stable)"))
-                    text = "관리자 채널 인증"
+                    text = "공통 관리자 인증"
                     checkButton.isEnabled = developmentBuild || stableUpdaterEnabled
-                    feedback.text = "관리자 인증이 이 기기에서 해제되었습니다. 안정 채널만 표시됩니다."
+                    feedback.text = "공통 관리자 인증이 해제되었습니다. 라이선스 관리자와 Beta/Dev 업데이트 인증도 함께 해제되었습니다."
                 } else {
                     val tokenInput = EditText(this@MainActivity).apply {
-                        hint = "관리자 인증 토큰"
+                        hint = "공통 관리자 API 토큰"
                         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
                         maxLines = 1
                     }
                     AlertDialog.Builder(this@MainActivity)
-                        .setTitle("관리자 채널 인증")
+                        .setTitle("공통 관리자 인증")
                         .setMessage(
-                            "운영 Windows PC의 %LOCALAPPDATA%\\Guardian\\license-api\\.env 파일에서 GUARDIAN_ADMIN_TOKEN 값을 확인해 입력하세요. " +
-                                "토큰은 Android Keystore로 암호화해 이 기기에 저장하며 APK나 앱 소스에는 포함하지 않습니다. 토큰을 채팅이나 공개 메시지로 보내지 마세요."
+                            "라이선스 관리자와 비공개 Beta/Dev 업데이트 채널이 같은 GUARDIAN_ADMIN_TOKEN을 사용합니다. 서버 운영자가 안전한 경로로 전달한 공통 관리자 API 토큰을 입력하세요. " +
+                                "한 번 인증하면 Android Keystore로 암호화해 이 기기에 저장되고 두 기능에서 함께 사용됩니다. 토큰을 채팅이나 공개 메시지로 보내지 마세요."
                         )
                         .setView(tokenInput)
                         .setNegativeButton("취소", null)
@@ -1694,7 +1694,7 @@ class MainActivity : Activity() {
                                             )
                                             text = "관리자 채널 인증 해제"
                                             checkButton.isEnabled = true
-                                            feedback.text = "관리자 인증 완료 · 이 기기에서 베타·개발 채널을 선택할 수 있습니다."
+                                            feedback.text = "공통 관리자 인증 완료 · 라이선스 관리와 비공개 Beta/Dev 업데이트를 모두 사용할 수 있습니다."
                                             isEnabled = true
                                         }
                                     } catch (error: Exception) {
@@ -2631,7 +2631,7 @@ class MainActivity : Activity() {
     private fun buildAdmin(body: LinearLayout) {
         body.addView(text("관리자 인증", 25f, white, true))
         body.addView(text(
-            "관리자 API 비밀키는 앱에서 만들 수 없습니다. 서버 운영자가 안전한 경로로 전달한 GUARDIAN_ADMIN_TOKEN을 입력하세요. 고객용 라이선스 키와 다릅니다. 인증 후 Guardian Pro 라이선스를 발급·정지하고 기기를 관리할 수 있으며, 토큰은 Android Keystore로 암호화해 이 기기에만 저장합니다.",
+            "관리자 API 비밀키는 앱에서 만들 수 없습니다. 서버 운영자가 안전한 경로로 전달한 GUARDIAN_ADMIN_TOKEN을 입력하세요. 이 토큰은 라이선스 발급·정지와 비공개 Beta/Dev 업데이트 채널에서 공통으로 사용합니다. 어느 화면에서 한 번 인증하면 Android Keystore로 암호화해 이 기기에 저장되어 다른 관리자 기능에서도 재사용됩니다. 고객용 라이선스 키와는 다릅니다.",
             12f, muted, false
         ).withTop(6))
 
@@ -2865,7 +2865,7 @@ class MainActivity : Activity() {
             setTextColor(white)
             background = shape(panel2, 11)
             setOnClickListener {
-                GuardianAdminSessionStore.clear(this@MainActivity)
+                GuardianAdminSessionStore.clearAll(this@MainActivity)
                 Toast.makeText(this@MainActivity, "관리자 인증을 종료했습니다.", Toast.LENGTH_SHORT).show()
                 showTab("admin")
             }
@@ -2935,7 +2935,7 @@ class MainActivity : Activity() {
                 }
             } catch (error: Exception) {
                 if (error is GuardianAdminApiException && error.statusCode in 401..403) {
-                    GuardianAdminSessionStore.clear(this)
+                    GuardianAdminSessionStore.clearAll(this)
                 }
                 runOnUiThread {
                     feedback?.text = "발급 내역 조회 실패: ${SafeFailureSummary.describe(error)}"
