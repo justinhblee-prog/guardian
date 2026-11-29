@@ -68,6 +68,9 @@ if ($ConfigureGitHubSecrets) {
 if (Test-Path $OutputDirectory) {
   if ((Get-ChildItem -Force $OutputDirectory | Measure-Object).Count -gt 0) { throw "Output directory is not empty. Refusing to overwrite or rotate an existing key." }
 } else { New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null }
+$identity = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
+& icacls.exe $OutputDirectory /inheritance:r /grant:r ($identity + ':(OI)(CI)F') '*S-1-5-18:(OI)(CI)F' | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Could not restrict signing key directory ACL." }
 $keytool = Find-Keytool
 $keystorePath = Join-Path $OutputDirectory "guardian-release.jks"
 $certificatePath = Join-Path $OutputDirectory "guardian-release-certificate.der"
@@ -96,9 +99,6 @@ try {
   Set-Content -NoNewline -Encoding ascii -Path $keyPasswordPath -Value $keyDpapi
   $metadata = [ordered]@{ alias=$alias; storePassword=$storeDpapi; keyPassword=$keyDpapi; createdUtc=[DateTime]::UtcNow.ToString("o") }
   $metadata | ConvertTo-Json | Set-Content -Encoding UTF8 -Path $metadataPath
-  $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
-  & icacls.exe $OutputDirectory /inheritance:r /grant:r ($identity + ':(OI)(CI)F') '*S-1-5-18:(OI)(CI)F' | Out-Null
-  if ($LASTEXITCODE -ne 0) { throw "Could not restrict signing key directory ACL." }
   $fingerprint = (& $keytool -printcert -file $certificatePath 2>&1 | Select-String "SHA256:" | Select-Object -First 1).ToString().Trim()
   Write-Host "Production signing key created locally; private key remains on this Windows account."
   Write-Host "Keystore: $keystorePath"; Write-Host "Public certificate: $certificatePath"; Write-Host "Certificate fingerprint: $fingerprint"
