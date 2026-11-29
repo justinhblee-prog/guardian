@@ -1403,7 +1403,7 @@ fi
 echo "Candidate Premium 7-day DNS trend and non-entitlement debug preview passed."
 
 echo "Verifying selectable Premium protection presets and persisted filter policy."
-scroll_to_text "보안 프로필 강화 보호 적용"
+ensure_exact_text_visible "강화 보호"
 tap_content_description "보안 프로필 강화 보호 적용"
 sleep 1
 profile_prefs="$(read_prefs)"
