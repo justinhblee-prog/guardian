@@ -648,7 +648,7 @@ if (!databaseUrl) {
   });
 
 
-  test('existing license databases can apply migrations 002 through 007 repeatedly', async () => {
+  test('existing license databases can apply migrations 002 through 008 repeatedly', async () => {
     await pool.query('DROP TABLE IF EXISTS google_play_rtdn_events; DROP TABLE IF EXISTS google_play_purchases; DROP TABLE IF EXISTS guardian_update_manifests; DROP TABLE IF EXISTS support_tickets; DROP TABLE IF EXISTS api_rate_limit_buckets;');
     for (const migrationPath of [
       new URL('../migrations/002_shared_rate_limit_buckets.sql', import.meta.url),
@@ -656,7 +656,8 @@ if (!databaseUrl) {
       new URL('../migrations/004_customers.sql', import.meta.url),
       new URL('../migrations/005_shared_guardian_product.sql', import.meta.url),
       new URL('../migrations/006_private_update_channels.sql', import.meta.url),
-      new URL('../migrations/007_google_play_billing.sql', import.meta.url)
+      new URL('../migrations/007_google_play_billing.sql', import.meta.url),
+      new URL('../migrations/008_perpetual_licenses.sql', import.meta.url)
     ]) {
       const sql = readFileSync(migrationPath, 'utf8');
       await pool.query(sql);
@@ -672,6 +673,10 @@ if (!databaseUrl) {
     assert.equal(tables.rows[0].play_purchases, 'google_play_purchases');
     assert.equal(tables.rows[0].play_rtdn, 'google_play_rtdn_events');
     assert.equal(tables.rows[0].shared_product, 'guardian-pro');
+    const expiryColumn = await pool.query(
+      "SELECT is_nullable FROM information_schema.columns WHERE table_schema='public' AND table_name='licenses' AND column_name='expires_at'"
+    );
+    assert.equal(expiryColumn.rows[0].is_nullable, 'YES');
   });
 
   test('Google Play verification issues one device-bound Pro entitlement and is idempotent for duplicate tokens', async () => {
