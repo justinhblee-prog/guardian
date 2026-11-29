@@ -54,6 +54,14 @@ def test_desktop_navigation_uses_approved_primary_and_settings_hierarchy():
     assert "messagebox.showerror(" not in source
 
 
+def test_admin_channel_auth_explains_local_token_source_without_exposing_secret():
+    root = Path(__file__).resolve().parents[1]
+    activity = (root / "android/app/src/main/java/com/guardian/adblock/MainActivity.kt").read_text(encoding="utf-8")
+    assert "%LOCALAPPDATA%" in activity
+    assert "GUARDIAN_ADMIN_TOKEN" in activity
+    assert "토큰을 채팅이나 공개 메시지로 보내지 마세요." in activity
+
+
 def test_premium_daily_dns_stats_are_recorded_and_rendered_without_domain_history():
     root = Path(__file__).resolve().parents[1]
     service = (root / "android/app/src/main/java/com/guardian/adblock/GuardianVpnService.kt").read_text(encoding="utf-8")
