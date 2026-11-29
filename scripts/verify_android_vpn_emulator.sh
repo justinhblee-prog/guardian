@@ -1557,7 +1557,7 @@ texts={node.attrib.get("text","") for node in nodes}
 selected_settings=any(node.attrib.get("content-desc")=="설정"
                       and node.attrib.get("selected")=="true"
                       for node in nodes)
-required_settings = {"설정", "일반", "필터링", "PRO", "지원", "정보"}
+required_settings = {"설정", "일반", "필터링", "소스 삭제", "라이선스 및 프리미엄", "고객 지원", "정보"}
 missing_settings = required_settings - texts
 if missing_settings or not selected_settings:
     raise SystemExit("Guardian Settings landing page is missing agreed categories: " + repr(sorted(missing_settings)))' <<<"$settings_tab_xml"
