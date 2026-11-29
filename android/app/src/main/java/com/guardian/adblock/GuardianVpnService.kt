@@ -740,7 +740,7 @@ class GuardianVpnService : VpnService() {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         synchronized(DNS_STATS_LOCK) {
             prefs.edit()
-                .putLong(KEY_DNS_IGNORED, prefs.getLong(KEY_DNS_IGNORED, 0L) + 1L)
+                .putLong(KEY_DNS_IGNORED, PremiumDailyStatsStore.incrementCounter(prefs.getLong(KEY_DNS_IGNORED, 0L), true))
                 .putString(KEY_DNS_DIAGNOSTIC, reason)
                 .apply()
         }
@@ -755,17 +755,23 @@ class GuardianVpnService : VpnService() {
     private fun recordDnsActivity(domain: String, blocked: Boolean, forwarded: Boolean) {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         synchronized(DNS_STATS_LOCK) {
-            val queries = prefs.getLong(KEY_DNS_QUERIES, 0L) + 1L
-            val blockedCount = prefs.getLong(KEY_DNS_BLOCKED, 0L) + if (blocked) 1L else 0L
-            val forwardedCount = prefs.getLong(KEY_DNS_FORWARDED, 0L) + if (forwarded) 1L else 0L
-            val failedCount = prefs.getLong(KEY_DNS_FAILED, 0L) + if (!blocked && !forwarded) 1L else 0L
+            val queries = PremiumDailyStatsStore.incrementCounter(prefs.getLong(KEY_DNS_QUERIES, 0L), true)
+            val blockedCount = PremiumDailyStatsStore.incrementCounter(prefs.getLong(KEY_DNS_BLOCKED, 0L), blocked)
+            val forwardedCount = PremiumDailyStatsStore.incrementCounter(prefs.getLong(KEY_DNS_FORWARDED, 0L), forwarded)
+            val failedCount = PremiumDailyStatsStore.incrementCounter(prefs.getLong(KEY_DNS_FAILED, 0L), !blocked && !forwarded)
             val category = if (blocked) DomainFilter.classifyBlockedDomain(domain) else null
-            val adBlocked = prefs.getLong(KEY_DNS_AD_BLOCKED, 0L) +
-                if (category == DomainFilter.BlockCategory.AD) 1L else 0L
-            val trackerBlocked = prefs.getLong(KEY_DNS_TRACKER_BLOCKED, 0L) +
-                if (category == DomainFilter.BlockCategory.TRACKER) 1L else 0L
-            val otherBlocked = prefs.getLong(KEY_DNS_OTHER_BLOCKED, 0L) +
-                if (category == DomainFilter.BlockCategory.OTHER) 1L else 0L
+            val adBlocked = PremiumDailyStatsStore.incrementCounter(
+                prefs.getLong(KEY_DNS_AD_BLOCKED, 0L),
+                category == DomainFilter.BlockCategory.AD
+            )
+            val trackerBlocked = PremiumDailyStatsStore.incrementCounter(
+                prefs.getLong(KEY_DNS_TRACKER_BLOCKED, 0L),
+                category == DomainFilter.BlockCategory.TRACKER
+            )
+            val otherBlocked = PremiumDailyStatsStore.incrementCounter(
+                prefs.getLong(KEY_DNS_OTHER_BLOCKED, 0L),
+                category == DomainFilter.BlockCategory.OTHER
+            )
             val dailyDate = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.ROOT)
                 .format(java.util.Date())
             val dailyKey = PremiumDailyStatsStore.KEY_PREFIX + dailyDate
