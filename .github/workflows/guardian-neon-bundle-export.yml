@@ -78,9 +78,9 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -b temp-neon-bundle-export-4-20261129 HEAD
+          git checkout -b temp-neon-bundle-export-5-20261129 HEAD
           mkdir -p tmp
           cp "$RUNNER_TEMP/guardianapi.zip.b64" tmp/guardianapi.zip.b64
           git add tmp/guardianapi.zip.b64
           git commit -m "chore(temp): export verified Neon bundle for direct deployment"
-          git push origin HEAD:refs/heads/temp-neon-bundle-export-4-20261129
+          git push origin HEAD:refs/heads/temp-neon-bundle-export-5-20261129
