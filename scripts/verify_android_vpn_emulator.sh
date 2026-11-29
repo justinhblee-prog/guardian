@@ -548,7 +548,12 @@ for attempt in $(seq 1 8); do
 root=ET.fromstring(sys.stdin.read())
 visible={node.attrib.get("text","") for node in root.iter("node")
          if node.attrib.get("visible-to-user","true")=="true"}
-if "앱 코드 피싱 보호" in visible and "검사 엔진 연동 필요" in visible:
+if all(item in visible for item in (
+    "앱 코드 피싱 보호",
+    "검사 엔진 연동 필요",
+    "최근 7일 DNS 추이",
+    "개발 미리보기 · 실제 PRO 권한은 부여되지 않습니다."
+)):
     raise SystemExit(0)
 raise SystemExit(1)' <<<"$premium_features_xml"; then
     premium_features_visible=1
