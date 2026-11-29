@@ -291,7 +291,7 @@ jobs:
           manifest_path, apk_path, current_code = sys.argv[1:]
           manifest = json.loads(pathlib.Path(manifest_path).read_text(encoding="utf-8"))
           assert manifest.get("packageName") == "com.guardian.adblock", "Previous release package name mismatch."
-          assert int(manifest.get("versionCode", 0)) == 76, "The delivered baseline must be versionCode 77."
+          assert int(manifest.get("versionCode", 0)) == 77, "The delivered baseline must be versionCode 77."
           assert manifest.get("versionName") == "0.7.64-dev", "The delivered baseline must be Guardian 0.7.64-dev."
           assert int(manifest.get("versionCode", 0)) < int(current_code), "Current APK must be newer than the delivered baseline."
           assert manifest.get("signerSha256") == "edaeecc9e4a27e64f07d92643fb85140725083abed553f912a0dee0387fbd82c", "Previous APK has an unexpected signer."
@@ -306,7 +306,7 @@ jobs:
 
           # Independently inspect APK metadata and signing certificate.
           BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$PREVIOUS_APK")"
-          echo "$BADGING" | grep -F "package: name='com.guardian.adblock' versionCode='76' versionName='0.7.64-dev'"
+          echo "$BADGING" | grep -F "package: name='com.guardian.adblock' versionCode='77' versionName='0.7.64-dev'"
           ACTUAL_SIGNER="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$PREVIOUS_APK" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1 | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
           test "$ACTUAL_SIGNER" = "edaeecc9e4a27e64f07d92643fb85140725083abed553f912a0dee0387fbd82c"
           echo "Owner-delivered predecessor APK package, version and signer independently verified."
