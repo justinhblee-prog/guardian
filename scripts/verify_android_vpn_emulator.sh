@@ -1342,6 +1342,19 @@ run_premium_network_profile_e2e() (
     read_prefs
     exit 1
   fi
+  # After opt-out, changing the network classification must not change the last selected profile.
+  set_wifi_metered_state true
+  sleep 2
+  set_wifi_metered_state false
+  sleep 3
+  prefs="$(read_prefs)"
+  if ! grep -Fq 'name="filter_profile">adguard</string>' <<<"$prefs" ||
+     ! grep -Fq 'name="premium_profile_automation_last_network_class">unmetered</string>' <<<"$prefs"; then
+    echo "Disabled Premium automation still changed the selected profile after a network transition."
+    read_prefs
+    exit 1
+  fi
+  echo "Disabled Premium automation remained opted out across a metered/unmetered network transition."
   echo "Live metered/unmetered Premium profile automation, cache refresh, baseline security protection, and opt-out passed."
 )
 
