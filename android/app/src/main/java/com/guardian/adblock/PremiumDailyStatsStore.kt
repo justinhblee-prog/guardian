@@ -30,6 +30,24 @@ internal object PremiumDailyStatsStore {
         stats.ads, stats.trackers, stats.other
     ).joinToString("|")
 
+    private fun increment(value: Long, shouldIncrement: Boolean): Long =
+        if (shouldIncrement && value < Long.MAX_VALUE) value + 1 else value
+
+    private fun isValidDateKey(value: String): Boolean {
+        if (value.length != 8 || !value.all(Char::isDigit)) return false
+        val year = value.substring(0, 4).toIntOrNull() ?: return false
+        val month = value.substring(4, 6).toIntOrNull() ?: return false
+        val day = value.substring(6, 8).toIntOrNull() ?: return false
+        if (year !in 1..9999 || month !in 1..12) return false
+        val leap = year % 400 == 0 || (year % 4 == 0 && year % 100 != 0)
+        val daysInMonth = when (month) {
+            2 -> if (leap) 29 else 28
+            4, 6, 9, 11 -> 30
+            else -> 31
+        }
+        return day in 1..daysInMonth
+    }
+
     fun record(
         current: PremiumDailyDnsStats,
         blocked: Boolean,
@@ -46,13 +64,13 @@ internal object PremiumDailyStatsStore {
             other = current.other.coerceAtLeast(0L)
         )
         return safe.copy(
-            queries = safe.queries + 1,
-            blocked = safe.blocked + if (blocked) 1 else 0,
-            forwarded = safe.forwarded + if (forwarded) 1 else 0,
-            failed = safe.failed + if (!blocked && !forwarded) 1 else 0,
-            ads = safe.ads + if (blocked && category == "AD") 1 else 0,
-            trackers = safe.trackers + if (blocked && category == "TRACKER") 1 else 0,
-            other = safe.other + if (blocked && category == "OTHER") 1 else 0
+            queries = increment(safe.queries, true),
+            blocked = increment(safe.blocked, blocked),
+            forwarded = increment(safe.forwarded, forwarded),
+            failed = increment(safe.failed, !blocked && !forwarded),
+            ads = increment(safe.ads, blocked && category == "AD"),
+            trackers = increment(safe.trackers, blocked && category == "TRACKER"),
+            other = increment(safe.other, blocked && category == "OTHER")
         )
     }
 
@@ -60,7 +78,7 @@ internal object PremiumDailyStatsStore {
     fun recentTrend(entries: Map<String, PremiumDailyDnsStats>, limit: Int = 7): String {
         if (limit <= 0) return ""
         val valid = entries.entries
-            .filter { it.key.length == 8 && it.key.all(Char::isDigit) }
+            .filter { isValidDateKey(it.key) }
             .sortedByDescending { it.key }
             .take(limit)
         if (valid.isEmpty()) return "일별 통계가 아직 없습니다. DNS 질의가 기록되면 여기에 표시됩니다."
