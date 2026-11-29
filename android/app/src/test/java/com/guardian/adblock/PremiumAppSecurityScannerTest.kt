@@ -68,10 +68,10 @@ class PremiumAppSecurityScannerTest {
         assertEquals(PremiumAppRiskLevel.REVIEW, result?.level)
     }
 
-    @Test fun aSingleSensitivePermissionNeverProducesHighSignalByItself() {
+    @Test fun aSingleSensitivePermissionAloneIsNotFlagged() {
         val result = PremiumAppSecurityScanner.analyze(input(
             permissions = setOf("android.permission.REQUEST_INSTALL_PACKAGES")
         ))
-        assertEquals(PremiumAppRiskLevel.REVIEW, result?.level)
+        assertNull(result)
     }
 }
