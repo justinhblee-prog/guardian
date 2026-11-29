@@ -48,7 +48,7 @@ def resolve_premium_category(hierarchy: str) -> str:
         label = node.attrib.get("text", "").strip()
         if label not in candidates or node.attrib.get("visible-to-user", "true") != "true":
             continue
-        parent = parents.get(node)
+        parent = node
         while parent is not None:
             if (parent.attrib.get("visible-to-user", "true") == "true"
                 and parent.attrib.get("enabled", "true") == "true"
