@@ -65,9 +65,18 @@ if ($ConfigureGitHubSecrets) {
   }
   return
 }
-if (Test-Path $OutputDirectory) {
-  if ((Get-ChildItem -Force $OutputDirectory | Measure-Object).Count -gt 0) { throw "Output directory is not empty. Refusing to overwrite or rotate an existing key." }
-} else { New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null }
+$managedKeyFiles = @(
+  "guardian-release.jks",
+  "guardian-release-certificate.der",
+  "owner-protected-secrets.json",
+  "guardian-release-store-password.dpapi",
+  "guardian-release-key-password.dpapi"
+) | ForEach-Object { Join-Path $OutputDirectory $_ }
+$existingManagedFiles = @($managedKeyFiles | Where-Object { Test-Path $_ })
+if ($existingManagedFiles.Count -gt 0) {
+  throw "Existing Guardian release key material was found. Refusing to overwrite or rotate an existing key."
+}
+if (-not (Test-Path $OutputDirectory)) { New-Item -ItemType Directory -Path $OutputDirectory -Force | Out-Null }
 $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
 & icacls.exe $OutputDirectory /inheritance:r /grant:r ($identity + ':(OI)(CI)F') '*S-1-5-18:(OI)(CI)F' | Out-Null
 if ($LASTEXITCODE -ne 0) { throw "Could not restrict signing key directory ACL." }
