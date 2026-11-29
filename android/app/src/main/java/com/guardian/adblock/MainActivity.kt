@@ -478,6 +478,19 @@ class MainActivity : Activity() {
         val lastAttempt = prefs.getLong("protection_ui_restore_retry_at", 0L)
         if (now - lastAttempt < 15_000L) return
 
+        // Do not silently resume the VPN after an app update until the user has
+        // accepted Guardian's separate, versioned DNS-data disclosure.
+        if (!prefs.getBoolean(GuardianVpnService.KEY_VPN_DATA_DISCLOSURE_ACCEPTED, false)) {
+            prefs.edit()
+                .putBoolean(GuardianVpnService.KEY_RECOVERY_PENDING, false)
+                .putString(
+                    GuardianVpnService.KEY_STATUS,
+                    "DNS 보호 데이터 안내에 동의한 뒤 보호를 다시 연결할 수 있습니다."
+                )
+                .commit()
+            return
+        }
+
         // A boot receiver cannot display Android's VPN consent UI. If Android
         // revoked Guardian's prepared-VPN grant, request consent when the user
         // next opens the app instead of repeatedly starting a service that
@@ -2153,6 +2166,33 @@ class MainActivity : Activity() {
             showTab("license-activation")
             return
         }
+        val prefs = getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE)
+        if (!prefs.getBoolean(KEY_APP_SECURITY_SCAN_DISCLOSURE_ACCEPTED, false)) {
+            AlertDialog.Builder(this)
+                .setTitle("설치 앱 보안 점검 데이터 안내")
+                .setMessage(
+                    "점검을 시작하면 Guardian이 설치된 사용자 앱의 앱 이름·패키지명, 요청 권한, 대상 Android 버전, 설치 출처와 서명 인증서 메타데이터를 읽어 기기 안에서 분석합니다.\n\n" +
+                        "이 정보와 점검 결과는 Guardian 서버로 전송하거나 광고·분석에 사용하지 않습니다. APK 코드를 실행하거나 악성코드를 확정 판정하지 않으며, 결과는 사용자가 직접 복사 또는 공유를 선택할 때만 다른 앱으로 전달됩니다.\n\n" +
+                        "동의하면 이번 기기에서 설치 앱 보안 점검을 실행합니다."
+                )
+                .setNegativeButton("취소", null)
+                .setPositiveButton("동의하고 검사") { _, _ ->
+                    val saved = prefs.edit()
+                        .putBoolean(KEY_APP_SECURITY_SCAN_DISCLOSURE_ACCEPTED, true)
+                        .commit()
+                    if (saved && prefs.getBoolean(KEY_APP_SECURITY_SCAN_DISCLOSURE_ACCEPTED, false)) {
+                        runPremiumAppSecurityScan()
+                    } else {
+                        Toast.makeText(this, "동의 상태를 저장하지 못했습니다. 저장 공간을 확인해 주세요.", Toast.LENGTH_LONG).show()
+                    }
+                }
+                .show()
+            return
+        }
+        runPremiumAppSecurityScan()
+    }
+
+    private fun runPremiumAppSecurityScan() {
         val progress = AlertDialog.Builder(this)
             .setTitle("설치 앱 보안 점검")
             .setMessage("설치된 사용자 앱의 권한과 서명 메타데이터를 기기 안에서 확인하고 있습니다.")
@@ -2638,7 +2678,8 @@ class MainActivity : Activity() {
         body.addView(infoRow("앱 버전", "Guardian AdBlock", BuildConfig.VERSION_NAME, accent).withTop(14))
         body.addView(infoRow("버전 코드", "Android 업데이트 식별 번호", BuildConfig.VERSION_CODE.toString(), accent))
         body.addView(infoRow("데이터 저장", "사용자 규칙은 기기 내부에 저장", "로컬", accent))
-        body.addView(infoRow("개인정보", "외부 계정 및 분석 SDK 미사용", "로컬 우선", accent))
+        body.addView(infoRow("개인정보", "DNS 도메인은 선택한 업스트림으로 전달되고 Guardian 서버에는 전송하지 않음", "로컬 처리", accent))
+        body.addView(infoRow("앱 보안 점검", "설치 앱 권한·서명 정보는 별도 동의 후 기기에서만 분석", "로컬", accent))
         body.addView(infoRow("앱 업데이트·배포 URL", "Guardian 공식 APK 및 소스 배포", "GitHub Releases", accent).apply {
             isClickable = true
             setOnClickListener { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/justinhblee-prog/guardian/releases"))) }
@@ -4635,11 +4676,69 @@ class MainActivity : Activity() {
                 }
                 pendingFilterStartNotice = readiness.second
                 readiness.second?.let(::setFilterUpdateStatus)
-                val consent = VpnService.prepare(this)
-                android.util.Log.i("GuardianProtection", "VPN consent check complete; consentRequired=${consent != null}")
-                if (consent != null) startActivityForResult(consent, REQUEST_VPN) else startProtection()
+                requestVpnPermissionAfterDisclosure()
             }
         }
+    }
+
+    private fun requestVpnPermissionAfterDisclosure() {
+        val prefs = getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE)
+        if (prefs.getBoolean(GuardianVpnService.KEY_VPN_DATA_DISCLOSURE_ACCEPTED, false)) {
+            requestAndroidVpnPermission()
+            return
+        }
+
+        val upstream = prefs.getString(
+            GuardianVpnService.KEY_UPSTREAM_DNS,
+            GuardianVpnService.DEFAULT_UPSTREAM_DNS
+        )?.takeIf { it.isNotBlank() } ?: GuardianVpnService.DEFAULT_UPSTREAM_DNS
+        val transport = prefs.getString(
+            GuardianVpnService.KEY_UPSTREAM_TRANSPORT,
+            GuardianVpnService.DEFAULT_UPSTREAM_TRANSPORT
+        ) ?: GuardianVpnService.DEFAULT_UPSTREAM_TRANSPORT
+        val tlsHost = prefs.getString(
+            GuardianVpnService.KEY_UPSTREAM_TLS_HOST,
+            GuardianVpnService.DEFAULT_UPSTREAM_TLS_HOST
+        ) ?: GuardianVpnService.DEFAULT_UPSTREAM_TLS_HOST
+        val transportDisclosure = when (transport) {
+            "dot" -> "DNS over TLS($tlsHost) · TLS로 암호화"
+            "doh" -> "DNS over HTTPS($tlsHost) · TLS로 암호화"
+            "tcp" -> "TCP/53 · 전송 구간 암호화 없음"
+            else -> "UDP/53 · 전송 구간 암호화 없음"
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Guardian DNS 보호 데이터 안내")
+            .setMessage(
+                "Guardian은 Android VPNService를 사용해 DNS 요청만 확인합니다. 요청 도메인은 광고·추적·악성 도메인 차단 판정과 이 기기의 보호 통계에 사용됩니다.\n\n" +
+                    "DNS 요청은 선택한 업스트림 DNS 서버($upstream)로 전달됩니다. 현재 전송 방식: $transportDisclosure. DNS 서버는 조회한 도메인을 처리할 수 있으며, UDP/TCP 방식은 네트워크 구간에서 암호화되지 않습니다.\n\n" +
+                    "Guardian은 DNS 요청 기록을 Guardian 라이선스·업데이트 서버로 보내지 않습니다. DNS 이외의 앱 트래픽은 원격 VPN 서버로 중계하지 않습니다. 업스트림 DNS 서버와 전송 방식은 설정에서 바꿀 수 있으며 보호를 언제든 중지할 수 있습니다.\n\n" +
+                    "계속하면 위 데이터 처리 방식에 동의하고 Android 시스템 VPN 연결 승인을 요청합니다."
+            )
+            .setNegativeButton("취소") { _, _ ->
+                pendingFilterStartNotice = null
+                protectionFeedback?.text = "DNS 보호 데이터 안내에 동의하지 않아 VPN 연결을 시작하지 않았습니다."
+            }
+            .setPositiveButton("동의하고 계속") { _, _ ->
+                val saved = prefs.edit()
+                    .putBoolean(GuardianVpnService.KEY_VPN_DATA_DISCLOSURE_ACCEPTED, true)
+                    .commit()
+                if (saved && prefs.getBoolean(GuardianVpnService.KEY_VPN_DATA_DISCLOSURE_ACCEPTED, false)) {
+                    requestAndroidVpnPermission()
+                } else {
+                    android.widget.Toast.makeText(
+                        this,
+                        "동의 상태를 저장하지 못했습니다. 저장 공간을 확인해 주세요.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+            .show()
+    }
+
+    private fun requestAndroidVpnPermission() {
+        val consent = VpnService.prepare(this)
+        android.util.Log.i("GuardianProtection", "VPN consent check complete; consentRequired=${consent != null}")
+        if (consent != null) startActivityForResult(consent, REQUEST_VPN) else startProtection()
     }
 
     private fun startProtection() {
@@ -5072,6 +5171,7 @@ class MainActivity : Activity() {
         private const val REQUEST_VPN = 100
         private const val MAX_USER_RULES = 1000
         private const val KEY_APP_INVENTORY_DISCLOSURE_ACCEPTED = "app_inventory_disclosure_accepted_v1"
+        private const val KEY_APP_SECURITY_SCAN_DISCLOSURE_ACCEPTED = "app_security_scan_disclosure_accepted_v1"
         private const val STATE_CURRENT_TAB = "guardian.ui.current_tab"
         private const val STATE_TAB_BACK_STACK = "guardian.ui.tab_back_stack"
         private const val UI_STATE_PREFS = "guardian_ui_state"
