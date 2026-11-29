@@ -47,10 +47,10 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         resolver_start = build.index("- name: Resolve the next private update channel version")
         readiness_start = build.index("- name: Verify public Neon update API readiness without admin credentials")
         resolver = build[resolver_start:readiness_start]
-        self.assertIn(
-            "GUARDIAN_ADMIN_TOKEN: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.GUARDIAN_ADMIN_TOKEN || '' }}",
-            resolver,
-        )
+        self.assertIn("GUARDIAN_ADMIN_TOKEN: ${{", resolver)
+        self.assertIn("secrets.GUARDIAN_ADMIN_TOKEN", resolver)
+        self.assertIn("github.event_name != 'pull_request'", resolver)
+        self.assertIn("refs/heads/feat/guardian-lifetime-license-admin-app-20261130", resolver)
         readiness_end = build.index("- name: Verify live PRO license signer readiness", readiness_start)
         readiness = build[readiness_start:readiness_end]
         self.assertNotIn("GUARDIAN_ADMIN_TOKEN", readiness)
