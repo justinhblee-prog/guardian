@@ -1909,7 +1909,7 @@ class MainActivity : Activity() {
             )
             body.addView(text("보안 프로필", 18f, white, true).withTop(22))
             body.addView(text(
-                "보호 강도를 직접 선택합니다. 모든 프로필에서 악성코드·피싱 및 Android 앱 광고 SDK 보호는 유지됩니다. 자동 상황 전환은 별도 개발 항목입니다.",
+                "보호 강도를 직접 선택하거나 네트워크 자동 전환을 켤 수 있습니다. 종량제 연결은 가벼운 보호, 비종량제 연결은 균형 보호로 바뀌며 악성코드·피싱 및 Android 앱 광고 SDK 보호는 항상 유지됩니다.",
                 11f, muted, false
             ).withTop(5))
             PremiumSecurityProfile.entries.forEach { profile ->
