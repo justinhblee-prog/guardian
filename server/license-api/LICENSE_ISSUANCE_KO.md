@@ -15,7 +15,7 @@
 - 라이선스 키 원문은 발급 응답에서 한 번만 반환됩니다. DB에는 salt/hash 및 HMAC 조회 인덱스만 보관합니다.
 - 영구 라이선스의 서명 entitlement도 갱신·정지 통제를 위해 최대 24시간 유효합니다. 따라서 영구 권한은 만료일이 없지만, 앱은 서버에 주기적으로 재검증해야 합니다.
 
-**운영 DB 주의:** 2026-11-30 확인 시 Neon 운영 DB의 `licenses.expires_at`은 아직 `NOT NULL`이고 Google Play 구매/RTDN 테이블도 없습니다. migration `007_google_play_billing.sql` 및 `008_perpetual_licenses.sql` 적용 전에는 운영 Lifetime/Google Play 발급을 시도하지 마십시오. 보호된 main 전용 수동 배포 workflow가 migration 002~008을 멱등 적용하고 필수 스키마를 검증하도록 구성되어 있습니다. PR #362가 Draft인 동안에는 운영 DB를 변경하지 않습니다.
+**운영 DB 주의:** 2026-11-30 확인 시 Neon 운영 DB의 `licenses.expires_at`은 아직 `NOT NULL`이고 Google Play 구매/RTDN 테이블도 없습니다. migration `007_google_play_billing.sql` 및 `008_perpetual_licenses.sql` 적용 전에는 운영 Lifetime/Google Play 발급을 시도하지 마십시오. 보호된 main 전용 수동 배포 workflow가 migration 002~008을 멱등 적용하고 필수 스키마를 검증하도록 구성되어 있습니다. PR #362가 Draft인 동안에는 운영 DB를 변경하지 않습니다. 또한 운영 `/ready`는 현재 HTTP 200 및 `signer=ready`를 반환하지만 Android 앱 활성화에 필요한 `signerProof`가 누락된 상태입니다(확인 run: 46303437606). 따라서 공개키 지문만 일치해도 새 Android 클라이언트의 라이선스 사전 검증은 실패합니다. signer proof 서버 코드 배포와 독립 RSA-SHA256 검증이 완료되기 전에는 실제 고객/기존 Pro 라이선스 활성화를 완료 처리하지 마십시오.
 
 가격, 무료 체험 기간, 환불/만료 후 유예기간, 자동 갱신 및 결제 연동은 이 API가 자동 결정하지 않습니다. 실제 결제 승인 확인 없이 유료 라이선스를 발급하지 마십시오.
 
