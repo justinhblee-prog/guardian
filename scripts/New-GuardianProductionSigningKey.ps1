@@ -104,6 +104,7 @@ try {
   $storePassword = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($storePtr)
   $keyPassword = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($keyPtr)
   if ($storePassword.Length -lt 20 -or $keyPassword.Length -lt 20) { throw "Passwords must each contain at least 20 characters." }
+  if ([string]::Equals($storePassword, $keyPassword, [StringComparison]::Ordinal)) { throw "Keystore and private-key passwords must be different." }
   $env:GUARDIAN_KEYSTORE_PASSWORD = $storePassword; $env:GUARDIAN_PRIVATE_KEY_PASSWORD = $keyPassword
   $genArgs = @("-genkeypair","-noprompt","-v","-keystore",$keystorePath,"-storetype","JKS","-storepass:env","GUARDIAN_KEYSTORE_PASSWORD","-keypass:env","GUARDIAN_PRIVATE_KEY_PASSWORD","-alias",$alias,"-keyalg","RSA","-keysize","3072","-sigalg","SHA256withRSA","-validity","10000","-dname","CN=Guardian Production Signing, OU=Android, O=Guardian, C=KR")
   & $keytool @genArgs
