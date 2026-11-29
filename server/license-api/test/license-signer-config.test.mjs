@@ -49,7 +49,7 @@ test('license signer rejects a missing private key', () => {
 test('live signer proof is an RSA-SHA256 challenge signed by the configured private key', () => {
   const pair = createSignerPair();
   const proof = createLicenseSignerProof(createPrivateKey(pair.privatePem), 1_800_000_000_000);
-  assert.match(proof.payload, /^guardian-license-signer-proof-v1\\nissuedAt=1800000000\\nnonce=[A-Za-z0-9_-]{43}$/);
+  assert.match(proof.payload, /^guardian-license-signer-proof-v1\nissuedAt=1800000000\nnonce=[A-Za-z0-9_-]{43}$/);
   assert.equal(
     rsaVerify('RSA-SHA256', Buffer.from(proof.payload, 'utf8'),
       createPublicKey({ key: Buffer.from(pair.publicBase64, 'base64'), format: 'der', type: 'spki' }), Buffer.from(proof.signature, 'base64')),
