@@ -186,4 +186,4 @@ PowerShell 7.2에서 저장소의 `server/license-api/windows` 폴더에서 다�
 - `GET /ready/google-play-billing`은 구독 SKU, 서비스 계정, RTDN 인증 설정, DB 테이블과 RSA 서명 키 준비 상태를 별도로 점검합니다. 일반 라이선스/업데이트 API readiness와 분리되어 있습니다.
 - 운영 설정: `GOOGLE_PLAY_PACKAGE_NAME`, `GOOGLE_PLAY_PRODUCT_IDS`, `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`, `GOOGLE_PLAY_RTDN_AUDIENCE`, `GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT_EMAIL`. 실제 Play Console SKU와 Google Cloud 서비스 계정·Pub/Sub 설정을 사용해야 하며 임의 값은 사용하지 않습니다.
 - 구매 토큰 원문과 Pub/Sub 원문 payload는 DB에 저장하지 않습니다. DB에는 purchase token hash, SKU, 상태, 만료 시각과 RTDN message/payload hash만 저장합니다.
-- 기존 DB는 `migrations/006_google_play_billing.sql`을 백업 후 적용해야 합니다. 신규 DB는 `schema.sql`에 포함된 테이블을 생성합니다.
+- 기존 DB는 `migrations/007_google_play_billing.sql`을 백업 후 적용해야 합니다. 신규 DB는 `schema.sql`에 포함된 테이블을 생성합니다.
