@@ -25,6 +25,15 @@ internal fun isSupportedGuardianSubscriptionRecurrenceMode(mode: Int): Boolean =
 internal fun shouldLaunchGuardianBillingFlow(managerClosed: Boolean, activityFinishing: Boolean, activityDestroyed: Boolean): Boolean =
     !managerClosed && !activityFinishing && !activityDestroyed
 
+internal fun guardianBillingPeriodLabel(period: String): String = when (period.uppercase()) {
+    "P1W" -> "주"
+    "P1M" -> "월"
+    "P3M" -> "3개월"
+    "P6M" -> "6개월"
+    "P1Y" -> "년"
+    else -> period
+}
+
 internal fun parseGuardianPlayProductIds(value: String): List<String> {
     val values = value.split(',').map { it.trim() }.filter { it.isNotEmpty() }
     require(values.size <= 10) { "Google Play 구독 상품은 최대 10개까지 설정할 수 있습니다." }
@@ -40,6 +49,7 @@ internal data class GuardianPlayProduct(
     val title: String,
     val description: String,
     val formattedPrice: String,
+    val billingPeriodLabel: String,
     internal val details: ProductDetails,
     internal val offerToken: String
 )
@@ -107,13 +117,15 @@ internal class GooglePlayBillingManager(
                         val recurrenceMode = candidate.pricingPhases.pricingPhaseList.lastOrNull()?.recurrenceMode
                         recurrenceMode != null && isSupportedGuardianSubscriptionRecurrenceMode(recurrenceMode)
                     } ?: return@mapNotNull null
-                    val price = offer.pricingPhases.pricingPhaseList.lastOrNull()?.formattedPrice
+                    val recurringPhase = offer.pricingPhases.pricingPhaseList.lastOrNull()
                         ?: return@mapNotNull null
+                    val price = recurringPhase.formattedPrice
                     GuardianPlayProduct(
                         productId = details.productId,
                         title = details.title,
                         description = details.description,
                         formattedPrice = price,
+                        billingPeriodLabel = guardianBillingPeriodLabel(recurringPhase.billingPeriod),
                         details = details,
                         offerToken = offer.offerToken
                     )
