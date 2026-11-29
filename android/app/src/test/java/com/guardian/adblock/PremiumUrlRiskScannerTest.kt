@@ -121,6 +121,40 @@ class PremiumUrlRiskScannerTest {
         }
     }
 
+    @Test fun classifiesIpv4PrivateRangeBoundariesWithoutFlaggingAdjacentPublicRanges() {
+        val privateCandidates = listOf(
+            "https://0.0.0.0/",
+            "https://10.255.255.255/",
+            "https://127.255.255.255/",
+            "https://169.254.0.1/",
+            "https://172.16.0.0/",
+            "https://172.31.255.255/",
+            "https://192.168.255.255/",
+            "https://100.64.0.0/",
+            "https://100.127.255.255/"
+        )
+        privateCandidates.forEach { candidate ->
+            val result = PremiumUrlRiskScanner.scan(candidate)
+            assertTrue("Expected private/local range signal for $candidate: ${result.indicators}",
+                result.indicators.any { it.contains("로컬·사설") })
+        }
+
+        val adjacentPublicCandidates = listOf(
+            "https://8.8.8.8/",
+            "https://169.253.255.255/",
+            "https://172.15.255.255/",
+            "https://172.32.0.0/",
+            "https://192.167.255.255/",
+            "https://100.63.255.255/",
+            "https://100.128.0.0/"
+        )
+        adjacentPublicCandidates.forEach { candidate ->
+            val result = PremiumUrlRiskScanner.scan(candidate)
+            assertFalse("Public adjacent range was incorrectly marked private: $candidate",
+                result.indicators.any { it.contains("로컬·사설") })
+        }
+    }
+
     @Test fun detectsIpv6UniqueLocalLinkLocalAndMappedPrivateAddresses() {
         val privateCandidates = listOf(
             "https://[fd12:3456::1]/",
