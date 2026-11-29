@@ -171,6 +171,24 @@ class GuardianDevVersionTests(unittest.TestCase):
         self.assertTrue(all(int(value) == 74 for value in production_floors))
 
 
+    def test_empty_release_history_keeps_floor_above_last_verified_apk(self):
+        result = resolve_next_version([], "1" * 40, "0.7.62-dev", 75)
+        self.assertEqual((result["version_name"], result["version_code"]),
+                         ("0.7.63-dev", 76))
+
+    def test_old_published_release_cannot_lower_verified_version_floor(self):
+        old_releases = [{
+            "tag_name": "guardian-dev-v63",
+            "name": "Guardian AdBlock 0.7.50-dev",
+            "draft": False,
+            "prerelease": True,
+            "body": "Legacy release."
+        }]
+        result = resolve_next_version(old_releases, "2" * 40, "0.7.62-dev", 75)
+        self.assertEqual((result["version_name"], result["version_code"]),
+                         ("0.7.63-dev", 76))
+
+
 if __name__ == "__main__":
     unittest.main()
 
