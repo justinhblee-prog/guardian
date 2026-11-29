@@ -26,6 +26,7 @@ import java.io.DataOutputStream
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
 class GuardianVpnService : VpnService() {
@@ -114,6 +115,12 @@ class GuardianVpnService : VpnService() {
     private val compatibilityResumeInProgress = AtomicBoolean(false)
     private val compatibilityMonitorGeneration = AtomicLong(0L)
     @Volatile private var premiumProfileNetworkCallback: ConnectivityManager.NetworkCallback? = null
+    // Network capability callbacks can arrive in bursts. A single worker re-reads the
+    // current default network for each queued event, preventing stale callbacks from
+    // racing and leaving the profile selected for an older network.
+    private val premiumProfileAutomationExecutor = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "guardian-profile-automation").apply { isDaemon = true }
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStartId = startId
@@ -908,12 +915,15 @@ class GuardianVpnService : VpnService() {
     }
 
     private fun applyPremiumProfileForActiveNetwork(connectivity: ConnectivityManager) {
-        val activeNetwork = connectivity.activeNetwork ?: return
-        val capabilities = connectivity.getNetworkCapabilities(activeNetwork) ?: return
-        if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
-            !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return
-        val metered = runCatching { connectivity.isActiveNetworkMetered }.getOrNull() ?: return
-        thread(name = "guardian-profile-automation") {
+        premiumProfileAutomationExecutor.execute {
+            // Read the active network inside the serialized task, not before enqueueing.
+            // If Android delivered several stale capability callbacks during a handoff,
+            // each task observes the current validated default network at execution time.
+            val activeNetwork = connectivity.activeNetwork ?: return@execute
+            val capabilities = connectivity.getNetworkCapabilities(activeNetwork) ?: return@execute
+            if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
+                !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return@execute
+            val metered = runCatching { connectivity.isActiveNetworkMetered }.getOrNull() ?: return@execute
             PremiumProfileAutomationManager.applyForNetwork(this@GuardianVpnService, metered)
         }
     }
@@ -1374,6 +1384,7 @@ class GuardianVpnService : VpnService() {
 
     override fun onDestroy() {
         stopPremiumProfileAutomationCallback()
+        premiumProfileAutomationExecutor.shutdownNow()
         // Process/service teardown is not an explicit user stop. Preserve the durable
         // restore request so MY_PACKAGE_REPLACED and START_STICKY can rebuild the tunnel.
         stopProtection(preserveRestoreIntent = true)
