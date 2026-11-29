@@ -139,6 +139,40 @@ if (!databaseUrl) {
     })(), 1);
   });
 
+  test('perpetual license can activate, refresh, and report active without an expiry date', async () => {
+    const issuedResponse = await post('/v1/admin/licenses', {
+      planCode: 'lifetime', validDays: 0, maxDevices: 1
+    }, adminHeaders);
+    assert.equal(issuedResponse.status, 200);
+    const issued = await issuedResponse.json();
+    assert.equal(issued.license.expires_at, null);
+    const stored = await pool.query('SELECT expires_at FROM licenses WHERE id=$1', [issued.license.id]);
+    assert.equal(stored.rows[0].expires_at, null);
+
+    const deviceBinding = 'a'.repeat(64);
+    const activation = await post('/v1/licenses/activate', {
+      licenseKey: issued.licenseKey, deviceBinding, appVersion: 'integration'
+    });
+    assert.equal(activation.status, 200);
+    const token = await activation.json();
+    assertSignedToken(token);
+    assert.equal(token.licenseStatus, 'pro');
+
+    const status = await post('/v1/licenses/status', {
+      deviceBinding, licenseRef: issued.license.license_ref
+    });
+    assert.equal(status.status, 200);
+    const statusBody = await status.json();
+    assert.equal(statusBody.status, 'active');
+    assert.equal(statusBody.expiresAt, null);
+
+    const refreshed = await post('/v1/licenses/refresh', {
+      deviceBinding, licenseRef: issued.license.license_ref
+    });
+    assert.equal(refreshed.status, 200);
+    assertSignedToken(await refreshed.json());
+  });
+
   test('database pool applies bounded connection, statement and transaction timeouts', () => {
     assert.equal(apiPool.options.max, 10);
     assert.equal(apiPool.options.connectionTimeoutMillis, 5_000);
