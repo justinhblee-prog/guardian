@@ -1,4 +1,5 @@
 import { createPrivateKey, createPublicKey } from 'node:crypto';
+import { validateGooglePlayConfig } from '../src/google-play-config.mjs';
 import { readFile, stat } from 'node:fs/promises';
 import { basename, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -81,6 +82,17 @@ async function validateSecrets() {
     values.GUARDIAN_LICENSE_PRIVATE_KEY = pem;
     values.GUARDIAN_LICENSE_PUBLIC_KEY = expectedPublicKey;
   }
+  const googlePlay = validateGooglePlayConfig(process.env);
+  if (googlePlay) {
+    if (!lookupSecret || !rawPrivateKey) {
+      throw new Error('Google Play subscriptions require the Guardian license signer and lookup secret to be configured first.');
+    }
+    values.GOOGLE_PLAY_PACKAGE_NAME = googlePlay.packageName;
+    values.GOOGLE_PLAY_PRODUCT_IDS = googlePlay.productIds;
+    values.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON = googlePlay.serviceAccountJson;
+    values.GOOGLE_PLAY_RTDN_AUDIENCE = googlePlay.rtdnAudience;
+    values.GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT_EMAIL = googlePlay.rtdnServiceAccountEmail;
+  }
   return values;
 }
 
@@ -114,12 +126,21 @@ async function main() {
     GUARDIAN_ADMIN_TOKEN: values.GUARDIAN_ADMIN_TOKEN,
     PG_POOL_MAX: '5',
     GUARDIAN_RATE_LIMIT_WINDOW_MS: '60000',
-    GUARDIAN_RATE_LIMIT_MAX: '30'
+    GUARDIAN_RATE_LIMIT_MAX: '30',
+    GOOGLE_PLAY_PACKAGE_NAME: values.GOOGLE_PLAY_PACKAGE_NAME || 'com.guardian.adblock'
   };
   if (values.GUARDIAN_LICENSE_LOOKUP_SECRET && values.GUARDIAN_LICENSE_PRIVATE_KEY) {
     environment.GUARDIAN_LICENSE_LOOKUP_SECRET = values.GUARDIAN_LICENSE_LOOKUP_SECRET;
     environment.GUARDIAN_LICENSE_PRIVATE_KEY = values.GUARDIAN_LICENSE_PRIVATE_KEY;
     environment.GUARDIAN_LICENSE_PUBLIC_KEY = values.GUARDIAN_LICENSE_PUBLIC_KEY;
+  }
+  for (const name of [
+    'GOOGLE_PLAY_PRODUCT_IDS',
+    'GOOGLE_PLAY_SERVICE_ACCOUNT_JSON',
+    'GOOGLE_PLAY_RTDN_AUDIENCE',
+    'GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT_EMAIL'
+  ]) {
+    if (values[name]) environment[name] = values[name];
   }
 
   const form = new FormData();
@@ -168,6 +189,7 @@ async function main() {
   const readinessPaths = values.GUARDIAN_LICENSE_PRIVATE_KEY
     ? ['health', 'ready/updates', 'ready']
     : ['health', 'ready/updates'];
+  if (values.GOOGLE_PLAY_PRODUCT_IDS) readinessPaths.push('ready/google-play-billing');
   for (const path of readinessPaths) {
     let verified = false;
     for (let attempt = 1; attempt <= 6; attempt += 1) {
@@ -198,6 +220,7 @@ async function main() {
   console.log(values.GUARDIAN_LICENSE_PRIVATE_KEY
     ? 'Guardian License API and private updater deployment passed /health, /ready/updates and /ready.'
     : 'Guardian private updater deployment passed /health and /ready/updates. License issuance remains disabled until signer secrets are provisioned.');
+  if (values.GOOGLE_PLAY_PRODUCT_IDS) console.log('Google Play Publisher API and RTDN configuration passed /ready/google-play-billing.');
   console.log(`Invocation URL: ${invocationUrl}`);
 }
 
