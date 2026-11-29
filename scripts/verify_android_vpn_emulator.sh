@@ -402,8 +402,19 @@ reset_premium_page_to_top() {
   for direction in down up; do
     for attempt in $(seq 1 12); do
       xml="$(dump_ui_hierarchy /sdcard/guardian-premium-top.xml)"
-      if grep -Fq "PRO PREVIEW" <<<"$xml" || grep -Fq "PRO ACTIVE" <<<"$xml"; then
-        echo "Premium workspace top confirmed (license status badge visible)."
+      # UIAutomator includes off-screen children in the hierarchy. Only accept
+      # the badge when Android reports it visible; a hidden PRO PREVIEW node
+      # previously caused a false "top reached" result and sent the next swipe
+      # farther down the page, away from the profile automation switch.
+      if python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+tokens=("PRO PREVIEW","PRO ACTIVE")
+if any(n.attrib.get("visible-to-user","true")=="true" and
+       any(token in n.attrib.get("text","") or token in n.attrib.get("content-desc","") for token in tokens)
+       for n in root.iter("node")):
+    raise SystemExit(0)
+raise SystemExit(1)' <<<"$xml"; then
+        echo "Premium workspace top confirmed (visible license status badge)."
         return 0
       fi
       if [[ "$direction" == "down" ]]; then
@@ -414,7 +425,7 @@ reset_premium_page_to_top() {
       sleep 0.2
     done
   done
-  echo "Could not return the Premium workspace to its license status header."
+  echo "Could not return the Premium workspace to its visible license status header."
   dump_ui_hierarchy /sdcard/guardian-premium-top.xml
   return 1
 }
