@@ -78,6 +78,38 @@ class FilterUpdateSchedulePolicyTest {
         assertFalse(FilterUpdatePolicy.shouldDisableOptionalFilter(wasEnabled = false, hadValidCache = false))
     }
 
+    @Test fun forcedPremiumProfileRefreshNeverDisablesAnEnabledSecuritySource() {
+        assertFalse(
+            FilterUpdatePolicy.shouldDisableOptionalFilter(
+                wasEnabled = true,
+                hadValidCache = false,
+                forceRefresh = true
+            )
+        )
+        assertTrue(
+            FilterUpdatePolicy.shouldDisableOptionalFilter(
+                wasEnabled = true,
+                hadValidCache = false,
+                forceRefresh = false
+            )
+        )
+    }
+
+    @Test fun profileRefreshRunsEvenWhenRecurringUpdatesAreDisabled() {
+        assertTrue(FilterUpdatePolicy.shouldRun(forceRefresh = true, automaticUpdatesEnabled = false))
+        assertTrue(FilterUpdatePolicy.shouldRun(forceRefresh = true, automaticUpdatesEnabled = true))
+        assertFalse(FilterUpdatePolicy.shouldRun(forceRefresh = false, automaticUpdatesEnabled = false))
+        assertTrue(FilterUpdatePolicy.shouldRun(forceRefresh = false, automaticUpdatesEnabled = true))
+    }
+
+    @Test fun forcedProfileRefreshStopsAfterFiveTotalAttemptsButNormalRefreshCanRetry() {
+        assertTrue(FilterUpdatePolicy.shouldRetry(forceRefresh = true, runAttemptCount = 0, maxAttempts = 5))
+        assertTrue(FilterUpdatePolicy.shouldRetry(forceRefresh = true, runAttemptCount = 3, maxAttempts = 5))
+        assertFalse(FilterUpdatePolicy.shouldRetry(forceRefresh = true, runAttemptCount = 4, maxAttempts = 5))
+        assertFalse(FilterUpdatePolicy.shouldRetry(forceRefresh = true, runAttemptCount = 5, maxAttempts = 5))
+        assertTrue(FilterUpdatePolicy.shouldRetry(forceRefresh = false, runAttemptCount = 50, maxAttempts = 5))
+    }
+
     @Test fun preservesSupportedSixHourAndDailyIntervals() {
         assertEquals(6L * 60L * 60L * 1000L, FilterUpdateScheduler.normalizeInterval(6L * 60L * 60L * 1000L))
         assertEquals(FilterUpdateScheduler.DEFAULT_INTERVAL_MS, FilterUpdateScheduler.normalizeInterval(FilterUpdateScheduler.DEFAULT_INTERVAL_MS))

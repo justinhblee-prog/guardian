@@ -1957,6 +1957,41 @@ class MainActivity : Activity() {
                     }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(10) })
                 }.withTop(8))
             }
+            body.addView(card(panel, 14).apply {
+                setPadding(dp(15), dp(14), dp(15), dp(14))
+                val automationSwitch = Switch(this@MainActivity).apply {
+                    text = "네트워크 상황별 자동 전환"
+                    contentDescription = "네트워크 상황별 자동 전환"
+                    textSize = 14f
+                    setTextColor(white)
+                    isChecked = filterPrefs.getBoolean(PremiumProfileAutomationManager.KEY_ENABLED, false)
+                    setOnCheckedChangeListener { _, enabled ->
+                        val saved = filterPrefs.edit()
+                            .putBoolean(PremiumProfileAutomationManager.KEY_ENABLED, enabled)
+                            .commit()
+                        if (!saved) {
+                            Toast.makeText(this@MainActivity, "자동 전환 설정을 저장하지 못했습니다.", Toast.LENGTH_LONG).show()
+                            return@setOnCheckedChangeListener
+                        }
+                        if (GuardianVpnService.isTunnelActive()) {
+                            startService(
+                                Intent(this@MainActivity, GuardianVpnService::class.java)
+                                    .setAction(GuardianVpnService.ACTION_RELOAD_RULES)
+                            )
+                        }
+                        Toast.makeText(
+                            this@MainActivity,
+                            if (enabled) "네트워크 상황별 자동 전환을 켰습니다." else "네트워크 상황별 자동 전환을 껐습니다.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+                addView(automationSwitch)
+                addView(text(
+                    "VPN 보호가 실행 중일 때 Android가 종량제로 판단한 인터넷 연결에서는 가벼운 보호, 비종량제로 판단한 연결에서는 균형 보호로 전환합니다. 켜면 네트워크가 바뀔 때 수동 프로필보다 자동 프로필이 우선합니다. 악성코드·피싱 및 Android 앱 광고 보호는 항상 유지됩니다. 기본값은 꺼짐입니다.",
+                    11f, muted, false
+                ).withTop(6))
+            }.withTop(12))
         }
 
         // Local report preview is available in DEBUG builds without granting PRO entitlement.
