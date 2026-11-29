@@ -64,7 +64,7 @@ jobs:
             'ForceReplaceExistingGitHubSecrets',
             'gh secret list --json name',
             'Existing production signing secrets already exist',
-            'Refusing to change production signing secrets.'
+            'refusing to change production signing secrets.'
           )
           foreach ($needle in $required) {
             if (-not $script.Contains($needle)) {
