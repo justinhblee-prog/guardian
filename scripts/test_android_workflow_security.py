@@ -211,7 +211,10 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn('open_settings_menu_item "일반"', vpn_script)
         self.assertIn("re-entering Settings > General", vpn_script)
         self.assertIn("after re-entering Settings > General", vpn_script)
-        self.assertIn('tap_text "$target"', vpn_script)
+        settings_helper = vpn_script[vpn_script.index("open_settings_menu_item()"):vpn_script.index("# Scroll the currently visible Android ScrollView")]
+        self.assertIn('scroll_to_text "$target"', settings_helper)
+        self.assertNotIn('tap_text "$target"', settings_helper)
+        self.assertIn("Do not tap it a second time", settings_helper)
         self.assertIn("Settings category did not remain visible after activation", vpn_script)
 
 
