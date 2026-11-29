@@ -1918,15 +1918,17 @@ class MainActivity : Activity() {
                 val date = utcToday.minusDays(offset.toLong())
                 dailyByDate[date] ?: DailyDnsStats(date, 0L, 0L, 0L, 0L, 0L, 0L, 0L)
             }
+            fun addDailyCounter(first: Long, second: Long): Long =
+                if (Long.MAX_VALUE - first < second) Long.MAX_VALUE else first + second
             val lastSevenDays = dailyRows.fold(DailyDnsStats(utcToday, 0L, 0L, 0L, 0L, 0L, 0L, 0L)) { total, day ->
                 total.copy(
-                    totalQueries = total.totalQueries + day.totalQueries,
-                    blockedQueries = total.blockedQueries + day.blockedQueries,
-                    forwardedQueries = total.forwardedQueries + day.forwardedQueries,
-                    failedQueries = total.failedQueries + day.failedQueries,
-                    adBlocked = total.adBlocked + day.adBlocked,
-                    trackerBlocked = total.trackerBlocked + day.trackerBlocked,
-                    otherBlocked = total.otherBlocked + day.otherBlocked
+                    totalQueries = addDailyCounter(total.totalQueries, day.totalQueries),
+                    blockedQueries = addDailyCounter(total.blockedQueries, day.blockedQueries),
+                    forwardedQueries = addDailyCounter(total.forwardedQueries, day.forwardedQueries),
+                    failedQueries = addDailyCounter(total.failedQueries, day.failedQueries),
+                    adBlocked = addDailyCounter(total.adBlocked, day.adBlocked),
+                    trackerBlocked = addDailyCounter(total.trackerBlocked, day.trackerBlocked),
+                    otherBlocked = addDailyCounter(total.otherBlocked, day.otherBlocked)
                 )
             }
             body.addView(card(panel, 16).apply {
@@ -1954,6 +1956,9 @@ class MainActivity : Activity() {
                         addView(ProgressBar(this@MainActivity, null, android.R.attr.progressBarStyleHorizontal).apply {
                             max = 100
                             progress = ratio
+                            minHeight = dp(7)
+                            minimumHeight = dp(7)
+                            maxHeight = dp(7)
                             progressTintList = ColorStateList.valueOf(accent)
                             progressBackgroundTintList = ColorStateList.valueOf(panel2)
                         }, LinearLayout.LayoutParams(-1, dp(7)).apply { topMargin = dp(4) })
