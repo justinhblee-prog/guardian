@@ -60,6 +60,7 @@ class MainActivity : Activity() {
     private var androidAdsFilterCheckBox: CheckBox? = null
     private lateinit var blockRulesInput: EditText
     private lateinit var allowRulesInput: EditText
+    private var ruleEditorExpandedOnBuild = false
     private var rulesFeedback: TextView? = null
     private var statsText: TextView? = null
     private var recentText: TextView? = null
@@ -140,6 +141,9 @@ class MainActivity : Activity() {
         )
         val restoredScrollY = savedInstanceState?.getInt(STATE_SCROLL_Y, 0) ?: 0
         val retainedRuleDraft = lastNonConfigurationInstance as? RuleEditorDraft
+        ruleEditorExpandedOnBuild = savedInstanceState?.getBoolean(STATE_RULE_EDITOR_EXPANDED)
+            ?: retainedRuleDraft?.editorExpanded
+            ?: false
         if (savedInstanceState != null) {
             android.util.Log.i(
                 "GuardianUI",
@@ -286,15 +290,24 @@ class MainActivity : Activity() {
         android.util.Log.i("GuardianUI", "Saving Activity state; tab=$currentTab scrollY=$savedScrollY")
         outState.putString(STATE_CURRENT_TAB, currentTab)
         outState.putBoolean(STATE_FOCUS_LICENSE_ACTIVATION, focusLicenseActivationOnBuild)
+        outState.putBoolean(STATE_RULE_EDITOR_EXPANDED, ruleEditorExpandedOnBuild)
         outState.putInt(STATE_SCROLL_Y, savedScrollY)
         super.onSaveInstanceState(outState)
     }
 
-    private data class RuleEditorDraft(val blockRules: String, val allowRules: String)
+    private data class RuleEditorDraft(
+        val blockRules: String,
+        val allowRules: String,
+        val editorExpanded: Boolean
+    )
 
     override fun onRetainNonConfigurationInstance(): Any? {
         if (currentTab != "rules" || !::blockRulesInput.isInitialized || !::allowRulesInput.isInitialized) return null
-        val draft = RuleEditorDraft(blockRulesInput.text.toString(), allowRulesInput.text.toString())
+        val draft = RuleEditorDraft(
+            blockRulesInput.text.toString(),
+            allowRulesInput.text.toString(),
+            ruleEditorExpandedOnBuild
+        )
         android.util.Log.i("GuardianUI", "Retaining rule editor draft; blockChars=${draft.blockRules.length} allowChars=${draft.allowRules.length}")
         return draft
     }
@@ -470,7 +483,7 @@ class MainActivity : Activity() {
         getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE).edit()
             .putString(PREF_LAST_SELECTED_TAB, tab)
             .apply()
-        focusLicenseActivationOnBuild = focusLicenseActivation && tab == "settings"
+        focusLicenseActivationOnBuild = focusLicenseActivation && tab == "settings-general"
         focusAppExclusionsOnBuild = focusAppExclusions && tab == "settings"
         licenseKeyInput = null
         startButton = null
@@ -535,6 +548,9 @@ class MainActivity : Activity() {
             "activity" -> buildActivity(body)
             "premium" -> buildPremium(body)
             "updates" -> buildUpdates(body)
+            "settings-general" -> buildSettingsGeneral(body)
+            "settings-support" -> buildSettingsSupport(body)
+            "settings-info" -> buildSettingsInfo(body)
             "app-exclusions" -> {
                 body.addView(text("앱 제외", 25f, white, true))
                 body.addView(text("선택한 앱의 네트워크를 Guardian DNS 필터링에서 제외합니다.", 13f, muted, false).withTop(5))
@@ -555,7 +571,7 @@ class MainActivity : Activity() {
                 Gravity.TOP or Gravity.CENTER_HORIZONTAL
             )
         )
-        if (focusLicenseActivationOnBuild && tab == "settings") {
+        if (focusLicenseActivationOnBuild && tab == "settings-general") {
             scroll.post {
                 licenseKeyInput?.let { input ->
                     val bounds = android.graphics.Rect()
@@ -1121,6 +1137,31 @@ class MainActivity : Activity() {
             addView(protectionStatusDetail!!)
             val privateDns = privateDnsCompatibilityStatus()
             addView(text(privateDns.first, 11f, privateDns.second, false).withTop(10))
+            addView(Button(this@MainActivity).apply {
+                text = "최근 오류 내용 복사"
+                isAllCaps = false
+                setTextColor(white)
+                background = shape(panel2, 11)
+                setOnClickListener {
+                    val currentStatus = prefs.getString(GuardianVpnService.KEY_STATUS, "최근 오류 기록 없음").orEmpty()
+                    val startupTrace = prefs.getString(GuardianVpnService.KEY_STARTUP_TRACE, "기록 없음").orEmpty()
+                    val filterError = prefs.getString(FilterListManager.KEY_LAST_ERROR, "최근 필터 오류 기록 없음").orEmpty()
+                    val report = buildString {
+                        appendLine("Guardian AdBlock 오류")
+                        appendLine("앱 버전: ${BuildConfig.VERSION_NAME}")
+                        appendLine("보호 상태/최근 오류: $currentStatus")
+                        appendLine("보호 오류 호출 경로: $startupTrace")
+                        appendLine("최근 필터 업데이트 오류 코드: $filterError")
+                    }
+                    try {
+                        val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Guardian protection error", report))
+                        Toast.makeText(this@MainActivity, "최근 오류 내용과 호출 경로를 복사했습니다.", Toast.LENGTH_SHORT).show()
+                    } catch (copyError: Exception) {
+                        Toast.makeText(this@MainActivity, "오류 복사 실패: ${copyError.javaClass.simpleName}", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(12) })
             addView(text(
                 "보호 시작과 중지는 홈 화면의 단일 제어 버튼에서 실행합니다.",
                 11f, muted, false
@@ -1301,25 +1342,62 @@ class MainActivity : Activity() {
             addView(filterUpdateButton!!, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(10) })
         }
         body.addView(officialFilterCard.withTop(18))
-        body.addView(text("사용자 규칙", 16f, white, true).withTop(22))
-        body.addView(text("차단 도메인", 14f, white, true).withTop(12))
-        body.addView(text("도메인 하나를 한 줄에 입력하세요. 하위 도메인도 함께 차단됩니다.", 12f, muted, false).withTop(5))
+        val editorCard = card(panel, 16).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(15), dp(14), dp(15), dp(14))
+            layoutTransition = android.animation.LayoutTransition().apply { setDuration(220) }
+        }
+        val editorHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val editorHeading = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        editorHeading.addView(text("전체 필터 규칙", 15f, white, true))
+        editorHeading.addView(text("차단·허용 도메인을 한곳에서 관리합니다.", 11f, muted, false).withTop(4))
+        editorHeader.addView(editorHeading, LinearLayout.LayoutParams(0, -2, 1f))
+        val editorPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = if (ruleEditorExpandedOnBuild) View.VISIBLE else View.GONE
+        }
+        val editorToggle = Button(this).apply {
+            text = if (ruleEditorExpandedOnBuild) "접기" else "편집"
+            isAllCaps = false
+            textSize = 12f
+            setTextColor(bg)
+            background = shape(accent, 11)
+            contentDescription = if (ruleEditorExpandedOnBuild) "전체 필터 규칙 편집 접기" else "전체 필터 규칙 편집 펼치기"
+            setPadding(dp(12), 0, dp(12), 0)
+            setOnClickListener {
+                ruleEditorExpandedOnBuild = editorPanel.visibility != View.VISIBLE
+                editorPanel.visibility = if (ruleEditorExpandedOnBuild) View.VISIBLE else View.GONE
+                text = if (ruleEditorExpandedOnBuild) "접기" else "편집"
+                contentDescription = if (ruleEditorExpandedOnBuild) "전체 필터 규칙 편집 접기" else "전체 필터 규칙 편집 펼치기"
+            }
+        }
+        editorHeader.addView(editorToggle, LinearLayout.LayoutParams(dp(76), dp(38)).apply {
+            marginStart = dp(10)
+        })
+        editorCard.addView(editorHeader)
+        editorPanel.addView(text("차단 도메인", 14f, white, true).withTop(16))
+        editorPanel.addView(text("도메인 하나를 한 줄에 입력하세요. 하위 도메인도 함께 차단됩니다.", 12f, muted, false).withTop(5))
         blockRulesInput = domainEditor("ads.example.com\ntracker.example.net")
-        body.addView(blockRulesInput, editorHeight().apply { topMargin = dp(10) })
-        body.addView(text("허용 도메인", 16f, white, true).withTop(20))
-        body.addView(text("차단 목록보다 허용 규칙이 우선 적용됩니다.", 12f, muted, false).withTop(5))
+        editorPanel.addView(blockRulesInput, editorHeight().apply { topMargin = dp(10) })
+        editorPanel.addView(text("허용 도메인", 14f, white, true).withTop(18))
+        editorPanel.addView(text("차단 목록보다 허용 규칙이 우선 적용됩니다.", 12f, muted, false).withTop(5))
         allowRulesInput = domainEditor("trusted.example.com")
-        body.addView(allowRulesInput, editorHeight().apply { topMargin = dp(10) })
-        body.addView(Button(this).apply {
+        editorPanel.addView(allowRulesInput, editorHeight().apply { topMargin = dp(10) })
+        editorPanel.addView(Button(this).apply {
             text = "규칙 저장 및 적용"
             isAllCaps = false
             setTextColor(bg)
             background = shape(accent, 14)
             setOnClickListener { saveUserRules() }
-        }, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(16) })
+        }, LinearLayout.LayoutParams(-1, dp(50)).apply { topMargin = dp(14) })
         val feedback = text("규칙은 기기 내부에 안전하게 저장됩니다.", 12f, muted, false).withTop(10) as TextView
         rulesFeedback = feedback
-        body.addView(feedback)
+        editorPanel.addView(feedback)
+        editorCard.addView(editorPanel)
+        body.addView(editorCard.withTop(18))
         loadUserRulesIntoEditors()
     }
 
@@ -1339,7 +1417,7 @@ class MainActivity : Activity() {
                 stableUpdaterEnabled -> "정식 업데이트 확인 전"
                 else -> "이 배포 유형에서는 인앱 업데이트가 비활성화되어 있습니다."
             },
-            12f, muted, false
+            12f, Color.WHITE, false
         ).withTop(12) as TextView
         body.addView(feedback)
         var downloaded: File? = null
@@ -1432,6 +1510,69 @@ class MainActivity : Activity() {
             }
         }
         body.addView(installButton, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+
+        body.addView(text("관리자 채널 인증", 16f, white, true).withTop(24))
+        body.addView(text(
+            "운영자가 발급한 관리자 토큰을 서버에서 확인합니다. 인증 정보는 이 기기의 Android Keystore로 암호화해 보관합니다.",
+            12f, Color.WHITE, false
+        ).withTop(5))
+        val adminTokenInput = EditText(this).apply {
+            hint = "관리자 인증 토큰"
+            setHintTextColor(Color.LTGRAY)
+            setTextColor(Color.WHITE)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            isSingleLine = true
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = shape(panel, 10)
+        }
+        body.addView(adminTokenInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+        val adminAuthStatus = text(
+            if (AdminChannelAuthClient.hasStoredToken(this)) "저장된 관리자 인증 정보가 있습니다." else "관리자 인증 전 · 일반 업데이트만 사용 가능",
+            12f, Color.WHITE, false
+        ).withTop(8) as TextView
+        body.addView(adminAuthStatus)
+        val adminAuthButton = Button(this).apply {
+            text = "관리자 채널 인증"
+            isAllCaps = false
+            setTextColor(bg)
+            background = shape(accent, 12)
+            setOnClickListener {
+                val token = adminTokenInput.text?.toString()?.trim().orEmpty()
+                if (!AdminChannelAuthClient.isValidTokenFormat(token)) {
+                    adminAuthStatus.text = "관리자 토큰 형식을 확인하세요. (32~512자, 공백 없음)"
+                    return@setOnClickListener
+                }
+                isEnabled = false
+                adminAuthStatus.text = "관리자 인증 서버에 확인 중…"
+                thread(name = "guardian-admin-channel-auth") {
+                    try {
+                        AdminChannelAuthClient.verifyAndStore(this@MainActivity, token)
+                        runOnUiThread {
+                            adminTokenInput.text?.clear()
+                            adminAuthStatus.text = "관리자 인증 성공 · 이 기기에 암호화해 저장했습니다."
+                            isEnabled = true
+                        }
+                    } catch (error: Exception) {
+                        runOnUiThread {
+                            adminAuthStatus.text = "관리자 인증 실패: " + SafeFailureSummary.describe(error)
+                            isEnabled = true
+                        }
+                    }
+                }
+            }
+        }
+        body.addView(adminAuthButton, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
+        body.addView(Button(this).apply {
+            text = "관리자 인증 해제"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = shape(panel, 12)
+            setOnClickListener {
+                AdminChannelAuthClient.clear(this@MainActivity)
+                adminAuthStatus.text = "관리자 인증이 해제되었습니다."
+            }
+        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(6) })
+
         body.addView(text(
             if (developmentBuild) {
                 "개발판은 공식 개발 릴리스의 APK SHA-256, 패키지 ID, 버전 및 개발 서명 인증서를 검증합니다. 업데이트는 사용자가 직접 확인하고 설치합니다."
@@ -1499,7 +1640,7 @@ class MainActivity : Activity() {
                 setTextColor(bg)
                 background = shape(accent, 12)
                 setOnClickListener {
-                    showTab("settings", focusLicenseActivation = true)
+                    showTab("settings-general", focusLicenseActivation = true)
                 }
             }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(16) })
         }.withTop(16))
@@ -1576,17 +1717,19 @@ class MainActivity : Activity() {
     }
 
     private fun buildSettings(body: LinearLayout) {
-        body.addView(text("전체 메뉴", 25f, white, true))
-        body.addView(text("보호 정책, 필터, 앱 제외, 업데이트와 지원을 한곳에서 관리합니다.", 13f, muted, false).withTop(5))
-        val menuItems = listOf(
-            Triple("updates", "프로그램 업데이트", "Guardian 앱 업데이트 확인 및 설치"),
-            Triple("rules", "필터 관리", "필터 프로필과 사용자 차단·허용 규칙"),
-            Triple("app-exclusions", "앱 제외 관리", "DNS 필터링에서 제외할 앱 선택")
+        body.addView(text("설정", 25f, white, true))
+        body.addView(text("기능별 설정을 선택해 관리합니다.", 13f, muted, false).withTop(5))
+        val items = listOf(
+            Triple("settings-general", "일반", "프로그램 업데이트와 운영 환경"),
+            Triple("rules", "필터링", "필터 프로필과 사용자 차단·허용 규칙"),
+            Triple("premium", GuardianNavigation.LICENSE_PREMIUM_LABEL, "이용 기간, 라이선스 활성화와 허용 기기"),
+            Triple("settings-support", "고객 지원", "자주 묻는 질문과 오류·문의 접수"),
+            Triple("settings-info", "정보", "앱 버전과 개인정보·제품 정보")
         )
-        menuItems.forEach { (target, title, description) ->
+        items.forEach { (target, title, description) ->
             body.addView(card(panel, 14).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(15), dp(13), dp(15), dp(13))
+                setPadding(dp(15), dp(14), dp(15), dp(14))
                 addView(text(title, 15f, white, true))
                 addView(text(description, 11f, muted, false).withTop(4))
                 setOnClickListener { showTab(target) }
@@ -1594,13 +1737,78 @@ class MainActivity : Activity() {
                 isFocusable = true
             }.withTop(9))
         }
-        body.addView(text("앱 정보 및 고객 지원", 18f, white, true).withTop(22))
-        body.addView(text("Guardian 앱 정보와 보호 정책", 13f, muted, false).withTop(5))
-        body.addView(buildSupportCenterCard().withTop(12))
-        body.addView(infoRow("앱 버전", "Guardian AdBlock", BuildConfig.VERSION_NAME, accent))
+        body.addView(Button(this).apply {
+            text = "종료"
+            isAllCaps = false
+            setTextColor(white)
+            background = shape(panel2, 12)
+            setOnClickListener {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Guardian 종료")
+                    .setMessage("앱을 종료하시겠습니까?\n\n이미 실행 중인 DNS 보호는 별도로 중지하지 않으면 계속 유지됩니다.")
+                    .setNegativeButton("취소", null)
+                    .setPositiveButton("종료") { _, _ -> finish() }
+                    .show()
+            }
+        }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(18) })
+    }
+
+    private fun buildSettingsSupport(body: LinearLayout) {
+        body.addView(text("고객 지원", 25f, white, true))
+        body.addView(text("오류·결제·라이선스 문의와 자주 묻는 질문을 확인합니다.", 13f, muted, false).withTop(5))
+        body.addView(buildSupportCenterCard().withTop(14))
+    }
+
+    private fun buildSettingsInfo(body: LinearLayout) {
+        body.addView(text("정보", 25f, white, true))
+        body.addView(infoRow("앱 버전", "Guardian AdBlock", BuildConfig.VERSION_NAME, accent).withTop(14))
         body.addView(infoRow("버전 코드", "Android 업데이트 식별 번호", BuildConfig.VERSION_CODE.toString(), accent))
         body.addView(infoRow("데이터 저장", "사용자 규칙은 기기 내부에 저장", "로컬", accent))
         body.addView(infoRow("개인정보", "외부 계정 및 분석 SDK 미사용", "로컬 우선", accent))
+    }
+
+    private fun buildSettingsGeneral(body: LinearLayout) {
+        body.addView(text("일반", 25f, white, true))
+        body.addView(text("Guardian 앱 업데이트와 운영 서버 연결을 관리합니다.", 13f, muted, false).withTop(5))
+        val updateSection = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = shape(panel, 14)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        val updateHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            isFocusable = true
+            contentDescription = "프로그램 업데이트 확인 펼치기"
+        }
+        updateHeader.addView(text("프로그램 업데이트 확인", 15f, white, true), LinearLayout.LayoutParams(0, dp(44), 1f))
+        val updateArrow = text("⌄", 25f, accent, true).apply {
+            gravity = Gravity.CENTER
+            contentDescription = "아래로 펼치기"
+        }
+        updateHeader.addView(updateArrow, LinearLayout.LayoutParams(dp(42), dp(44)))
+        updateSection.addView(updateHeader)
+        val updateDetails = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            alpha = 0f
+            setPadding(0, dp(8), 0, dp(2))
+        }
+        updateSection.addView(updateDetails)
+        updateHeader.setOnClickListener {
+            val expand = updateDetails.visibility != View.VISIBLE
+            android.transition.TransitionManager.beginDelayedTransition(updateSection, android.transition.AutoTransition())
+            updateDetails.visibility = if (expand) View.VISIBLE else View.GONE
+            updateDetails.animate().alpha(if (expand) 1f else 0f).setDuration(180).start()
+            updateArrow.text = if (expand) "⌃" else "⌄"
+            updateArrow.contentDescription = if (expand) "위로 접기" else "아래로 펼치기"
+            updateHeader.contentDescription = if (expand) "프로그램 업데이트 확인 접기" else "프로그램 업데이트 확인 펼치기"
+            if (expand && updateDetails.childCount == 0) {
+                buildUpdates(updateDetails)
+            }
+        }
+        body.addView(updateSection, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
         body.addView(card(panel, 14).apply {
             setPadding(dp(15), dp(15), dp(15), dp(15))
             addView(text("운영 서버 주소 (노트북)", 15f, white, true))
@@ -1768,7 +1976,7 @@ class MainActivity : Activity() {
                     thread {
                         try {
                             LicenseApiClient.activate(this@MainActivity, key, BuildConfig.VERSION_NAME)
-                            runOnUiThread { showTab("settings") }
+                            runOnUiThread { showTab("premium") }
                         } catch (error: Exception) {
                             runOnUiThread {
                                 licenseFeedback.text = "라이선스 활성화 실패: ${SafeFailureSummary.describe(error)}"
@@ -1791,12 +1999,12 @@ class MainActivity : Activity() {
                         thread {
                             try {
                                 LicenseApiClient.refresh(this@MainActivity)
-                                runOnUiThread { showTab("settings") }
+                                runOnUiThread { showTab("premium") }
                             } catch (error: Exception) {
                                 runOnUiThread {
                                     if (error is LicenseApiException && error.invalidatesEntitlement) {
                                         // Rebuild settings after the local signed token was cleared.
-                                        showTab("settings")
+                                        showTab("premium")
                                     } else {
                                         licenseFeedback.text = "라이선스 갱신 실패: ${SafeFailureSummary.describe(error)}"
                                         isEnabled = true
@@ -1817,7 +2025,7 @@ class MainActivity : Activity() {
                         thread {
                             try {
                                 LicenseApiClient.deactivate(this@MainActivity)
-                                runOnUiThread { showTab("settings") }
+                                runOnUiThread { showTab("premium") }
                             } catch (error: Exception) {
                                 runOnUiThread {
                                     licenseFeedback.text = "기기 등록 해제 실패: ${SafeFailureSummary.describe(error)}"
@@ -2084,24 +2292,61 @@ class MainActivity : Activity() {
             "기기 변경 또는 라이선스 만료"
         )
         val answers = arrayOf(
-            "Guardian은 DNS 기반 광고·추적 도메인을 차단합니다. 앱 내부 광고, 자체 DNS 암호화(DoH/DoT), 이미 내려받은 콘텐츠 광고는 차단되지 않을 수 있습니다. 보호 상태와 필터 업데이트 시각을 확인하세요.",
-            "Android VPN 권한을 허용하고 다른 VPN 앱과 충돌하는지 확인하세요. 계속 실패하면 오류 신고에 보호 진단 정보를 직접 첨부해 주세요.",
-            "설정의 앱 제외에서 앱 이름 또는 패키지명을 검색하고 선택한 뒤 변경사항 저장을 누르세요. 저장 후 VPN에 적용된 앱 수와 실패 수를 확인하세요.",
-            "앱별 트래픽 제외와 기기 전체 VPN 연결 해제는 다릅니다. 금융 앱이 VPN 연결 자체를 감지하면 자동 일시중지 호환성 설정을 사용해야 할 수 있으며, 일시중지 중에는 다른 앱도 VPN DNS 보호를 받지 못합니다.",
-            "필터 규칙 또는 보호 설정에서 필터 업데이트를 실행하세요. 자동 업데이트는 설정한 주기에 따라 동작합니다.",
-            "프리미엄 화면에서 발급받은 라이선스 키를 입력하고 활성화하세요. 활성화에는 운영 라이선스 서버 연결이 필요합니다.",
-            "라이선스 관리자는 등록 기기를 해제할 수 있습니다. 만료·정지된 키는 관리자에게 갱신 또는 상태 확인을 요청하세요."
+            "Guardian은 DNS 기반 광고·추적 도메인을 차단합니다. 앱 내부 광고, 자체 DNS 암호화(DoH/DoT), 이미 내려받은 콘텐츠 광고는 차단되지 않을 수 있습니다. 먼저 홈에서 보호 상태가 '보호 중'인지 확인하고, 필터링에서 선택한 목록의 다운로드 완료 여부와 마지막 업데이트 시각을 확인하세요. 특정 도메인이 계속 표시되면 사용자 차단 규칙에 도메인을 추가한 뒤 보호 규칙을 다시 적용하세요.",
+            "Android VPN 권한을 허용하고 다른 VPN 앱이 동시에 실행 중인지 확인하세요. 설정의 필터링에서 필터 다운로드가 진행 중인지 확인하고, 문제가 계속되면 보호 화면의 최근 오류 내용을 복사해 문의에 첨부하세요.",
+            "하단 앱 제외 메뉴에서 앱 이름 또는 패키지명을 검색하고 제외할 앱을 선택한 뒤 저장하세요. 저장 후 적용된 앱 수와 실패 수를 확인하세요.",
+            "앱별 트래픽 제외와 기기 전체 VPN 연결 해제는 다릅니다. 금융 앱이 VPN 연결 자체를 감지하면 호환성 설정의 자동 일시중지를 사용할 수 있습니다. 이 기능이 동작하는 동안에는 다른 앱도 DNS 보호를 받지 못합니다.",
+            "설정의 필터링에서 필터 업데이트를 실행할 수 있습니다. 자동 업데이트를 켜면 선택한 주기에 따라 네트워크 연결 시 갱신합니다. 업데이트 실패 시에는 마지막으로 정상 적용된 캐시가 유지됩니다.",
+            "설정의 '라이선스 및 프리미엄'에서 발급받은 라이선스 키를 입력하고 활성화하세요. 활성화와 기기 등록에는 운영 라이선스 서버 연결이 필요합니다.",
+            "라이선스 관리자에게 기존 기기 등록 해제 또는 키 상태 확인을 요청하세요. 만료·정지된 키는 서버 정책에 따라 갱신 또는 재발급이 필요할 수 있습니다."
         )
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            setPadding(dp(18), dp(8), dp(18), dp(8))
+        }
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        scroll.addView(list, ViewGroup.LayoutParams(-1, -2))
+        questions.forEachIndexed { index, question ->
+            val item = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = shape(panel, 12)
+                setPadding(dp(13), dp(10), dp(13), dp(10))
+            }
+            val header = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                isClickable = true
+                isFocusable = true
+                contentDescription = "$question 답변 펼치기"
+            }
+            header.addView(text(question, 13f, white, true), LinearLayout.LayoutParams(0, -2, 1f).apply {
+                topMargin = dp(5)
+                bottomMargin = dp(5)
+            })
+            val arrow = text("⌄", 22f, accent, true).apply { gravity = Gravity.CENTER }
+            header.addView(arrow, LinearLayout.LayoutParams(dp(34), dp(38)))
+            item.addView(header)
+            val answer = text(answers[index], 12f, muted, false).apply {
+                visibility = View.GONE
+                alpha = 0f
+                setPadding(dp(2), dp(10), dp(2), dp(8))
+            }
+            item.addView(answer)
+            header.setOnClickListener {
+                val expand = answer.visibility != View.VISIBLE
+                android.transition.TransitionManager.beginDelayedTransition(list, android.transition.AutoTransition())
+                answer.visibility = if (expand) View.VISIBLE else View.GONE
+                answer.animate().alpha(if (expand) 1f else 0f).setDuration(180).start()
+                arrow.text = if (expand) "⌃" else "⌄"
+                header.contentDescription = "$question " + if (expand) "답변 접기" else "답변 펼치기"
+            }
+            list.addView(item, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        }
         AlertDialog.Builder(this)
             .setTitle("Guardian 자주 묻는 질문")
-            .setItems(questions) { _, which ->
-                AlertDialog.Builder(this)
-                    .setTitle(questions[which])
-                    .setMessage(answers[which])
-                    .setPositiveButton("확인", null)
-                    .show()
-            }
-            .setNegativeButton("닫기", null)
+            .setView(scroll)
+            .setPositiveButton("닫기", null)
             .show()
     }
 
@@ -2273,15 +2518,9 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.rgb(15, 23, 39))
             setPadding(if (asRail) dp(7) else dp(5), dp(8), if (asRail) dp(7) else dp(5), dp(8))
         }
-        val items = listOf(
-            Triple("home", "⌂", "홈"),
-            Triple("protection", "◈", "보호"),
-            Triple("activity", "▤", "활동"),
-            Triple("premium", "✦", "Premium"),
-            Triple("settings", "⚙", "전체 메뉴")
-        )
+        val items = GuardianNavigation.primaryItems.map { Triple(it.id, it.icon, it.label) }
         items.forEach { (id, icon, label) ->
-            val active = selected == id || (id == "settings" && selected in setOf("updates", "rules", "app-exclusions"))
+            val active = selected == id || (id == "settings" && GuardianNavigation.isSettingsDestination(selected))
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
@@ -3898,6 +4137,7 @@ class MainActivity : Activity() {
         private const val UI_STATE_PREFS = "guardian_ui_state"
         private const val PREF_LAST_SELECTED_TAB = "last_selected_tab"
         private const val STATE_FOCUS_LICENSE_ACTIVATION = "guardian.ui.focus_license_activation"
+        private const val STATE_RULE_EDITOR_EXPANDED = "guardian.ui.rule_editor_expanded"
         private const val STATE_SCROLL_Y = "guardian.ui.scroll_y"
     }
 }

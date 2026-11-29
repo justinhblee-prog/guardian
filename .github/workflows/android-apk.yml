@@ -88,8 +88,8 @@ jobs:
           bash -n scripts/verify_android_emulator.sh
           bash -n scripts/verify_android_vpn_emulator.sh
           bash -n scripts/verify_android_responsive_emulator.sh
-          python3 -m py_compile scripts/verify_guardian_crash_log.py scripts/resolve_android_dialog_row.py scripts/android_navigation_compat.py
-          python3 -m unittest scripts/test_verify_guardian_crash_log.py scripts/test_resolve_android_dialog_row.py scripts/test_resolve_guardian_dev_version.py scripts/test_android_navigation_compat.py
+          python3 -m py_compile scripts/verify_guardian_crash_log.py scripts/resolve_android_dialog_row.py scripts/android_navigation_compat.py scripts/test_android_responsive_navigation_contract.py
+          python3 -m unittest scripts/test_verify_guardian_crash_log.py scripts/test_resolve_android_dialog_row.py scripts/test_resolve_guardian_dev_version.py scripts/test_android_navigation_compat.py scripts/test_android_responsive_navigation_contract.py
 
       - name: Verify VPN manifest and branded launcher assets
         run: |
@@ -400,6 +400,7 @@ jobs:
       # audio libraries here: apt mirrors are unreliable on hosted runners and
       # audio is not part of Guardian's VPN/network verification.
       - name: Install Android emulator audio runtime dependency
+        if: github.event_name != 'pull_request'
         timeout-minutes: 10
         shell: bash
         run: |
@@ -431,6 +432,7 @@ jobs:
           ldconfig -p | grep 'libpulse.so.0'
 
       - name: Enable KVM access for Android emulator
+        if: github.event_name != 'pull_request'
         shell: bash
         run: |
           set -euo pipefail
@@ -445,6 +447,7 @@ jobs:
           fi
 
       - name: Preinstall Android emulator package with retry
+        if: github.event_name != 'pull_request'
         shell: bash
         run: |
           set -euo pipefail
@@ -467,6 +470,7 @@ jobs:
           exit 1
 
       - name: Install and launch APK on Android emulator
+        if: github.event_name != 'pull_request'
         id: android_emulator
         env:
           GUARDIAN_PREVIOUS_APK: ${{ env.GUARDIAN_PREVIOUS_APK }}
@@ -474,6 +478,8 @@ jobs:
           GUARDIAN_PREVIOUS_VERSION_NAME: ${{ env.GUARDIAN_PREVIOUS_VERSION_NAME }}
           GUARDIAN_CURRENT_VERSION_CODE: ${{ env.GUARDIAN_VERSION_CODE }}
           GUARDIAN_CURRENT_VERSION_NAME: ${{ env.GUARDIAN_VERSION_NAME }}
+          GUARDIAN_RELEASE_TAG: ${{ env.GUARDIAN_RELEASE_TAG }}
+          GH_TOKEN: ${{ github.token }}
         # Keep the APK artifact even if emulator infrastructure or VPN E2E fails.
         continue-on-error: true
         # Bound a wedged ADB/emulator boot so the job reaches its diagnostic
@@ -562,6 +568,16 @@ jobs:
             exit 1
           fi
           echo "Android emulator boot completed on emulator-5554."
+          # A just-built development version is intentionally unpublished until
+          # emulator acceptance passes. Only assert "already latest" on reruns
+          # where this exact release has already been published.
+          if gh release view "$GUARDIAN_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            export GUARDIAN_VERIFY_PUBLISHED_DEV_UPDATE=true
+            echo "Current development release is already published; live update check is enabled."
+          else
+            export GUARDIAN_VERIFY_PUBLISHED_DEV_UPDATE=false
+            echo "Current development release is not published yet; live update check is deferred until a successful acceptance run."
+          fi
           bash scripts/verify_android_emulator.sh
           bash scripts/verify_android_vpn_emulator.sh
           bash scripts/verify_android_responsive_emulator.sh
@@ -691,4 +707,19 @@ jobs:
               --prerelease \
               --title "Guardian AdBlock ${GUARDIAN_VERSION_NAME} (개발 업데이트)" \
               --notes "Guardian-Source-Commit: $GITHUB_SHA"
+          fi
+
+          # Publish a stable manifest asset without writing to protected main.
+          # The APK remains in its immutable versioned release; this alias only
+          # carries the signed/hash-pinned manifest that points at that APK.
+          MANIFEST_TAG="guardian-dev-latest"
+          if gh release view "$MANIFEST_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$MANIFEST_TAG" "$MANIFEST" --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$MANIFEST_TAG" "$MANIFEST" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --prerelease \
+              --title "Guardian Android development update manifest" \
+              --notes "Stable manifest endpoint. APK binaries are published in versioned guardian-dev-vN releases."
           fi

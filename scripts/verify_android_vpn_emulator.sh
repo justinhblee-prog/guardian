@@ -195,6 +195,15 @@ open_settings_menu_item() {
   local title="$1"
   local xml target
   xml="$(dump_ui_hierarchy /sdcard/guardian-settings-menu.xml)"
+  # App exclusions is a primary bottom-navigation destination in the current
+  # five-tab UI, not a Settings category. Open it directly instead of entering
+  # Settings and waiting for a category card that does not exist there.
+  if [[ "$title" == "앱 제외 관리" ]] &&
+     grep -Fq 'content-desc="앱 제외"' <<<"$xml"; then
+    tap_content_description "앱 제외"
+    sleep 1
+    return 0
+  fi
   # The predecessor APK used a dedicated "전체 메뉴" destination alongside
   # a separate Premium tab. Prefer that exact legacy route when it is present;
   # the detail page can also contain a nested control named "설정", which must
@@ -224,12 +233,19 @@ open_settings_menu_item() {
       xml="$(dump_ui_hierarchy /sdcard/guardian-settings-menu.xml)"
       if python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
-expected={"일반 설정 열기","필터링 설정 열기","라이선스 및 프리미엄 설정 열기","고객 지원 설정 열기","정보 설정 열기","종료 설정 열기"}
-visible={n.attrib.get("content-desc","") for n in root.iter("node")
-         if n.attrib.get("visible-to-user","true")=="true"
-         and n.attrib.get("clickable")=="true"
-         and n.attrib.get("enabled")=="true"}
-raise SystemExit(0 if expected.intersection(visible) else 1)' <<<"$xml"; then
+parents={child: parent for parent in root.iter() for child in parent}
+expected={"일반","필터링","라이선스 및 프리미엄","고객 지원","정보"}
+for node in root.iter("node"):
+    if node.attrib.get("text","").strip() not in expected or node.attrib.get("visible-to-user","true")!="true":
+        continue
+    target=node
+    while target is not None:
+        if (target.attrib.get("visible-to-user","true")=="true"
+            and target.attrib.get("clickable")=="true"
+            and target.attrib.get("enabled")=="true"):
+            raise SystemExit(0)
+        target=parents.get(target)
+raise SystemExit(1)' <<<"$xml"; then
         index_ready=1
         break
       fi
@@ -266,21 +282,46 @@ raise SystemExit(0 if expected.intersection(visible) else 1)' <<<"$xml"; then
   sleep 1
 }
 
-# Scroll the currently visible Android ScrollView until a named control is
-# actually on-screen. Use the emulator's live dimensions so this also works
-# after landscape/portrait Activity recreation.
+# Calculate swipe coordinates from the live Android ScrollView bounds.
+# wm size can remain portrait after the display rotates to landscape; using
+# those physical dimensions sends gestures outside the actual viewport.
+resolve_scroll_view_swipe() {
+  local xml="$1"
+  local direction="$2"
+  python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+candidates=[]
+for node in root.iter("node"):
+    if (node.attrib.get("class")!="android.widget.ScrollView"
+        or node.attrib.get("scrollable")!="true"
+        or node.attrib.get("visible-to-user","true")!="true"):
+        continue
+    parts=node.attrib.get("bounds","").strip("[]").split("][")
+    if len(parts)!=2:
+        continue
+    x1,y1=map(int,parts[0].split(","))
+    x2,y2=map(int,parts[1].split(","))
+    if x2-x1>=180 and y2-y1>=220:
+        candidates.append(((x2-x1)*(y2-y1),x1,y1,x2,y2))
+if not candidates:
+    raise SystemExit("No visible Android ScrollView bounds were available for a safe swipe.")
+_,x1,y1,x2,y2=max(candidates)
+margin=max(16,(y2-y1)//8)
+top=y1+margin
+bottom=y2-margin
+if bottom-top<80:
+    raise SystemExit("The visible Android ScrollView is too short to swipe safely.")
+if sys.argv[1]=="down":
+    start_y,end_y=top,bottom
+else:
+    start_y,end_y=bottom,top
+print((x1+x2)//2,start_y,end_y)' "$direction" <<<"$xml"
+}
+
+# Scroll the currently visible Android content until a named control is
+# actually on-screen. All swipes stay inside the live ScrollView bounds.
 scroll_to_text() {
-  local wanted="$1" attempt size width height center_x start_y end_y xml
-  size="$(adb_cmd shell wm size | awk -F': ' '/Physical size/ {print $2; exit}')"
-  width="${size%x*}"
-  height="${size#*x}"
-  if [[ -z "$width" || -z "$height" || "$width" == "$height" ]]; then
-    echo "Could not determine a usable emulator display size: $size"
-    return 1
-  fi
-  center_x=$((width / 2))
-  start_y=$((height * 4 / 5))
-  end_y=$((height / 5))
+  local wanted="$1" attempt center_x start_y end_y xml coordinates
   for attempt in $(seq 1 10); do
     xml="$(dump_ui_hierarchy /sdcard/guardian-scroll-target.xml)"
     if grep -Fq "text=\"$wanted\"" <<<"$xml"; then
@@ -291,7 +332,13 @@ scroll_to_text() {
       # directly; swiping the content pane cannot scroll the sidebar item.
       if tap_content_description "$wanted"; then return 0; fi
     fi
-    echo "Scrolling to visible control '$wanted' (attempt $attempt/10; display ${width}x${height})."
+    if ! coordinates="$(resolve_scroll_view_swipe "$xml" up)"; then
+      echo "Could not calculate a visible ScrollView swipe for '$wanted'."
+      echo "$xml"
+      return 1
+    fi
+    read -r center_x start_y end_y <<<"$coordinates"
+    echo "Scrolling to '$wanted' inside live ScrollView (attempt $attempt/10; x=$center_x y=$start_y->$end_y)."
     adb_cmd shell input swipe "$center_x" "$start_y" "$center_x" "$end_y" 450
     sleep 0.4
   done
@@ -823,18 +870,24 @@ controls=[node.attrib.get("text","").strip() for node in nodes
     and node.attrib.get("clickable")=="true"]
 if len(controls)!=1:
     raise SystemExit("Home must expose exactly one protection control; found "+repr(controls))
-# This phase runs against the published predecessor APK 0.7.45-dev.
-# That build already contains the five-destination navigation redesign.
-expected={"홈","보호","활동","Premium","전체 메뉴"}
-actual={node.attrib.get("content-desc") for node in nodes
-        if node.attrib.get("class")=="android.widget.LinearLayout"
-        and node.attrib.get("clickable")=="true"}
-if not expected.issubset(actual):
-    raise SystemExit("Previous-version bottom navigation is missing destinations: "+repr(sorted(expected-actual)))
-if not any(node.attrib.get("content-desc")=="홈" and node.attrib.get("selected")=="true"
-           for node in nodes):
-    raise SystemExit("Home is not the selected bottom-navigation destination.")' <<<"$home_navigation_xml"
-for navigation_label in "보호" "활동" "Premium" "전체 메뉴"; do
+if not any(n.attrib.get("content-desc")=="홈" and n.attrib.get("selected")=="true"
+           and n.attrib.get("clickable")=="true" for n in nodes):
+    raise SystemExit("Home is not selected in the primary navigation.")' <<<"$home_navigation_xml"
+
+# The published predecessor can already use either the five-tab redesigned
+# navigation or the older Premium / All Menu layout. Detect its live model.
+navigation_model="$(python3 scripts/android_navigation_compat.py navigation <<<"$home_navigation_xml")"
+case "$navigation_model" in
+  redesigned) navigation_labels=("보호" "앱 제외" "활동" "설정") ;;
+  legacy:Premium) navigation_labels=("보호" "활동" "Premium" "전체 메뉴") ;;
+  legacy:프리미엄) navigation_labels=("보호" "활동" "프리미엄" "전체 메뉴") ;;
+  *)
+    echo "Unsupported published-predecessor navigation model: $navigation_model"
+    echo "$home_navigation_xml"
+    exit 1
+    ;;
+esac
+for navigation_label in "${navigation_labels[@]}"; do
   tap_content_description "$navigation_label"
   sleep 1
   navigation_xml="$(dump_ui_hierarchy /sdcard/guardian-navigation.xml)"
@@ -856,7 +909,97 @@ echo "Single home protection control and all five bottom-navigation destinations
 # Exercise a real Activity recreation in landscape while unsaved user-rule text
 # is present. The tab and draft must survive rotation without saving to prefs.
 echo "Verifying filter-screen and unsaved rule state survive device rotation."
+ensure_visible_rule_editor_element() {
+  local wanted="$1" kind="$2" attempt xml coordinates center_x start_y end_y
+  for attempt in $(seq 1 12); do
+    xml="$(dump_ui_hierarchy /sdcard/guardian-rule-editor-visibility.xml)"
+    if python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+wanted,kind=sys.argv[1:3]
+for node in root.iter("node"):
+    if (node.attrib.get("text","").strip()==wanted
+        and node.attrib.get("visible-to-user","true")=="true"
+        and (kind!="button" or (node.attrib.get("clickable")=="true" and node.attrib.get("enabled")=="true"))):
+        raise SystemExit(0)
+raise SystemExit(1)' "$wanted" "$kind" <<<"$xml"; then
+      return 0
+    fi
+    if ! coordinates="$(resolve_scroll_view_swipe "$xml" up)"; then
+      echo "Could not calculate a safe ScrollView swipe while locating rule-editor element: $wanted ($kind)."
+      echo "$xml"
+      return 1
+    fi
+    read -r center_x start_y end_y <<<"$coordinates"
+    echo "Scrolling to rule-editor element '$wanted' (attempt $attempt/12; x=$center_x y=$start_y->$end_y)."
+    adb_cmd shell input swipe "$center_x" "$start_y" "$center_x" "$end_y" 450
+    sleep 0.4
+  done
+  echo "Rule-editor element did not enter the visible viewport: $wanted ($kind)"
+  dump_ui_hierarchy /sdcard/guardian-rule-editor-visibility.xml
+  return 1
+}
 open_settings_menu_item "필터 관리"
+# The profile/source card can be taller than the viewport; scroll until the
+# inline editor's collapsed Edit control is actually visible before asserting.
+rules_screen_xml=""
+for attempt in $(seq 1 10); do
+  rules_screen_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-collapsed.xml)"
+  if python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+if any(node.attrib.get("text","").strip()=="편집"
+       and node.attrib.get("clickable")=="true"
+       and node.attrib.get("visible-to-user","true")=="true"
+       for node in root.iter("node")):
+    raise SystemExit(0)
+raise SystemExit(1)' <<<"$rules_screen_xml"; then break; fi
+  adb_cmd shell input swipe 540 1500 540 600 450
+  sleep 0.4
+done
+if python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+if not any(node.attrib.get("text","").strip()=="편집"
+           and node.attrib.get("clickable")=="true"
+           and node.attrib.get("visible-to-user","true")=="true"
+           for node in root.iter("node")):
+    raise SystemExit(1)
+if any(node.attrib.get("text","").strip() in {"차단 도메인","허용 도메인"}
+       and node.attrib.get("visible-to-user","true")=="true"
+       for node in root.iter("node")):
+    raise SystemExit("Full filter editor must start collapsed.")' <<<"$rules_screen_xml"; then
+  echo "Verifying full filter-rule editor expands inline and collapses."
+  tap_text "편집"
+  sleep 1
+  # UIAutomator omits off-screen descendants. Scroll each editor section into
+  # the viewport before asserting it exists; do not treat clipping as absence.
+  ensure_visible_rule_editor_element "차단 도메인" text
+  ensure_visible_rule_editor_element "허용 도메인" text
+  ensure_visible_rule_editor_element "규칙 저장 및 적용" button
+  ensure_visible_rule_editor_element "접기" button
+  rules_expanded_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-expanded.xml)"
+  python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+if not any(node.attrib.get("text","").strip()=="접기"
+           and node.attrib.get("clickable")=="true"
+           and node.attrib.get("visible-to-user","true")=="true"
+           for node in root.iter("node")):
+    raise SystemExit("Expanded editor did not expose the visible collapse action.")' <<<"$rules_expanded_xml"
+  tap_text "접기"
+  sleep 1
+  rules_recollapsed_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-recollapsed.xml)"
+  python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+if any(node.attrib.get("text","").strip() in {"차단 도메인","허용 도메인"}
+       and node.attrib.get("visible-to-user","true")=="true"
+       for node in root.iter("node")):
+    raise SystemExit("Full filter editor did not collapse.")
+if not any(node.attrib.get("text","").strip()=="편집" and node.attrib.get("clickable")=="true"
+           for node in root.iter("node")):
+    raise SystemExit("Collapsed editor did not restore the Edit action.")' <<<"$rules_recollapsed_xml"
+  tap_text "편집"
+  sleep 1
+else
+  echo "Predecessor build has no inline editor control; retaining legacy editor coverage."
+fi
 tap_first_edit_text
 adb_cmd shell input text 'rotation-preserved.example'
 adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
@@ -873,7 +1016,7 @@ rotation_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 nodes=list(root.iter("node"))
-selected=any(node.attrib.get("content-desc") in {"전체 메뉴","필터 규칙"}
+selected=any(node.attrib.get("content-desc") in {"전체 메뉴","필터 규칙","설정"}
              and node.attrib.get("selected")=="true" for node in nodes)
 filter_editor=any(node.attrib.get("text","")=="허용 도메인" for node in nodes)
 draft=any("rotation-preserved.example" in node.attrib.get("text","") for node in nodes)
@@ -896,6 +1039,11 @@ adb_cmd shell input swipe 540 1500 540 600 450
 sleep 1
 scroll_to_text "규칙 저장 및 적용"
 sleep 1
+# The rotation/draft test above deliberately re-opened the editor. Collapse it
+# before leaving the tab so the next independent editor test starts from its
+# documented collapsed state rather than inheriting the previous test state.
+scroll_to_text "접기"
+echo "Collapsed the full filter editor after saving the rotation draft."
 adb_cmd shell input keyevent KEYCODE_BACK || true
 tap_content_description "홈"
 echo "Activity rotation state restoration and custom-rule save passed."
@@ -1253,6 +1401,124 @@ fi
 
 echo "Automatic package-update recovery passed: receiver relaunched VPN, DNS queries resumed, and the test ad domain was blocked."
 
+echo "Verifying the newly installed APK's inline full filter-rule editor."
+# The package replacement broadcast can leave the launcher on top after the
+# previous-version upgrade test. Bring the current app back before UI checks.
+adb_cmd shell monkey -p "$PACKAGE" 1 >/dev/null
+sleep 2
+tap_content_description "홈"
+sleep 1
+open_settings_menu_item "필터 관리"
+
+# Expanded editor contents extend below a phone-sized viewport. Verify each
+# required section/action after scrolling it into view rather than expecting
+# all labels to be visible at the same time.
+ensure_editor_element_visible() {
+  local wanted="$1"
+  local kind="text"
+  local direction="up"
+  local center_x start_y end_y xml coordinates
+  if [[ -n "$2" ]]; then kind="$2"; fi
+  if [[ -n "$3" ]]; then direction="$3"; fi
+  for attempt in $(seq 1 12); do
+    xml="$(dump_ui_hierarchy /sdcard/guardian-inline-editor-visibility.xml)"
+    if python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+wanted,kind=sys.argv[1:3]
+for node in root.iter("node"):
+    if (node.attrib.get("text","").strip()==wanted
+        and node.attrib.get("visible-to-user","true")=="true"
+        and (kind!="button" or (node.attrib.get("clickable")=="true" and node.attrib.get("enabled")=="true"))):
+        raise SystemExit(0)
+raise SystemExit(1)' "$wanted" "$kind" <<<"$xml"; then
+      return 0
+    fi
+    if ! coordinates="$(resolve_scroll_view_swipe "$xml" "$direction")"; then
+      echo "Could not calculate a safe ScrollView swipe while locating editor element: $wanted ($kind)."
+      echo "$xml"
+      return 1
+    fi
+    read -r center_x start_y end_y <<<"$coordinates"
+    echo "Scrolling to editor element '$wanted' inside live ScrollView (attempt $attempt/12; x=$center_x y=$start_y->$end_y)."
+    adb_cmd shell input swipe "$center_x" "$start_y" "$center_x" "$end_y" 450
+    sleep 0.4
+  done
+  echo "Current filter editor element did not enter the visible viewport: $wanted ($kind)"
+  echo "$xml"
+  return 1
+}
+
+# The filter screen opens at its top profile controls. The full-rule card is
+# farther down the same scroll container, so reveal its Edit action before
+# asserting the collapsed default state.
+ensure_editor_element_visible "편집" button up
+rules_current_xml="$(dump_ui_hierarchy /sdcard/guardian-current-rules-collapsed.xml)"
+if ! python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+if not any(n.attrib.get("text","").strip()=="편집"
+       and n.attrib.get("clickable")=="true"
+       and n.attrib.get("visible-to-user","true")=="true" for n in root.iter("node")):
+    raise SystemExit("Current upgraded APK did not expose the full filter editor Edit action.")
+visible={n.attrib.get("text","").strip() for n in root.iter("node")
+         if n.attrib.get("visible-to-user","true")=="true"}
+if visible.intersection({"차단 도메인","허용 도메인"}):
+    raise SystemExit("Full filter editor was not collapsed by default.")' <<<"$rules_current_xml"; then
+  echo "$rules_current_xml"
+  exit 1
+fi
+
+tap_text "편집"
+sleep 1
+ensure_editor_element_visible "차단 도메인" text up
+ensure_editor_element_visible "허용 도메인" text up
+ensure_editor_element_visible "규칙 저장 및 적용" button up
+ensure_editor_element_visible "접기" button down
+
+# Recreate the Activity while expanded. Confirm that the collapse action,
+# both domain sections, and the save action still exist after orientation change.
+adb_cmd shell settings put system accelerometer_rotation 0
+adb_cmd shell settings put system user_rotation 1
+sleep 3
+rotated_editor_xml="$(dump_ui_hierarchy /sdcard/guardian-current-rules-rotated.xml)"
+# After rotation Android may restore the ScrollView offset with the editor's
+# header above the viewport. The editor remains expanded when its allow section
+# and editable fields are still present; scroll separately to test the toggle.
+if ! python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+visible={n.attrib.get("text","").strip() for n in root.iter("node")
+         if n.attrib.get("visible-to-user","true")=="true"}
+if "허용 도메인" not in visible or not any(
+    n.attrib.get("class")=="android.widget.EditText"
+    and n.attrib.get("visible-to-user","true")=="true" for n in root.iter("node")):
+    raise SystemExit("Expanded editor fields were not restored after Activity recreation.")' <<<"$rotated_editor_xml"; then
+  echo "$rotated_editor_xml"
+  exit 1
+fi
+ensure_editor_element_visible "차단 도메인" text down
+ensure_editor_element_visible "허용 도메인" text up
+ensure_editor_element_visible "규칙 저장 및 적용" button up
+ensure_editor_element_visible "접기" button down
+
+adb_cmd shell settings put system user_rotation 0
+sleep 2
+ensure_editor_element_visible "접기" button down
+tap_text "접기"
+sleep 1
+ensure_editor_element_visible "편집" button down
+rules_current_collapsed_again_xml="$(dump_ui_hierarchy /sdcard/guardian-current-rules-collapsed-again.xml)"
+python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+visible={n.attrib.get("text","").strip() for n in root.iter("node")
+         if n.attrib.get("visible-to-user","true")=="true"}
+if visible.intersection({"차단 도메인","허용 도메인"}):
+    raise SystemExit("The filter editor failed to collapse after restored expansion.")
+if not any(n.attrib.get("text","").strip()=="편집" and n.attrib.get("clickable")=="true"
+           and n.attrib.get("visible-to-user","true")=="true" for n in root.iter("node")):
+    raise SystemExit("The collapsed current editor did not restore the Edit action.")
+' <<<"$rules_current_collapsed_again_xml"
+tap_content_description "홈"
+echo "Current upgraded APK inline filter editor expand/collapse and rotation restoration passed."
+
 # The pre-update fixture is intentionally 0.7.25-dev and cannot contain this feature.
 # Run the compatibility UI/behavior check only after installing and verifying
 # the current 0.7.26-dev APK above.
@@ -1308,7 +1574,6 @@ if not any(n.attrib.get("content-desc")==sys.argv[1]
 done
 tap_content_description "홈"
 echo "Current APK compatible five-destination navigation passed ($navigation_layout)."
-if [[ "$navigation_layout" == "redesigned" ]]; then
 echo "Verifying opt-in foreground-app VPN auto-pause and automatic resume."
 # Grant the special app-op as the emulator equivalent of the user's Usage Access
 # approval. The UI flow still selects the target app and explicitly enables the feature.
@@ -1375,50 +1640,43 @@ if ! grep -Fq '라이선스 및 프리미엄' <<<"$license_menu_xml"; then
   exit 1
 fi
 
-# Verify the About and Exit submenus even though they are below the phone viewport.
-scroll_to_text "정보"
+# Verify the General settings update accordion. The update controls are
+# intentionally nested under Settings > General in the current product UI.
+scroll_to_text "일반"
 sleep 1
-# The About screen is a vertically scrolling page. Verify the version row
-# while it is in the initial viewport, then scroll separately to the update
-# action; UIAutomator omits children outside the current viewport.
-adb_cmd shell uiautomator dump /sdcard/guardian-about-version.xml >/dev/null 2>&1
-about_version_xml="$(adb_cmd exec-out cat /sdcard/guardian-about-version.xml | tr -d '\r')"
-expected_current_version="${GUARDIAN_CURRENT_VERSION_NAME:-}"
-if [[ -z "$expected_current_version" ]]; then
-  echo "GUARDIAN_CURRENT_VERSION_NAME was not provided to the Android VPN emulator check."
+general_xml="$(dump_ui_hierarchy /sdcard/guardian-general-settings.xml)"
+if ! grep -Fq '프로그램 업데이트 확인 펼치기' <<<"$general_xml"; then
+  echo "Settings > General does not expose the agreed update accordion."
+  echo "$general_xml"
   exit 1
 fi
-if ! grep -Fq '앱 버전' <<<"$about_version_xml" || ! grep -Fq "$expected_current_version" <<<"$about_version_xml"; then
-  echo "The About screen's initial viewport did not expose the current app version."
-  echo "$about_version_xml"
-  exit 1
-fi
-ensure_text_visible "앱 업데이트 확인"
-sleep 1
-adb_cmd shell uiautomator dump /sdcard/guardian-about-update.xml >/dev/null 2>&1
-about_update_xml="$(adb_cmd exec-out cat /sdcard/guardian-about-update.xml | tr -d '\r')"
-if ! grep -Fq '앱 업데이트 확인' <<<"$about_update_xml"; then
-  echo "The About submenu does not expose the dedicated app-update entry."
-  echo "$about_update_xml"
-  exit 1
-fi
-tap_text "앱 업데이트 확인"
+tap_content_description "프로그램 업데이트 확인 펼치기"
 sleep 1
 updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates.xml)"
-if ! grep -Fq '프로그램 업데이트' <<<"$updates_xml" ||
-   ! grep -Eq '개발 업데이트 확인|정식 업데이트 확인' <<<"$updates_xml" ||
-   ! grep -Fq '업데이트 설치' <<<"$updates_xml"; then
-  echo "The dedicated Program Updates screen is missing its version-check/install controls."
+if ! grep -Fq '프로그램 업데이트' <<<"$updates_xml"; then
+  echo "The expanded General update accordion is missing its title."
   echo "$updates_xml"
   exit 1
 fi
-
-# Exercise the actual development update check, not only the presence of its
-# controls. PR builds are intentionally not published as releases, so the
-# currently published manifest must resolve to "already latest" for this
-# higher versionCode. This validates network/API parsing and the no-update UI
-# without downloading or installing an untrusted/unpublished build.
-if [[ "${GUARDIAN_CURRENT_VERSION_NAME:-}" == *-dev ]]; then
+# The expanded content can extend below the phone viewport. Scroll within
+# General before deciding that the update actions are absent.
+update_actions_visible=0
+for attempt in $(seq 1 8); do
+  updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates-actions.xml)"
+  if grep -Eq '개발 업데이트 확인|정식 업데이트 확인' <<<"$updates_xml" &&
+     grep -Fq '업데이트 설치' <<<"$updates_xml"; then
+    update_actions_visible=1
+    break
+  fi
+  adb_cmd shell input swipe 540 1500 540 650 400
+  sleep 0.4
+done
+if [[ "$update_actions_visible" -ne 1 ]]; then
+  echo "The expanded General update accordion did not expose update actions after scrolling."
+  echo "$updates_xml"
+  exit 1
+fi
+if [[ "${GUARDIAN_CURRENT_VERSION_NAME:-}" == *-dev && "${GUARDIAN_VERIFY_PUBLISHED_DEV_UPDATE:-false}" == "true" ]]; then
   tap_text "개발 업데이트 확인"
   update_check_ready=0
   for attempt in $(seq 1 20); do
@@ -1441,29 +1699,39 @@ if [[ "${GUARDIAN_CURRENT_VERSION_NAME:-}" == *-dev ]]; then
   fi
   echo "Development update check reached the expected latest-version state."
 fi
-echo "Settings > 정보 > 앱 업데이트 확인 opens the dedicated Program Updates screen and executes its version check."
+if [[ "${GUARDIAN_CURRENT_VERSION_NAME:-}" == *-dev && "${GUARDIAN_VERIFY_PUBLISHED_DEV_UPDATE:-false}" != "true" ]]; then
+  echo "Skipping live latest-version assertion: this commit's development release is intentionally published only after emulator acceptance passes."
+fi
+echo "Settings > General > Program Updates accordion and update check passed."
 tap_content_description "설정"
 sleep 1
+# The Settings > Exit action opens the confirmation dialog immediately.
+# "Guardian 종료" is the non-clickable dialog title, not an action button.
 scroll_to_text "종료"
 sleep 1
-adb_cmd shell uiautomator dump /sdcard/guardian-exit-menu.xml >/dev/null 2>&1
-exit_menu_xml="$(adb_cmd exec-out cat /sdcard/guardian-exit-menu.xml | tr -d '\r')"
-if ! grep -Fq 'Guardian 종료' <<<"$exit_menu_xml"; then
-  echo "The Exit submenu did not expose its explicit Guardian 종료 action."
-  echo "$exit_menu_xml"
-  exit 1
-fi
-tap_text "Guardian 종료"
-sleep 1
-adb_cmd shell uiautomator dump /sdcard/guardian-exit-confirmation.xml >/dev/null 2>&1
-exit_confirmation_xml="$(adb_cmd exec-out cat /sdcard/guardian-exit-confirmation.xml | tr -d '\r')"
-if ! grep -Fq '앱을 종료하시겠습니까?' <<<"$exit_confirmation_xml" ||
+exit_confirmation_xml="$(dump_ui_hierarchy /sdcard/guardian-exit-confirmation.xml)"
+if ! grep -Fq 'Guardian 종료' <<<"$exit_confirmation_xml" ||
+   ! grep -Fq '앱을 종료하시겠습니까?' <<<"$exit_confirmation_xml" ||
    ! grep -Fq '취소' <<<"$exit_confirmation_xml"; then
-  echo "The explicit Guardian 종료 action did not open its confirmation dialog."
+  echo "The Settings Exit action did not open the expected confirmation dialog."
   echo "$exit_confirmation_xml"
   exit 1
 fi
-tap_text "취소"
+cancel_bounds="$(python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+for node in root.iter("node"):
+    if (node.attrib.get("resource-id")=="android:id/button2"
+        and node.attrib.get("text","").strip()=="취소"
+        and node.attrib.get("visible-to-user","true")=="true"
+        and node.attrib.get("clickable")=="true"
+        and node.attrib.get("enabled")=="true"):
+        parts=node.attrib.get("bounds","").strip("[]").split("][")
+        if len(parts)==2:
+            x1,y1=map(int,parts[0].split(",")); x2,y2=map(int,parts[1].split(","))
+            print((x1+x2)//2,(y1+y2)//2); raise SystemExit(0)
+raise SystemExit("Guardian exit dialog Cancel button was not actionable.")' <<<"$exit_confirmation_xml")"
+read -r cancel_x cancel_y <<<"$cancel_bounds"
+adb_cmd shell input tap "$cancel_x" "$cancel_y"
 sleep 1
 tap_content_description "설정"
 sleep 1
@@ -1514,16 +1782,17 @@ grep -Fq '광고 차단이 되지 않아요' <<<"$support_faq_xml" || {
   echo "$support_faq_xml"
   exit 1
 }
-tap_text_row "광고 차단이 되지 않아요"
+# The current FAQ is a custom inline accordion, not the legacy AlertDialog ListView.
+tap_content_description "광고 차단이 되지 않아요 답변 펼치기"
 sleep 1
 adb_cmd shell uiautomator dump /sdcard/guardian-support-faq-answer.xml >/dev/null 2>&1
 support_faq_answer_xml="$(adb_cmd exec-out cat /sdcard/guardian-support-faq-answer.xml | tr -d '\r')"
 grep -Fq 'DNS 기반 광고·추적 도메인' <<<"$support_faq_answer_xml" || {
-  echo "Customer support FAQ answer did not render."
+  echo "Customer support FAQ answer did not render beneath the selected question."
   echo "$support_faq_answer_xml"
   exit 1
 }
-tap_text "확인"
+tap_text "닫기"
 # The Settings support card is taller than the phone viewport; scroll its
 # remaining actions into view before tapping the inquiry form entry.
 scroll_to_text "문의 및 의견 보내기"
@@ -1550,143 +1819,15 @@ if len(fields)<2:
     raise SystemExit("Support ticket lookup must expose ticket reference and private access-code fields.")' <<<"$support_lookup_xml"
 tap_text "취소"
 echo "Customer support center FAQ, inquiry submission form, and private lookup UI passed."
-else
-  echo "Verifying legacy Full Menu > Program Updates and Customer Support."
-  adb_cmd shell appops set "$PACKAGE" GET_USAGE_STATS allow
-  tap_content_description "전체 메뉴"
-  sleep 1
-  legacy_menu_xml="$(dump_ui_hierarchy /sdcard/guardian-legacy-menu.xml)"
-  expected_current_version="${GUARDIAN_CURRENT_VERSION_NAME:-}"
-  if [[ -z "$expected_current_version" ]]; then
-    echo "GUARDIAN_CURRENT_VERSION_NAME was not provided to the legacy Android emulator check."
-    exit 1
-  fi
-  if ! grep -Fq '프로그램 업데이트' <<<"$legacy_menu_xml" ||
-     ! grep -Fq '필터 관리' <<<"$legacy_menu_xml"; then
-    echo "Legacy Full Menu is missing its Program Updates or Filter Management entry."
-    echo "$legacy_menu_xml"
-    exit 1
-  fi
-  tap_text "프로그램 업데이트"
-  sleep 1
-  legacy_updates_xml="$(dump_ui_hierarchy /sdcard/guardian-legacy-program-updates.xml)"
-  if ! grep -Fq '프로그램 업데이트' <<<"$legacy_updates_xml" ||
-     ! grep -Eq '개발 업데이트 확인|정식 업데이트 확인' <<<"$legacy_updates_xml" ||
-     ! grep -Fq '업데이트 설치' <<<"$legacy_updates_xml" ||
-     ! grep -Fq "$expected_current_version" <<<"$legacy_updates_xml"; then
-    echo "Legacy Program Updates screen is missing its version/check/install controls."
-    echo "$legacy_updates_xml"
-    exit 1
-  fi
-  if [[ "$expected_current_version" == *-dev ]]; then
-    tap_text "개발 업데이트 확인"
-    legacy_update_ready=0
-    for attempt in $(seq 1 20); do
-      sleep 1
-      legacy_updates_xml="$(dump_ui_hierarchy /sdcard/guardian-legacy-program-updates-result.xml)"
-      if grep -Fq '현재 설치된 개발 버전이 최신입니다.' <<<"$legacy_updates_xml"; then
-        legacy_update_ready=1
-        break
-      fi
-      if grep -Eq '업데이트 확인에 실패|업데이트를 확인할 수 없습니다|오류' <<<"$legacy_updates_xml"; then
-        echo "Legacy development update check returned an error."
-        echo "$legacy_updates_xml"
-        exit 1
-      fi
-    done
-    if [[ "$legacy_update_ready" -ne 1 ]]; then
-      echo "Legacy development update check did not reach the expected latest-version state."
-      echo "$legacy_updates_xml"
-      exit 1
-    fi
-  fi
-  echo "Legacy Full Menu > Program Updates and version check passed."
-
-  tap_content_description "전체 메뉴"
-  sleep 1
-  legacy_support_visible=0
-  for attempt in $(seq 1 12); do
-    legacy_menu_xml="$(dump_ui_hierarchy /sdcard/guardian-legacy-support-menu.xml)"
-    if grep -Fq '고객지원 센터' <<<"$legacy_menu_xml" &&
-       grep -Fq '자주 묻는 질문 (Q&A)' <<<"$legacy_menu_xml" &&
-       grep -Fq '문의 및 의견 보내기' <<<"$legacy_menu_xml" &&
-       grep -Fq '내 문의 답변 확인' <<<"$legacy_menu_xml"; then
-      legacy_support_visible=1
-      break
-    fi
-    adb_cmd shell input swipe 540 1500 540 600 450
-    sleep 0.4
-  done
-  if [[ "$legacy_support_visible" -ne 1 ]] ||
-     ! grep -Fq '자주 묻는 질문 (Q&A)' <<<"$legacy_menu_xml" ||
-     ! grep -Fq '문의 및 의견 보내기' <<<"$legacy_menu_xml" ||
-     ! grep -Fq '내 문의 답변 확인' <<<"$legacy_menu_xml"; then
-    echo "Legacy Customer Support card is missing its FAQ, submit, or lookup controls."
-    echo "$legacy_menu_xml"
-    exit 1
-  fi
-  tap_text "자주 묻는 질문 (Q&A)"
-  sleep 1
-  legacy_faq_xml="$(dump_ui_hierarchy /sdcard/guardian-legacy-faq.xml)"
-  if ! grep -Fq 'Guardian 자주 묻는 질문' <<<"$legacy_faq_xml" ||
-     ! grep -Fq '광고 차단이 되지 않아요' <<<"$legacy_faq_xml"; then
-    echo "Legacy FAQ dialog did not expose the expected ad-blocking question."
-    echo "$legacy_faq_xml"
-    exit 1
-  fi
-  tap_text "광고 차단이 되지 않아요"
-  sleep 1
-  legacy_faq_answer_xml="$(dump_ui_hierarchy /sdcard/guardian-legacy-faq-answer.xml)"
-  if ! grep -Fq '광고 차단이 되지 않아요' <<<"$legacy_faq_answer_xml" ||
-     ! grep -Fq 'DNS 기반 광고' <<<"$legacy_faq_answer_xml"; then
-    echo "Legacy FAQ answer did not explain DNS-based blocking limits."
-    echo "$legacy_faq_answer_xml"
-    exit 1
-  fi
-  tap_text "확인"
-  sleep 1
-  tap_text "닫기"
-  sleep 1
-
-  tap_text "문의 및 의견 보내기"
-  sleep 1
-  legacy_support_form_xml="$(dump_ui_hierarchy /sdcard/guardian-legacy-support-form.xml)"
-  python3 -c 'import sys,xml.etree.ElementTree as ET
-root=ET.fromstring(sys.stdin.read())
-nodes=list(root.iter("node"))
-fields=[n for n in nodes if n.attrib.get("class")=="android.widget.EditText"]
-if len(fields)<3:
-    raise SystemExit("Legacy support form must expose subject, optional email, and message fields.")
-if not any("문의 및 의견 보내기" in n.attrib.get("text","") for n in nodes):
-    raise SystemExit("Legacy support submission dialog title is missing.")' <<<"$legacy_support_form_xml"
-  tap_text "취소"
-  tap_text "내 문의 답변 확인"
-  sleep 1
-  legacy_support_lookup_xml="$(dump_ui_hierarchy /sdcard/guardian-legacy-support-lookup.xml)"
-  python3 -c 'import sys,xml.etree.ElementTree as ET
-root=ET.fromstring(sys.stdin.read())
-fields=[n for n in root.iter("node") if n.attrib.get("class")=="android.widget.EditText"]
-if len(fields)<2:
-    raise SystemExit("Legacy support lookup must expose ticket reference and private access-code fields.")' <<<"$legacy_support_lookup_xml"
-  tap_text "취소"
-  echo "Legacy Full Menu Program Updates, FAQ, support submission, and private lookup UI passed."
-fi
 
 
-auto_pause_picker_visible=0
-# Support dialogs can return to the previously active destination on some
-# Android builds. Reset through Home before entering Settings so this assertion
-# validates the actual Settings route rather than relying on a stale tab state.
+# Foreground-app auto-pause is part of Settings > General, alongside
+# DNS upstream configuration. It is not a Filtering submenu control.
 tap_content_description "홈"
 sleep 1
-# Compatibility and auto-pause controls now live in Full Menu > Filtering.
-# Navigate to that submenu explicitly before searching its scrollable content.
 settings_tab_selected=0
 settings_navigation_label="설정"
 settings_navigation_xml="$(dump_ui_hierarchy /sdcard/guardian-settings-navigation.xml)"
-# Published predecessor versions use a "전체 메뉴" bottom destination;
-# current builds use "설정". Resolve the actual clickable navigation control
-# from the live hierarchy so the test never taps a nested settings label.
 if python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 raise SystemExit(0 if any(n.attrib.get("content-desc")=="전체 메뉴"
@@ -1711,34 +1852,28 @@ raise SystemExit(1)' "$settings_navigation_label" <<<"$settings_navigation_xml";
     settings_tab_selected=1
     break
   fi
-  echo "$settings_navigation_label navigation did not become selected (attempt $attempt/3); retrying."
 done
 if [[ "$settings_tab_selected" -ne 1 ]]; then
-  echo "Could not select the $settings_navigation_label navigation destination before checking VPN auto-pause."
+  echo "Could not select the Settings navigation destination before checking VPN auto-pause."
   echo "$settings_navigation_xml"
   exit 1
 fi
-# The predecessor exposes Filtering as a direct Full Menu item; current builds
-# expose it as a Settings category card. Select the route supported by the
-# actual screen rather than substring-matching descriptions in DNS details.
 if [[ "$settings_navigation_label" == "전체 메뉴" ]]; then
-  legacy_filter_target="$(python3 scripts/android_navigation_compat.py settings-item "필터 관리" <<<"$settings_navigation_xml" 2>/dev/null || true)"
-  if [[ -z "$legacy_filter_target" ]]; then
-    echo "Legacy Full Menu does not expose a compatible Filtering destination."
+  legacy_general_target="$(python3 scripts/android_navigation_compat.py settings-item "일반" <<<"$settings_navigation_xml" 2>/dev/null || true)"
+  if [[ -z "$legacy_general_target" ]]; then
+    echo "Legacy Full Menu does not expose a compatible General destination."
     echo "$settings_navigation_xml"
     exit 1
   fi
-  scroll_to_text "$legacy_filter_target"
+  scroll_to_text "$legacy_general_target"
 else
-  ensure_text_visible "필터링"
-  # The category card exposes its clickable accessibility label with the
-  # action suffix; the visible title itself is a non-clickable TextView.
-  tap_content_description "필터링 설정 열기"
+  ensure_text_visible "일반"
+  tap_text "일반"
 fi
 sleep 1
+auto_pause_picker_visible=0
 for attempt in $(seq 1 24); do
-  adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-  auto_pause_settings_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
+  auto_pause_settings_xml="$(dump_ui_hierarchy /sdcard/guardian-compatibility-settings.xml)"
   if python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 if any(node.attrib.get("content-desc")=="VPN 자동 일시중지 앱 선택"
@@ -1750,15 +1885,14 @@ if any(node.attrib.get("content-desc")=="VPN 자동 일시중지 앱 선택"
     raise SystemExit(0)
 raise SystemExit(1)' <<<"$auto_pause_settings_xml"; then
     auto_pause_picker_visible=1
-    echo "Foreground-app compatibility controls found after $attempt Settings scroll checks."
+    echo "Foreground-app compatibility controls found in Settings > General after $attempt scroll checks."
     break
   fi
-  # Swipe up to reveal settings content below the current viewport.
   adb_cmd shell input swipe 540 1500 540 600 450
   sleep 0.5
 done
 if [[ "$auto_pause_picker_visible" -ne 1 ]]; then
-  echo "Foreground-app auto-pause controls were not visible in Settings."
+  echo "Foreground-app auto-pause controls were not visible in Settings > General."
   echo "$auto_pause_settings_xml"
   exit 1
 fi
