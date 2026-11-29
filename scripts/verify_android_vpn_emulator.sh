@@ -1378,8 +1378,6 @@ run_premium_network_profile_e2e() (
   echo "Live metered/unmetered Premium profile automation, cache refresh, baseline security protection, and opt-out passed."
 )
 
-run_premium_network_profile_e2e
-
 echo "Verifying automatic VPN protection recovery after an in-place app update."
 before_update_queries="$(sed -n 's/.*name="dns_queries"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
 before_update_blocked="$(sed -n 's/.*name="dns_blocked"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
@@ -1537,6 +1535,9 @@ if [[ "$premium_candidate_visible" -ne 1 ]]; then
   exit 1
 fi
 echo "Candidate Premium 7-day DNS trend and non-entitlement debug preview passed."
+
+# Network automation is candidate-only; run it after replacing the predecessor APK.
+run_premium_network_profile_e2e
 
 # The predecessor APK cannot exercise candidate-only Settings and rule-editor UI.
 # Run Activity recreation and unsaved custom-rule persistence only after the
