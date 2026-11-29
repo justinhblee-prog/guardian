@@ -146,6 +146,10 @@ internal object PremiumUrlRiskScanner {
             }
         }
         if (rawHost.isBlank() || rawHost.contains('@')) return null
+        if (rawHost.contains(':')) {
+            val ipv6 = rawHost.trim('[', ']').lowercase(Locale.ROOT)
+            return ipv6 to false
+        }
         val unicodeHost = rawHost.any { it.code > 127 }
         return try {
             IDN.toASCII(rawHost, IDN.USE_STD3_ASCII_RULES)
