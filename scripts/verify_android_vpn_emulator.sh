@@ -2995,6 +2995,7 @@ if [[ -z "$cached_profile" || ! "$cached_profile" =~ ^[a-z0-9_]+$ ]]; then
   read_prefs
   exit 1
 fi
+# Test order is intentional: the previous PRO preset acceptance may leave any supported cache selected.
 # Premium preset acceptance can leave any supported cache selected. Use the actual
 # cached profile as the old state and choose a different supported target,
 # instead of assuming every preceding scenario leaves the legacy AdGuard cache.
