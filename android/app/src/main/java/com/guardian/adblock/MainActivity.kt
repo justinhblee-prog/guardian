@@ -1958,7 +1958,6 @@ class MainActivity : Activity() {
                             progress = ratio
                             minHeight = dp(7)
                             minimumHeight = dp(7)
-                            maxHeight = dp(7)
                             progressTintList = ColorStateList.valueOf(accent)
                             progressBackgroundTintList = ColorStateList.valueOf(panel2)
                         }, LinearLayout.LayoutParams(-1, dp(7)).apply { topMargin = dp(4) })
