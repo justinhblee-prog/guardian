@@ -64,28 +64,27 @@ echo "Android Private DNS is disabled before the first filter download."
 wait_for_network() {
   local host result
   for attempt in $(seq 1 30); do
-    result="$(adb_cmd shell ping -c 1 -W 3 adguardteam.github.io 2>&1 || true)"
-    if grep -Eq 'PING adguardteam\\.github\\.io \\([^)]*\\)' <<<"$result"; then
-      echo "Emulator DNS resolves the primary filter host: $result"
+    result="$(adb_cmd shell ping -c 1 -W 3 example.com 2>&1 || true)"
+    if grep -Eq 'PING example\\.com \\([^)]*\\)' <<<"$result"; then
+      echo "Emulator DNS resolves the allowed E2E probe: $result"
       break
     fi
     sleep 2
   done
-  if ! grep -Eq 'PING adguardteam\\.github\\.io \\([^)]*\\)' <<<"$result"; then
-    echo "Emulator cannot resolve the primary filter host."
+  if ! grep -Eq 'PING example\\.com \\([^)]*\\)' <<<"$result"; then
+    echo "Emulator DNS cannot resolve the allowed E2E probe required for live VPN forwarding."
     echo "$result"
     adb_cmd shell dumpsys connectivity || true
     adb_cmd shell getprop | grep -E 'net\\.dns|dhcp' || true
     return 1
   fi
-  # Redirect/CDN hosts are probed separately. Their absence disables only
-  # remote feed/profile acceptance; the bundled offline baseline remains testable.
-  for host in raw.githubusercontent.com cdn.jsdelivr.net; do
+  # Remote feed/CDN hosts are optional for the bundled-baseline VPN test.
+  for host in adguardteam.github.io raw.githubusercontent.com cdn.jsdelivr.net; do
     result="$(adb_cmd shell ping -c 1 -W 3 "$host" 2>&1 || true)"
     if grep -Fq "PING $host (" <<<"$result"; then
-      echo "Optional filter CDN DNS resolved: $host"
+      echo "Optional filter feed DNS resolved: $host"
     else
-      echo "Optional filter CDN DNS unavailable: $host; bundled baseline tests remain enabled."
+      echo "Optional filter feed DNS unavailable: $host; bundled baseline tests remain enabled."
     fi
   done
 }
