@@ -2613,7 +2613,7 @@ class MainActivity : Activity() {
                 adapter = android.widget.ArrayAdapter(
                     this@MainActivity,
                     android.R.layout.simple_spinner_dropdown_item,
-                    listOf("7일", "30일", "90일", "365일", "직접 입력")
+                    listOf("7일", "30일", "90일", "365일", "영구", "직접 입력")
                 )
                 setSelection(3)
             }
@@ -2627,10 +2627,10 @@ class MainActivity : Activity() {
             planSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
                 override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
                 override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
-                    val fixed = listOf(7, 30, 90, 365).getOrNull(position)
+                    val fixed = listOf(7, 30, 90, 365, 0).getOrNull(position)
                     if (fixed != null) daysInput.setText(fixed.toString())
-                    daysInput.isEnabled = position == 4
-                    daysInput.alpha = if (position == 4) 1f else 0.65f
+                    daysInput.isEnabled = position == 5
+                    daysInput.alpha = if (position == 5) 1f else 0.65f
                 }
             }
 
@@ -2673,8 +2673,10 @@ class MainActivity : Activity() {
                     }
                     val days = daysInput.text.toString().toIntOrNull()
                     val devices = devicesInput.text.toString().toIntOrNull()
-                    if (days == null || days !in 1..36500 || devices == null || devices !in 1..20) {
-                        feedback.text = "유효 기간은 1~36500일, 기기 수는 1~20대로 입력하세요."
+                    val lifetime = planSpinner.selectedItemPosition == 4
+                    if (days == null || (lifetime && days != 0) || (!lifetime && days !in 1..36500) ||
+                        devices == null || devices !in 1..20) {
+                        feedback.text = "영구 라이선스는 기간 0일, 기간제는 1~36500일이며 기기 수는 1~20대입니다."
                         return@setOnClickListener
                     }
                     val name = customerName.text.toString().trim()
@@ -2690,6 +2692,7 @@ class MainActivity : Activity() {
                         1 -> "monthly_30d"
                         2 -> "quarterly_90d"
                         3 -> "annual_365d"
+                        4 -> "lifetime"
                         else -> "custom"
                     }
                     isEnabled = false
