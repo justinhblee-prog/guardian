@@ -351,6 +351,12 @@ raise SystemExit(0 if found else 1)' <<<"$xml"; then
   # scroll_to_text already activates the resolved clickable label when it
   # becomes visible. Do not tap it a second time: the first tap can open the
   # installed-app disclosure modal, making a duplicate tap target invisible.
+  # The app-exclusion disclosure is triggered by entering this category,
+  # not by the initial app launch. Accept it in the isolated emulator fixture
+  # immediately after navigation, before checking the destination hierarchy.
+  if [[ "$title" == "앱 제외 관리" ]]; then
+    accept_installed_app_inventory_disclosure
+  fi
   # Wait for the destination to settle before continuing.
   sleep 0.8
   local destination_xml
