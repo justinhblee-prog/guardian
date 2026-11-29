@@ -115,6 +115,7 @@ class GuardianVpnService : VpnService() {
     private val compatibilityResumeInProgress = AtomicBoolean(false)
     private val compatibilityMonitorGeneration = AtomicLong(0L)
     @Volatile private var premiumProfileNetworkCallback: ConnectivityManager.NetworkCallback? = null
+    @Volatile private var premiumProfileUnderlyingNetworkCallback: ConnectivityManager.NetworkCallback? = null
     // Network capability callbacks can arrive in bursts. A single worker re-reads the
     // current default network for each queued event, preventing stale callbacks from
     // racing and leaving the profile selected for an older network.
@@ -898,12 +899,26 @@ class GuardianVpnService : VpnService() {
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
                 if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
                     !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return
-                applyPremiumProfileForActiveNetwork(connectivity)
+                applyPremiumProfileForActiveNetwork(connectivity, capabilities)
+            }
+        }
+        val underlyingCallback = object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ||
+                    !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
+                    !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return
+                applyPremiumProfileForActiveNetwork(connectivity, capabilities)
             }
         }
         try {
             connectivity.registerDefaultNetworkCallback(callback)
             premiumProfileNetworkCallback = callback
+            val physicalRequest = android.net.NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                .build()
+            connectivity.registerNetworkCallback(physicalRequest, underlyingCallback)
+            premiumProfileUnderlyingNetworkCallback = underlyingCallback
             applyPremiumProfileForActiveNetwork(connectivity)
         } catch (error: Exception) {
             android.util.Log.w(
@@ -925,12 +940,7 @@ class GuardianVpnService : VpnService() {
         // Android exposes the underlying transport types on the VPN
         // NetworkCapabilities (for example WIFI|VPN), while the actual
         // underlying Network list is not part of the public SDK surface.
-        val preferredTransports = listOf(
-            NetworkCapabilities.TRANSPORT_WIFI,
-            NetworkCapabilities.TRANSPORT_ETHERNET,
-            NetworkCapabilities.TRANSPORT_CELLULAR,
-            NetworkCapabilities.TRANSPORT_BLUETOOTH
-        ).filter(vpnCapabilities::hasTransport)
+        val preferredTransport = preferredUnderlyingTransport(vpnCapabilities)
         val candidates = connectivity.allNetworks.mapNotNull { network ->
             val capabilities = connectivity.getNetworkCapabilities(network) ?: return@mapNotNull null
             if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ||
@@ -940,7 +950,7 @@ class GuardianVpnService : VpnService() {
             }
             capabilities
         }
-        val selected = preferredTransports.firstNotNullOfOrNull { transport ->
+        val selected = preferredTransport?.let { transport ->
             candidates.firstOrNull { it.hasTransport(transport) }
         } ?: candidates.firstOrNull()
             ?: return null
@@ -951,7 +961,18 @@ class GuardianVpnService : VpnService() {
         )
     }
 
-    private fun applyPremiumProfileForActiveNetwork(connectivity: ConnectivityManager) {
+    private fun preferredUnderlyingTransport(vpnCapabilities: NetworkCapabilities): Int? =
+        listOf(
+            NetworkCapabilities.TRANSPORT_WIFI,
+            NetworkCapabilities.TRANSPORT_ETHERNET,
+            NetworkCapabilities.TRANSPORT_CELLULAR,
+            NetworkCapabilities.TRANSPORT_BLUETOOTH
+        ).firstOrNull(vpnCapabilities::hasTransport)
+
+    private fun applyPremiumProfileForActiveNetwork(
+        connectivity: ConnectivityManager,
+        observedCapabilities: NetworkCapabilities? = null
+    ) {
         // A callback can race service teardown; ignore a rejected enqueue after shutdown.
         runCatching {
             premiumProfileAutomationExecutor.execute {
@@ -959,12 +980,30 @@ class GuardianVpnService : VpnService() {
                 // If Android delivered several stale capability callbacks during a handoff,
                 // each task observes the current validated default network at execution time.
                 val activeNetwork = connectivity.activeNetwork ?: return@execute
-                val capabilities = connectivity.getNetworkCapabilities(activeNetwork) ?: return@execute
-                if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
-                    !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return@execute
-                val metered = if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
-                    resolveUnderlyingNetworkMetered(connectivity, capabilities)
+                val activeCapabilities = connectivity.getNetworkCapabilities(activeNetwork) ?: return@execute
+                if (!activeCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
+                    !activeCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return@execute
+                val metered = if (activeCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
+                    val preferredTransport = preferredUnderlyingTransport(activeCapabilities)
+                    val observedIsUnderlying = observedCapabilities != null &&
+                        !observedCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+                        (preferredTransport == null || observedCapabilities.hasTransport(preferredTransport)) &&
+                        observedCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                        observedCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                    val physicalCapabilities = if (observedIsUnderlying) {
+                        observedCapabilities
+                    } else {
+                        null
+                    }
+                    physicalCapabilities?.let {
+                        PremiumProfileAutomationPolicy.meteredFromNetworkCapabilities(
+                            hasInternet = it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET),
+                            isValidated = it.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
+                            hasNotMeteredCapability = it.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+                        )
+                    } ?: resolveUnderlyingNetworkMetered(connectivity, activeCapabilities)
                 } else {
+                    val capabilities = observedCapabilities ?: activeCapabilities
                     PremiumProfileAutomationPolicy.meteredFromNetworkCapabilities(
                         hasInternet = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET),
                         isValidated = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
@@ -976,12 +1015,15 @@ class GuardianVpnService : VpnService() {
             }
         }
     }
+
     private fun stopPremiumProfileAutomationCallback() {
-        val callback = premiumProfileNetworkCallback ?: return
+        val connectivity = getSystemService(ConnectivityManager::class.java)
+        val defaultCallback = premiumProfileNetworkCallback
+        val underlyingCallback = premiumProfileUnderlyingNetworkCallback
         premiumProfileNetworkCallback = null
-        runCatching {
-            getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(callback)
-        }
+        premiumProfileUnderlyingNetworkCallback = null
+        if (defaultCallback != null) runCatching { connectivity?.unregisterNetworkCallback(defaultCallback) }
+        if (underlyingCallback != null) runCatching { connectivity?.unregisterNetworkCallback(underlyingCallback) }
     }
 
     private fun loadConfiguredRules() {
