@@ -2559,6 +2559,7 @@ class MainActivity : Activity() {
                                 authFeedback.text = "관리자 인증 성공 · 라이선스 발급 기능을 사용할 수 있습니다."
                                 credentialInput.setText("")
                                 credentialInput.clearFocus()
+                                body.findViewWithTag<View>("guardian_admin_license_panel")?.let { body.removeView(it) }
                                 renderAdminLicensePanel(body)
                                 isEnabled = true
                             }
@@ -2808,9 +2809,12 @@ class MainActivity : Activity() {
                     }
                 }
             } catch (error: Exception) {
+                if (error is GuardianAdminApiException && error.statusCode in 401..403) {
+                    GuardianAdminSessionStore.clear(this)
+                }
                 runOnUiThread {
                     feedback?.text = "발급 내역 조회 실패: ${SafeFailureSummary.describe(error)}"
-                    if (container.childCount == 0) container.addView(text("관리자 인증을 확인하고 다시 새로고침하세요.", 11f, muted, false))
+                    if (container.childCount == 0) container.addView(text("관리자 인증이 만료되었거나 권한이 없습니다. 상단에서 다시 인증하세요.", 11f, muted, false))
                 }
             }
         }, "guardian-admin-license-list").start()
