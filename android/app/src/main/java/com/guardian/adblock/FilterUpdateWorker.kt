@@ -14,7 +14,7 @@ class FilterUpdateWorker(
     override fun doWork(): Result {
         val prefs = applicationContext.getSharedPreferences(GuardianVpnService.PREFS, Context.MODE_PRIVATE)
         val forceRefresh = inputData.getBoolean(KEY_FORCE_REFRESH, false)
-        if (!forceRefresh && !prefs.getBoolean(FilterListManager.KEY_AUTO_UPDATE, true)) return Result.success()
+        if (!FilterUpdatePolicy.shouldRun(forceRefresh, prefs.getBoolean(FilterListManager.KEY_AUTO_UPDATE, true))) return Result.success()
 
         return try {
             val now = System.currentTimeMillis()
@@ -125,6 +125,9 @@ class FilterUpdateWorker(
 
 /** Pure per-source refresh policy, also used to verify retry behavior. */
 internal object FilterUpdatePolicy {
+    fun shouldRun(forceRefresh: Boolean, automaticUpdatesEnabled: Boolean): Boolean =
+        forceRefresh || automaticUpdatesEnabled
+
     fun shouldRetry(forceRefresh: Boolean, runAttemptCount: Int, maxAttempts: Int): Boolean =
         !forceRefresh || runAttemptCount < (maxAttempts - 1).coerceAtLeast(0)
 
