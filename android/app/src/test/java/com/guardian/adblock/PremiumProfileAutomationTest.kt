@@ -24,6 +24,34 @@ class PremiumProfileAutomationTest {
         assertNull(PremiumProfileAutomationPolicy.decisionForNetwork(null))
     }
 
+    @Test fun vpnUnderlyingWifiNotMeteredSelectsBalancedProfile() {
+        val metered = PremiumProfileAutomationPolicy.meteredFromNetworkCapabilities(
+            hasInternet = true,
+            isValidated = true,
+            hasNotMeteredCapability = true
+        )
+        assertEquals(false, metered)
+        assertEquals(PremiumSecurityProfile.BALANCED, PremiumProfileAutomationPolicy.decisionForNetwork(metered)?.profile)
+    }
+
+    @Test fun vpnUnderlyingCellularWithoutNotMeteredSelectsLightProfile() {
+        val metered = PremiumProfileAutomationPolicy.meteredFromNetworkCapabilities(
+            hasInternet = true,
+            isValidated = true,
+            hasNotMeteredCapability = false
+        )
+        assertEquals(true, metered)
+        assertEquals(PremiumSecurityProfile.LIGHT, PremiumProfileAutomationPolicy.decisionForNetwork(metered)?.profile)
+    }
+
+    @Test fun unvalidatedPhysicalNetworkDoesNotSwitchProfile() {
+        assertNull(PremiumProfileAutomationPolicy.meteredFromNetworkCapabilities(
+            hasInternet = true,
+            isValidated = false,
+            hasNotMeteredCapability = false
+        ))
+    }
+
     @Test fun disabledAutomationNeverChangesTheSelectedProfile() {
         assertNull(PremiumProfileAutomationPolicy.decisionForNetwork(automationEnabled = false, isMetered = true))
         assertNull(PremiumProfileAutomationPolicy.decisionForNetwork(automationEnabled = false, isMetered = false))
