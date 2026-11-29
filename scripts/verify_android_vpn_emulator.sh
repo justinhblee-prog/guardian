@@ -1244,6 +1244,105 @@ echo "Blocked lookup:"
 cat /tmp/guardian-blocked-dns.txt || true
 read_prefs
 
+run_premium_network_profile_e2e() (
+  set -euo pipefail
+  local wifi_line wifi_ssid wifi_original_state wifi_restore_state automation_enabled=false
+  wifi_line="$(adb_cmd shell cmd netpolicy list wifi-networks 2>/dev/null | tr -d '\r' | sed -n '1p')"
+  if [[ -z "$wifi_line" || "$wifi_line" != *";"* ]]; then
+    echo "Premium network-profile E2E requires a configured Wi-Fi network; cmd netpolicy list wifi-networks returned: $wifi_line"
+    exit 1
+  fi
+  wifi_ssid="$(printf '%s' "$wifi_line" | cut -d';' -f1)"
+  wifi_original_state="$(printf '%s' "$wifi_line" | cut -d';' -f2)"
+  if [[ ! "$wifi_ssid" =~ ^[A-Za-z0-9 _.-]+$ ]]; then
+    echo "Refusing to pass an unexpected Wi-Fi SSID to cmd netpolicy: $wifi_ssid"
+    exit 1
+  fi
+  case "$wifi_original_state" in
+    true|false) wifi_restore_state="$wifi_original_state" ;;
+    none) wifi_restore_state="undefined" ;;
+    *) echo "Unexpected initial Wi-Fi metered state: $wifi_original_state"; exit 1 ;;
+  esac
+  cleanup() {
+    if [[ "$automation_enabled" == "true" ]]; then
+      open_license_premium_menu >/dev/null 2>&1 || true
+      tap_content_description "네트워크 상황별 자동 전환" >/dev/null 2>&1 || true
+      sleep 0.5
+    fi
+    adb_cmd shell "cmd netpolicy set metered-network \"$wifi_ssid\" $wifi_restore_state" >/dev/null 2>&1 || true
+  }
+  trap cleanup EXIT
+
+  echo "Verifying live PRO network automation using emulator Wi-Fi '$wifi_ssid' (initial metered=$wifi_original_state)."
+  open_license_premium_menu
+  tap_content_description "네트워크 상황별 자동 전환"
+  automation_enabled=true
+  sleep 1
+  prefs="$(read_prefs)"
+  if ! grep -Fq 'name="premium_profile_automation_enabled" value="true"' <<<"$prefs"; then
+    echo "Premium network automation did not persist its enabled state."
+    read_prefs
+    exit 1
+  fi
+
+  set_wifi_metered_state() {
+    local state="$1"
+    adb_cmd shell "cmd netpolicy set metered-network \"$wifi_ssid\" $state" >/dev/null
+    for attempt in $(seq 1 15); do
+      if adb_cmd shell cmd netpolicy list wifi-networks 2>/dev/null | tr -d '\r' | grep -Fq "$wifi_ssid;$state"; then
+        return 0
+      fi
+      sleep 1
+    done
+    echo "Android did not apply the requested Wi-Fi metered state: $state"
+    adb_cmd shell cmd netpolicy list wifi-networks || true
+    return 1
+  }
+
+  wait_for_profile() {
+    local target="$1" network_class="$2" prefs attempt
+    for attempt in $(seq 1 180); do
+      prefs="$(read_prefs)"
+      if grep -Fq "name=\"filter_profile\">$target</string>" <<<"$prefs" &&
+         grep -Fq "name=\"filter_cached_profile\">$target</string>" <<<"$prefs" &&
+         grep -Fq "name=\"premium_profile_automation_last_network_class\">$network_class</string>" <<<"$prefs" &&
+         grep -Fq 'name="security_filter_enabled" value="true"' <<<"$prefs" &&
+         grep -Fq 'name="android_ads_filter_enabled" value="true"' <<<"$prefs"; then
+        echo "Premium automatic profile transition passed: network=$network_class profile=$target; baseline security filters remained enabled."
+        return 0
+      fi
+      if (( attempt % 30 == 0 )); then
+        echo "Waiting for Premium profile transition ($network_class -> $target; $attempt/180)."
+        read_prefs | grep -E 'filter_profile|filter_cached_profile|premium_profile_automation|security_filter_enabled|android_ads_filter_enabled' || true
+      fi
+      sleep 1
+    done
+    echo "Premium network automation did not apply/cache $target for $network_class."
+    read_prefs
+    return 1
+  }
+
+  set_wifi_metered_state false
+  wait_for_profile adguard unmetered
+  set_wifi_metered_state true
+  wait_for_profile 1hosts_lite metered
+  set_wifi_metered_state false
+  wait_for_profile adguard unmetered
+
+  open_license_premium_menu
+  tap_content_description "네트워크 상황별 자동 전환"
+  automation_enabled=false
+  sleep 1
+  prefs="$(read_prefs)"
+  if ! grep -Fq 'name="premium_profile_automation_enabled" value="false"' <<<"$prefs"; then
+    echo "Premium network automation did not persist the disabled state."
+    read_prefs
+    exit 1
+  fi
+  echo "Live metered/unmetered Premium profile automation, cache refresh, baseline security protection, and opt-out passed."
+)
+run_premium_network_profile_e2e
+
 echo "Verifying automatic VPN protection recovery after an in-place app update."
 before_update_queries="$(sed -n 's/.*name="dns_queries"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
 before_update_blocked="$(sed -n 's/.*name="dns_blocked"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
