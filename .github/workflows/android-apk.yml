@@ -16,6 +16,7 @@ on:
     paths:
       - 'android/**'
       - 'shared/**'
+      - 'server/license-api/**'
       - 'README.md'
       - 'docs/**'
       - 'VERIFY_ANDROID_CORE.sh'
