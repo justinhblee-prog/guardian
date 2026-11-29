@@ -20,6 +20,7 @@ internal object SafeFailureSummary {
         var depth = 0
         while (current != null && depth < 8 && seen.add(current)) {
             val code = when (current) {
+                is LicenseTokenVerificationException -> current.safeCode
                 is GuardianHttpStatusException -> "HTTP_${current.statusCode}"
                 is SocketTimeoutException -> "NETWORK_TIMEOUT"
                 is UnknownHostException -> "DNS_RESOLUTION_FAILED"
@@ -62,6 +63,11 @@ internal object SafeFailureSummary {
         "CONNECTION_FAILED" -> "서버 연결 실패"
         "ACCESS_DENIED" -> "접근 권한 거부"
         "INVALID_CONFIGURATION_OR_RESPONSE" -> "설정 또는 응답 형식 확인 필요"
+        "LICENSE_TOKEN_SIGNATURE_INVALID" -> "라이선스 서버 서명 검증 실패"
+        "LICENSE_TOKEN_DEVICE_MISMATCH" -> "이 기기에 발급된 라이선스가 아닙니다"
+        "LICENSE_TOKEN_TIME_INVALID" -> "기기 시간 또는 라이선스 유효 기간 확인 필요"
+        "LICENSE_TOKEN_KEY_INVALID" -> "앱에 포함된 라이선스 검증 키 오류"
+        "LICENSE_TOKEN_PAYLOAD_INVALID" -> "라이선스 서버 응답의 필수 정보가 올바르지 않습니다"
         "INVALID_RUNTIME_STATE" -> "보호 엔진 내부 상태 오류"
         "IO_FAILURE" -> "네트워크 또는 입출력 오류"
         "HTTP_400" -> "업데이트 서버 요청 형식 오류(HTTP 400)"
