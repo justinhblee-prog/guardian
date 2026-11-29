@@ -8,16 +8,6 @@ import {
   validateDeviceBinding, verifyLicenseKey
 } from './license-core.mjs';
 
-export function readBoundedIntegerSetting(environment, key, fallback, minimum, maximum) {
-  const raw = environment[key];
-  if (raw === undefined || raw === null || raw === '') return fallback;
-  const value = Number(raw);
-  if (!Number.isSafeInteger(value) || value < minimum || value > maximum) {
-    throw new Error(key + ' must be an integer between ' + minimum + ' and ' + maximum + '.');
-  }
-  return value;
-}
-
 export function createLicenseApiRuntime(environment = process.env, options = {}) {
 const { Pool } = pg;
 const fetchObject = options.fetch ?? ((...args) => globalThis.fetch(...args));
@@ -28,8 +18,8 @@ const LOOKUP_SECRET = environment.GUARDIAN_LICENSE_LOOKUP_SECRET;
 const TOKEN_TTL_SECONDS = 24 * 60 * 60;
 const BODY_LIMIT = 16 * 1024;
 const rateLimitOptions = {
-  windowMs: readBoundedIntegerSetting(environment, 'GUARDIAN_RATE_LIMIT_WINDOW_MS', 60_000, 1_000, 3_600_000),
-  maxRequests: readBoundedIntegerSetting(environment, 'GUARDIAN_RATE_LIMIT_MAX', 30, 1, 10_000)
+  windowMs: Number(environment.GUARDIAN_RATE_LIMIT_WINDOW_MS || 60_000),
+  maxRequests: Number(environment.GUARDIAN_RATE_LIMIT_MAX || 30)
 };
 const RATE_LIMITED_PATHS = new Set([
   '/v1/licenses/activate', '/v1/licenses/refresh', '/v1/licenses/deactivate',
@@ -40,7 +30,7 @@ const RATE_LIMITED_PATHS = new Set([
 ]);
 const pool = DATABASE_URL ? new Pool({
   connectionString: DATABASE_URL,
-  max: readBoundedIntegerSetting(environment, 'PG_POOL_MAX', 10, 1, 50),
+  max: Number(environment.PG_POOL_MAX || 10),
   connectionTimeoutMillis: 5_000,
   idleTimeoutMillis: 30_000,
   statement_timeout: 10_000,
@@ -92,10 +82,13 @@ async function readBody(req) {
   }
   return parsed;
 }
-function requireEnv() {
+function requireDatabaseAndAdmin() {
   if (!pool) throw Object.assign(new Error('서버 데이터베이스가 구성되지 않았습니다.'), { status: 503 });
-  if (!LOOKUP_SECRET || LOOKUP_SECRET.length < 32) throw Object.assign(new Error('라이선스 조회용 서버 비밀값이 구성되지 않았습니다.'), { status: 503 });
   if (!ADMIN_TOKEN || ADMIN_TOKEN.length < 32) throw Object.assign(new Error('관리자 인증 토큰이 구성되지 않았습니다.'), { status: 503 });
+}
+function requireEnv() {
+  requireDatabaseAndAdmin();
+  if (!LOOKUP_SECRET || LOOKUP_SECRET.length < 32) throw Object.assign(new Error('라이선스 조회용 서버 비밀값이 구성되지 않았습니다.'), { status: 503 });
 }
 function requireAdmin(req) {
   const authorization = req.headers.authorization || '';
@@ -179,12 +172,12 @@ function requireSigner() {
   if (!PRIVATE_KEY) throw Object.assign(new Error('라이선스 서명 키가 서버에 구성되지 않았습니다.'), { status: 503 });
   try {
     const key = createPrivateKey(PRIVATE_KEY.replace(/\\n/g, '\n'));
-    if (key.asymmetricKeyType !== 'rsa' || (key.asymmetricKeyDetails?.modulusLength || 0) < 2048 || (key.asymmetricKeyDetails?.modulusLength || 0) > 4096) {
+    if (key.asymmetricKeyType !== 'rsa' || (key.asymmetricKeyDetails?.modulusLength || 0) < 2048) {
       throw new Error('weak_or_non_rsa_key');
     }
     return key;
   } catch {
-    throw Object.assign(new Error('RSA 2048~4096비트 범위의 라이선스 서명 키 구성이 올바르지 않습니다.'), { status: 503 });
+    throw Object.assign(new Error('RSA 2048비트 이상의 라이선스 서명 키 구성이 올바르지 않습니다.'), { status: 503 });
   }
 }
 function tokenFor(row, deviceBinding) {
@@ -526,18 +519,18 @@ function validateUpdateMetadata(body) {
   };
 }
 async function createUpdateUploadUrl(body, req) {
-  requireEnv();
+  requireDatabaseAndAdmin();
   requireAdmin(req);
   const metadata = validateUpdateMetadata(body);
   const objectKey = 'android/' + metadata.channel + '/' + metadata.versionCode + '-' + metadata.sha256 + '.apk';
   const signed = createPresignedObjectUrl({
     method: 'PUT', bucket: 'guardian-private-updates', objectKey,
-    expiresInSeconds: 600, contentType: 'application/vnd.android.package-archive'
+    expiresInSeconds: 600, contentType: 'application/vnd.android.package-archive', environment
   });
   return { objectKey, uploadUrl: signed.url, method: signed.method, headers: signed.headers, expiresAt: signed.expiresAt };
 }
 async function publishUpdate(body, req) {
-  requireEnv();
+  requireDatabaseAndAdmin();
   requireAdmin(req);
   const metadata = validateUpdateMetadata(body);
   const expectedKey = 'android/' + metadata.channel + '/' + metadata.versionCode + '-' + metadata.sha256 + '.apk';
@@ -546,7 +539,7 @@ async function publishUpdate(body, req) {
   }
   const download = createPresignedObjectUrl({
     method: 'GET', bucket: 'guardian-private-updates', objectKey: expectedKey,
-    expiresInSeconds: 120
+    expiresInSeconds: 120, environment
   });
   const check = await fetchObject(download.url, { signal: AbortSignal.timeout(120000) });
   if (!check.ok || !check.body) {
@@ -602,7 +595,7 @@ async function getUpdateManifest(channel, req) {
   validateUpdateChannel(channel);
   if (!pool) throw Object.assign(new Error('서버 데이터베이스가 구성되지 않았습니다.'), { status: 503 });
   if (channel !== 'stable') {
-    requireEnv();
+    requireDatabaseAndAdmin();
     requireAdmin(req);
   }
   const result = await pool.query(
@@ -617,7 +610,7 @@ async function getUpdateManifest(channel, req) {
   const row = result.rows[0];
   const signed = createPresignedObjectUrl({
     method: 'GET', bucket: 'guardian-private-updates', objectKey: row.object_key,
-    expiresInSeconds: 300
+    expiresInSeconds: 300, environment
   });
   return {
     update: {
@@ -629,11 +622,11 @@ async function getUpdateManifest(channel, req) {
   };
 }
 async function listAdminUpdates(req) {
-  requireEnv();
+  requireDatabaseAndAdmin();
   requireAdmin(req);
   const result = await pool.query(
     `SELECT channel,version_code,version_name,sha256,size_bytes,published,published_at
-     FROM guardian_update_manifests ORDER BY version_code DESC,channel LIMIT 100`
+     FROM guardian_update_manifests ORDER BY channel,version_code DESC LIMIT 100`
   );
   return { updates: result.rows };
 }
@@ -670,6 +663,32 @@ async function listAdminUpdates(req) {
       }
     }
     if (req.method === 'GET' && url.pathname === '/health') return json(res, 200, { ok: true, service: 'guardian-license-api' });
+    if (req.method === 'GET' && url.pathname === '/ready/updates') {
+      try {
+        requireDatabaseAndAdmin();
+        const schema = await pool.query(
+          "SELECT to_regclass('public.guardian_update_manifests') AS guardian_update_manifests"
+        );
+        if (!schema.rows[0]?.guardian_update_manifests) throw new Error('guardian_update_schema_not_initialized');
+        createPresignedObjectUrl({
+          method: 'GET',
+          bucket: 'guardian-private-updates',
+          objectKey: 'health/readiness-probe.apk',
+          expiresInSeconds: 60,
+          environment
+        });
+        await pool.query('SELECT 1');
+        return json(res, 200, {
+          ok: true,
+          service: 'guardian-update-api',
+          database: 'ready',
+          adminAuth: 'ready',
+          privateStorage: 'configured'
+        });
+      } catch {
+        return json(res, 503, { ok: false, error: 'update_api_not_ready' });
+      }
+    }
     if (req.method === 'GET' && url.pathname === '/ready') {
       try {
         requireEnv();
