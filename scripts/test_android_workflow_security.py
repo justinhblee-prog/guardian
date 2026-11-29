@@ -196,6 +196,8 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertLess(disable_private_dns, launch_first_app)
         for host in ("adguardteam.github.io", "raw.githubusercontent.com", "cdn.jsdelivr.net"):
             self.assertIn(host, emulator_script)
+        self.assertIn('<string name="upstream_dns">10.0.2.3</string>', emulator_script)
+        self.assertIn('<string name="upstream_transport">udp</string>', emulator_script)
 
 
     def test_android_authentication_does_not_require_fingerprint_or_samsung_services(self):
