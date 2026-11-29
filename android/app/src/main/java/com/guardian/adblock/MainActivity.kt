@@ -34,6 +34,7 @@ import androidx.core.content.ContextCompat
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.ProgressBar
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -1865,7 +1866,7 @@ class MainActivity : Activity() {
             Triple("실시간 위협·DNS 활동 분석", "차단 이벤트와 DNS 요청을 분류해 활동 내역으로 제공", "기본 DNS 처리 존재 · 고급 분석 개발 필요"),
             Triple("보안 프로필 및 자동화", "상황별 보호 정책과 자동 전환을 관리하는 기능", "화면 미리보기 · 자동화 엔진 미구현"),
             Triple("피싱 링크·앱 코드 검사", "의심 URL과 앱 코드의 위험도를 검사하는 기능", "기기 내 URL 휴리스틱 검사 연결 · 앱 코드 분석 미지원"),
-            Triple("프리미엄 리포트 및 통계", "누적 차단량과 보호 상태를 요약하고 개인정보 없이 내보내는 기능", "누적 DNS 통계 리포트 구현 · 기간별 집계는 확장 예정")
+            Triple("프리미엄 리포트 및 통계", "누적 차단량과 보호 상태를 요약하고 개인정보 없이 내보내는 기능", "누적 DNS 리포트 및 최근 7일 익명 집계 구현")
         )
         previewFeatures.forEach { (name, description, status) ->
             body.addView(card(panel, 14).apply {
@@ -1909,6 +1910,25 @@ class MainActivity : Activity() {
                 socialBlocked = reportSocial
             )
             val reportText = PremiumReportBuilder.build(reportSnapshot, System.currentTimeMillis())
+            val dailyByDate = PremiumDailyStatsStore.parse(
+                reportPrefs.getString(GuardianVpnService.KEY_DNS_DAILY_STATS, null)
+            ).associateBy { it.date }
+            val utcToday = java.time.LocalDate.now(java.time.ZoneOffset.UTC)
+            val dailyRows = (6 downTo 0).map { offset ->
+                val date = utcToday.minusDays(offset.toLong())
+                dailyByDate[date] ?: DailyDnsStats(date, 0L, 0L, 0L, 0L, 0L, 0L, 0L)
+            }
+            val lastSevenDays = dailyRows.fold(DailyDnsStats(utcToday, 0L, 0L, 0L, 0L, 0L, 0L, 0L)) { total, day ->
+                total.copy(
+                    totalQueries = total.totalQueries + day.totalQueries,
+                    blockedQueries = total.blockedQueries + day.blockedQueries,
+                    forwardedQueries = total.forwardedQueries + day.forwardedQueries,
+                    failedQueries = total.failedQueries + day.failedQueries,
+                    adBlocked = total.adBlocked + day.adBlocked,
+                    trackerBlocked = total.trackerBlocked + day.trackerBlocked,
+                    otherBlocked = total.otherBlocked + day.otherBlocked
+                )
+            }
             body.addView(card(panel, 16).apply {
                 setPadding(dp(15), dp(15), dp(15), dp(15))
                 addView(text("프리미엄 DNS 리포트", 15f, white, true))
@@ -1916,6 +1936,34 @@ class MainActivity : Activity() {
                     "이 기기에서 수집한 누적 DNS 통계를 기반으로 생성합니다. 방문 도메인과 사용자 규칙은 포함하지 않습니다.",
                     11f, muted, false
                 ).withTop(5))
+                addView(text("최근 7일 DNS 추이", 13f, white, true).withTop(16))
+                addView(text(
+                    "전체 ${String.format(Locale.getDefault(), "%,d", lastSevenDays.totalQueries)}건 · 차단 ${String.format(Locale.getDefault(), "%,d", lastSevenDays.blockedQueries)}건 · 전달 ${String.format(Locale.getDefault(), "%,d", lastSevenDays.forwardedQueries)}건 · 실패 ${String.format(Locale.getDefault(), "%,d", lastSevenDays.failedQueries)}건",
+                    10f, muted, false
+                ).withTop(5))
+                dailyRows.forEach { day ->
+                    val ratio = if (day.totalQueries > 0L) {
+                        ((day.blockedQueries.toDouble() / day.totalQueries.toDouble()) * 100.0).toInt().coerceIn(0, 100)
+                    } else 0
+                    val dailyRow = LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        addView(text(
+                            "${day.date.monthValue.toString().padStart(2, '0')}/${day.date.dayOfMonth.toString().padStart(2, '0')}  ·  전체 ${String.format(Locale.getDefault(), "%,d", day.totalQueries)}건  ·  차단 ${String.format(Locale.getDefault(), "%,d", day.blockedQueries)}건 (${ratio}%)",
+                            10f, white, false
+                        ))
+                        addView(ProgressBar(this@MainActivity, null, android.R.attr.progressBarStyleHorizontal).apply {
+                            max = 100
+                            progress = ratio
+                            progressTintList = ColorStateList.valueOf(accent)
+                            progressBackgroundTintList = ColorStateList.valueOf(panel2)
+                        }, LinearLayout.LayoutParams(-1, dp(7)).apply { topMargin = dp(4) })
+                    }
+                    addView(dailyRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(9) })
+                }
+                addView(text(
+                    "최근 30일 날짜별 카운터만 이 기기에 저장합니다. 도메인·앱 ID·IP·URL은 일별 통계에 저장하지 않습니다.",
+                    10f, muted, false
+                ).withTop(10))
                 addView(Button(this@MainActivity).apply {
                     text = "리포트 복사"
                     isAllCaps = false
