@@ -47,7 +47,8 @@ jobs:
             'Get-GuardianPaths -RepositoryRoot',
             'canonical Guardian secrets directory',
             'Refusing to overwrite or rotate an existing key',
-            'ZeroFreeBSTR'
+            'ZeroFreeBSTR',
+            'Keystore and private-key passwords must be different.'
           )
           foreach ($needle in $required) {
             if (-not $script.Contains($needle)) {
