@@ -48,6 +48,13 @@ class PremiumDailyStatsStoreTest {
         assertEquals(current, PremiumDailyStatsStore.record(current, true, false, "AD"))
     }
 
+    @Test fun lifetimeCounterIncrementIsNonNegativeAndSaturating() {
+        assertEquals(1L, PremiumDailyStatsStore.incrementCounter(-9L, true))
+        assertEquals(0L, PremiumDailyStatsStore.incrementCounter(-9L, false))
+        assertEquals(Long.MAX_VALUE, PremiumDailyStatsStore.incrementCounter(Long.MAX_VALUE, true))
+        assertEquals(41L, PremiumDailyStatsStore.incrementCounter(41L, false))
+    }
+
     @Test fun recentTrendRejectsImpossibleCalendarDates() {
         val data = mapOf(
             "20261128" to PremiumDailyDnsStats(1, 1, 0, 0),
