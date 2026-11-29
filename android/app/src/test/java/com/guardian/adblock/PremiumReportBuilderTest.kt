@@ -24,7 +24,7 @@ class PremiumReportBuilderTest {
             0L
         )
         assertTrue(report.contains("1970-01-01T00:00:00Z"))
-        assertTrue(report.contains("분석 범위: 이 앱 설치 이후 누적"))
+        assertTrue(report.contains("분석 범위: 현재 기기에 저장된 누적 통계"))
         assertTrue(report.contains("관측 DNS 질의: 1,200"))
         assertTrue(report.contains("차단 비율: 87.5%"))
         assertTrue(report.contains("업스트림 전달 비율: 11.7%"))
