@@ -28,6 +28,8 @@ function Set-GitHubSecretFromMemory([string]$Name, [string]$Value) {
 }
 if ($ConfigureGitHubSecrets) {
   if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { throw "GitHub CLI (gh) is required." }
+  $repository = (& gh repo view --json nameWithOwner --jq .nameWithOwner 2>$null).Trim()
+  if ($LASTEXITCODE -ne 0 -or $repository -ne "justinhblee-prog/guardian") { throw "GitHub CLI must be authenticated in the justinhblee-prog/guardian repository directory. Detected: $repository" }
   $metadataPath = Join-Path $OutputDirectory "owner-protected-secrets.json"
   $keystorePath = Join-Path $OutputDirectory "guardian-release.jks"
   if (-not (Test-Path $metadataPath) -or -not (Test-Path $keystorePath)) { throw "Owner key files not found. Generate first without -ConfigureGitHubSecrets." }
