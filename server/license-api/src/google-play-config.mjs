@@ -1,6 +1,6 @@
 import { createPrivateKey } from 'node:crypto';
 
-const GOOGLE_PLAY_EMAIL = /^[^\\s@]+@[^\\s@]+\\.iam\\.gserviceaccount\\.com$/;
+const GOOGLE_PLAY_EMAIL = /^[^\s@]+@[^\s@]+\.iam\.gserviceaccount\.com$/;
 const GOOGLE_PLAY_PRODUCT_ID = /^[A-Za-z0-9_.-]{1,120}$/;
 
 export function validateGooglePlayConfig(environment = {}) {
@@ -22,7 +22,7 @@ export function validateGooglePlayConfig(environment = {}) {
   if (requiredValues.some(value => !value)) {
     throw new Error('Google Play billing configuration must be supplied as a complete set.');
   }
-  if (!/^[a-z][a-z0-9_]*(?:\\.[a-z][a-z0-9_]*)+$/i.test(raw.packageName)) {
+  if (!/^[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+$/i.test(raw.packageName)) {
     throw new Error('GOOGLE_PLAY_PACKAGE_NAME is malformed.');
   }
   const productIds = raw.productIds.split(',').map(value => value.trim()).filter(Boolean);
@@ -46,7 +46,7 @@ export function validateGooglePlayConfig(environment = {}) {
   }
   let key;
   try {
-    key = createPrivateKey(serviceAccount.private_key.replace(/\\\\n/g, '\\n'));
+    key = createPrivateKey(serviceAccount.private_key.replace(/\\n/g, '\n'));
   } catch {
     throw new Error('Google Play service account private key is invalid.');
   }
