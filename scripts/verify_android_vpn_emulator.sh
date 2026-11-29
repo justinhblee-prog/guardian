@@ -1547,6 +1547,37 @@ echo "Candidate Premium 7-day DNS trend and non-entitlement debug preview passed
 # Network automation is candidate-only; run it after replacing the predecessor APK.
 run_premium_network_profile_e2e
 
+echo "Verifying the local installed-app permission/signature review and its privacy limits."
+open_license_premium_menu
+reset_premium_page_to_top
+ensure_exact_text_visible "설치 앱 권한·서명 점검"
+tap_content_description "설치 앱 권한 서명 점검 열기"
+app_scan_xml=""
+app_scan_ready=0
+for attempt in $(seq 1 30); do
+  app_scan_xml="$(dump_ui_hierarchy /sdcard/guardian-premium-app-scan.xml)"
+  if grep -Fq "설치 앱 보안 점검 결과" <<<"$app_scan_xml"; then
+    app_scan_ready=1
+    break
+  fi
+  sleep 1
+done
+if [[ "$app_scan_ready" -ne 1 ]]; then
+  echo "Installed-app security scan did not finish within 30 seconds."
+  echo "$app_scan_xml"
+  exit 1
+fi
+python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+texts={n.attrib.get("text","") for n in root.iter("node")}
+joined=" ".join(texts)
+if "Guardian PRO" not in joined:
+    raise SystemExit("Installed-app scan report title is missing.")
+if "악성코드 확정 판정이나 실시간 차단을 제공하지 않습니다." not in joined:
+    raise SystemExit("Installed-app scan did not disclose its heuristic-only limitations.")
+print("Installed-app permission/signature review opened and its non-antivirus scope is disclosed.")' <<<"$app_scan_xml"
+tap_text "확인"
+
 # The predecessor APK cannot exercise candidate-only Settings and rule-editor UI.
 # Run Activity recreation and unsaved custom-rule persistence only after the
 # in-place upgrade has confirmed the candidate version is installed.
