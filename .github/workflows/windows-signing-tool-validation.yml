@@ -41,6 +41,7 @@ jobs:
             'GUARDIAN_RELEASE_STORE_PASSWORD',
             'GUARDIAN_RELEASE_KEY_ALIAS',
             'GUARDIAN_RELEASE_KEY_PASSWORD',
+            '$alias = "guardian-release"',
             'Refusing to overwrite or rotate an existing key',
             'ZeroFreeBSTR'
           )
@@ -55,4 +56,8 @@ jobs:
           if ($script -match '(?i)git\s+add|git\s+commit') {
             throw "Signing utility must never commit key material."
           }
-          Write-Host "Signing key ownership and secret-boundary checks passed."
+          $releaseSetup = Get-Content -Raw 'server/license-api/windows/Prepare-GuardianProductionRelease.ps1'
+          if (-not $releaseSetup.Contains("'guardian-release'")) {
+            throw "Owner signing key alias does not match the production release setup."
+          }
+          Write-Host "Signing key ownership, release alias, and secret-boundary checks passed."
