@@ -64,7 +64,7 @@ internal object PremiumReportBuilder {
             appendLine("미분류·기존 기록: ${count(snapshot.otherBlocked)}")
             appendLine()
             appendLine("최근 7개 기록일 일별 DNS 요약")
-            appendLine("기록이 있는 날짜만 표시합니다. 날짜 기준은 기기 현지 날짜입니다.")
+            appendLine("기록이 있는 날짜만 표시합니다. 날짜 기준은 UTC입니다.")
             val recentDays = snapshot.dailyStats.sortedBy { it.date }.takeLast(7)
             if (recentDays.isEmpty()) {
                 appendLine("일별 데이터가 아직 없습니다.")
