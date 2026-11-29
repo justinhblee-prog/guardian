@@ -200,6 +200,15 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn('<string name="upstream_transport">udp</string>', emulator_script)
 
 
+    def test_vpn_emulator_uses_bundled_baseline_when_remote_feeds_are_unavailable(self):
+        vpn_script = (ROOT / "scripts/verify_android_vpn_emulator.sh").read_text(encoding="utf-8")
+        self.assertIn("REMOTE_FILTER_FEEDS_READY=0", vpn_script)
+        self.assertIn("Continuing with the mandatory bundled baseline", vpn_script)
+        self.assertIn('if [[ "$REMOTE_FILTER_FEEDS_READY" -eq 1 ]]; then', vpn_script)
+        self.assertIn("SKIP: Premium network-profile automation needs remote filter caches", vpn_script)
+        self.assertIn("SKIP: selected-profile cache refresh needs a remote filter feed", vpn_script)
+
+
     def test_android_authentication_does_not_require_fingerprint_or_samsung_services(self):
         gradle = (ROOT / "android/app/build.gradle.kts").read_text(encoding="utf-8")
         admin_store = (ROOT / "android/app/src/main/java/com/guardian/adblock/GuardianAdminSessionStore.kt").read_text(encoding="utf-8")
