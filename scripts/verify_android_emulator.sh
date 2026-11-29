@@ -54,7 +54,7 @@ wait_for_package_service
 # cache state on hosted emulators that refuse outbound TCP/853.
 adb_cmd shell settings put global private_dns_mode off
 adb_cmd shell settings delete global private_dns_specifier >/dev/null 2>&1 || true
-private_dns_mode="$(adb_cmd shell settings get global private_dns_mode | tr -d '\\r')"
+private_dns_mode="$(adb_cmd shell settings get global private_dns_mode | tr -d '\r')"
 if [[ "$private_dns_mode" != "off" ]]; then
   echo "Android Private DNS did not switch off before the first Guardian launch: $private_dns_mode"
   exit 1
@@ -65,17 +65,17 @@ wait_for_network() {
   local host result
   for attempt in $(seq 1 30); do
     result="$(adb_cmd shell ping -c 1 -W 3 example.com 2>&1 || true)"
-    if grep -Eq 'PING example\\.com \\([^)]*\\)' <<<"$result"; then
+    if grep -Eq 'PING example\.com \([^)]*\)' <<<"$result"; then
       echo "Emulator DNS resolves the allowed E2E probe: $result"
       break
     fi
     sleep 2
   done
-  if ! grep -Eq 'PING example\\.com \\([^)]*\\)' <<<"$result"; then
+  if ! grep -Eq 'PING example\.com \([^)]*\)' <<<"$result"; then
     echo "Emulator DNS cannot resolve the allowed E2E probe required for live VPN forwarding."
     echo "$result"
     adb_cmd shell dumpsys connectivity || true
-    adb_cmd shell getprop | grep -E 'net\\.dns|dhcp' || true
+    adb_cmd shell getprop | grep -E 'net\.dns|dhcp' || true
     return 1
   fi
   # Remote feed/CDN hosts are optional for the bundled-baseline VPN test.
