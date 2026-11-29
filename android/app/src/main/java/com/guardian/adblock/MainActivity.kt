@@ -2019,7 +2019,7 @@ class MainActivity : Activity() {
             Triple("general", "⚙", "일반"),
             Triple("filtering", "⛨", "필터링"),
             Triple("sources", "⌫", "소스 삭제"),
-            Triple("premium", "◇", "PRO"),
+            Triple("premium", "◇", GuardianNavigation.LICENSE_PREMIUM_LABEL),
             Triple("support", "?", "지원"),
             Triple("info", "ⓘ", "정보"),
             Triple("exit", "⏻", "종료")
