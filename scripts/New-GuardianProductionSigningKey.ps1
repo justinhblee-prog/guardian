@@ -33,6 +33,15 @@ function Set-GitHubSecretFromMemory([string]$Name, [string]$Value) {
   Write-Host "GitHub Actions secret configured: $Name"
 }
 if ($ConfigureGitHubSecrets) {
+  $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+  if (-not (Get-Command Get-GuardianPaths -ErrorAction SilentlyContinue)) {
+    . (Join-Path $repositoryRoot 'server/license-api/windows/Guardian-Paths.ps1')
+  }
+  $expectedSecretsDirectory = [IO.Path]::GetFullPath((Get-GuardianPaths -RepositoryRoot $repositoryRoot).Secrets)
+  $actualOutputDirectory = [IO.Path]::GetFullPath($OutputDirectory)
+  if (-not $actualOutputDirectory.Equals($expectedSecretsDirectory, [StringComparison]::OrdinalIgnoreCase)) {
+    throw "GitHub registration requires the canonical Guardian secrets directory: $expectedSecretsDirectory"
+  }
   if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { throw "GitHub CLI (gh) is required." }
   $repository = (& gh repo view --json nameWithOwner --jq .nameWithOwner 2>$null).Trim()
   if ($LASTEXITCODE -ne 0 -or $repository -ne "justinhblee-prog/guardian") { throw "GitHub CLI must be authenticated in the justinhblee-prog/guardian repository directory. Detected: $repository" }
