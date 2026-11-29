@@ -1,15 +1,15 @@
-name: Guardian Neon Bundle Export (Temporary)
+name: Guardian Neon Function Bundle Validation
 
 on:
   pull_request:
     types: [opened, synchronize, reopened]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   export-bundle:
-    if: github.event.pull_request.number == 348 || github.event.pull_request.number == 349
+    if: github.event.pull_request.number == 349
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     services:
@@ -70,17 +70,13 @@ jobs:
           node --check "$bundle/dist/index.mjs"
           (cd "$bundle/dist" && zip -q "$RUNNER_TEMP/guardianapi.zip" index.mjs)
           unzip -t "$RUNNER_TEMP/guardianapi.zip"
-          base64 -w0 "$RUNNER_TEMP/guardianapi.zip" > "$RUNNER_TEMP/guardianapi.zip.b64"
-          test "$(wc -c < "$RUNNER_TEMP/guardianapi.zip.b64")" -gt 50000
-      - name: Export temporary bundle source
-        shell: bash
-        run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -b temp-neon-bundle-export-5-20261129 HEAD
-          mkdir -p tmp
-          cp "$RUNNER_TEMP/guardianapi.zip.b64" tmp/guardianapi.zip.b64
-          git add tmp/guardianapi.zip.b64
-          git commit -m "chore(temp): export verified Neon bundle for direct deployment"
-          git push origin HEAD:refs/heads/temp-neon-bundle-export-5-20261129
+          sha256sum "$RUNNER_TEMP/guardianapi.zip" > "$RUNNER_TEMP/guardianapi.zip.sha256"
+      - name: Upload verified Neon function bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: guardian-neon-function-bundle
+          path: |
+            ${{ runner.temp }}/guardianapi.zip
+            ${{ runner.temp }}/guardianapi.zip.sha256
+          if-no-files-found: error
+          retention-days: 7
