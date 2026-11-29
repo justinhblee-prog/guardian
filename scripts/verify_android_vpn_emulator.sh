@@ -377,6 +377,33 @@ raise SystemExit(0 if any(n.attrib.get("text","").strip()==sys.argv[1]
   return 1
 }
 
+
+# Reset the shared Premium ScrollView without assuming Android's gesture direction.
+# The page is recreated on navigation, but older settings transitions can retain
+# the prior offset; try both swipe directions and stop once the first feature card
+# proves that the top of the Premium workspace is visible.
+reset_premium_page_to_top() {
+  local xml direction attempt
+  for direction in down up; do
+    for attempt in $(seq 1 12); do
+      xml="$(dump_ui_hierarchy /sdcard/guardian-premium-top.xml)"
+      if grep -Fq "고급 광고·추적 차단" <<<"$xml"; then
+        echo "Premium workspace top confirmed (first feature card visible)."
+        return 0
+      fi
+      if [[ "$direction" == "down" ]]; then
+        adb_cmd shell input swipe 540 300 540 1600 350
+      else
+        adb_cmd shell input swipe 540 1600 540 300 350
+      fi
+      sleep 0.2
+    done
+  done
+  echo "Could not return the Premium workspace to its first feature card."
+  dump_ui_hierarchy /sdcard/guardian-premium-top.xml
+  return 1
+}
+
 tap_exact_text() {
   local wanted="$1" xml bounds
   xml="$(dump_ui_hierarchy /sdcard/guardian-exact-tap-target.xml)"
@@ -569,19 +596,8 @@ echo "Verifying all three manual PRO protection presets and their persisted secu
 apply_premium_profile() {
   local title="$1" expected_key="$2" prefs current_key
   open_license_premium_menu
-  # Previous Premium/report checks may leave the shared ScrollView near its bottom.
-  premium_top_xml=""
-  for reset_attempt in $(seq 1 12); do
-    adb_cmd shell input swipe 540 300 540 1600 250
-    sleep 0.2
-    premium_top_xml="$(dump_ui_hierarchy /sdcard/guardian-window.xml)"
-    if grep -Fq "보안 프로필" <<<"$premium_top_xml"; then break; fi
-  done
-  if ! grep -Fq "보안 프로필" <<<"$premium_top_xml"; then
-    echo "Premium protection profile controls did not appear after resetting the Premium page to its top."
-    echo "$premium_top_xml"
-    return 1
-  fi
+  # Reset to the actual first Premium feature card before locating profile controls.
+  reset_premium_page_to_top
   ensure_exact_text_visible "$title"
   prefs="$(read_prefs)"
   current_key="$(python3 -c 'import sys,xml.etree.ElementTree as ET
