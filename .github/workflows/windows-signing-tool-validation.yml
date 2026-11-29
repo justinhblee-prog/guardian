@@ -45,6 +45,7 @@ jobs:
             'guardian-release-store-password.dpapi',
             'guardian-release-key-password.dpapi',
             'Get-GuardianPaths -RepositoryRoot',
+            'canonical Guardian secrets directory',
             'Refusing to overwrite or rotate an existing key',
             'ZeroFreeBSTR'
           )
