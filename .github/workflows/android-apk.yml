@@ -208,6 +208,7 @@ jobs:
           test -s android/guardian-dev.keystore
           keytool -list -v -keystore android/guardian-dev.keystore -storepass android -alias androiddebugkey | grep -F 'ED:AE:EC:C9:E4:A2:7E:64:F0:7D:92:64:3F:B8:51:40:72:50:83:AB:ED:55:3F:91:2A:0D:EE:03:87:FB:D8:2C'
       - name: Download and verify the last APK delivered to the owner
+        if: github.event.pull_request.number == 344
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -253,6 +254,65 @@ jobs:
           ACTUAL_SIGNER="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$PREVIOUS_APK" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1 | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
           test "$ACTUAL_SIGNER" = "edaeecc9e4a27e64f07d92643fb85140725083abed553f912a0dee0387fbd82c"
           echo "Owner-delivered predecessor APK package, version and signer independently verified."
+
+      - name: Download and verify the latest published development APK
+        if: github.event.pull_request.number != 344
+        shell: bash
+        env:
+          GH_TOKEN: \${{ github.token }}
+        run: |
+          set -euo pipefail
+          PREVIOUS_TAG="$(python3 - "release/guardian-releases.json" "$GUARDIAN_VERSION_CODE" <<'PY'
+          import json, re, sys
+          releases = json.load(open(sys.argv[1], encoding="utf-8"))
+          current = int(sys.argv[2])
+          candidates = []
+          for release in releases:
+              if release.get("draft") or not release.get("prerelease"):
+                  continue
+              match = re.fullmatch(r"guardian-dev-v([0-9]+)", release.get("tag_name", ""))
+              if not match:
+                  continue
+              code = int(match.group(1))
+              assets = {asset.get("name") for asset in release.get("assets", [])}
+              if code < current and {"guardian-android-dev.apk", "guardian-android-dev.json"} <= assets:
+                  candidates.append((code, release["tag_name"]))
+          if not candidates:
+              raise SystemExit(f"No published Guardian predecessor APK exists below versionCode {current}.")
+          print(max(candidates)[1])
+          PY
+          )"
+          mkdir -p /tmp/guardian-previous-release
+          gh release download "$PREVIOUS_TAG" \
+            --repo "$GITHUB_REPOSITORY" \
+            --pattern guardian-android-dev.apk \
+            --pattern guardian-android-dev.json \
+            --dir /tmp/guardian-previous-release
+          PREVIOUS_APK="/tmp/guardian-previous-release/guardian-android-dev.apk"
+          PREVIOUS_MANIFEST="/tmp/guardian-previous-release/guardian-android-dev.json"
+          test -s "$PREVIOUS_APK"
+          test -s "$PREVIOUS_MANIFEST"
+          python3 - "$PREVIOUS_MANIFEST" "$PREVIOUS_APK" "$GUARDIAN_VERSION_CODE" <<'PY'
+          import hashlib, json, pathlib, sys
+          manifest_path, apk_path, current_code = sys.argv[1:]
+          manifest = json.loads(pathlib.Path(manifest_path).read_text(encoding="utf-8"))
+          assert manifest.get("packageName") == "com.guardian.adblock", "Previous release package name mismatch."
+          assert int(manifest.get("versionCode", 0)) < int(current_code), "Previous APK is not older than the current build."
+          assert manifest.get("versionName"), "Previous release versionName is missing."
+          assert manifest.get("signerSha256") == "edaeecc9e4a27e64f07d92643fb85140725083abed553f912a0dee0387fbd82c", "Published predecessor has an unexpected signer."
+          digest = hashlib.sha256(pathlib.Path(apk_path).read_bytes()).hexdigest()
+          assert manifest.get("sha256") == digest, "Previous APK SHA-256 does not match its release manifest."
+          print(f"Verified latest published predecessor: {manifest['versionName']} ({manifest['versionCode']}), SHA-256 {digest}")
+          with open(__import__("os").environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+              env.write(f"GUARDIAN_PREVIOUS_APK={apk_path}\n")
+              env.write(f"GUARDIAN_PREVIOUS_VERSION_CODE={manifest['versionCode']}\n")
+              env.write(f"GUARDIAN_PREVIOUS_VERSION_NAME={manifest['versionName']}\n")
+          PY
+          BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$PREVIOUS_APK")"
+          echo "$BADGING" | grep -F "package: name='com.guardian.adblock'"
+          ACTUAL_SIGNER="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$PREVIOUS_APK" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1 | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          test "$ACTUAL_SIGNER" = "edaeecc9e4a27e64f07d92643fb85140725083abed553f912a0dee0387fbd82c"
+          echo "Published predecessor APK package and signing certificate independently verified."
 
       - name: Assemble current debug APK for build verification
         shell: bash
