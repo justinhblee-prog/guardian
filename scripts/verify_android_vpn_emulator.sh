@@ -321,7 +321,9 @@ scroll_to_text() {
     echo "Could not determine a usable emulator display size: $size"
     return 1
   fi
-  center_x=$((width / 2))
+  # Swipe along the right edge of the content pane. The center of the
+  # license screen can land inside its focused EditText and consume the drag.
+  center_x=$((width * 9 / 10))
   start_y=$((height * 4 / 5))
   end_y=$((height / 5))
   for attempt in $(seq 1 10); do
