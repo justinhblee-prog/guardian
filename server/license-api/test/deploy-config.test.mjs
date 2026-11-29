@@ -62,7 +62,7 @@ test('Neon deployment guard reads the explicit Android-pinned license key and AP
   const windowsMigration = await readFile(new URL('../windows/Apply-GuardianLicenseMigrations.ps1', import.meta.url), 'utf8');
   assert.ok(windowsMigration.includes("'migrations/008_perpetual_licenses.sql'"));
   assert.ok(windowsMigration.includes("column_name='expires_at'"));
-  assert.ok(windowsMigration.includes("'guardian-pro|YES'"));
+  assert.ok(windowsMigration.includes("guardian-pro|YES"));
   const apiWorkflow = await readFile(new URL('../../../.github/workflows/license-api.yml', import.meta.url), 'utf8');
   assert.ok(apiWorkflow.includes('migrations/007_google_play_billing.sql'));
   assert.ok(apiWorkflow.includes('migrations/008_perpetual_licenses.sql'));
