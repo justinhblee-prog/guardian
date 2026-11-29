@@ -118,6 +118,10 @@ internal object PremiumUrlRiskScanner {
             val address = runCatching { InetAddress.getByName(normalized) }.getOrNull()
                 ?: return false
             val bytes = address.address
+            // The JDK may canonicalize IPv4-mapped IPv6 literals to Inet4Address.
+            if (bytes.size == 4) {
+                return isPrivateIpv4Address(bytes.map { it.toInt() and 0xff })
+            }
             if (bytes.size != 16) return false
             val isIpv4Mapped = bytes.take(10).all { it.toInt() == 0 } &&
                 (bytes[10].toInt() and 0xff) == 0xff &&
