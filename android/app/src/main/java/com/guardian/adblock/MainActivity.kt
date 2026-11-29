@@ -34,6 +34,7 @@ import androidx.core.content.ContextCompat
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.ProgressBar
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -1048,7 +1049,7 @@ class MainActivity : Activity() {
             setOnClickListener {
                 AlertDialog.Builder(this@MainActivity)
                     .setTitle("차단 기록을 초기화할까요?")
-                    .setMessage("DNS 질의·차단 통계와 최근 요청 기록이 이 기기에서 삭제됩니다. 이 작업은 되돌릴 수 없습니다.")
+                    .setMessage("DNS 질의·차단 통계, 최근 30일 일별 집계와 최근 요청 기록이 이 기기에서 삭제됩니다. 이 작업은 되돌릴 수 없습니다.")
                     .setNegativeButton("취소", null)
                     .setPositiveButton("초기화") { _, _ ->
                         prefs.edit()
@@ -1065,6 +1066,7 @@ class MainActivity : Activity() {
                             .putLong(GuardianVpnService.KEY_DNS_SOCIAL_BLOCKED, 0L)
                             .putLong(GuardianVpnService.KEY_DNS_OTHER_BLOCKED, 0L)
                             .putString(GuardianVpnService.KEY_DNS_RECENT, "")
+                            .putString(GuardianVpnService.KEY_DNS_DAILY_STATS, "")
                             .putString(GuardianVpnService.KEY_DNS_DIAGNOSTIC, "")
                             .apply()
                         refreshStatus()
@@ -1546,7 +1548,10 @@ class MainActivity : Activity() {
                     }
                     AlertDialog.Builder(this@MainActivity)
                         .setTitle("관리자 채널 인증")
-                        .setMessage("관리자 인증 토큰은 Android Keystore로 암호화해 이 기기에 저장합니다. APK나 앱 소스에는 포함하지 않습니다.")
+                        .setMessage(
+                            "운영 Windows PC의 %LOCALAPPDATA%\\Guardian\\license-api\\.env 파일에서 GUARDIAN_ADMIN_TOKEN 값을 확인해 입력하세요. " +
+                                "토큰은 Android Keystore로 암호화해 이 기기에 저장하며 APK나 앱 소스에는 포함하지 않습니다. 토큰을 채팅이나 공개 메시지로 보내지 마세요."
+                        )
                         .setView(tokenInput)
                         .setNegativeButton("취소", null)
                         .setPositiveButton("인증") { _, _ ->
@@ -1865,7 +1870,7 @@ class MainActivity : Activity() {
             Triple("실시간 위협·DNS 활동 분석", "차단 이벤트와 DNS 요청을 분류해 활동 내역으로 제공", "기본 DNS 처리 존재 · 고급 분석 개발 필요"),
             Triple("보안 프로필 및 자동화", "상황별 보호 정책과 자동 전환을 관리하는 기능", "화면 미리보기 · 자동화 엔진 미구현"),
             Triple("피싱 링크·앱 코드 검사", "의심 URL과 앱 코드의 위험도를 검사하는 기능", "기기 내 URL 휴리스틱 검사 연결 · 앱 코드 분석 미지원"),
-            Triple("프리미엄 리포트 및 통계", "누적 차단량과 보호 상태를 요약하고 개인정보 없이 내보내는 기능", "누적 DNS 통계 리포트 구현 · 기간별 집계는 확장 예정")
+            Triple("프리미엄 리포트 및 통계", "누적 차단량과 보호 상태를 요약하고 개인정보 없이 내보내는 기능", "누적 DNS 리포트 및 최근 7일 익명 집계 구현")
         )
         previewFeatures.forEach { (name, description, status) ->
             body.addView(card(panel, 14).apply {
@@ -1881,7 +1886,9 @@ class MainActivity : Activity() {
             }.withTop(8))
         }
 
-        if (proActive) {
+        // Local report preview is available in DEBUG builds without granting PRO entitlement.
+        // Production FREE builds remain gated by the verified signed-license entitlement.
+        if (proActive || developmentPreview) {
             val reportPrefs = getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE)
             val reportBlocked = reportPrefs.getLong(GuardianVpnService.KEY_DNS_BLOCKED, 0L).coerceAtLeast(0L)
             val reportAds = reportPrefs.getLong(GuardianVpnService.KEY_DNS_AD_BLOCKED, 0L).coerceAtLeast(0L)
@@ -1909,13 +1916,66 @@ class MainActivity : Activity() {
                 socialBlocked = reportSocial
             )
             val reportText = PremiumReportBuilder.build(reportSnapshot, System.currentTimeMillis())
+            val dailyByDate = PremiumDailyStatsStore.parse(
+                reportPrefs.getString(GuardianVpnService.KEY_DNS_DAILY_STATS, null)
+            ).associateBy { it.date }
+            val utcToday = java.time.LocalDate.now(java.time.ZoneOffset.UTC)
+            val dailyRows = (6 downTo 0).map { offset ->
+                val date = utcToday.minusDays(offset.toLong())
+                dailyByDate[date] ?: DailyDnsStats(date, 0L, 0L, 0L, 0L, 0L, 0L, 0L)
+            }
+            fun addDailyCounter(first: Long, second: Long): Long =
+                if (Long.MAX_VALUE - first < second) Long.MAX_VALUE else first + second
+            val lastSevenDays = dailyRows.fold(DailyDnsStats(utcToday, 0L, 0L, 0L, 0L, 0L, 0L, 0L)) { total, day ->
+                total.copy(
+                    totalQueries = addDailyCounter(total.totalQueries, day.totalQueries),
+                    blockedQueries = addDailyCounter(total.blockedQueries, day.blockedQueries),
+                    forwardedQueries = addDailyCounter(total.forwardedQueries, day.forwardedQueries),
+                    failedQueries = addDailyCounter(total.failedQueries, day.failedQueries),
+                    adBlocked = addDailyCounter(total.adBlocked, day.adBlocked),
+                    trackerBlocked = addDailyCounter(total.trackerBlocked, day.trackerBlocked),
+                    otherBlocked = addDailyCounter(total.otherBlocked, day.otherBlocked)
+                )
+            }
             body.addView(card(panel, 16).apply {
                 setPadding(dp(15), dp(15), dp(15), dp(15))
                 addView(text("프리미엄 DNS 리포트", 15f, white, true))
+                if (!proActive) {
+                    addView(text("개발 미리보기 · 실제 PRO 권한은 부여되지 않습니다.", 10f, Color.rgb(238, 176, 82), true).withTop(4))
+                }
                 addView(text(
                     "이 기기에서 수집한 누적 DNS 통계를 기반으로 생성합니다. 방문 도메인과 사용자 규칙은 포함하지 않습니다.",
                     11f, muted, false
                 ).withTop(5))
+                addView(text("최근 7일 DNS 추이", 13f, white, true).withTop(16))
+                addView(text(
+                    "전체 ${String.format(Locale.getDefault(), "%,d", lastSevenDays.totalQueries)}건 · 차단 ${String.format(Locale.getDefault(), "%,d", lastSevenDays.blockedQueries)}건 · 전달 ${String.format(Locale.getDefault(), "%,d", lastSevenDays.forwardedQueries)}건 · 실패 ${String.format(Locale.getDefault(), "%,d", lastSevenDays.failedQueries)}건",
+                    10f, muted, false
+                ).withTop(5))
+                dailyRows.forEach { day ->
+                    val ratio = if (day.totalQueries > 0L) {
+                        ((day.blockedQueries.toDouble() / day.totalQueries.toDouble()) * 100.0).toInt().coerceIn(0, 100)
+                    } else 0
+                    val dailyRow = LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        addView(text(
+                            "${day.date.monthValue.toString().padStart(2, '0')}/${day.date.dayOfMonth.toString().padStart(2, '0')}  ·  전체 ${String.format(Locale.getDefault(), "%,d", day.totalQueries)}건  ·  차단 ${String.format(Locale.getDefault(), "%,d", day.blockedQueries)}건 (${ratio}%)",
+                            10f, white, false
+                        ))
+                        addView(ProgressBar(this@MainActivity, null, android.R.attr.progressBarStyleHorizontal).apply {
+                            max = 100
+                            progress = ratio
+                            minimumHeight = dp(7)
+                            progressTintList = ColorStateList.valueOf(accent)
+                            progressBackgroundTintList = ColorStateList.valueOf(panel2)
+                        }, LinearLayout.LayoutParams(-1, dp(7)).apply { topMargin = dp(4) })
+                    }
+                    addView(dailyRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(9) })
+                }
+                addView(text(
+                    "최근 30일 날짜별 카운터만 이 기기에 저장합니다. 도메인·앱 ID·IP·URL은 일별 통계에 저장하지 않습니다.",
+                    10f, muted, false
+                ).withTop(10))
                 addView(Button(this@MainActivity).apply {
                     text = "리포트 복사"
                     isAllCaps = false
@@ -2019,8 +2079,8 @@ class MainActivity : Activity() {
             Triple("general", "⚙", "일반"),
             Triple("filtering", "⛨", "필터링"),
             Triple("sources", "⌫", "소스 삭제"),
-            Triple("premium", "◇", "PRO"),
-            Triple("support", "?", "지원"),
+            Triple("premium", "◇", GuardianNavigation.LICENSE_PREMIUM_LABEL),
+            Triple("support", "?", "고객 지원"),
             Triple("info", "ⓘ", "정보"),
             Triple("exit", "⏻", "종료")
         )
