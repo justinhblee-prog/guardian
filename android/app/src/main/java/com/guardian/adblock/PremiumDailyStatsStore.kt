@@ -30,8 +30,14 @@ internal object PremiumDailyStatsStore {
         stats.ads, stats.trackers, stats.other
     ).joinToString("|")
 
+    /** Saturating, non-negative increment shared by lifetime and daily DNS counters. */
+    fun incrementCounter(value: Long, shouldIncrement: Boolean): Long {
+        val safe = value.coerceAtLeast(0L)
+        return if (shouldIncrement && safe < Long.MAX_VALUE) safe + 1L else safe
+    }
+
     private fun increment(value: Long, shouldIncrement: Boolean): Long =
-        if (shouldIncrement && value < Long.MAX_VALUE) value + 1 else value
+        incrementCounter(value, shouldIncrement)
 
     private fun isValidDateKey(value: String): Boolean {
         if (value.length != 8 || !value.all(Char::isDigit)) return false
