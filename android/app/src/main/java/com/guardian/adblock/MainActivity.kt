@@ -1984,7 +1984,6 @@ class MainActivity : Activity() {
                             if (enabled) "네트워크 상황별 자동 전환을 켰습니다." else "네트워크 상황별 자동 전환을 껐습니다.",
                             Toast.LENGTH_SHORT
                         ).show()
-                        showTab("settings")
                     }
                 }
                 addView(automationSwitch)
