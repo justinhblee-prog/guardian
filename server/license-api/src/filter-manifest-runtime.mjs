@@ -165,8 +165,7 @@ function countRules(bytes) {
 }
 
 function rateLimit(req, sourceId, now) {
-  const forwarded = req.headers?.['x-forwarded-for'];
-  const address = typeof forwarded === 'string' ? forwarded.split(',')[0].trim() : 'unknown';
+  const address = String(req.socket?.remoteAddress || req.headers?.['x-real-ip'] || 'unknown').slice(0, 128);
   const key = address + ':' + sourceId;
   const bucket = rateBuckets.get(key);
   if (!bucket || now - bucket.startedAt >= RATE_WINDOW_MS) {
@@ -353,16 +352,12 @@ export function createFilterManifestRuntime(environment = process.env, options =
         rateLimit(req, sourceId, now());
         const snapshot = await snapshotFor(sourceId, false);
         if (snapshot.sourceVersion !== sourceVersion) fail(404, 'filter_source_version_not_found');
-        const fetched = await fetchSource(snapshot.source);
-        if (fetched.sha256 !== snapshot.sha256 || fetched.bytes.length !== snapshot.bytes.length) {
-          fail(409, 'filter_source_changed_after_manifest');
-        }
         res.writeHead(200, {
           'content-type': 'text/plain; charset=utf-8',
           'cache-control': 'public, max-age=300',
           'x-content-type-options': 'nosniff'
         });
-        res.end(fetched.bytes);
+        res.end(snapshot.bytes);
       } catch (error) {
         const status = Number.isInteger(error.status) ? error.status : 503;
         res.writeHead(status, {
