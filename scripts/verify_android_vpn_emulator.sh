@@ -1067,8 +1067,56 @@ if grep -q 'name="protection_active".*value="true"' <<<"$prefs"; then
   sleep 3
 fi
 
-echo "Requesting VPN start from the actual app UI."
+echo "Requesting VPN start from the actual app UI and verifying the separate DNS-data disclosure."
 tap_text "보호 시작"
+vpn_disclosure_xml=""
+for attempt in $(seq 1 30); do
+  vpn_disclosure_xml="$(dump_ui_hierarchy /sdcard/guardian-vpn-disclosure.xml)"
+  if grep -Fq "Guardian DNS 보호 데이터 안내" <<<"$vpn_disclosure_xml"; then
+    break
+  fi
+  sleep 1
+done
+if ! grep -Fq "Guardian DNS 보호 데이터 안내" <<<"$vpn_disclosure_xml" ||
+   ! grep -Fq "업스트림 DNS 서버" <<<"$vpn_disclosure_xml" ||
+   ! grep -Fq "Guardian 라이선스·업데이트 서버" <<<"$vpn_disclosure_xml"; then
+  echo "Guardian did not show its separate DNS-data disclosure before Android VPN consent."
+  echo "$vpn_disclosure_xml"
+  exit 1
+fi
+# Reject once and prove that navigation away/cancel is not interpreted as consent.
+tap_text "취소"
+sleep 1
+prefs="$(read_prefs)"
+if grep -Fq 'name="vpn_data_disclosure_accepted_v1" value="true"' <<<"$prefs" ||
+   grep -Fq 'name="protection_active" value="true"' <<<"$prefs"; then
+  echo "Cancelling the VPN data disclosure unexpectedly granted consent or started protection."
+  read_prefs
+  exit 1
+fi
+echo "VPN data disclosure cancellation correctly leaves protection stopped."
+tap_text "보호 시작"
+vpn_disclosure_xml=""
+for attempt in $(seq 1 30); do
+  vpn_disclosure_xml="$(dump_ui_hierarchy /sdcard/guardian-vpn-disclosure.xml)"
+  if grep -Fq "Guardian DNS 보호 데이터 안내" <<<"$vpn_disclosure_xml"; then
+    break
+  fi
+  sleep 1
+done
+if ! grep -Fq "Guardian DNS 보호 데이터 안내" <<<"$vpn_disclosure_xml"; then
+  echo "Guardian DNS-data disclosure did not reappear after the user cancelled it."
+  echo "$vpn_disclosure_xml"
+  exit 1
+fi
+tap_text "동의하고 계속"
+sleep 1
+prefs="$(read_prefs)"
+if ! grep -Fq 'name="vpn_data_disclosure_accepted_v1" value="true"' <<<"$prefs"; then
+  echo "Guardian did not persist affirmative VPN data-disclosure consent."
+  read_prefs
+  exit 1
+fi
 
 # Accept Android's VPN consent prompt if it appears.
 for attempt in $(seq 1 15); do
@@ -1628,6 +1676,29 @@ open_license_premium_menu
 reset_premium_page_to_top
 ensure_exact_text_visible "설치 앱 권한·서명 점검"
 tap_content_description "설치 앱 권한 서명 점검 열기"
+app_scan_xml=""
+for attempt in $(seq 1 20); do
+  app_scan_xml="$(dump_ui_hierarchy /sdcard/guardian-premium-app-scan-disclosure.xml)"
+  if grep -Fq "설치 앱 보안 점검 데이터 안내" <<<"$app_scan_xml"; then
+    break
+  fi
+  sleep 1
+done
+if ! grep -Fq "설치 앱 보안 점검 데이터 안내" <<<"$app_scan_xml" ||
+   ! grep -Fq "서명 인증서 메타데이터" <<<"$app_scan_xml" ||
+   ! grep -Fq "Guardian 서버로 전송" <<<"$app_scan_xml"; then
+  echo "Installed-app security scan did not show the separate on-device data disclosure."
+  echo "$app_scan_xml"
+  exit 1
+fi
+tap_text "동의하고 검사"
+sleep 1
+prefs="$(read_prefs)"
+if ! grep -Fq 'name="app_security_scan_disclosure_accepted_v1" value="true"' <<<"$prefs"; then
+  echo "Installed-app security scan consent was not persisted."
+  read_prefs
+  exit 1
+fi
 app_scan_xml=""
 app_scan_ready=0
 for attempt in $(seq 1 30); do
