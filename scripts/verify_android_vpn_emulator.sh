@@ -1254,7 +1254,8 @@ run_premium_network_profile_e2e() (
   fi
   wifi_ssid="$(printf '%s' "$wifi_line" | cut -d';' -f1)"
   wifi_original_state="$(printf '%s' "$wifi_line" | cut -d';' -f2)"
-  if [[ ! "$wifi_ssid" =~ ^[A-Za-z0-9 _.-]+$ ]]; then
+  wifi_ssid_pattern="^[A-Za-z0-9 _.-]+$"
+  if [[ ! "$wifi_ssid" =~ $wifi_ssid_pattern ]]; then
     echo "Refusing to pass an unexpected Wi-Fi SSID to cmd netpolicy: $wifi_ssid"
     exit 1
   fi
