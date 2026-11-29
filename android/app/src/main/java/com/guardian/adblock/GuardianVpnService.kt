@@ -915,19 +915,21 @@ class GuardianVpnService : VpnService() {
     }
 
     private fun applyPremiumProfileForActiveNetwork(connectivity: ConnectivityManager) {
-        premiumProfileAutomationExecutor.execute {
-            // Read the active network inside the serialized task, not before enqueueing.
-            // If Android delivered several stale capability callbacks during a handoff,
-            // each task observes the current validated default network at execution time.
-            val activeNetwork = connectivity.activeNetwork ?: return@execute
-            val capabilities = connectivity.getNetworkCapabilities(activeNetwork) ?: return@execute
-            if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
-                !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return@execute
-            val metered = runCatching { connectivity.isActiveNetworkMetered }.getOrNull() ?: return@execute
-            PremiumProfileAutomationManager.applyForNetwork(this@GuardianVpnService, metered)
+        // A callback can race service teardown; ignore a rejected enqueue after shutdown.
+        runCatching {
+            premiumProfileAutomationExecutor.execute {
+                // Read the active network inside the serialized task, not before enqueueing.
+                // If Android delivered several stale capability callbacks during a handoff,
+                // each task observes the current validated default network at execution time.
+                val activeNetwork = connectivity.activeNetwork ?: return@execute
+                val capabilities = connectivity.getNetworkCapabilities(activeNetwork) ?: return@execute
+                if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
+                    !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return@execute
+                val metered = runCatching { connectivity.isActiveNetworkMetered }.getOrNull() ?: return@execute
+                PremiumProfileAutomationManager.applyForNetwork(this@GuardianVpnService, metered)
+            }
         }
     }
-
     private fun stopPremiumProfileAutomationCallback() {
         val callback = premiumProfileNetworkCallback ?: return
         premiumProfileNetworkCallback = null
