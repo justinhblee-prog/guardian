@@ -55,6 +55,16 @@ class GooglePlayBillingManagerTest {
     }
 
     @Test
+    fun formatsGooglePlayRecurringBillingPeriodsForTransparentPricing() {
+        assertEquals("주", guardianBillingPeriodLabel("P1W"))
+        assertEquals("월", guardianBillingPeriodLabel("P1M"))
+        assertEquals("3개월", guardianBillingPeriodLabel("P3M"))
+        assertEquals("6개월", guardianBillingPeriodLabel("P6M"))
+        assertEquals("년", guardianBillingPeriodLabel("P1Y"))
+        assertEquals("P2W", guardianBillingPeriodLabel("P2W"))
+    }
+
+    @Test
     fun staleBillingCallbacksCannotLaunchAgainstDestroyedActivity() {
         assertTrue(shouldLaunchGuardianBillingFlow(false, false, false))
         assertFalse(shouldLaunchGuardianBillingFlow(true, false, false))
