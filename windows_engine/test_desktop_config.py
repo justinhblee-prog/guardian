@@ -54,6 +54,20 @@ def test_desktop_navigation_uses_approved_primary_and_settings_hierarchy():
     assert "messagebox.showerror(" not in source
 
 
+def test_premium_daily_dns_stats_are_recorded_and_rendered_without_domain_history():
+    root = Path(__file__).resolve().parents[1]
+    service = (root / "android/app/src/main/java/com/guardian/adblock/GuardianVpnService.kt").read_text(encoding="utf-8")
+    activity = (root / "android/app/src/main/java/com/guardian/adblock/MainActivity.kt").read_text(encoding="utf-8")
+    store = (root / "android/app/src/main/java/com/guardian/adblock/PremiumDailyStatsStore.kt").read_text(encoding="utf-8")
+    assert 'KEY_DNS_DAILY_STATS = "dns_daily_stats_v1"' in service
+    assert "PremiumDailyStatsStore.record(" in service
+    assert "LocalDate.now(ZoneOffset.UTC)" in service or "java.time.LocalDate.now(java.time.ZoneOffset.UTC)" in service
+    assert "PremiumDailyStatsStore.parse(" in activity
+    assert '"최근 7일 DNS 추이"' in activity
+    assert "방문 도메인과 사용자 규칙은 포함하지 않습니다." in activity
+    assert "no hostnames, app IDs, IPs or URLs" in store
+
+
 def test_android_navigation_contract_uses_approved_primary_hierarchy():
     root=Path(__file__).resolve().parents[1]
     source=(root/"android/app/src/main/java/com/guardian/adblock/GuardianNavigation.kt").read_text(encoding="utf-8")
