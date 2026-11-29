@@ -12,8 +12,12 @@ import android.graphics.BitmapFactory
 import android.util.Base64
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
+import android.graphics.drawable.ShapeDrawable
+import android.graphics.drawable.shapes.PathShape
 import android.net.VpnService
 import android.provider.Settings
 import android.os.Build
@@ -1599,7 +1603,8 @@ class MainActivity : Activity() {
                     (super.getView(position, convertView, parent) as TextView).apply {
                         setTextColor(Color.WHITE)
                         textSize = 14f
-                        setPadding(dp(14), 0, dp(14), 0)
+                        // Reserve space for the explicit white dropdown chevron.
+                        setPadding(dp(14), 0, dp(40), 0)
                     }
 
                 override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View =
@@ -1624,8 +1629,23 @@ class MainActivity : Activity() {
             adapter = channelAdapter(channelNames)
             isEnabled = true
             contentDescription = "Guardian 업데이트 채널 선택"
-            // Keep the dropdown indicator clearly visible on the dark surface.
-            backgroundTintList = ColorStateList.valueOf(Color.WHITE)
+            // Draw the dropdown chevron explicitly: tinting the platform Spinner
+            // background does not reliably recolor its native indicator across OEMs.
+            val arrowPath = Path().apply {
+                moveTo(0f, 0f)
+                lineTo(16f, 0f)
+                lineTo(8f, 8f)
+                close()
+            }
+            val whiteArrow = ShapeDrawable(PathShape(arrowPath, 16f, 8f)).apply {
+                paint.color = Color.WHITE
+                paint.style = Paint.Style.FILL
+            }
+            background = LayerDrawable(arrayOf(shape(panel2, 12), whiteArrow)).apply {
+                setLayerGravity(1, Gravity.END or Gravity.CENTER_VERTICAL)
+                setLayerSize(1, dp(16), dp(8))
+                setLayerInsetEnd(1, dp(14))
+            }
         }
         body.addView(text("업데이트 채널", 13f, white, true).withTop(14))
         body.addView(channelSpinner, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(5) })
