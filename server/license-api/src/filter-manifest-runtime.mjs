@@ -220,6 +220,8 @@ export function createFilterManifestRuntime(environment = process.env, options =
       headers: { 'User-Agent': 'Guardian-Filter-Manifest-Service/1.0', 'Accept': 'text/plain, application/octet-stream' }
     });
     if (!response.ok) fail(502, 'filter_source_upstream_http_' + response.status);
+    const contentType = response.headers.get('content-type') || '';
+    if (/text\\/html/i.test(contentType)) fail(502, 'filter_source_html_response');
     const bytes = await readBoundedResponse(response);
     const ruleCount = countRules(bytes);
     if (ruleCount < source.minimumRules) fail(502, 'filter_source_below_minimum_rules');
