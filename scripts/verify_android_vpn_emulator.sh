@@ -2982,15 +2982,31 @@ if [[ "$app_stopped" -ne 1 ]]; then
   exit 1
 fi
 profile_prefs="$(read_prefs)"
-if ! grep -q 'name="filter_cached_profile">adguard</string>' <<<"$profile_prefs"; then
-  echo "Profile-refresh test expected the initial AdGuard cache before changing the selected profile."
+cached_profile="$(python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+node=root.find(".//string[@name=\"filter_cached_profile\"]")
+print((node.text or "").strip() if node is not None else "")' <<<"$profile_prefs")"
+if [[ -z "$cached_profile" || ! "$cached_profile" =~ ^[a-z0-9_]+$ ]]; then
+  echo "Profile-refresh test requires a valid existing cached-profile marker."
   read_prefs
   exit 1
 fi
+# Earlier Premium acceptance intentionally selects hagezi_pro. Use the actual
+# cached profile as the old state and choose a different supported target,
+# instead of assuming every preceding scenario leaves the legacy AdGuard cache.
+target_profile="1hosts_lite"
+if [[ "$cached_profile" == "$target_profile" ]]; then
+  target_profile="adguard"
+fi
+if [[ "$cached_profile" == "$target_profile" ]]; then
+  echo "Profile-refresh test could not construct a distinct selected/cached profile pair."
+  exit 1
+fi
+echo "Using profile mismatch fixture: cached=$cached_profile selected=$target_profile; recurring updates remain disabled."
 profile_fixture="$(sed -E \
   -e 's#<string name="filter_profile">[^<]*</string>##g' \
   -e 's#<boolean name="filter_auto_update" value="[^"]*" />##g' \
-  -e 's#</map>#<boolean name="filter_auto_update" value="false" /><string name="filter_profile">1hosts_lite</string></map>#' \
+  -e "s#</map>#<boolean name=\"filter_auto_update\" value=\"false\" /><string name=\"filter_profile\">\${target_profile}</string></map>#" \
   <<<"$profile_prefs")"
 printf '%s' "$profile_fixture" | adb_cmd shell run-as "$PACKAGE" tee shared_prefs/guardian_settings.xml >/dev/null
 adb_cmd logcat -c
@@ -3004,11 +3020,11 @@ profile_refresh=0
 for attempt in $(seq 1 120); do
   prefs="$(read_prefs)"
   guardian_logs="$(adb_poll shell logcat -d -s Guardian:I 2>/dev/null || true)"
-  if grep -q 'name="filter_cached_profile">1hosts_lite</string>' <<<"$prefs" &&
+  if grep -Fq "name=\"filter_cached_profile\">\${target_profile}</string>" <<<"$prefs" &&
      grep -q 'name="filter_auto_update"[^>]*value="false"' <<<"$prefs" &&
      grep -q 'name="filter_list_block_count"[^>]*value="[1-9][0-9]*"' <<<"$prefs" &&
-     grep -Fq 'profileChanged=true selectedProfile=1hosts_lite cachedProfile=adguard' <<<"$guardian_logs" &&
-     grep -Fq 'Starting filter update for 1hosts_lite' <<<"$guardian_logs"; then
+     grep -Fq "profileChanged=true selectedProfile=\${target_profile} cachedProfile=\${cached_profile}" <<<"$guardian_logs" &&
+     grep -Fq "Starting filter update for \${target_profile}" <<<"$guardian_logs"; then
     profile_refresh=1
     break
   fi
