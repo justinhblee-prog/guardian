@@ -36,9 +36,9 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         build = job_block("build-apk")
         self.assertIn("actions: read", build)
         self.assertIn("if: github.event.pull_request.number == 344", build)
-        self.assertIn("PREVIOUS_RUN_ID=46231932150", build)
-        self.assertIn("versionCode 76", build)
-        self.assertIn("0.7.63-dev", build)
+        self.assertIn("PREVIOUS_RUN_ID=46233722969", build)
+        self.assertIn("versionCode 77", build)
+        self.assertIn("0.7.64-dev", build)
         self.assertIn("if: github.event.pull_request.number != 344", build)
         self.assertIn("Download and verify the latest published development APK", build)
 
