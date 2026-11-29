@@ -235,7 +235,7 @@ jobs:
           manifest_path, apk_path, current_code = sys.argv[1:]
           manifest = json.loads(pathlib.Path(manifest_path).read_text(encoding="utf-8"))
           assert manifest.get("packageName") == "com.guardian.adblock", "Previous release package name mismatch."
-          assert int(manifest.get("versionCode", 0)) == 75, "The delivered baseline must be versionCode 76."
+          assert int(manifest.get("versionCode", 0)) == 76, "The delivered baseline must be versionCode 76."
           assert manifest.get("versionName") == "0.7.63-dev", "The delivered baseline must be Guardian 0.7.63-dev."
           assert int(manifest.get("versionCode", 0)) < int(current_code), "Current APK must be newer than the delivered baseline."
           assert manifest.get("signerSha256") == "edaeecc9e4a27e64f07d92643fb85140725083abed553f912a0dee0387fbd82c", "Previous APK has an unexpected signer."
