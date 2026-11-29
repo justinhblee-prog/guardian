@@ -14,6 +14,11 @@ export default defineConfig({
         GUARDIAN_LICENSE_LOOKUP_SECRET: { value: process.env.GUARDIAN_LICENSE_LOOKUP_SECRET, required: false },
         GUARDIAN_LICENSE_PRIVATE_KEY: { value: process.env.GUARDIAN_LICENSE_PRIVATE_KEY, required: false },
         GUARDIAN_LICENSE_PUBLIC_KEY: { value: process.env.GUARDIAN_LICENSE_PUBLIC_KEY, required: false },
+        GUARDIAN_FILTER_SIGNING_PRIVATE_KEY: { value: process.env.GUARDIAN_FILTER_SIGNING_PRIVATE_KEY, required: false, onUndefined: 'skip' },
+        GUARDIAN_MANIFEST_PUBLIC_KEY: { value: process.env.GUARDIAN_MANIFEST_PUBLIC_KEY, required: false, onUndefined: 'skip' },
+        GUARDIAN_FILTER_API_BASE_URL: { value: process.env.GUARDIAN_FILTER_API_BASE_URL, required: false, onUndefined: 'skip' },
+        GUARDIAN_FILTER_SOURCES_JSON: { value: process.env.GUARDIAN_FILTER_SOURCES_JSON, required: false, onUndefined: 'skip' },
+        GUARDIAN_FILTER_MANIFEST_CACHE_MS: { value: process.env.GUARDIAN_FILTER_MANIFEST_CACHE_MS, required: false, onUndefined: 'skip' },
         PG_POOL_MAX: { value: process.env.PG_POOL_MAX || '5' },
         GUARDIAN_RATE_LIMIT_WINDOW_MS: { value: process.env.GUARDIAN_RATE_LIMIT_WINDOW_MS || '60000' },
         GUARDIAN_RATE_LIMIT_MAX: { value: process.env.GUARDIAN_RATE_LIMIT_MAX || '30' }
