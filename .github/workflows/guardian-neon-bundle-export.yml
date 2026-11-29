@@ -28,7 +28,7 @@ jobs:
           set -euo pipefail
           work="$RUNNER_TEMP/guardian-neon-bundle"
           mkdir -p "$work"
-          gh run download 46229636086 \
+          gh run download 46229636158 \
             --repo "$GITHUB_REPOSITORY" \
             --name guardian-neon-function-bundle \
             --dir "$work"
