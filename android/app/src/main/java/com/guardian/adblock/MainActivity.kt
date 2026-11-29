@@ -1771,7 +1771,7 @@ class MainActivity : Activity() {
             setPadding(dp(15), dp(15), dp(15), dp(15))
             addView(text("DNS 보호 리포트", 15f, white, true))
             addView(text(
-                "기기에 저장된 누적 DNS 카운터로 보호 현황을 요약합니다. 방문 기록이나 외부 전송은 포함하지 않습니다.",
+                "기기 내 누적·일별 DNS 카운터로 보호 현황을 요약합니다. 날짜별 통계에는 도메인이나 앱 식별자를 저장하지 않습니다.",
                 11f, muted, false
             ).withTop(6))
             val dnsPrefs = getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE)
@@ -1829,7 +1829,7 @@ class MainActivity : Activity() {
         }.withTop(14))
 
         body.addView(text(
-            "리포트는 현재 기기에 저장된 DNS 누적 카운터만 사용합니다. 최근 차단 도메인 요약은 활동 화면의 제한된 최근 기록 범위에 한정됩니다.",
+            "리포트는 기기 내부 DNS 누적·일별 카운터만 사용합니다. 일별 통계는 최근 30일만 보관하며 도메인·앱 식별자를 포함하지 않습니다. 최근 차단 도메인 요약은 활동 화면의 제한된 최근 기록 범위에 한정됩니다.",
             10f, muted, false
         ).withTop(14))
     }
