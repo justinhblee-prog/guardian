@@ -800,10 +800,8 @@ class GuardianVpnService : VpnService() {
                 .putLong(KEY_DNS_OTHER_BLOCKED, otherBlocked)
                 .putString(KEY_DNS_RECENT, lines.joinToString("\n"))
                 .putString(dailyKey, PremiumDailyStatsStore.encode(dailyStats))
-                .apply {
-                    expiredDailyKeys.forEach(::remove)
-                    apply()
-                }
+                .also { editor -> expiredDailyKeys.forEach { editor.remove(it) } }
+                .apply()
             if (!blocked && !forwarded) {
                 prefs.edit().putString(
                     KEY_DNS_DIAGNOSTIC,
