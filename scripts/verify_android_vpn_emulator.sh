@@ -1342,7 +1342,6 @@ run_premium_network_profile_e2e() (
   fi
   echo "Live metered/unmetered Premium profile automation, cache refresh, baseline security protection, and opt-out passed."
 )
-run_premium_network_profile_e2e
 
 echo "Verifying automatic VPN protection recovery after an in-place app update."
 before_update_queries="$(sed -n 's/.*name="dns_queries"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
@@ -1471,6 +1470,10 @@ if [[ "$current_version" != "$expected_version" ]]; then
   adb_cmd shell dumpsys package "$PACKAGE" | grep -E 'versionCode|versionName' || true
   exit 1
 fi
+
+# Run the network automation E2E only after the candidate APK is installed; the
+# predecessor APK intentionally does not contain this PRO automation control.
+run_premium_network_profile_e2e
 
 echo "Verifying candidate-only Premium 7-day DNS trend after the in-place upgrade."
 open_license_premium_menu
