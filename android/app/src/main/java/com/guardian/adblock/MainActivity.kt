@@ -1699,7 +1699,7 @@ class MainActivity : Activity() {
             Triple("실시간 위협·DNS 활동 분석", "차단 이벤트와 DNS 요청을 분류해 활동 내역으로 제공", "기본 DNS 처리 존재 · 고급 분석 개발 필요"),
             Triple("보안 프로필 및 자동화", "상황별 보호 정책과 자동 전환을 관리하는 기능", "화면 미리보기 · 자동화 엔진 미구현"),
             Triple("피싱 링크·앱 코드 검사", "오프라인 URL 위험 신호 분석과 향후 앱 코드 검사 확장", "URL 휴리스틱 엔진 연결 완료 · 앱 코드 검사는 미구현"),
-            Triple("프리미엄 리포트 및 통계", "기기 누적 DNS 통계와 최근 차단 도메인을 요약하는 기능", "로컬 DNS 리포트 연결 완료 · 기간별 추이는 추가 개발 중")
+            Triple("프리미엄 리포트 및 통계", "기기 누적 DNS 통계와 최근 7일 DNS 추이를 요약하는 기능", "누적 리포트 · 일별 통계 연결 완료")
         )
         previewFeatures.forEach { (name, description, status) ->
             body.addView(card(panel, 14).apply {
@@ -1778,8 +1778,17 @@ class MainActivity : Activity() {
             val recentSummary = DnsActivitySummary.recentBlockedDomains(
                 dnsPrefs.getString(GuardianVpnService.KEY_DNS_RECENT, null)
             )
+            val dailyStats = dnsPrefs.all.entries.mapNotNull { (key, value) ->
+                if (!key.startsWith(PremiumDailyStatsStore.KEY_PREFIX)) return@mapNotNull null
+                val date = key.removePrefix(PremiumDailyStatsStore.KEY_PREFIX)
+                val raw = value as? String ?: return@mapNotNull null
+                date to PremiumDailyStatsStore.parse(raw)
+            }.toMap()
+            val dailyTrend = PremiumDailyStatsStore.recentTrend(dailyStats, 7)
             addView(text("최근 차단 도메인", 12f, accent, true).withTop(12))
             addView(text(recentSummary, 11f, white, false).withTop(5))
+            addView(text("최근 7일 DNS 추이", 12f, accent, true).withTop(12))
+            addView(text(dailyTrend, 11f, white, false).withTop(5))
             addView(Button(this@MainActivity).apply {
                 text = "상세 리포트 보기"
                 isAllCaps = false
@@ -1798,7 +1807,8 @@ class MainActivity : Activity() {
                             otherBlocked = dnsPrefs.getLong(GuardianVpnService.KEY_DNS_OTHER_BLOCKED, 0L),
                             protectionActive = dnsPrefs.getBoolean(GuardianVpnService.KEY_ACTIVE, false)
                         ),
-                        System.currentTimeMillis()
+                        System.currentTimeMillis(),
+                        dailyTrend
                     )
                     AlertDialog.Builder(this@MainActivity)
                         .setTitle("Guardian Premium · DNS 리포트")
