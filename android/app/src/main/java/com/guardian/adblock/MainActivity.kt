@@ -1882,7 +1882,7 @@ class MainActivity : Activity() {
             Triple("앱별 세밀한 보호 제어", "앱별 VPN 제외와 호환성 문제 앱의 일시중지·자동 재연결을 관리합니다.", "앱 제외·자동 재연결 구현 · 실기기 VPN 검증 대기"),
             Triple("실시간 위협·DNS 활동 분석", "DNS 요청과 차단 유형을 익명 집계해 보호 활동을 요약합니다.", "DNS 유형 집계·7일 익명 통계 구현 · 실시간 고급 탐지 미구현"),
             Triple("보안 프로필 및 자동화", "균형·강화·가벼운 보호 프로필을 선택하고 네트워크 상황에 따라 자동 전환합니다.", "수동 프로필 3종 · 선택형 네트워크 자동 전환 구현 · PRO 권한 필요"),
-            Triple("피싱 링크·앱 코드 검사", "의심 URL을 기기 안에서 휴리스틱으로 검사해 위험 신호를 안내합니다.", "오프라인 URL 휴리스틱 검사 구현 · 앱 코드 검사 미지원"),
+            Triple("피싱 링크·앱 보안 점검", "URL 위험 신호와 설치 앱의 권한·서명 메타데이터를 기기 안에서 점검합니다.", "URL 휴리스틱 + 설치 앱 권한·서명 위험 신호 구현 · APK 코드 분석/악성코드 판정 미지원"),
             Triple("프리미엄 리포트 및 통계", "누적 차단량과 최근 7일 보호 상태를 개인정보 없이 요약·내보냅니다.", "익명 DNS 리포트·7일 통계 구현 · 실기기 데이터 검증 대기")
         )
         previewFeatures.forEach { (name, description, status) ->
@@ -1891,10 +1891,23 @@ class MainActivity : Activity() {
                 addView(text(name, 14f, white, true))
                 addView(text(description, 11f, muted, false).withTop(5))
                 addView(text(status, 10f, Color.rgb(238, 176, 82), true).withTop(8))
-                if (name == "피싱 링크·앱 코드 검사") {
-                    isClickable = true
-                    setOnClickListener { showPremiumUrlRiskScan() }
-                    contentDescription = "URL 위험 신호 검사 열기"
+                if (name == "피싱 링크·앱 보안 점검") {
+                    addView(Button(this@MainActivity).apply {
+                        text = "URL 위험 신호 검사"
+                        contentDescription = "URL 위험 신호 검사 열기"
+                        isAllCaps = false
+                        setTextColor(bg)
+                        background = shape(accent, 10)
+                        setOnClickListener { showPremiumUrlRiskScan() }
+                    }.withTop(10))
+                    addView(Button(this@MainActivity).apply {
+                        text = "설치 앱 권한·서명 점검"
+                        contentDescription = "설치 앱 권한 서명 점검 열기"
+                        isAllCaps = false
+                        setTextColor(bg)
+                        background = shape(accent, 10)
+                        setOnClickListener { showPremiumAppSecurityScan() }
+                    }.withTop(8))
                 }
             }.withTop(8))
         }
@@ -2118,6 +2131,61 @@ class MainActivity : Activity() {
         ).withTop(14))
     }
 
+
+    private fun showPremiumAppSecurityScan() {
+        // Installed-app inspection is PRO-gated in release builds; DEBUG is a non-entitling preview.
+        if (LicenseEntitlementStore.current(this) == null && !BuildConfig.DEBUG) {
+            Toast.makeText(this, "설치 앱 보안 점검은 PRO 라이선스 활성화 후 이용할 수 있습니다.", Toast.LENGTH_LONG).show()
+            showTab("license-activation")
+            return
+        }
+        val summary = PremiumAppSecurityScanner.scan(this)
+        val details = buildString {
+            appendLine("Guardian PRO · 설치 앱 보안 위험 신호 점검")
+            if (!summary.inventoryAvailable) {
+                appendLine(summary.inventoryMessage ?: "설치 앱 목록을 확인하지 못했습니다.")
+            } else {
+                appendLine("점검한 사용자 앱: ${summary.scannedApps}개")
+                appendLine("검토 신호가 있는 앱: ${summary.findings.size}개")
+                val high = summary.findings.count { it.level == PremiumAppRiskLevel.HIGH_SIGNAL }
+                appendLine("복합 위험 신호: ${high}개 · 일반 검토 신호: ${summary.findings.size - high}개")
+                appendLine()
+                if (summary.findings.isEmpty()) {
+                    appendLine("현재 점검 기준에 해당하는 위험 신호가 발견되지 않았습니다.")
+                } else {
+                    summary.findings.take(15).forEach { finding ->
+                        val level = if (finding.level == PremiumAppRiskLevel.HIGH_SIGNAL) "높은 주의 신호" else "검토 필요"
+                        appendLine("[$level] ${finding.appLabel}")
+                        appendLine(finding.packageName)
+                        finding.indicators.forEach { appendLine("• $it") }
+                        appendLine()
+                    }
+                    if (summary.findings.size > 15) appendLine("나머지 ${summary.findings.size - 15}개 항목은 목록에서 생략했습니다.")
+                }
+                summary.inventoryMessage?.let { appendLine(it) }
+            }
+            appendLine()
+            append("이 검사는 설치 앱의 권한·설치 출처·대상 API·서명 메타데이터를 기기 안에서 확인하는 휴리스틱입니다. APK 코드를 실행·분해하거나 외부 서버로 전송하지 않으며, 악성코드 확정 판정이나 실시간 차단을 제공하지 않습니다. 위험 신호는 앱을 삭제하라는 판정이 아닙니다.")
+        }
+        AlertDialog.Builder(this)
+            .setTitle("설치 앱 보안 점검 결과")
+            .setMessage(details)
+            .setNeutralButton("결과 복사") { _, _ ->
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Guardian App Security Scan", details))
+                Toast.makeText(this, "점검 결과를 복사했습니다.", Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("공유") { _, _ ->
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "Guardian 설치 앱 보안 점검")
+                    putExtra(Intent.EXTRA_TEXT, details)
+                }
+                startActivity(Intent.createChooser(shareIntent, "점검 결과 공유"))
+            }
+            .setPositiveButton("확인", null)
+            .show()
+    }
 
     private fun showPremiumUrlRiskScan() {
         // PRO URL analysis must never be available in a production FREE build.
