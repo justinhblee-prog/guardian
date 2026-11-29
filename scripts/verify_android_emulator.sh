@@ -48,21 +48,33 @@ recover_emulator_framework() {
 wait_for_boot
 wait_for_package_service
 
+# Disable Android Private DNS before installing or launching Guardian. The first
+# app launch schedules HTTPS filter downloads immediately; changing this later
+# leaves the initial resolver/DoT attempts in flight and can poison the first-run
+# cache state on hosted emulators that refuse outbound TCP/853.
+adb_cmd shell settings put global private_dns_mode off
+adb_cmd shell settings delete global private_dns_specifier >/dev/null 2>&1 || true
+
 wait_for_network() {
-  for attempt in $(seq 1 30); do
-    local result
-    result="$(adb_cmd shell ping -c 1 -W 3 adguardteam.github.io 2>&1 || true)"
-    if grep -Eq 'PING adguardteam\.github\.io \([^)]*\)' <<<"$result"; then
-      echo "Emulator DNS/network ready: $result"
-      return 0
+  local host result
+  for host in adguardteam.github.io raw.githubusercontent.com cdn.jsdelivr.net; do
+    result=""
+    for attempt in $(seq 1 15); do
+      result="$(adb_cmd shell ping -c 1 -W 3 "$host" 2>&1 || true)"
+      if grep -Eq "PING ${host//./\\.} \\([^)]*\\)" <<<"$result"; then
+        echo "Emulator DNS resolved $host: $result"
+        break
+      fi
+      sleep 2
+    done
+    if ! grep -Eq "PING ${host//./\\.} \\([^)]*\\)" <<<"$result"; then
+      echo "Emulator DNS could not resolve required filter host: $host"
+      echo "$result"
+      adb_cmd shell dumpsys connectivity || true
+      adb_cmd shell getprop | grep -E 'net\\.dns|dhcp' || true
+      return 1
     fi
-    sleep 2
   done
-  echo "Emulator has no working DNS/network connection to the filter host."
-  adb_cmd shell dumpsys connectivity || true
-  adb_cmd shell ip addr show || true
-  adb_cmd shell getprop | grep -E 'net\.dns|dhcp' || true
-  return 1
 }
 wait_for_network
 adb_cmd logcat -c
