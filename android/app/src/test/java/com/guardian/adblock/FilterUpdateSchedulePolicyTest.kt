@@ -95,6 +95,13 @@ class FilterUpdateSchedulePolicyTest {
         )
     }
 
+    @Test fun profileRefreshRunsEvenWhenRecurringUpdatesAreDisabled() {
+        assertTrue(FilterUpdatePolicy.shouldRun(forceRefresh = true, automaticUpdatesEnabled = false))
+        assertTrue(FilterUpdatePolicy.shouldRun(forceRefresh = true, automaticUpdatesEnabled = true))
+        assertFalse(FilterUpdatePolicy.shouldRun(forceRefresh = false, automaticUpdatesEnabled = false))
+        assertTrue(FilterUpdatePolicy.shouldRun(forceRefresh = false, automaticUpdatesEnabled = true))
+    }
+
     @Test fun forcedProfileRefreshStopsAfterFiveAttemptsButNormalRefreshCanRetry() {
         assertTrue(FilterUpdatePolicy.shouldRetry(forceRefresh = true, runAttemptCount = 0, maxAttempts = 5))
         assertTrue(FilterUpdatePolicy.shouldRetry(forceRefresh = true, runAttemptCount = 3, maxAttempts = 5))
