@@ -1,4 +1,4 @@
-import { createHash, createPrivateKey, createPublicKey, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, createPrivateKey, createPublicKey, randomBytes, randomUUID, sign as rsaSign } from 'node:crypto';
 import { createPresignedObjectUrl } from './update-storage.mjs';
 import { createGooglePlayBillingVerifier } from './google-play-billing.mjs';
 import { createGooglePlayRtdnVerifier } from './google-play-rtdn.mjs';
@@ -44,6 +44,18 @@ export function validateLicenseSignerKeyPair(privateKeyValue, publicKeyValue = '
     if (derived !== expected) throw new Error('license_signer_key_mismatch');
   }
   return privateKey;
+}
+
+export function createLicenseSignerProof(privateKey, now = Date.now()) {
+  const issuedAt = Math.floor(now / 1000);
+  const nonce = randomBytes(32).toString('base64url');
+  const payload = [
+    'guardian-license-signer-proof-v1',
+    `issuedAt=${issuedAt}`,
+    `nonce=${nonce}`
+  ].join('\\n');
+  const signature = rsaSign('RSA-SHA256', Buffer.from(payload, 'utf8'), privateKey).toString('base64');
+  return { payload, signature };
 }
 
 export function readBoundedIntegerSetting(environment, key, fallback, minimum, maximum) {
@@ -1166,7 +1178,7 @@ async function listAdminUpdates(req) {
           throw new Error('license_database_schema_not_initialized');
         }
         await pool.query('SELECT 1');
-        return json(res, 200, { ok: true, service: 'guardian-license-api', database: 'ready', signer: 'ready' });
+        return json(res, 200, { ok: true, service: 'guardian-license-api', database: 'ready', signer: 'ready', signerProof: createLicenseSignerProof(requireSigner()) });
       } catch {
         return json(res, 503, { ok: false, error: 'not_ready' });
       }
