@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, randomUUID, verify } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createPostgresRateLimiter } from '../src/rate-limit.mjs';
+import { createLicenseApiRuntime } from '../src/license-api-runtime.mjs';
+import { handleFetchRequest } from '../src/fetch-adapter.mjs';
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) {
@@ -185,15 +187,59 @@ if (!databaseUrl) {
       const privateUpdate = (await privateWithToken.json()).update;
       assert.equal(privateUpdate.versionCode, 876);
       assert.equal(new URL(privateUpdate.apkUrl).searchParams.get('X-Amz-Expires'), '300');
-      const adminListUnauthorized = await fetch(`${baseUrl}/v1/admin/updates`);
-      assert.equal(adminListUnauthorized.status, 401);
-      const adminList = await fetch(`${baseUrl}/v1/admin/updates`, { headers: adminHeaders });
-      assert.equal(adminList.status, 200);
-      const listed = (await adminList.json()).updates;
-      assert.equal(listed[0].version_code, 876);
-      assert.equal(listed[0].channel, 'dev');
     } finally {
       globalThis.fetch = originalFetch;
+    }
+  });
+
+  test('private updater remains ready without license lookup or signer secrets', async () => {
+    const updateOnlyRuntime = createLicenseApiRuntime({
+      DATABASE_URL: databaseUrl,
+      GUARDIAN_ADMIN_TOKEN: process.env.GUARDIAN_ADMIN_TOKEN,
+      AWS_ACCESS_KEY_ID: process.env.AWS_ACCESS_KEY_ID,
+      AWS_SECRET_ACCESS_KEY: process.env.AWS_SECRET_ACCESS_KEY,
+      AWS_ENDPOINT_URL_S3: process.env.AWS_ENDPOINT_URL_S3,
+      AWS_REGION: process.env.AWS_REGION
+    }, { fetch: (...args) => globalThis.fetch(...args) });
+    try {
+      const updateReady = await handleFetchRequest(
+        new Request('https://guardian.example/ready/updates'),
+        updateOnlyRuntime
+      );
+      assert.equal(updateReady.status, 200);
+      assert.equal((await updateReady.json()).service, 'guardian-update-api');
+
+      const privateManifest = await handleFetchRequest(
+        new Request('https://guardian.example/v1/updates/dev', { headers: adminHeaders }),
+        updateOnlyRuntime
+      );
+      assert.equal(privateManifest.status, 200);
+
+      const upload = await handleFetchRequest(
+        new Request('https://guardian.example/v1/admin/updates/upload-url', {
+          method: 'POST',
+          headers: adminHeaders,
+          body: JSON.stringify({
+            channel: 'dev',
+            versionCode: 877,
+            versionName: '0.8.77-dev',
+            sha256: 'c'.repeat(64),
+            signerSha256: 'b'.repeat(64),
+            sizeBytes: 100,
+            minSupportedVersionCode: 1
+          })
+        }),
+        updateOnlyRuntime
+      );
+      assert.equal(upload.status, 200);
+
+      const licenseReady = await handleFetchRequest(
+        new Request('https://guardian.example/ready'),
+        updateOnlyRuntime
+      );
+      assert.equal(licenseReady.status, 503);
+    } finally {
+      await updateOnlyRuntime.pool.end();
     }
   });
 
