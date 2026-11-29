@@ -37,13 +37,18 @@ internal object LicenseEntitlementStore {
     ): LicenseEntitlementVerifier.Entitlement {
         val publicKey = BuildConfig.LICENSE_PUBLIC_KEY
         require(publicKey.isNotBlank()) { "라이선스 검증 공개키가 앱에 설정되지 않았습니다." }
-        val entitlement = LicenseEntitlementVerifier.verify(
-            payload = payload,
-            signatureBase64 = signatureBase64,
-            publicKeyX509Base64 = publicKey,
-            expectedDeviceBinding = deviceBinding(context),
-            nowEpochSeconds = nowEpochSeconds
-        )
+        val entitlement = try {
+            LicenseEntitlementVerifier.verify(
+                payload = payload,
+                signatureBase64 = signatureBase64,
+                publicKeyX509Base64 = publicKey,
+                expectedDeviceBinding = deviceBinding(context),
+                nowEpochSeconds = nowEpochSeconds
+            )
+        } catch (error: IllegalArgumentException) {
+            // Keep the cause private while exposing a stable diagnostic category to the UI.
+            throw LicenseTokenVerificationException.wrap(error)
+        }
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         check(prefs.edit()
             .putString(KEY_PAYLOAD, Base64.encodeToString(payload, Base64.NO_WRAP))
