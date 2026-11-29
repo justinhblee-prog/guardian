@@ -1957,10 +1957,26 @@ if [[ "${GUARDIAN_CURRENT_VERSION_NAME:-}" == *-dev ]]; then
   fi
 fi
 
+# A stable update check may rebuild the General Settings content while
+# Android is restoring a previous detail-pane scroll position. Re-enter the
+# actual General category and reopen the inline updater before asserting the
+# device-local administrator control; never mistake a stale DNS detail page
+# for the updater workspace.
+updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates-admin.xml)"
+if ! grep -Fq '관리자 채널 인증' <<<"$updates_xml"; then
+  echo "Administrator channel control is not in the current viewport; re-entering Settings > General."
+  open_settings_menu_item "일반"
+  ensure_exact_text_visible "프로그램 업데이트 확인"
+  updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates-admin-reentry.xml)"
+  if grep -Fq 'content-desc="프로그램 업데이트 확인 내용 펼치기"' <<<"$updates_xml"; then
+    tap_content_description "프로그램 업데이트 확인 내용 펼치기"
+    sleep 1
+  fi
+fi
 ensure_exact_text_visible "관리자 채널 인증"
 updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates-admin.xml)"
 if ! grep -Fq '관리자 채널 인증' <<<"$updates_xml"; then
-  echo "The updater does not expose its device-local administrator channel authentication control."
+  echo "The updater does not expose its device-local administrator channel authentication control after re-entering Settings > General."
   echo "$updates_xml"
   exit 1
 fi
