@@ -1,4 +1,4 @@
-import { createHash, createPrivateKey, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, createPrivateKey, createPublicKey, randomBytes, randomUUID } from 'node:crypto';
 import { createPresignedObjectUrl } from './update-storage.mjs';
 import { readFile } from 'node:fs/promises';
 import pg from 'pg';
@@ -8,12 +8,48 @@ import {
   validateDeviceBinding, verifyLicenseKey
 } from './license-core.mjs';
 
+/**
+ * Validate the server's RSA signer and, when configured, bind it to the
+ * public key pinned by Android. Readiness must fail closed on a mismatched pair.
+ */
+export function validateLicenseSignerKeyPair(privateKeyValue, publicKeyValue = '') {
+  if (typeof privateKeyValue !== 'string' || !privateKeyValue.trim()) {
+    throw new Error('license_signer_missing');
+  }
+  const privateKey = createPrivateKey(privateKeyValue.replace(/\\n/g, '\n'));
+  const privateBits = privateKey.asymmetricKeyDetails?.modulusLength ?? 0;
+  if (privateKey.asymmetricKeyType !== 'rsa' || privateBits < 2048 || privateBits > 4096) {
+    throw new Error('license_signer_invalid');
+  }
+  const expected = typeof publicKeyValue === 'string' ? publicKeyValue.trim() : '';
+  if (expected) {
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(expected)) {
+      throw new Error('license_verifier_key_invalid');
+    }
+    const verifierKey = createPublicKey({
+      key: Buffer.from(expected, 'base64'),
+      format: 'der',
+      type: 'spki'
+    });
+    const verifierBits = verifierKey.asymmetricKeyDetails?.modulusLength ?? 0;
+    if (verifierKey.asymmetricKeyType !== 'rsa' || verifierBits < 2048 || verifierBits > 4096) {
+      throw new Error('license_verifier_key_invalid');
+    }
+    const derived = createPublicKey(privateKey)
+      .export({ type: 'spki', format: 'der' })
+      .toString('base64');
+    if (derived !== expected) throw new Error('license_signer_key_mismatch');
+  }
+  return privateKey;
+}
+
 export function createLicenseApiRuntime(environment = process.env, options = {}) {
 const { Pool } = pg;
 const fetchObject = options.fetch ?? ((...args) => globalThis.fetch(...args));
 const DATABASE_URL = environment.DATABASE_URL;
 const ADMIN_TOKEN = environment.GUARDIAN_ADMIN_TOKEN;
 const PRIVATE_KEY = environment.GUARDIAN_LICENSE_PRIVATE_KEY;
+const PUBLIC_KEY = environment.GUARDIAN_LICENSE_PUBLIC_KEY;
 const LOOKUP_SECRET = environment.GUARDIAN_LICENSE_LOOKUP_SECRET;
 const TOKEN_TTL_SECONDS = 24 * 60 * 60;
 const BODY_LIMIT = 16 * 1024;
@@ -169,15 +205,10 @@ async function deactivateActivation(licenseId, activationId, req) {
   }
 }
 function requireSigner() {
-  if (!PRIVATE_KEY) throw Object.assign(new Error('라이선스 서명 키가 서버에 구성되지 않았습니다.'), { status: 503 });
   try {
-    const key = createPrivateKey(PRIVATE_KEY.replace(/\\n/g, '\n'));
-    if (key.asymmetricKeyType !== 'rsa' || (key.asymmetricKeyDetails?.modulusLength || 0) < 2048) {
-      throw new Error('weak_or_non_rsa_key');
-    }
-    return key;
+    return validateLicenseSignerKeyPair(PRIVATE_KEY, PUBLIC_KEY);
   } catch {
-    throw Object.assign(new Error('RSA 2048비트 이상의 라이선스 서명 키 구성이 올바르지 않습니다.'), { status: 503 });
+    throw Object.assign(new Error('RSA 라이선스 서명 개인키와 Android 검증 공개키 구성이 올바르지 않습니다.'), { status: 503 });
   }
 }
 function tokenFor(row, deviceBinding) {
