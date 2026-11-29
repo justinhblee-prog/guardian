@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'scripts/New-GuardianProductionSigningKey.ps1'
+      - 'scripts/New-GuardianFilterManifestSigningKey.ps1'
+      - 'docs/GUARDIAN_FILTER_MANIFEST_SIGNING_KEY_KO.md'
       - '.github/workflows/windows-signing-tool-validation.yml'
   workflow_dispatch:
 permissions:
@@ -24,16 +26,20 @@ jobs:
         run: |
           $tokens = $null
           $errors = $null
-          [System.Management.Automation.Language.Parser]::ParseFile(
-            (Join-Path $PWD 'scripts/New-GuardianProductionSigningKey.ps1'),
-            [ref]$tokens,
-            [ref]$errors
-          ) | Out-Null
-          if ($errors.Count -gt 0) {
-            $errors | Format-List | Out-String | Write-Error
-            exit 1
+          foreach ($path in @('scripts/New-GuardianProductionSigningKey.ps1','scripts/New-GuardianFilterManifestSigningKey.ps1')) {
+            $tokens = $null
+            $errors = $null
+            [System.Management.Automation.Language.Parser]::ParseFile(
+              (Join-Path $PWD $path),
+              [ref]$tokens,
+              [ref]$errors
+            ) | Out-Null
+            if ($errors.Count -gt 0) {
+              $errors | Format-List | Out-String | Write-Error
+              exit 1
+            }
+            Write-Host "PowerShell parser accepted $path."
           }
-          Write-Host "PowerShell parser accepted signing key setup script."
       - name: Check key ownership and secret boundaries
         shell: pwsh
         run: |
@@ -82,6 +88,116 @@ jobs:
             throw "Owner signing key alias does not match the production release setup."
           }
           Write-Host "Signing key ownership, release alias, and secret-boundary checks passed."
+      - name: Check filter manifest key ownership and secret boundaries
+        shell: pwsh
+        run: |
+          $script = Get-Content -Raw 'scripts/New-GuardianFilterManifestSigningKey.ps1'
+          $required = @(
+            'guardian-filter-signing-private-key.dpapi',
+            'guardian-filter-signing-private-key.encrypted.json',
+            'guardian-filter-manifest-public-key.x509.b64',
+            'ExportEncryptedPkcs8PrivateKey',
+            'ImportEncryptedPkcs8PrivateKey',
+            'PBKDF2-HMAC-SHA256',
+            '600000',
+            'Aes256Cbc',
+            'ConvertFrom-SecureString',
+            'GUARDIAN_FILTER_SIGNING_PRIVATE_KEY',
+            'GUARDIAN_MANIFEST_PUBLIC_KEY',
+            'GUARDIAN_MANIFEST_BASE_URL',
+            'Get-GuardianPaths -RepositoryRoot',
+            'Refusing to overwrite or rotate it',
+            'Existing filter manifest signing secret or public variables already exist',
+            'ZeroFreeBSTR'
+          )
+          foreach ($needle in $required) {
+            if (-not $script.Contains($needle)) { throw "Missing filter signing security control: $needle" }
+          }
+          if ($script -match '(?i)Write-Host\\s+.*(privatePem|backupPassword|passwordBytes)') {
+            throw 'Potential private filter signing material disclosure in console output.'
+          }
+          if ($script -match '(?i)git\\s+add|git\\s+commit') {
+            throw 'Filter signing utility must never commit key material.'
+          }
+          Write-Host 'Filter manifest key ownership, backup encryption, and secret-boundary checks passed.'
+      - name: Exercise filter manifest key generation, encrypted backup restore and no-overwrite behavior
+        shell: pwsh
+        run: |
+          $work = Join-Path $env:RUNNER_TEMP 'guardian-filter-manifest-key-test'
+          $generated = Join-Path $work 'generated-secrets'
+          $restored = Join-Path $work 'restored-secrets'
+          New-Item -ItemType Directory -Path $work -Force | Out-Null
+          $backupPassword = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+          $global:guardianFilterPasswordInputs = [System.Collections.Queue]::new()
+          $global:guardianFilterPasswordInputs.Enqueue($backupPassword)
+          $global:guardianFilterPasswordInputs.Enqueue($backupPassword)
+          function global:Read-Host {
+            param([string]$Prompt, [switch]$AsSecureString)
+            if ($global:guardianFilterPasswordInputs.Count -eq 0) { throw 'Unexpected filter signing password prompt.' }
+            $value = [string]$global:guardianFilterPasswordInputs.Dequeue()
+            if ($AsSecureString) { return ConvertTo-SecureString -String $value -AsPlainText -Force }
+            return $value
+          }
+          function Unprotect-FilterDpapiValue([string]$Path) {
+            $secure = ConvertTo-SecureString (Get-Content -Raw $Path)
+            $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+            try { return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer) }
+            finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer) }
+          }
+          try {
+            $output = (& 'scripts/New-GuardianFilterManifestSigningKey.ps1' -OutputDirectory $generated 2>&1 | Out-String)
+            if ($output.Contains($backupPassword) -or $output.Contains('PRIVATE KEY')) {
+              throw 'Filter signing key generation exposed a password or private key in console output.'
+            }
+            $expected = @(
+              'guardian-filter-signing-private-key.dpapi',
+              'guardian-filter-signing-private-key.encrypted.json',
+              'guardian-filter-manifest-public-key.x509.b64',
+              'guardian-filter-manifest-key-metadata.json'
+            ) | Sort-Object
+            $actual = @(Get-ChildItem -File -Force $generated | Select-Object -ExpandProperty Name | Sort-Object)
+            if (Compare-Object $expected $actual) { throw 'Filter signing tool did not create exactly the expected protected files.' }
+            $metadata = Get-Content -Raw (Join-Path $generated 'guardian-filter-manifest-key-metadata.json') | ConvertFrom-Json
+            $privatePem = Unprotect-FilterDpapiValue (Join-Path $generated 'guardian-filter-signing-private-key.dpapi')
+            $rsa = [Security.Cryptography.RSA]::Create()
+            try {
+              $rsa.ImportFromPem($privatePem)
+              $publicKey = [Convert]::ToBase64String($rsa.ExportSubjectPublicKeyInfo())
+              $fingerprint = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($rsa.ExportSubjectPublicKeyInfo())).ToLowerInvariant()
+              if ($publicKey -ne $metadata.publicKeyX509Base64 -or $fingerprint -ne $metadata.publicKeySha256) {
+                throw 'Generated filter private key does not match its pinned public key.'
+              }
+            } finally { $rsa.Dispose(); $privatePem = $null }
+
+            $global:guardianFilterPasswordInputs.Enqueue($backupPassword)
+            $restoreOutput = (& 'scripts/New-GuardianFilterManifestSigningKey.ps1' -OutputDirectory $restored -RestoreEncryptedBackup (Join-Path $generated 'guardian-filter-signing-private-key.encrypted.json') 2>&1 | Out-String)
+            if ($restoreOutput.Contains($backupPassword) -or $restoreOutput.Contains('PRIVATE KEY')) {
+              throw 'Filter signing key restore exposed a password or private key in console output.'
+            }
+            $restoredMetadata = Get-Content -Raw (Join-Path $restored 'guardian-filter-manifest-key-metadata.json') | ConvertFrom-Json
+            if ($restoredMetadata.publicKeySha256 -ne $metadata.publicKeySha256) {
+              throw 'Portable encrypted backup did not restore the original public-key fingerprint.'
+            }
+            $sentinel = Join-Path $restored 'guardian-filter-manifest-public-key.x509.b64'
+            $before = (Get-FileHash -Algorithm SHA256 $sentinel).Hash
+            $failedAsExpected = $false
+            try { & 'scripts/New-GuardianFilterManifestSigningKey.ps1' -OutputDirectory $restored }
+            catch {
+              if ($_.Exception.Message -like '*Refusing to overwrite or rotate it*') { $failedAsExpected = $true }
+              else { throw }
+            }
+            if (-not $failedAsExpected) { throw 'Filter signing tool did not refuse an existing key directory.' }
+            if ((Get-FileHash -Algorithm SHA256 $sentinel).Hash -ne $before) {
+              throw 'Existing filter manifest public key was modified.'
+            }
+            Write-Host 'Filter signing key generation, DPAPI storage, portable encrypted backup restore, and no-overwrite checks passed.'
+          } finally {
+            $global:guardianFilterPasswordInputs = $null
+            Remove-Item Function:\Read-Host -ErrorAction SilentlyContinue
+            Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
+            $backupPassword = $null
+          }
+
       - name: Verify existing key directory is never overwritten
         shell: pwsh
         run: |
