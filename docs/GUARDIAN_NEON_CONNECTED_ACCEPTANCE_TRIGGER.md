@@ -13,5 +13,7 @@ The acceptance run must cover:
 
 This PR is test-only. Do not merge it into main or publish a release from it.
 
+Acceptance suite refresh: 2026-11-29. The Settings assertions now match the approved redesigned category labels (라이선스 및 프리미엄, 고객 지원) and the dedicated 소스 삭제 rail item. The VPN DNS, update-recovery, Premium preset, rotation, and navigation checks remain mandatory.
+
 
 Acceptance base refreshed to the latest integration branch after the production PRO signer and verification-key checks were added. This PR remains test-only; do not merge it into main.
