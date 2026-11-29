@@ -187,6 +187,17 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertNotIn('text("라이선스 유효 기간 · $expiry 까지"', activity)
 
 
+    def test_emulator_disables_private_dns_before_first_filter_download(self):
+        emulator_script = (ROOT / "scripts/verify_android_emulator.sh").read_text(encoding="utf-8")
+        disable_private_dns = emulator_script.index("settings put global private_dns_mode off")
+        install_predecessor = emulator_script.index('adb_cmd install -r -t "$PREVIOUS_APK"')
+        launch_first_app = emulator_script.index("adb_cmd shell am start -n com.guardian.adblock/.MainActivity")
+        self.assertLess(disable_private_dns, install_predecessor)
+        self.assertLess(disable_private_dns, launch_first_app)
+        for host in ("adguardteam.github.io", "raw.githubusercontent.com", "cdn.jsdelivr.net"):
+            self.assertIn(host, emulator_script)
+
+
     def test_android_authentication_does_not_require_fingerprint_or_samsung_services(self):
         gradle = (ROOT / "android/app/build.gradle.kts").read_text(encoding="utf-8")
         admin_store = (ROOT / "android/app/src/main/java/com/guardian/adblock/GuardianAdminSessionStore.kt").read_text(encoding="utf-8")
