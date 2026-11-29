@@ -179,6 +179,32 @@ jobs:
           print(f"Read-only Neon private update API check passed; {len(updates)} published update(s) visible.")
           PY
 
+      - name: Verify live PRO license signer readiness (read-only)
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
+        run: |
+          set -euo pipefail
+          status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
+            -H "Accept: application/json" -H "Cache-Control: no-store" \
+            -o "$RUNNER_TEMP/guardian-license-readiness.json" -w '%{http_code}' \
+            "$GUARDIAN_LICENSE_API_BASE_URL/ready")"
+          if [[ "$status" != "200" ]]; then
+            echo "Guardian PRO license readiness returned HTTP $status"
+            cat "$RUNNER_TEMP/guardian-license-readiness.json"
+            exit 1
+          fi
+          python3 - "$RUNNER_TEMP/guardian-license-readiness.json" <<'PY'
+          import json, pathlib, sys
+          ready = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+          expected = {"ok": True, "service": "guardian-license-api", "database": "ready", "signer": "ready"}
+          for key, value in expected.items():
+              if ready.get(key) != value:
+                  raise SystemExit(f"Guardian PRO license readiness failed: {key} is not {value!r}.")
+          print("Read-only Neon PRO license database and RSA signer readiness passed.")
+          PY
+
       - name: Verify shared DNS filter rules
         run: test -s shared/filter_rules.txt
 
