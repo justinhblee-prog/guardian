@@ -29,4 +29,5 @@ test('Neon deployment guard reads the Android-pinned license key and API URL', a
   const neonConfig = await readFile(new URL('../neon.ts', import.meta.url), 'utf8');
   assert.ok(neonConfig.includes('GUARDIAN_LICENSE_LOOKUP_SECRET: { value: process.env.GUARDIAN_LICENSE_LOOKUP_SECRET, required: false }'));
   assert.ok(neonConfig.includes('GUARDIAN_LICENSE_PRIVATE_KEY: { value: process.env.GUARDIAN_LICENSE_PRIVATE_KEY, required: false }'));
+  assert.ok(neonConfig.includes('GUARDIAN_LICENSE_PUBLIC_KEY: { value: process.env.GUARDIAN_LICENSE_PUBLIC_KEY, required: false }'));
 });
