@@ -12,7 +12,7 @@ function validEnvironment() {
       type: 'service_account',
       project_id: 'guardian-billing-test',
       client_email: 'guardian-billing@example.iam.gserviceaccount.com',
-      private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString()
+      private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().replace(/\n/g, '\\n')
     }),
     GOOGLE_PLAY_RTDN_AUDIENCE: 'https://guardian.example.test/v1/billing/google-play/rtdn',
     GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT_EMAIL: 'guardian-rtdn@example.iam.gserviceaccount.com'
