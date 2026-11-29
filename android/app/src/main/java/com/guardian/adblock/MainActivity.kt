@@ -1696,10 +1696,10 @@ class MainActivity : Activity() {
         val previewFeatures = listOf(
             Triple("고급 광고·추적 차단", "필터 엔진 기반 차단 정책과 사용자 규칙을 확장하는 기능", "필터 엔진 기반 · 적용 범위 검증 필요"),
             Triple("앱별 세밀한 보호 제어", "앱 단위 보호 제외와 예외 정책을 관리하는 기능", "현재 개발 중 · 기기별 VPN 검증 필요"),
-            Triple("실시간 위협·DNS 활동 분석", "차단 이벤트와 DNS 요청을 분류해 활동 내역으로 제공", "기본 DNS 처리 존재 · 고급 분석 개발 필요"),
+            Triple("DNS 활동 요약·분석", "차단 이벤트 요약, 누적·일별 통계 및 최근 차단 도메인 확인", "로컬 분석 엔진 연결 완료 · 실기기 정확도 검증 필요"),
             Triple("보안 프로필 및 자동화", "상황별 보호 정책과 자동 전환을 관리하는 기능", "화면 미리보기 · 자동화 엔진 미구현"),
-            Triple("피싱 링크·앱 코드 검사", "의심 URL과 앱 코드의 위험도를 검사하는 기능", "검사 엔진 미연결 · 실제 탐지 안 함"),
-            Triple("프리미엄 리포트 및 통계", "기간별 차단량과 보호 상태를 요약하는 기능", "리포트 엔진 개발 필요")
+            Triple("피싱 링크·앱 코드 검사", "오프라인 URL 위험 신호 분석과 향후 앱 코드 검사 확장", "URL 휴리스틱 엔진 연결 완료 · 앱 코드 검사는 미구현"),
+            Triple("프리미엄 리포트 및 통계", "기기 누적 DNS 통계와 최근 7일 DNS 추이를 요약하는 기능", "누적 리포트 · 일별 통계 연결 완료")
         )
         previewFeatures.forEach { (name, description, status) ->
             body.addView(card(panel, 14).apply {
@@ -1710,8 +1710,148 @@ class MainActivity : Activity() {
             }.withTop(8))
         }
 
+        // Production access is granted only by a currently verified signed
+        // entitlement. DEBUG builds may preview the UI and local engines.
+        if (!PremiumFeatureAccessPolicy.canAccess(proActive, developmentPreview)) {
+            body.addView(card(panel, 16).apply {
+                setPadding(dp(16), dp(16), dp(16), dp(16))
+                addView(text("PRO 라이선스 활성화 필요", 15f, white, true))
+                addView(text(
+                    "프리미엄 URL 분석과 DNS 리포트는 유효한 PRO 라이선스가 확인된 기기에서 사용할 수 있습니다. 개발 미리보기는 정식 배포 빌드에서 제공되지 않습니다.",
+                    11f, muted, false
+                ).withTop(7))
+                addView(Button(this@MainActivity).apply {
+                    text = "PRO 라이선스 활성화"
+                    isAllCaps = false
+                    setTextColor(bg)
+                    typeface = Typeface.DEFAULT_BOLD
+                    background = shape(accent, 12)
+                    setOnClickListener { showTab("settings-general", focusLicenseActivation = true) }
+                }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(12) })
+            }.withTop(14))
+            return
+        }
+
+        body.addView(card(panel, 16).apply {
+            setPadding(dp(15), dp(15), dp(15), dp(15))
+            addView(text("피싱 의심 URL 검사", 15f, white, true))
+            addView(text(
+                "인터넷 조회 없이 주소 형식, 비표준 IP 표기, 국제화 도메인, URL 단축기, 브랜드 사칭 단서 등을 기기 안에서 분석합니다. 평판 조회나 악성코드 확정 판정은 아닙니다.",
+                11f, muted, false
+            ).withTop(6))
+            addView(Button(this@MainActivity).apply {
+                text = "URL 안전 신호 검사"
+                isAllCaps = false
+                setTextColor(bg)
+                typeface = Typeface.DEFAULT_BOLD
+                background = shape(accent, 12)
+                setOnClickListener {
+                    val urlInput = EditText(this@MainActivity).apply {
+                        hint = "https://example.com"
+                        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+                        setSingleLine(true)
+                        setTextColor(white)
+                        setHintTextColor(muted)
+                    }
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("검사할 URL 입력")
+                        .setView(urlInput)
+                        .setNegativeButton("취소", null)
+                        .setPositiveButton("검사") { _, _ ->
+                            val result = PremiumUrlRiskScanner.scan(urlInput.text.toString())
+                            val levelText = when (result.level) {
+                                UrlRiskLevel.LOW -> "낮음 · 뚜렷한 위험 신호 없음"
+                                UrlRiskLevel.REVIEW -> "주의 · 추가 확인 권장"
+                                UrlRiskLevel.HIGH -> "높음 · 열기 전 주소 확인 필요"
+                            }
+                            val details = buildString {
+                                appendLine("분석 결과: $levelText")
+                                appendLine("호스트: ${result.host ?: "확인할 수 없음"}")
+                                appendLine("입력 형식: ${if (result.valid) "해석 가능" else "잘못된 주소"}")
+                                appendLine()
+                                if (result.indicators.isEmpty()) append("탐지된 휴리스틱 신호가 없습니다.")
+                                else result.indicators.forEach { appendLine("• $it") }
+                                appendLine()
+                                append("주의: 이 결과는 오프라인 휴리스틱 참고 정보이며 안전을 보증하거나 악성 여부를 확정하지 않습니다.")
+                            }
+                            AlertDialog.Builder(this@MainActivity)
+                                .setTitle("Guardian URL 분석")
+                                .setMessage(details)
+                                .setPositiveButton("확인", null)
+                                .show()
+                        }
+                        .show()
+                        .apply {
+                            getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(accent)
+                            getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(muted)
+                        }
+                }
+            }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(12) })
+        }.withTop(14))
+
+        body.addView(card(panel, 16).apply {
+            setPadding(dp(15), dp(15), dp(15), dp(15))
+            addView(text("DNS 보호 리포트", 15f, white, true))
+            addView(text(
+                "기기 내 누적·일별 DNS 카운터로 보호 현황을 요약합니다. 날짜별 통계에는 도메인이나 앱 식별자를 저장하지 않습니다.",
+                11f, muted, false
+            ).withTop(6))
+            val dnsPrefs = getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE)
+            val recentSummary = DnsActivitySummary.recentBlockedDomains(
+                dnsPrefs.getString(GuardianVpnService.KEY_DNS_RECENT, null)
+            )
+            val dailyStats = dnsPrefs.all.entries.mapNotNull { (key, value) ->
+                if (!key.startsWith(PremiumDailyStatsStore.KEY_PREFIX)) return@mapNotNull null
+                val date = key.removePrefix(PremiumDailyStatsStore.KEY_PREFIX)
+                val raw = value as? String ?: return@mapNotNull null
+                date to PremiumDailyStatsStore.parse(raw)
+            }.toMap()
+            val dailyTrend = PremiumDailyStatsStore.recentTrend(dailyStats, 7)
+            addView(text("최근 차단 도메인", 12f, accent, true).withTop(12))
+            addView(text(recentSummary, 11f, white, false).withTop(5))
+            addView(text("최근 7일 DNS 추이", 12f, accent, true).withTop(12))
+            addView(text(dailyTrend, 11f, white, false).withTop(5))
+            addView(Button(this@MainActivity).apply {
+                text = "상세 리포트 보기"
+                isAllCaps = false
+                setTextColor(bg)
+                typeface = Typeface.DEFAULT_BOLD
+                background = shape(accent, 12)
+                setOnClickListener {
+                    val report = PremiumReportBuilder.build(
+                        PremiumReportSnapshot(
+                            totalQueries = dnsPrefs.getLong(GuardianVpnService.KEY_DNS_QUERIES, 0L),
+                            blockedQueries = dnsPrefs.getLong(GuardianVpnService.KEY_DNS_BLOCKED, 0L),
+                            forwardedQueries = dnsPrefs.getLong(GuardianVpnService.KEY_DNS_FORWARDED, 0L),
+                            failedQueries = dnsPrefs.getLong(GuardianVpnService.KEY_DNS_FAILED, 0L),
+                            adBlocked = dnsPrefs.getLong(GuardianVpnService.KEY_DNS_AD_BLOCKED, 0L),
+                            trackerBlocked = dnsPrefs.getLong(GuardianVpnService.KEY_DNS_TRACKER_BLOCKED, 0L),
+                            otherBlocked = dnsPrefs.getLong(GuardianVpnService.KEY_DNS_OTHER_BLOCKED, 0L),
+                            protectionActive = dnsPrefs.getBoolean(GuardianVpnService.KEY_ACTIVE, false)
+                        ),
+                        System.currentTimeMillis(),
+                        dailyTrend
+                    )
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Guardian Premium · DNS 리포트")
+                        .setMessage(report)
+                        .setNegativeButton("닫기", null)
+                        .setPositiveButton("리포트 복사") { _, _ ->
+                            val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Guardian DNS report", report))
+                            Toast.makeText(this@MainActivity, "리포트를 클립보드에 복사했습니다.", Toast.LENGTH_SHORT).show()
+                        }
+                        .show()
+                        .apply {
+                            getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(accent)
+                            getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(muted)
+                        }
+                }
+            }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(12) })
+        }.withTop(14))
+
         body.addView(text(
-            "개발 미리보기는 UI와 기능 구성을 검토하기 위한 모드입니다. 실제 보안 동작은 각 기능의 엔진 구현과 테스트가 끝난 뒤에만 활성 상태로 표시합니다. 정식 배포 빌드에서는 서버 서명 라이선스로 이용 권한을 판정합니다.",
+            "리포트는 기기 내부 DNS 누적·일별 카운터만 사용합니다. 일별 통계는 최근 30일만 보관하며 도메인·앱 식별자를 포함하지 않습니다. 최근 차단 도메인 요약은 활동 화면의 제한된 최근 기록 범위에 한정됩니다.",
             10f, muted, false
         ).withTop(14))
     }
