@@ -36,3 +36,4 @@ The previous 0.7.64 build inherited the repository variable `GUARDIAN_LICENSE_AP
 The previous 0.7.64 artifact is retained only as the in-place upgrade predecessor; use 0.7.65-dev for testing the corrected Neon-connected build.
 The CI workflow now sets the Neon API origin explicitly instead of inheriting the stale Tailscale repository variable, and checks `/health` plus `/ready/updates` before building.
 The `/ready/updates` probe also executes the shared PostgreSQL rate limiter and the exact admin-manifest SELECT, so a shallow database health check cannot hide an update-route failure.
+A controlled Neon function redeployment refreshes the runtime environment from the verified GitHub secrets and relies on the branch-injected writable DATABASE_URL, rather than preserving a stale manual connection override.
