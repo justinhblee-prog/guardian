@@ -1876,7 +1876,7 @@ grep -Fq '광고 차단이 되지 않아요' <<<"$support_faq_xml" || {
   echo "$support_faq_xml"
   exit 1
 }
-tap_text "광고 차단이 되지 않아요"
+tap_text_row "광고 차단이 되지 않아요"
 sleep 1
 adb_cmd shell uiautomator dump /sdcard/guardian-support-faq-answer.xml >/dev/null 2>&1
 support_faq_answer_xml="$(adb_cmd exec-out cat /sdcard/guardian-support-faq-answer.xml | tr -d '\r')"
@@ -1887,7 +1887,7 @@ if not any(t.startswith("⌃") and "광고 차단이 되지 않아요" in t for 
     raise SystemExit("Expanded FAQ question must show the upward collapse arrow.")
 if not any("앱 내부에 포함된 광고" in t for t in texts):
     raise SystemExit("Customer support FAQ answer did not render inline.")' <<<"$support_faq_answer_xml"
-tap_text "광고 차단이 되지 않아요"
+tap_text_row "광고 차단이 되지 않아요"
 sleep 1
 support_faq_collapsed_xml="$(dump_ui_hierarchy /sdcard/guardian-support-faq-collapsed.xml)"
 python3 -c 'import sys,xml.etree.ElementTree as ET
@@ -1898,7 +1898,7 @@ if not any(t.startswith("⌄") and "광고 차단이 되지 않아요" in t for 
 if any("앱 내부에 포함된 광고" in t for t in texts):
     raise SystemExit("FAQ answer remained visible after collapsing the question.")
 print("FAQ inline answer and up/down arrow toggle passed.")' <<<"$support_faq_collapsed_xml"
-tap_text "광고 차단이 되지 않아요"
+tap_text_row "광고 차단이 되지 않아요"
 sleep 1
 adb_cmd shell uiautomator dump /sdcard/guardian-support-faq-answer.xml >/dev/null 2>&1
 support_faq_answer_xml="$(adb_cmd exec-out cat /sdcard/guardian-support-faq-answer.xml | tr -d '\r')"
@@ -2850,7 +2850,7 @@ grep -Fq '광고 차단이 되지 않아요' <<<"$support_faq_xml" || {
   echo "$support_faq_xml"
   exit 1
 }
-tap_text "광고 차단이 되지 않아요"
+tap_text_row "광고 차단이 되지 않아요"
 sleep 1
 adb_cmd shell uiautomator dump /sdcard/guardian-support-faq-answer.xml >/dev/null 2>&1
 support_faq_answer_xml="$(adb_cmd exec-out cat /sdcard/guardian-support-faq-answer.xml | tr -d '\r')"
@@ -2861,7 +2861,7 @@ if not any(t.startswith("⌃") and "광고 차단이 되지 않아요" in t for 
     raise SystemExit("Expanded FAQ question must show the upward collapse arrow.")
 if not any("앱 내부에 포함된 광고" in t for t in texts):
     raise SystemExit("Customer support FAQ answer did not render inline.")' <<<"$support_faq_answer_xml"
-tap_text "광고 차단이 되지 않아요"
+tap_text_row "광고 차단이 되지 않아요"
 sleep 1
 support_faq_collapsed_xml="$(dump_ui_hierarchy /sdcard/guardian-support-faq-collapsed.xml)"
 python3 -c 'import sys,xml.etree.ElementTree as ET
@@ -2872,7 +2872,7 @@ if not any(t.startswith("⌄") and "광고 차단이 되지 않아요" in t for 
 if any("앱 내부에 포함된 광고" in t for t in texts):
     raise SystemExit("FAQ answer remained visible after collapsing the question.")
 print("FAQ inline answer and up/down arrow toggle passed.")' <<<"$support_faq_collapsed_xml"
-tap_text "광고 차단이 되지 않아요"
+tap_text_row "광고 차단이 되지 않아요"
 sleep 1
 adb_cmd shell uiautomator dump /sdcard/guardian-support-faq-answer.xml >/dev/null 2>&1
 support_faq_answer_xml="$(adb_cmd exec-out cat /sdcard/guardian-support-faq-answer.xml | tr -d '\r')"
