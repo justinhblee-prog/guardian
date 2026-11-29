@@ -13,7 +13,8 @@ class FilterUpdateWorker(
 
     override fun doWork(): Result {
         val prefs = applicationContext.getSharedPreferences(GuardianVpnService.PREFS, Context.MODE_PRIVATE)
-        if (!prefs.getBoolean(FilterListManager.KEY_AUTO_UPDATE, true)) return Result.success()
+        val forceRefresh = inputData.getBoolean(KEY_FORCE_REFRESH, false)
+        if (!forceRefresh && !prefs.getBoolean(FilterListManager.KEY_AUTO_UPDATE, true)) return Result.success()
 
         return try {
             val now = System.currentTimeMillis()
@@ -114,6 +115,7 @@ class FilterUpdateWorker(
 
     companion object {
         const val ACTION_FILTERS_CHANGED = "com.guardian.adblock.FILTERS_CHANGED"
+        const val KEY_FORCE_REFRESH = "force_profile_refresh"
     }
 }
 
