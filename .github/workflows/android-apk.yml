@@ -423,6 +423,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" > release/guardian-releases.json
           PREVIOUS_TAG="$(python3 - "release/guardian-releases.json" "$GUARDIAN_VERSION_CODE" <<'PY'
           import json, re, sys
           releases = json.load(open(sys.argv[1], encoding="utf-8"))
