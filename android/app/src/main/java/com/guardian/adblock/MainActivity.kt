@@ -230,9 +230,10 @@ class MainActivity : Activity() {
             }
             filterPrefs.edit().putBoolean("filter_auto_update_default_on_v2", true).apply()
         }
-        // Update discovery is user-initiated from Settings. Do not run a
-        // background development/stable update check or show an install prompt
-        // automatically on every app launch.
+        // Check the app's own update channel in the background. If a newer,
+        // signature- and hash-verified APK is available, offer the Android
+        // package installer; Android still requires the user to confirm install.
+        checkAppUpdateOnStartup()
         checkStartupFilterReadiness()
         // WorkManager initialization/cancellation is not part of first-run filter
         // readiness. Run scheduler reconciliation away from the UI thread so a
@@ -243,6 +244,83 @@ class MainActivity : Activity() {
                 .onFailure { android.util.Log.e("Guardian", "License refresh scheduling failed: ${SafeFailureSummary.codeFor(it)}") }
             runCatching { FilterUpdateScheduler.sync(applicationContext) }
                 .onFailure { android.util.Log.e("Guardian", "Filter refresh scheduling failed: ${SafeFailureSummary.codeFor(it)}") }
+        }
+    }
+
+    private fun checkAppUpdateOnStartup() {
+        val channel = when {
+            BuildConfig.DEBUG -> "dev"
+            BuildConfig.GUARDIAN_STABLE_UPDATER_ENABLED -> "stable"
+            else -> return // Play Store builds are updated by Google Play.
+        }
+        val interval = if (channel == "dev") {
+            GuardianAutoUpdateCheckPolicy.DEVELOPMENT_INTERVAL_MILLIS
+        } else {
+            GuardianAutoUpdateCheckPolicy.STABLE_INTERVAL_MILLIS
+        }
+        val prefs = getSharedPreferences(UPDATE_CHECK_THROTTLE_PREFS, MODE_PRIVATE)
+        val key = "last_startup_check_$channel"
+        val now = System.currentTimeMillis()
+        if (!GuardianAutoUpdateCheckPolicy.shouldCheck(prefs.getLong(key, 0L), now, interval)) return
+        prefs.edit().putLong(key, now).apply()
+
+        thread(name = "guardian-startup-app-update") {
+            try {
+                val updateVersion: String
+                val apk: File
+                if (channel == "dev") {
+                    val update = DevUpdateManager.checkForUpdate() ?: return@thread
+                    updateVersion = update.versionName
+                    apk = DevUpdateManager.download(this@MainActivity, update)
+                } else {
+                    val update = GuardianStableUpdateManager.checkForUpdate() ?: return@thread
+                    updateVersion = update.versionName
+                    apk = GuardianStableUpdateManager.download(this@MainActivity, update)
+                }
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    val dialog = AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Guardian 새 버전")
+                        .setMessage(
+                            "새 버전 $updateVersion 을(를) 사용할 수 있습니다.\\n" +
+                                "APK 다운로드와 SHA-256·패키지·서명 인증서 검증을 완료했습니다. 지금 설치하시겠습니까?"
+                        )
+                        .setNegativeButton("나중에", null)
+                        .setPositiveButton("업데이트 설치", null)
+                        .create()
+                    dialog.setOnShowListener {
+                        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                            try {
+                                val launched = if (channel == "dev") {
+                                    DevUpdateManager.install(this@MainActivity, apk)
+                                } else {
+                                    GuardianStableUpdateManager.install(this@MainActivity, apk)
+                                }
+                                if (!launched) {
+                                    Toast.makeText(
+                                        this@MainActivity,
+                                        "앱 설치 권한을 허용한 뒤 설정 > 프로그램 업데이트에서 다시 설치해 주세요.",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                                dialog.dismiss()
+                            } catch (error: Exception) {
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    "업데이트 설치 화면을 열지 못했습니다: " + SafeFailureSummary.describe(error),
+                                    Toast.LENGTH_LONG
+                                ).show()
+                            }
+                        }
+                    }
+                    dialog.show()
+                }
+            } catch (error: Exception) {
+                android.util.Log.w(
+                    "GuardianUpdater",
+                    "Startup app update check failed; channel=$channel code=${SafeFailureSummary.codeFor(error)}"
+                )
+            }
         }
     }
 
