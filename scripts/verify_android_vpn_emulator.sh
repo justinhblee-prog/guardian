@@ -699,6 +699,27 @@ grep -q 'name="premium_profile_automation_enabled"[^>]*value="false"' <<<"$autom
 }
 echo "Premium network automation toggle and active-network profile selection passed; automation was returned to off."
 
+echo "Verifying the on-device installed-app permission/signature risk review."
+open_license_premium_menu
+reset_premium_page_to_top
+scroll_until_text_visible "설치 앱 권한·서명 점검"
+tap_content_description "설치 앱 권한 서명 점검 열기"
+sleep 1
+app_scan_xml="$(dump_ui_hierarchy /sdcard/guardian-premium-app-scan.xml)"
+python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+texts={n.attrib.get("text","") for n in root.iter("node")}
+joined=" ".join(texts)
+if "설치 앱 보안 점검 결과" not in texts:
+    raise SystemExit("Installed-app security scan result dialog did not open.")
+if "악성코드 확정 판정이나 실시간 차단을 제공하지 않습니다." not in joined:
+    raise SystemExit("Installed-app scan did not disclose its heuristic-only limitations.")
+if "Guardian PRO" not in joined:
+    raise SystemExit("Installed-app scan report title is missing.")
+print("Installed-app permission/signature review opened and its non-antivirus scope is disclosed.")' <<<"$app_scan_xml"
+tap_text "확인"
+
+
 
 
 echo "Waiting for all enabled filter lists to be downloaded and cached."
