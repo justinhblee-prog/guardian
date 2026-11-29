@@ -1923,6 +1923,11 @@ class MainActivity : Activity() {
                     ).withTop(8))
                     addView(Button(this@MainActivity).apply {
                         text = if (activeProfile == profile) "현재 프로필" else "이 프로필 적용"
+                        contentDescription = if (activeProfile == profile) {
+                            "현재 보안 프로필 ${profile.title}"
+                        } else {
+                            "보안 프로필 ${profile.title} 적용"
+                        }
                         isAllCaps = false
                         isEnabled = activeProfile != profile
                         setTextColor(if (isEnabled) bg else muted)
