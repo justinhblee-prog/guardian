@@ -65,4 +65,4 @@ def test_android_navigation_contract_uses_approved_primary_hierarchy():
     assert 'GuardianNavigation.LICENSE_PREMIUM_LABEL' in activity
     assert 'text = "최근 오류 내용 복사"' in activity
     for destination in ("settings-general", "rules", "premium", "settings-support", "settings-info"):
-        assert 'Triple("' + destination + '"' in activity
+        assert '"' + destination + '" ->' in activity
