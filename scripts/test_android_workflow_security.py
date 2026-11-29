@@ -42,6 +42,20 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("if: github.event.pull_request.number != 344", build)
         self.assertIn("Download and verify the latest published development APK", build)
 
+    def test_pull_request_validation_never_receives_admin_token(self):
+        build = job_block("build-apk")
+        resolver_start = build.index("- name: Resolve the next private update channel version")
+        readiness_start = build.index("- name: Verify public Neon update API readiness without admin credentials")
+        resolver = build[resolver_start:readiness_start]
+        self.assertIn(
+            "GUARDIAN_ADMIN_TOKEN: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && secrets.GUARDIAN_ADMIN_TOKEN || '' }}",
+            resolver,
+        )
+        readiness_end = build.index("- name: Verify live PRO license signer readiness", readiness_start)
+        readiness = build[readiness_start:readiness_end]
+        self.assertNotIn("GUARDIAN_ADMIN_TOKEN", readiness)
+        self.assertNotIn("/v1/admin/updates", readiness)
+
     def test_android_and_release_workflows_use_the_live_neon_api_origin(self):
         neon = "https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech"
         for path in (
