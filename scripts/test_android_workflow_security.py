@@ -211,6 +211,8 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn('open_settings_menu_item "일반"', vpn_script)
         self.assertIn("re-entering Settings > General", vpn_script)
         self.assertIn("after re-entering Settings > General", vpn_script)
+        self.assertIn('tap_text "$target"', vpn_script)
+        self.assertIn("Settings category did not remain visible after activation", vpn_script)
 
 
     def test_android_authentication_does_not_require_fingerprint_or_samsung_services(self):
