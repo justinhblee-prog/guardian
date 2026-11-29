@@ -53,8 +53,11 @@ internal object LicenseSignerProofVerifier {
         val verifier = Signature.getInstance("SHA256withRSA")
         verifier.initVerify(publicKey)
         verifier.update(payload.toByteArray(Charsets.UTF_8))
-        require(verifier.verify(signatureBytes)) {
-            "라이선스 서버 서명 검증 실패: 서버 서명 키와 앱 공개키가 일치하지 않습니다."
+        if (!verifier.verify(signatureBytes)) {
+            throw LicenseTokenVerificationException(
+                "LICENSE_TOKEN_SIGNATURE_INVALID",
+                IllegalArgumentException("라이선스 서버 서명 검증 실패: 서버 서명 키와 앱 공개키가 일치하지 않습니다.")
+            )
         }
     }
 }
