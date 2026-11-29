@@ -71,6 +71,7 @@ jobs:
           WORKFLOW='.github/workflows/android-production-release.yml'
           grep -F 'GUARDIAN_PLAY_PRODUCT_IDS: ${{ vars.GOOGLE_PLAY_PRODUCT_IDS }}' "$WORKFLOW"
           grep -F 'GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}' "$WORKFLOW"
+          grep -F 'set -euo pipefail' "$WORKFLOW"
           grep -F 'test -n "$GUARDIAN_PLAY_PRODUCT_IDS"' "$WORKFLOW"
           grep -F 'test "$GUARDIAN_PLAY_PRODUCT_IDS" = "$GOOGLE_PLAY_PRODUCT_IDS"' "$WORKFLOW"
           grep -F 'test -n "$GOOGLE_PLAY_RTDN_AUDIENCE"' "$WORKFLOW"
@@ -353,6 +354,7 @@ jobs:
         env:
           GUARDIAN_RELEASE_KEYSTORE_BASE64: ${{ secrets.GUARDIAN_RELEASE_KEYSTORE_BASE64 }}
         run: |
+          set -euo pipefail
           test -n "$GUARDIAN_RELEASE_KEYSTORE_BASE64"
           test -n "$GUARDIAN_RELEASE_STORE_PASSWORD"
           test -n "$GUARDIAN_RELEASE_KEY_ALIAS"
