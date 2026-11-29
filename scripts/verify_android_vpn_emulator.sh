@@ -1294,6 +1294,8 @@ run_premium_network_profile_e2e() (
 
   echo "Verifying live PRO network automation using emulator Wi-Fi '$wifi_ssid' (initial metered=$wifi_original_state)."
   open_license_premium_menu
+  tap_content_description "PRO 라이선스 활성화 내용 접기"
+  sleep 1
   # Reset to the first Premium feature card, scroll until the switch is actually
   # visible, then toggle it. Merely finding the off-screen text in a hierarchy
   # dump does not activate an inline Switch.
@@ -1511,9 +1513,13 @@ fi
 echo "Verifying candidate-only Premium 7-day DNS trend after the in-place upgrade."
 open_license_premium_menu
 sleep 1
+# The previous license-focus assertion intentionally opened this accordion.
+# Collapse it to clear the focused EditText before scrolling the Premium page.
+tap_content_description "PRO 라이선스 활성화 내용 접기"
+sleep 1
 premium_candidate_visible=0
 for attempt in $(seq 1 8); do
-  adb_cmd shell input swipe 540 1500 540 650 450
+  adb_cmd shell input swipe 972 1500 972 650 450
   sleep 1
   adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
   premium_candidate_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
