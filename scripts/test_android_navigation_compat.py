@@ -55,6 +55,10 @@ class PremiumNavigationCompatibilityTests(unittest.TestCase):
         xml = '<hierarchy><node clickable="true" enabled="true"><node text="PRO" visible-to-user="true" /></node></hierarchy>'
         self.assertEqual(resolve_premium_category(xml), "PRO")
 
+    def test_clickable_category_label_itself_is_a_valid_navigation_target(self):
+        xml = '<hierarchy><node text="라이선스 및 프리미엄" visible-to-user="true" clickable="true" enabled="true" /></hierarchy>'
+        self.assertEqual(resolve_premium_category(xml), "라이선스 및 프리미엄")
+
     def test_english_premium_category_label_requires_visible_clickable_parent(self):
         xml = '<hierarchy><node clickable="true" enabled="true"><node text="라이선스 및 Premium" visible-to-user="true" /></node></hierarchy>'
         self.assertEqual(resolve_premium_category(xml), "라이선스 및 Premium")
