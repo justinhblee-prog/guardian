@@ -166,7 +166,7 @@ test('an immutable source version cannot change content after its first manifest
   content = Buffer.from('||changed.example^\n||tracker.example^\n', 'utf8');
   const changed = await call();
   assert.equal(changed.statusCode, 409);
-  assert.equal(changed.body.toString('utf8'), JSON.stringify({ error: 'filter_manifest_unavailable' }));
+  assert.equal(changed.body.toString('utf8'), JSON.stringify({ error: 'filter_source_version_content_changed' }));
 });
 
 test('clock rollback beyond the accepted skew fails closed', async () => {
