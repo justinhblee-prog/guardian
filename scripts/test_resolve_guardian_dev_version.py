@@ -134,40 +134,59 @@ class GuardianDevVersionTests(unittest.TestCase):
 
 
     def test_installed_060_floor_forces_next_build_above_latest_verified_apk(self):
-        # 0.7.61-dev / versionCode 74 is the latest APK already delivered to the user.
+        # 0.7.62-dev / versionCode 75 is the latest APK already delivered to the user.
         # It is not a GitHub Release, so the explicit baseline prevents rollback.
-        result = resolve_next_version([], "7" * 40, "0.7.61-dev", 74)
+        result = resolve_next_version([], "7" * 40, "0.7.62-dev", 75)
         self.assertEqual((result["version_name"], result["version_code"], result["tag"]),
-                         ("0.7.62-dev", 75, "guardian-dev-v75"))
+                         ("0.7.63-dev", 76, "guardian-dev-v76"))
 
     def test_android_build_workflows_share_the_latest_delivered_version_floor(self):
         root = Path(__file__).resolve().parents[1]
-        workflows = [
-            root / ".github/workflows/android-apk.yml",
-            root / ".github/workflows/guardian-engineering-orchestrator.yml",
-        ]
-        resolved = []
-        for workflow in workflows:
-            source = workflow.read_text(encoding="utf-8")
-            version = re.search(r'--baseline-version\s+"([^"]+)"', source)
-            code = re.search(r"--baseline-code\s+([0-9]+)", source)
-            self.assertIsNotNone(version, f"Missing development version baseline in {workflow}")
-            self.assertIsNotNone(code, f"Missing development versionCode baseline in {workflow}")
-            resolved.append((version.group(1), int(code.group(1))))
-        self.assertEqual(resolved, [("0.7.61-dev", 74), ("0.7.61-dev", 74)])
+        android_workflow = (root / ".github/workflows/android-apk.yml").read_text(encoding="utf-8")
+        orchestrator = (root / ".github/workflows/guardian-engineering-orchestrator.yml").read_text(encoding="utf-8")
+        # Main-branch private Beta/Dev builds resolve from the authenticated server feed.
+        self.assertIn('--baseline-version "0.7.62-$GUARDIAN_UPDATE_CHANNEL"', android_workflow)
+        self.assertIn("--baseline-code 75", android_workflow)
+        # PR-only throwaway builds and the engineering orchestrator retain the known delivered floor.
+        fallback = re.search(r'--baseline-version\s+"(0\.7\.62-dev)"', android_workflow)
+        orchestrator_version = re.search(r'--baseline-version\s+"([^"]+)"', orchestrator)
+        orchestrator_code = re.search(r"--baseline-code\s+([0-9]+)", orchestrator)
+        self.assertIsNotNone(fallback)
+        self.assertIsNotNone(orchestrator_version)
+        self.assertIsNotNone(orchestrator_code)
+        self.assertEqual(fallback.group(1), "0.7.62-dev")
+        self.assertEqual((orchestrator_version.group(1), int(orchestrator_code.group(1))), ("0.7.62-dev", 75))
         resolver = (root / "scripts/resolve_guardian_dev_version.py").read_text(encoding="utf-8")
         default_version = re.search(r'--baseline-version", default="([^"]+)"', resolver)
         default_code = re.search(r'--baseline-code", type=int, default=([0-9]+)', resolver)
         self.assertIsNotNone(default_version)
         self.assertIsNotNone(default_code)
-        self.assertEqual((default_version.group(1), int(default_code.group(1))), ("0.7.61-dev", 74))
+        self.assertEqual((default_version.group(1), int(default_code.group(1))), ("0.7.62-dev", 75))
         gradle = (root / "android/app/build.gradle.kts").read_text(encoding="utf-8")
-        self.assertIn('.getOrElse("0.7.61-dev")', gradle)
-        self.assertIn("}.getOrElse(74)", gradle)
+        self.assertIn('.getOrElse("0.7.62-dev")', gradle)
+        self.assertIn("}.getOrElse(75)", gradle)
         production = (root / ".github/workflows/android-production-release.yml").read_text(encoding="utf-8")
         production_floors = re.findall(r"DEVELOPMENT_VERSION_CODE=([0-9]+)", production)
         self.assertGreaterEqual(len(production_floors), 2)
-        self.assertTrue(all(int(value) == 74 for value in production_floors))
+        self.assertTrue(all(int(value) == 75 for value in production_floors))
+
+
+    def test_empty_release_history_keeps_floor_above_last_verified_apk(self):
+        result = resolve_next_version([], "1" * 40, "0.7.62-dev", 75)
+        self.assertEqual((result["version_name"], result["version_code"]),
+                         ("0.7.63-dev", 76))
+
+    def test_old_published_release_cannot_lower_verified_version_floor(self):
+        old_releases = [{
+            "tag_name": "guardian-dev-v63",
+            "name": "Guardian AdBlock 0.7.50-dev",
+            "draft": False,
+            "prerelease": True,
+            "body": "Legacy release."
+        }]
+        result = resolve_next_version(old_releases, "2" * 40, "0.7.62-dev", 75)
+        self.assertEqual((result["version_name"], result["version_code"]),
+                         ("0.7.63-dev", 76))
 
 
 if __name__ == "__main__":
