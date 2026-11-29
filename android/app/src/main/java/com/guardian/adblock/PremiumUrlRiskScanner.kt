@@ -93,6 +93,28 @@ internal object PremiumUrlRiskScanner {
         }
     }
 
+    private fun isPrivateOrLocalAddress(host: String): Boolean {
+        val normalized = host.trim('[', ']').trimEnd('.').lowercase(Locale.ROOT)
+        if (normalized == "localhost" || normalized.endsWith(".localhost") ||
+            normalized.endsWith(".local") || normalized.endsWith(".internal")
+        ) return true
+        if (normalized.contains(':')) {
+            return normalized == "::1" || normalized == "::" ||
+                normalized.startsWith("fc") || normalized.startsWith("fd") ||
+                normalized.startsWith("fe80:") || normalized.startsWith("::ffff:127.") ||
+                normalized.startsWith("::ffff:10.") || normalized.startsWith("::ffff:192.168.")
+        }
+        if (!isCanonicalIpv4(normalized)) return false
+        val octets = normalized.split('.').map { it.toInt() }
+        return octets[0] == 10 ||
+            octets[0] == 127 ||
+            octets[0] == 0 ||
+            (octets[0] == 169 && octets[1] == 254) ||
+            (octets[0] == 172 && octets[1] in 16..31) ||
+            (octets[0] == 192 && octets[1] == 168) ||
+            (octets[0] == 100 && octets[1] in 64..127)
+    }
+
     /** WHATWG-style URL parsing accepts one-to-four decimal or hexadecimal IPv4 labels. */
     private fun isBrowserIpv4Notation(host: String): Boolean {
         val labels = host.split('.')
@@ -161,6 +183,9 @@ internal object PremiumUrlRiskScanner {
             indicators += "도메인 대신 IPv4 주소를 직접 사용합니다."
         } else if (isBrowserIpv4Notation(host)) {
             indicators += "IPv4 주소로 해석될 수 있는 비표준 숫자 호스트 표기입니다."
+        }
+        if (isPrivateOrLocalAddress(host)) {
+            indicators += "로컬·사설 네트워크 주소입니다. 공개 웹사이트 주소인지 확인하세요."
         }
         if (host.count { it == '.' } >= 4) indicators += "하위 도메인이 비정상적으로 많습니다."
         if (host in shorteners) indicators += "목적지를 숨길 수 있는 URL 단축 서비스입니다."
