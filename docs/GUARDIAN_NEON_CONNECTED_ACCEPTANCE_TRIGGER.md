@@ -17,3 +17,5 @@ Acceptance suite refresh: 2026-11-29. The Settings assertions now match the appr
 
 
 Acceptance base refreshed to the latest integration branch after the production PRO signer and verification-key checks were added. This PR remains test-only; do not merge it into main.
+
+Settings acceptance labels were synchronized with the localized Settings rail (`라이선스 및 프리미엄`, `고객 지원`) for the rerun against the current integration branch.
