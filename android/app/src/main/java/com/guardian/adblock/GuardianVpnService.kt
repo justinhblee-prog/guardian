@@ -6,6 +6,9 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.net.VpnService
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import java.io.FileInputStream
@@ -110,9 +113,12 @@ class GuardianVpnService : VpnService() {
     @Volatile private var foregroundAppMonitor: ForegroundAppMonitor? = null
     private val compatibilityResumeInProgress = AtomicBoolean(false)
     private val compatibilityMonitorGeneration = AtomicLong(0L)
+    @Volatile private var premiumProfileNetworkCallback: ConnectivityManager.NetworkCallback? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStartId = startId
+        if (intent?.action == ACTION_STOP) stopPremiumProfileAutomationCallback()
+        else syncPremiumProfileAutomationCallback()
         when (intent?.action) {
             AppForegroundPauseSettings.ACTION_SETTINGS_CHANGED -> {
                 handleCompatibilitySettingsChanged(startId)
@@ -862,6 +868,56 @@ class GuardianVpnService : VpnService() {
         }
     }
 
+    private fun syncPremiumProfileAutomationCallback() {
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val enabled = prefs.getBoolean(PremiumProfileAutomationManager.KEY_ENABLED, false)
+        if (!enabled || !PremiumProfileAutomationManager.isEntitled(this)) {
+            stopPremiumProfileAutomationCallback()
+            return
+        }
+        if (premiumProfileNetworkCallback != null) return
+
+        val connectivity = getSystemService(ConnectivityManager::class.java) ?: return
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
+                    !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return
+                val metered = !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+                thread(name = "guardian-profile-automation") {
+                    PremiumProfileAutomationManager.applyForNetwork(this@GuardianVpnService, metered)
+                }
+            }
+        }
+        try {
+            connectivity.registerDefaultNetworkCallback(callback)
+            premiumProfileNetworkCallback = callback
+            val activeNetwork = connectivity.activeNetwork
+            val capabilities = activeNetwork?.let(connectivity::getNetworkCapabilities)
+            if (capabilities != null &&
+                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+                val metered = !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+                thread(name = "guardian-profile-automation-initial") {
+                    PremiumProfileAutomationManager.applyForNetwork(this@GuardianVpnService, metered)
+                }
+            }
+        } catch (error: Exception) {
+            android.util.Log.w(
+                "Guardian",
+                "Premium profile automation network monitor unavailable: ${SafeFailureSummary.codeFor(error)}"
+            )
+            stopPremiumProfileAutomationCallback()
+        }
+    }
+
+    private fun stopPremiumProfileAutomationCallback() {
+        val callback = premiumProfileNetworkCallback ?: return
+        premiumProfileNetworkCallback = null
+        runCatching {
+            getSystemService(ConnectivityManager::class.java)?.unregisterNetworkCallback(callback)
+        }
+    }
+
     private fun loadConfiguredRules() {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         val selectedProfile = FilterListManager.selectedProfile(this)
@@ -1309,6 +1365,7 @@ class GuardianVpnService : VpnService() {
     }
 
     override fun onDestroy() {
+        stopPremiumProfileAutomationCallback()
         // Process/service teardown is not an explicit user stop. Preserve the durable
         // restore request so MY_PACKAGE_REPLACED and START_STICKY can rebuild the tunnel.
         stopProtection(preserveRestoreIntent = true)
