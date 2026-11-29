@@ -1049,7 +1049,7 @@ class MainActivity : Activity() {
             setOnClickListener {
                 AlertDialog.Builder(this@MainActivity)
                     .setTitle("차단 기록을 초기화할까요?")
-                    .setMessage("DNS 질의·차단 통계와 최근 요청 기록이 이 기기에서 삭제됩니다. 이 작업은 되돌릴 수 없습니다.")
+                    .setMessage("DNS 질의·차단 통계, 최근 30일 일별 집계와 최근 요청 기록이 이 기기에서 삭제됩니다. 이 작업은 되돌릴 수 없습니다.")
                     .setNegativeButton("취소", null)
                     .setPositiveButton("초기화") { _, _ ->
                         prefs.edit()
@@ -1066,6 +1066,7 @@ class MainActivity : Activity() {
                             .putLong(GuardianVpnService.KEY_DNS_SOCIAL_BLOCKED, 0L)
                             .putLong(GuardianVpnService.KEY_DNS_OTHER_BLOCKED, 0L)
                             .putString(GuardianVpnService.KEY_DNS_RECENT, "")
+                            .putString(GuardianVpnService.KEY_DNS_DAILY_STATS, "")
                             .putString(GuardianVpnService.KEY_DNS_DIAGNOSTIC, "")
                             .apply()
                         refreshStatus()
