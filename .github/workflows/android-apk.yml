@@ -119,35 +119,47 @@ jobs:
           GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
         run: |
           set -euo pipefail
-          API="${GUARDIAN_LICENSE_API_BASE_URL:-https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech}"
-          API="${API%/}"
-          curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
+          API="$GUARDIAN_LICENSE_API_BASE_URL"
+          curl --silent --show-error --connect-timeout 10 --max-time 30 \
             -H "Accept: application/json" -H "Cache-Control: no-store" \
             "$API/health" > "$RUNNER_TEMP/guardian-api-health.json"
-          curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
+          ready_status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
             -H "Accept: application/json" -H "Cache-Control: no-store" \
-            "$API/ready/updates" > "$RUNNER_TEMP/guardian-api-readiness.json"
+            -o "$RUNNER_TEMP/guardian-api-readiness.json" -w '%{http_code}' "$API/ready/updates")"
+          if [[ "$ready_status" != "200" ]]; then
+            echo "Guardian update readiness returned HTTP $ready_status"
+            cat "$RUNNER_TEMP/guardian-api-readiness.json"
+            exit 1
+          fi
           python3 - "$RUNNER_TEMP/guardian-api-health.json" "$RUNNER_TEMP/guardian-api-readiness.json" <<'PY'
           import json, pathlib, sys
           health = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
           ready = json.loads(pathlib.Path(sys.argv[2]).read_text(encoding="utf-8"))
           if health.get("ok") is not True or health.get("service") != "guardian-license-api":
               raise SystemExit("Guardian API health check failed.")
-          expected = {"ok": True, "service": "guardian-update-api", "database": "ready", "adminAuth": "ready", "privateStorage": "configured"}
+          expected = {
+              "ok": True, "service": "guardian-update-api", "database": "ready",
+              "adminAuth": "ready", "rateLimit": "ready", "manifestQuery": "ready",
+              "privateStorage": "configured"
+          }
           for key, value in expected.items():
               if ready.get(key) != value:
                   raise SystemExit(f"Guardian update readiness failed: {key} is not {value!r}.")
-          print("Read-only Neon API, database, admin configuration and private storage readiness checks passed.")
+          print("Read-only Neon API, database, admin configuration, shared rate limit, manifest query and private storage checks passed.")
           PY
           if [[ -z "$GUARDIAN_ADMIN_TOKEN" ]]; then
             echo "SKIP: GUARDIAN_ADMIN_TOKEN is not available to this workflow context; admin manifest listing was not queried."
             exit 0
           fi
-          curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
+          admin_status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
             -H "Authorization: Bearer $GUARDIAN_ADMIN_TOKEN" \
-            -H "Accept: application/json" \
-            -H "Cache-Control: no-store" \
-            "$API/v1/admin/updates" > "$RUNNER_TEMP/guardian-private-updates-readonly.json"
+            -H "Accept: application/json" -H "Cache-Control: no-store" \
+            -o "$RUNNER_TEMP/guardian-private-updates-readonly.json" -w '%{http_code}' "$API/v1/admin/updates")"
+          if [[ "$admin_status" != "200" ]]; then
+            echo "Private update manifest listing returned HTTP $admin_status"
+            cat "$RUNNER_TEMP/guardian-private-updates-readonly.json"
+            exit 1
+          fi
           python3 - "$RUNNER_TEMP/guardian-private-updates-readonly.json" <<'PY'
           import json, pathlib, sys
           payload = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
