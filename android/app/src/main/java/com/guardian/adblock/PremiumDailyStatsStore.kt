@@ -1,0 +1,76 @@
+package com.guardian.adblock
+
+import java.util.Locale
+
+/** Compact, on-device daily DNS counters. Keys use the device-local yyyyMMdd date. */
+internal data class PremiumDailyDnsStats(
+    val queries: Long = 0,
+    val blocked: Long = 0,
+    val forwarded: Long = 0,
+    val failed: Long = 0,
+    val ads: Long = 0,
+    val trackers: Long = 0,
+    val other: Long = 0
+)
+
+internal object PremiumDailyStatsStore {
+    const val KEY_PREFIX = "premium_dns_daily_"
+    private const val VERSION = "v1"
+
+    fun parse(raw: String?): PremiumDailyDnsStats {
+        if (raw.isNullOrBlank()) return PremiumDailyDnsStats()
+        val fields = raw.split('|')
+        if (fields.size != 8 || fields[0] != VERSION) return PremiumDailyDnsStats()
+        val values = fields.drop(1).map { it.toLongOrNull()?.coerceAtLeast(0L) ?: 0L }
+        return PremiumDailyDnsStats(values[0], values[1], values[2], values[3], values[4], values[5], values[6])
+    }
+
+    fun encode(stats: PremiumDailyDnsStats): String = listOf(
+        VERSION, stats.queries, stats.blocked, stats.forwarded, stats.failed,
+        stats.ads, stats.trackers, stats.other
+    ).joinToString("|")
+
+    fun record(
+        current: PremiumDailyDnsStats,
+        blocked: Boolean,
+        forwarded: Boolean,
+        category: String?
+    ): PremiumDailyDnsStats {
+        val safe = current.copy(
+            queries = current.queries.coerceAtLeast(0L),
+            blocked = current.blocked.coerceAtLeast(0L),
+            forwarded = current.forwarded.coerceAtLeast(0L),
+            failed = current.failed.coerceAtLeast(0L),
+            ads = current.ads.coerceAtLeast(0L),
+            trackers = current.trackers.coerceAtLeast(0L),
+            other = current.other.coerceAtLeast(0L)
+        )
+        return safe.copy(
+            queries = safe.queries + 1,
+            blocked = safe.blocked + if (blocked) 1 else 0,
+            forwarded = safe.forwarded + if (forwarded) 1 else 0,
+            failed = safe.failed + if (!blocked && !forwarded) 1 else 0,
+            ads = safe.ads + if (blocked && category == "AD") 1 else 0,
+            trackers = safe.trackers + if (blocked && category == "TRACKER") 1 else 0,
+            other = safe.other + if (blocked && category == "OTHER") 1 else 0
+        )
+    }
+
+    /** Formats only the newest available local-day buckets; never includes domains or app identifiers. */
+    fun recentTrend(entries: Map<String, PremiumDailyDnsStats>, limit: Int = 7): String {
+        if (limit <= 0) return ""
+        val valid = entries.entries
+            .filter { it.key.length == 8 && it.key.all(Char::isDigit) }
+            .sortedByDescending { it.key }
+            .take(limit)
+        if (valid.isEmpty()) return "일별 통계가 아직 없습니다. DNS 질의가 기록되면 여기에 표시됩니다."
+        return valid.joinToString("\n") { (date, stats) ->
+            val label = "${date.substring(0, 4)}-${date.substring(4, 6)}-${date.substring(6, 8)}"
+            String.format(
+                Locale.ROOT,
+                "%s · 질의 %,d / 차단 %,d / 전달 %,d / 실패 %,d",
+                label, stats.queries, stats.blocked, stats.forwarded, stats.failed
+            )
+        }
+    }
+}
