@@ -1276,6 +1276,8 @@ run_premium_network_profile_e2e() (
 
   echo "Verifying live PRO network automation using emulator Wi-Fi '$wifi_ssid' (initial metered=$wifi_original_state)."
   open_license_premium_menu
+  # Earlier Premium/report checks may leave the shared ScrollView at its bottom.
+  for reset_attempt in $(seq 1 5); do adb_cmd shell input swipe 540 420 540 1510 350; sleep 0.2; done
   scroll_to_text "네트워크 상황별 자동 전환"
   automation_enabled=true
   sleep 1
