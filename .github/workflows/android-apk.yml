@@ -114,6 +114,7 @@ jobs:
       - name: Verify live private update API and storage readiness (read-only)
         if: github.event_name == 'pull_request'
         shell: bash
+        continue-on-error: true # Keep APK build/emulator acceptance independent from live service readiness; report this gate separately.
         env:
           GUARDIAN_ADMIN_TOKEN: ${{ secrets.GUARDIAN_ADMIN_TOKEN }}
           GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
