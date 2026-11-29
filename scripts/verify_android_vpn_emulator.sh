@@ -324,7 +324,19 @@ raise SystemExit(0 if found else 1)' <<<"$xml"; then
   }
   echo "Resolved Settings item: $title -> $target"
   scroll_to_text "$target"
-  sleep 1
+  # Resolving and scrolling only makes the category label visible; it does not
+  # navigate away from the current Settings detail page. Activate the resolved
+  # clickable label explicitly, then wait for its destination content before
+  # continuing so later updater checks cannot run against a stale DNS detail.
+  tap_text "$target"
+  sleep 0.8
+  local destination_xml
+  destination_xml="$(dump_ui_hierarchy /sdcard/guardian-settings-destination.xml)"
+  if ! grep -Fq "$target" <<<"$destination_xml"; then
+    echo "Settings category did not remain visible after activation: $target"
+    echo "$destination_xml"
+    return 1
+  fi
 }
 
 # Scroll the currently visible Android ScrollView until a named control is
