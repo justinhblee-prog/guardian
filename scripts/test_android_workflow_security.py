@@ -106,6 +106,25 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertNotIn("gh release create", publish)
         self.assertNotIn("gh release upload", publish)
 
+    def test_live_server_readiness_gates_publication_without_blocking_debug_build(self):
+        build = job_block("build-apk")
+        self.assertIn("update_api_ready: ${{ steps.update_api.outputs.ready }}", build)
+        self.assertIn("signer_ready: ${{ steps.live_signer.outputs.ready }}", build)
+        update_start = build.index("- name: Verify public Neon update API readiness")
+        signer_start = build.index("- name: Verify live PRO license signer readiness", update_start)
+        update_check = build[update_start:signer_start]
+        signer_check = build[signer_start:build.index("- name: Verify shared DNS filter rules", signer_start)]
+        self.assertIn("id: update_api", update_check)
+        self.assertIn("id: live_signer", signer_check)
+        self.assertIn("continue-on-error: true", update_check)
+        self.assertIn("continue-on-error: true", signer_check)
+        self.assertIn('echo "ready=true" >> "$GITHUB_OUTPUT"', update_check)
+        self.assertIn('echo "ready=true" >> "$GITHUB_OUTPUT"', signer_check)
+        publish = job_block("publish-development-release")
+        self.assertIn("needs.build-apk.outputs.update_api_ready == 'true'", publish)
+        self.assertIn("needs.build-apk.outputs.signer_ready == 'true'", publish)
+
+
 
 if __name__ == "__main__":
     unittest.main()
