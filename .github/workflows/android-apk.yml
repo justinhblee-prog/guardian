@@ -94,8 +94,8 @@ jobs:
             python3 scripts/resolve_guardian_private_update_version.py \
               --updates-json release/guardian-private-updates.json \
               --channel "$GUARDIAN_UPDATE_CHANNEL" \
-              --baseline-version "0.7.62-$GUARDIAN_UPDATE_CHANNEL" \
-              --baseline-code 75 \
+              --baseline-version "0.7.63-$GUARDIAN_UPDATE_CHANNEL" \
+              --baseline-code 76 \
               --github-env "$GITHUB_ENV" \
               --github-output "$GITHUB_OUTPUT"
           else
@@ -105,8 +105,8 @@ jobs:
             python3 scripts/resolve_guardian_dev_version.py \
               --releases-json release/guardian-releases.json \
               --commit "$GITHUB_SHA" \
-              --baseline-version "0.7.62-dev" \
-              --baseline-code 75 \
+              --baseline-version "0.7.63-dev" \
+              --baseline-code 76 \
               --github-env "$GITHUB_ENV" \
               --github-output "$GITHUB_OUTPUT"
           fi
@@ -215,10 +215,10 @@ jobs:
         run: |
           set -euo pipefail
           # The last APK actually delivered and verified for the owner is the
-          # immutable 0.7.62-dev / versionCode 75 artifact. Public GitHub
+          # immutable 0.7.63-dev / versionCode 76 artifact. Public GitHub
           # Releases lag behind this delivered APK, so do not use them as the
           # Android upgrade baseline.
-          PREVIOUS_RUN_ID=46165001998
+          PREVIOUS_RUN_ID=46231932150
           PREVIOUS_ARTIFACT_NAME=guardian-android-debug
           mkdir -p /tmp/guardian-previous-release
           gh run download "$PREVIOUS_RUN_ID" \
@@ -235,8 +235,8 @@ jobs:
           manifest_path, apk_path, current_code = sys.argv[1:]
           manifest = json.loads(pathlib.Path(manifest_path).read_text(encoding="utf-8"))
           assert manifest.get("packageName") == "com.guardian.adblock", "Previous release package name mismatch."
-          assert int(manifest.get("versionCode", 0)) == 75, "The delivered baseline must be versionCode 75."
-          assert manifest.get("versionName") == "0.7.62-dev", "The delivered baseline must be Guardian 0.7.62-dev."
+          assert int(manifest.get("versionCode", 0)) == 75, "The delivered baseline must be versionCode 76."
+          assert manifest.get("versionName") == "0.7.63-dev", "The delivered baseline must be Guardian 0.7.63-dev."
           assert int(manifest.get("versionCode", 0)) < int(current_code), "Current APK must be newer than the delivered baseline."
           assert manifest.get("signerSha256") == "edaeecc9e4a27e64f07d92643fb85140725083abed553f912a0dee0387fbd82c", "Previous APK has an unexpected signer."
           digest = hashlib.sha256(pathlib.Path(apk_path).read_bytes()).hexdigest()
@@ -250,7 +250,7 @@ jobs:
 
           # Independently inspect APK metadata and signing certificate.
           BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$PREVIOUS_APK")"
-          echo "$BADGING" | grep -F "package: name='com.guardian.adblock' versionCode='75' versionName='0.7.62-dev'"
+          echo "$BADGING" | grep -F "package: name='com.guardian.adblock' versionCode='76' versionName='0.7.63-dev'"
           ACTUAL_SIGNER="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$PREVIOUS_APK" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1 | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
           test "$ACTUAL_SIGNER" = "edaeecc9e4a27e64f07d92643fb85140725083abed553f912a0dee0387fbd82c"
           echo "Owner-delivered predecessor APK package, version and signer independently verified."
