@@ -1266,7 +1266,7 @@ run_premium_network_profile_e2e() (
   cleanup() {
     if [[ "$automation_enabled" == "true" ]]; then
       open_license_premium_menu >/dev/null 2>&1 || true
-      tap_content_description "네트워크 상황별 자동 전환" >/dev/null 2>&1 || true
+      scroll_to_text "네트워크 상황별 자동 전환" >/dev/null 2>&1 || true
       sleep 0.5
     fi
     adb_cmd shell "cmd netpolicy set metered-network \"$wifi_ssid\" $wifi_restore_state" >/dev/null 2>&1 || true
@@ -1275,7 +1275,7 @@ run_premium_network_profile_e2e() (
 
   echo "Verifying live PRO network automation using emulator Wi-Fi '$wifi_ssid' (initial metered=$wifi_original_state)."
   open_license_premium_menu
-  tap_content_description "네트워크 상황별 자동 전환"
+  scroll_to_text "네트워크 상황별 자동 전환"
   automation_enabled=true
   sleep 1
   prefs="$(read_prefs)"
@@ -1330,7 +1330,7 @@ run_premium_network_profile_e2e() (
   wait_for_profile adguard unmetered
 
   open_license_premium_menu
-  tap_content_description "네트워크 상황별 자동 전환"
+  scroll_to_text "네트워크 상황별 자동 전환"
   automation_enabled=false
   sleep 1
   prefs="$(read_prefs)"
