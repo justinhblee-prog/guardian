@@ -43,11 +43,14 @@ internal object DevUpdateManager {
         val notes: String
     )
 
-    internal fun shouldFetchReleaseManifest(installedVersionCode: Int, tagVersion: Int): Boolean =
-        tagVersion > installedVersionCode
+    // Release tag numbers are publication identifiers, not Android versionCodes.
+    // Compare the signed-off manifest's versionCode with the installed APK instead.
+    internal fun shouldFetchReleaseManifest(installedVersionCode: Int, releaseTagVersion: Int): Boolean =
+        installedVersionCode > 0 && releaseTagVersion > 0
 
-    internal fun isNewerMatchingRelease(installedVersionCode: Int, tagVersion: Int, manifestVersionCode: Int): Boolean =
-        shouldFetchReleaseManifest(installedVersionCode, tagVersion) && manifestVersionCode == tagVersion
+    internal fun isNewerMatchingRelease(installedVersionCode: Int, releaseTagVersion: Int, manifestVersionCode: Int): Boolean =
+        shouldFetchReleaseManifest(installedVersionCode, releaseTagVersion) &&
+            manifestVersionCode > installedVersionCode
 
     fun checkForUpdate(onProgress: ((String) -> Unit)? = null): GuardianDevUpdate? {
         onProgress?.invoke("GitHub 업데이트 목록 연결 중…")
@@ -89,9 +92,8 @@ internal object DevUpdateManager {
         }
 
         for (candidate in candidates.sortedByDescending { it.tagVersion }) {
-            // Releases older than or equal to the installed build can never be offered.
-            // Skip their manifests: otherwise a device on a newer, not-yet-published build
-            // downloads dozens of old JSON files one by one before reporting "up to date".
+            // The tag is a release sequence, not an Android versionCode. Fetch its
+            // manifest and decide using the APK versionCode recorded in that manifest.
             if (!shouldFetchReleaseManifest(BuildConfig.VERSION_CODE, candidate.tagVersion)) continue
 
             require(isGuardianDevReleaseAssetUrl(candidate.manifestUrl, MANIFEST_ASSET, candidate.tagVersion)) {
@@ -104,8 +106,8 @@ internal object DevUpdateManager {
             val manifest = JSONObject(readHttps(candidate.manifestUrl, 64 * 1024))
             if (manifest.optString("packageName") != PACKAGE_NAME) continue
             val versionCode = manifest.optInt("versionCode", 0)
-            // The release tag and signed-off manifest must identify the same build,
-            // and that build must be newer than the installed application.
+            // Only the manifest's APK versionCode determines whether this is an upgrade.
+            // Do not compare it to the independent GitHub release-tag sequence.
             if (!isNewerMatchingRelease(BuildConfig.VERSION_CODE, candidate.tagVersion, versionCode)) continue
             val versionName = manifest.optString("versionName")
             if (!versionName.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+-dev"))) continue
