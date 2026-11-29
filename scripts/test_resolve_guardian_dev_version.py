@@ -136,7 +136,7 @@ class GuardianDevVersionTests(unittest.TestCase):
     def test_installed_064_floor_forces_next_build_above_latest_verified_apk(self):
         # 0.7.64-dev / versionCode 77 is the latest APK already delivered to the user.
         # It is not a GitHub Release, so the explicit baseline prevents rollback.
-        result = resolve_next_version([], "7" * 40, "0.7.64-dev", 76)
+        result = resolve_next_version([], "7" * 40, "0.7.64-dev", 77)
         self.assertEqual((result["version_name"], result["version_code"], result["tag"]),
                          ("0.7.65-dev", 78, "guardian-dev-v78"))
 
