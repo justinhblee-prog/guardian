@@ -40,4 +40,4 @@
 
 
 ## 자동화 E2E 구현 상태
-`scripts/verify_android_vpn_emulator.sh`는 Android Emulator의 `cmd netpolicy set metered-network`를 이용해 Wi-Fi 종량제/비종량제 상태를 실제로 바꾸고, 프로필 선택값·캐시 프로필·마지막 네트워크 분류·기본 보안 필터 상태를 확인하도록 확장했습니다. 테스트 종료 시 자동 전환을 끄고 기존 Wi-Fi 종량제 설정을 복원합니다. 이 스크립트가 포함된 새 CI 실행의 성공 전까지 네트워크 전환 E2E는 미검증으로 유지합니다.
+`scripts/verify_android_vpn_emulator.sh`는 Android Emulator의 `cmd netpolicy set metered-network`를 이용해 Wi-Fi 종량제/비종량제 상태를 실제로 바꾸고, 프로필 선택값·캐시 프로필·마지막 네트워크 분류·기본 보안 필터 상태를 확인하도록 확장했습니다. 테스트 종료 시 자동 전환을 끄고 기존 Wi-Fi 종량제 설정을 복원합니다. 이 스크립트는 설정 화면에서 자동 전환 스위치를 실제로 켜고 끄며, 스크롤 후 표시된 스위치를 확인해 조작합니다. 고객지원 FAQ는 현재의 인라인 아코디언 행을 탭해 펼침·접힘을 검증합니다. 이 스크립트가 포함된 새 CI 실행의 성공 전까지 네트워크 전환 E2E는 미검증으로 유지합니다.
