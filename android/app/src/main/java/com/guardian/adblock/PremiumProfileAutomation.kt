@@ -32,7 +32,7 @@ internal object PremiumProfileAutomationManager {
     private const val PROFILE_REFRESH_WORK = "guardian_premium_profile_refresh"
 
     fun isEntitled(context: Context): Boolean =
-        BuildConfig.DEBUG || BuildConfig.DEVELOPMENT_PREVIEW ||
+        BuildConfig.DEBUG ||
             LicenseEntitlementStore.current(context) != null
 
     /**
