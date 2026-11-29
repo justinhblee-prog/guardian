@@ -90,3 +90,23 @@ class SafeFailureSummaryTest {
     }
 
 }
+
+
+@Test fun licenseActivationFailuresExposeSpecificSafeCauses() {
+    assertEquals(
+        "운영 서버에 라이선스 서명 증명 설정이 없습니다",
+        SafeFailureSummary.describe(LicenseActivationFailure(
+            "LICENSE_SIGNER_PROOF_MISSING", "private details"
+        ))
+    )
+    assertEquals(
+        "운영 서버 서명이 앱의 검증 공개키와 일치하지 않습니다",
+        SafeFailureSummary.describe(LicenseActivationFailure(
+            "LICENSE_SIGNER_PROOF_INVALID", "private details"
+        ))
+    )
+    assertEquals(
+        "운영 라이선스 서버 내부 오류(HTTP 5xx)",
+        SafeFailureSummary.describe(LicenseApiException(503, "private details"))
+    )
+}
