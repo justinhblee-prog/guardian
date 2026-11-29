@@ -152,24 +152,31 @@ jobs:
       - name: Confirm release build is blocked without a private keystore
         shell: bash
         run: |
-          set +e
-          gradle -p android --no-daemon assembleRelease > /tmp/guardian-release-without-key.log 2>&1
-          status=$?
-          set -e
-          if [ "$status" -eq 0 ]; then
-            echo "Release build unexpectedly succeeded without a production keystore."
-            exit 1
-          fi
-          grep -F "Release APK/AAB requires" /tmp/guardian-release-without-key.log
-          set +e
-          gradle -p android --no-daemon assembleDirect > /tmp/guardian-direct-without-key.log 2>&1
-          direct_status=$?
-          set -e
-          if [ "$direct_status" -eq 0 ]; then
-            echo "Direct-install APK unexpectedly succeeded without a production keystore."
-            exit 1
-          fi
-          grep -F "Release APK/AAB requires" /tmp/guardian-direct-without-key.log
+          set -euo pipefail
+          umask 077
+          TEMP_DIR="$(mktemp -d)"
+          trap 'rm -rf "$TEMP_DIR"' EXIT
+          # Satisfy the independent service/public-key gates with throwaway values
+          # so this test proves the missing private keystore is the actual blocker.
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$TEMP_DIR/manifest-test-private.pem"
+          TEST_PUBLIC_KEY="$(openssl pkey -in "$TEMP_DIR/manifest-test-private.pem" -pubout -outform DER | base64 -w0)"
+          for variant in assembleRelease assembleDirect; do
+            log_file="$TEMP_DIR/guardian-${variant}-without-key.log"
+            set +e
+            GUARDIAN_MANIFEST_BASE_URL="https://filters.example.invalid/guardian" \
+            GUARDIAN_MANIFEST_PUBLIC_KEY="$TEST_PUBLIC_KEY" \
+            GUARDIAN_LICENSE_PUBLIC_KEY="$TEST_PUBLIC_KEY" \
+            GUARDIAN_LICENSE_API_BASE_URL="https://license.example.invalid" \
+              gradle -p android --no-daemon "$variant" > "$log_file" 2>&1
+            status=$?
+            set -e
+            if [ "$status" -eq 0 ]; then
+              echo "$variant unexpectedly succeeded without a production keystore."
+              exit 1
+            fi
+            grep -F "Release APK/AAB requires GUARDIAN_RELEASE_STORE_FILE, GUARDIAN_RELEASE_STORE_PASSWORD, GUARDIAN_RELEASE_KEY_ALIAS and GUARDIAN_RELEASE_KEY_PASSWORD." "$log_file"
+          done
+          echo "Release APK/AAB and direct APK are both blocked specifically by missing private signing credentials."
 
 
       - name: Build and verify ephemeral direct APK and Play AAB (no production secrets)
