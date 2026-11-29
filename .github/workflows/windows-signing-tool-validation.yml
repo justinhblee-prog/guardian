@@ -50,6 +50,9 @@ jobs:
             'ZeroFreeBSTR',
             'Keystore and private-key passwords must be different.',
             '-certreq -rfc',
+            '$generationRequestPath',
+            '$validateArgs = @("-certreq","-rfc"',
+            'Generated private key/password validation failed.',
             'Owner private-key password validation failed. No GitHub secrets were changed.'
           )
           foreach ($needle in $required) {
