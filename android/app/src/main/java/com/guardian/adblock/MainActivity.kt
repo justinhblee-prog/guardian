@@ -552,7 +552,20 @@ class MainActivity : Activity() {
         focusLicenseActivation: Boolean = false,
         focusAppExclusions: Boolean = false
     ) {
-        if (tab == currentTab) return
+        if (tab == currentTab) {
+            // Re-selecting the active Settings destination must return from a
+            // nested category to the Settings landing category. Without this,
+            // the selected bottom-navigation item is a no-op and users can get
+            // stranded in a deep Settings panel with no predictable reset path.
+            if (tab == "settings") {
+                tabBackStack.clear()
+                getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE).edit()
+                    .putString("settings_selected_section_v1", "general")
+                    .apply()
+                showTab("settings")
+            }
+            return
+        }
         val primaryDestinations = GuardianNavigation.primaryItems.map { it.id }.toSet()
         if (tab in primaryDestinations) tabBackStack.clear() else tabBackStack.add(currentTab)
         if (tab != "settings") {
