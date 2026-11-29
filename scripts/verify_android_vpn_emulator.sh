@@ -1570,6 +1570,9 @@ fi
 echo "Verifying candidate-only Premium 7-day DNS trend after the in-place upgrade."
 open_license_premium_menu
 sleep 1
+# Restore the visible license header before resolving the activation accordion;
+# its accessibility node may otherwise exist only as an off-screen child.
+reset_premium_page_to_top
 # The previous license-focus assertion may leave the activation accordion expanded.
 # Collapse it only when needed; the persisted state may already be collapsed.
 collapse_premium_activation_accordion
