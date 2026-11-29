@@ -137,7 +137,7 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("/v1/admin/updates", resolver)
         self.assertIn("resolve_guardian_private_update_version.py", resolver)
         self.assertIn('BASELINE_VERSION="0.7.66-dev"', resolver)
-        self.assertIn("BASELINE_CODE=79", resolver)
+        self.assertIn("BASELINE_CODE=$((79 + GITHUB_RUN_NUMBER))", resolver)
         self.assertIn('echo "private_version_ready=true" >> "$GITHUB_OUTPUT"', resolver)
         self.assertIn('echo "private_version_ready=false" >> "$GITHUB_OUTPUT"', resolver)
 
