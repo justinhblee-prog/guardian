@@ -1096,7 +1096,7 @@ jobs:
           code = manifest.get("versionCode")
           name = manifest.get("versionName")
           assert isinstance(code, int) and code > 0
-          assert isinstance(name, str) and re.fullmatch(r"[0-9]+\\.[0-9]+\\.[0-9]+-dev", name)
+          assert isinstance(name, str) and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+-dev", name)
           digest = hashlib.sha256(apk.read_bytes()).hexdigest()
           assert manifest.get("sha256", "").lower() == digest
           signer = manifest.get("signerSha256", "").lower()
