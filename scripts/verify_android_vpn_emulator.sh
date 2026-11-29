@@ -488,8 +488,12 @@ dismiss_dev_update_prompt() {
 }
 
 
+adb_quick() {
+  timeout --signal=TERM --kill-after=1s 3s adb "$@"
+}
+
 read_prefs() {
-  adb_cmd shell run-as "$PACKAGE" cat "$PREFS" 2>/dev/null | tr -d '\r' || true
+  adb_quick shell run-as "$PACKAGE" cat "$PREFS" 2>/dev/null | tr -d '\r' || true
 }
 
 cache_ready() {
@@ -1341,16 +1345,25 @@ run_premium_network_profile_e2e() (
   fi
 
   set_wifi_metered_state() {
-    local state="$1"
-    adb_cmd shell "cmd netpolicy set metered-network \"$wifi_ssid\" $state" >/dev/null
-    for attempt in $(seq 1 15); do
-      if adb_cmd shell cmd netpolicy list wifi-networks 2>/dev/null | tr -d '\r' | grep -Fq "$wifi_ssid;$state"; then
+    local state="$1" output attempt
+    # ADB can stall briefly while UIAutomator is dumping the long Premium page.
+    # Keep network-policy probes short and retry instead of allowing one shell
+    # command to consume the full 30-second adb_cmd timeout.
+    for attempt in $(seq 1 5); do
+      if adb_quick shell cmd netpolicy set metered-network "$wifi_ssid" "$state" >/dev/null 2>&1; then
+        break
+      fi
+      sleep 1
+    done
+    for attempt in $(seq 1 8); do
+      output="$(adb_quick shell cmd netpolicy list wifi-networks 2>/dev/null | tr -d '\r' || true)"
+      if grep -Fq "$wifi_ssid;$state" <<<"$output"; then
         return 0
       fi
       sleep 1
     done
     echo "Android did not apply the requested Wi-Fi metered state: $state"
-    adb_cmd shell cmd netpolicy list wifi-networks || true
+    adb_quick shell cmd netpolicy list wifi-networks || true
     return 1
   }
 
