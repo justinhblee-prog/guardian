@@ -92,10 +92,10 @@ jobs:
           mkdir -p release
           if [[ "$GUARDIAN_UPDATE_CHANNEL" == "dev" ]]; then
             BASELINE_VERSION="0.7.66-dev"
-            BASELINE_CODE=79
+            BASELINE_CODE=$((79 + GITHUB_RUN_NUMBER))
           else
             BASELINE_VERSION="0.7.65-beta"
-            BASELINE_CODE=78
+            BASELINE_CODE=$((79 + GITHUB_RUN_NUMBER))
           fi
           if [[ "$GITHUB_EVENT_NAME" != "pull_request" && ( "$GITHUB_REF" == "refs/heads/main" || ( "$GITHUB_REF" == "refs/heads/feat/guardian-lifetime-license-admin-app-20261130" && "$GUARDIAN_UPDATE_CHANNEL" == "dev" ) ) && -n "$GUARDIAN_ADMIN_TOKEN" ]]; then
             API="${GUARDIAN_LICENSE_API_BASE_URL:-https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech}"
@@ -117,10 +117,10 @@ jobs:
               printf '{"updates":[]}\n' > release/guardian-private-updates.json
               if [[ "$GUARDIAN_UPDATE_CHANNEL" == "dev" ]]; then
                 BASELINE_VERSION="0.7.66-dev"
-                BASELINE_CODE=79
+                BASELINE_CODE=$((79 + GITHUB_RUN_NUMBER))
               else
                 BASELINE_VERSION="0.7.65-beta"
-                BASELINE_CODE=78
+                BASELINE_CODE=$((79 + GITHUB_RUN_NUMBER))
               fi
               python3 scripts/resolve_guardian_private_update_version.py \
                 --updates-json release/guardian-private-updates.json \
@@ -137,10 +137,10 @@ jobs:
             printf '{"updates":[]}\n' > release/guardian-private-updates.json
             if [[ "$GUARDIAN_UPDATE_CHANNEL" == "dev" ]]; then
               BASELINE_VERSION="0.7.66-dev"
-              BASELINE_CODE=79
+              BASELINE_CODE=$((79 + GITHUB_RUN_NUMBER))
             else
               BASELINE_VERSION="0.7.65-beta"
-              BASELINE_CODE=78
+              BASELINE_CODE=$((79 + GITHUB_RUN_NUMBER))
             fi
             python3 scripts/resolve_guardian_private_update_version.py \
               --updates-json release/guardian-private-updates.json \
