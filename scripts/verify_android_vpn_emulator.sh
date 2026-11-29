@@ -1685,7 +1685,7 @@ for attempt in $(seq 1 20); do
   sleep 1
 done
 if ! grep -Fq "설치 앱 보안 점검 데이터 안내" <<<"$app_scan_xml" ||
-   ! grep -Fq "서명 인증서 메타데이터" <<<"$app_scan_xml" ||
+   ! grep -Fq "서명 인증서 존재 여부" <<<"$app_scan_xml" ||
    ! grep -Fq "Guardian 서버로 전송" <<<"$app_scan_xml"; then
   echo "Installed-app security scan did not show the separate on-device data disclosure."
   echo "$app_scan_xml"
