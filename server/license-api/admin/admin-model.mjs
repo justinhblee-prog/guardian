@@ -50,7 +50,7 @@ export function validateIssueInput(validDays, maxDevices, planCode = "custom") {
   if (planCode !== "custom" && planCode !== "lifetime" && !Object.hasOwn(planDurations, planCode)) {
     throw new RangeError("라이선스 상품 유형이 올바르지 않습니다.");
   }
-  if (planCode !== "custom" && planDurations[planCode] !== days) {
+  if (planCode !== "custom" && planCode !== "lifetime" && planDurations[planCode] !== days) {
     throw new RangeError("선택한 라이선스 상품과 유효 기간이 일치하지 않습니다.");
   }
   return { validDays: days, maxDevices: devices, planCode };
