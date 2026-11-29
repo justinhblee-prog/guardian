@@ -53,10 +53,12 @@ async function validateSecrets() {
     // Bind the deployed signer to the key actually pinned by the Android source.
     // A syntactically valid but unrelated RSA key would make every license fail
     // verification on already-installed clients.
-  const pinnedMatch = /val guardianLicensePublicKey\s*=\s*[\s\S]*?\.getOrElse\("([A-Za-z0-9+/=]+)"\)/.exec(gradleSource);
-    if (!pinnedMatch) throw new Error('Could not read the default license public key pinned in Android build configuration.');
-    const defaultPinnedPublicKey = pinnedMatch[1];
-    const expectedPublicKey = (process.env.GUARDIAN_LICENSE_PUBLIC_KEY || defaultPinnedPublicKey).trim();
+    // Never fall back to an unrelated key embedded in Gradle. The same explicit
+    // repository variable is supplied to the Android build and the Neon deployment.
+    const expectedPublicKey = (process.env.GUARDIAN_LICENSE_PUBLIC_KEY || '').trim();
+    if (!expectedPublicKey) {
+      throw new Error('GUARDIAN_LICENSE_PUBLIC_KEY is required when license signing is enabled.');
+    }
     let expectedKey;
     try {
       expectedKey = createPublicKey({
@@ -73,7 +75,7 @@ async function validateSecrets() {
     }
     const derivedPublicKey = createPublicKey(key).export({ type: 'spki', format: 'der' }).toString('base64');
     if (derivedPublicKey !== expectedPublicKey) {
-      throw new Error('License private key does not match GUARDIAN_LICENSE_PUBLIC_KEY (or the Android default when no override is configured). Refusing deployment.');
+      throw new Error('License private key does not match GUARDIAN_LICENSE_PUBLIC_KEY. Refusing deployment.');
     }
     values.GUARDIAN_LICENSE_LOOKUP_SECRET = lookupSecret;
     values.GUARDIAN_LICENSE_PRIVATE_KEY = pem;
@@ -117,6 +119,7 @@ async function main() {
   if (values.GUARDIAN_LICENSE_LOOKUP_SECRET && values.GUARDIAN_LICENSE_PRIVATE_KEY) {
     environment.GUARDIAN_LICENSE_LOOKUP_SECRET = values.GUARDIAN_LICENSE_LOOKUP_SECRET;
     environment.GUARDIAN_LICENSE_PRIVATE_KEY = values.GUARDIAN_LICENSE_PRIVATE_KEY;
+    environment.GUARDIAN_LICENSE_PUBLIC_KEY = values.GUARDIAN_LICENSE_PUBLIC_KEY;
   }
 
   const form = new FormData();
