@@ -922,23 +922,27 @@ class GuardianVpnService : VpnService() {
         // isActiveNetworkMetered value can be true even when the physical Wi-Fi
         // underneath is explicitly unmetered. Prefer the VPN's underlying
         // Network list, then fall back to validated non-VPN networks on older APIs.
-        val underlying = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            vpnCapabilities.underlyingNetworks.orEmpty()
-        } else {
-            emptyList()
-        }
-        val candidates = (underlying + connectivity.allNetworks.toList()).distinct()
-            .mapNotNull { network ->
-                val capabilities = connectivity.getNetworkCapabilities(network) ?: return@mapNotNull null
-                if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ||
-                    !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
-                    !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
-                    return@mapNotNull null
-                }
-                capabilities
+        // Android exposes the underlying transport types on the VPN
+        // NetworkCapabilities (for example WIFI|VPN), while the actual
+        // underlying Network list is not part of the public SDK surface.
+        val preferredTransports = listOf(
+            NetworkCapabilities.TRANSPORT_WIFI,
+            NetworkCapabilities.TRANSPORT_ETHERNET,
+            NetworkCapabilities.TRANSPORT_CELLULAR,
+            NetworkCapabilities.TRANSPORT_BLUETOOTH
+        ).filter(vpnCapabilities::hasTransport)
+        val candidates = connectivity.allNetworks.mapNotNull { network ->
+            val capabilities = connectivity.getNetworkCapabilities(network) ?: return@mapNotNull null
+            if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ||
+                !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
+                !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+                return@mapNotNull null
             }
-        val selected = candidates.firstOrNull { it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) }
-            ?: candidates.firstOrNull()
+            capabilities
+        }
+        val selected = preferredTransports.firstNotNullOfOrNull { transport ->
+            candidates.firstOrNull { it.hasTransport(transport) }
+        } ?: candidates.firstOrNull()
             ?: return null
         return PremiumProfileAutomationPolicy.meteredFromNetworkCapabilities(
             hasInternet = selected.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET),
