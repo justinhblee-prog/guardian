@@ -6,6 +6,7 @@ import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.UnknownHostException
 import java.security.KeyFactory
 import java.security.interfaces.RSAPublicKey
 import java.security.spec.X509EncodedKeySpec
@@ -81,6 +82,15 @@ internal fun isLicenseServiceConfigurationValid(baseUrl: String, encodedPublicKe
         parseLicenseApiBaseUrl(baseUrl)
         validateLicensePublicKeyConfiguration(encodedPublicKey)
         true
+    } catch (_: Exception) {
+        false
+    }
+
+/** Return true when a saved API origin differs from the APK's canonical origin. */
+internal fun shouldRetryLicenseApiWithBuildDefault(configured: String, buildDefault: String): Boolean =
+    try {
+        parseLicenseApiBaseUrl(configured).toExternalForm() !=
+            parseLicenseApiBaseUrl(buildDefault).toExternalForm()
     } catch (_: Exception) {
         false
     }
@@ -253,7 +263,29 @@ internal object LicenseApiClient {
     }
 
     private fun post(context: Context, path: String, body: JSONObject): JSONObject {
-        val baseUrl = parseLicenseApiBaseUrl(configuredBaseUrl(context))
+        val configured = configuredBaseUrl(context)
+        return try {
+            postToBaseUrl(configured, path, body)
+        } catch (primaryDnsError: UnknownHostException) {
+            val buildDefault = BuildConfig.LICENSE_API_BASE_URL
+            if (!shouldRetryLicenseApiWithBuildDefault(configured, buildDefault)) {
+                throw IOException("라이선스 서버 주소를 DNS에서 찾을 수 없습니다. 네트워크의 DNS 연결을 확인하세요.", primaryDnsError)
+            }
+            try {
+                // A previously saved custom origin may be stale. Retry once against
+                // the APK-pinned production origin; clear the override only on success.
+                val response = postToBaseUrl(buildDefault, path, body)
+                resetBaseUrl(context)
+                response
+            } catch (fallbackError: UnknownHostException) {
+                fallbackError.addSuppressed(primaryDnsError)
+                throw IOException("저장된 주소와 기본 라이선스 서버 주소 모두 DNS에서 확인되지 않습니다. 네트워크의 DNS 연결을 확인하세요.", fallbackError)
+            }
+        }
+    }
+
+    private fun postToBaseUrl(base: String, path: String, body: JSONObject): JSONObject {
+        val baseUrl = parseLicenseApiBaseUrl(base)
         val endpoint = URL(baseUrl, path)
         val connection = (endpoint.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
