@@ -882,31 +882,30 @@ class GuardianVpnService : VpnService() {
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
                 if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
                     !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return
-                val metered = !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
-                thread(name = "guardian-profile-automation") {
-                    PremiumProfileAutomationManager.applyForNetwork(this@GuardianVpnService, metered)
-                }
+                applyPremiumProfileForActiveNetwork(connectivity)
             }
         }
         try {
             connectivity.registerDefaultNetworkCallback(callback)
             premiumProfileNetworkCallback = callback
-            val activeNetwork = connectivity.activeNetwork
-            val capabilities = activeNetwork?.let(connectivity::getNetworkCapabilities)
-            if (capabilities != null &&
-                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
-                val metered = !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
-                thread(name = "guardian-profile-automation-initial") {
-                    PremiumProfileAutomationManager.applyForNetwork(this@GuardianVpnService, metered)
-                }
-            }
+            applyPremiumProfileForActiveNetwork(connectivity)
         } catch (error: Exception) {
             android.util.Log.w(
                 "Guardian",
                 "Premium profile automation network monitor unavailable: ${SafeFailureSummary.codeFor(error)}"
             )
             stopPremiumProfileAutomationCallback()
+        }
+    }
+
+    private fun applyPremiumProfileForActiveNetwork(connectivity: ConnectivityManager) {
+        val activeNetwork = connectivity.activeNetwork ?: return
+        val capabilities = connectivity.getNetworkCapabilities(activeNetwork) ?: return
+        if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
+            !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return
+        val metered = runCatching { connectivity.isActiveNetworkMetered }.getOrNull() ?: return
+        thread(name = "guardian-profile-automation") {
+            PremiumProfileAutomationManager.applyForNetwork(this@GuardianVpnService, metered)
         }
     }
 
