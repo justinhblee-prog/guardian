@@ -271,13 +271,13 @@ jobs:
           test -s android/guardian-dev.keystore
           keytool -list -v -keystore android/guardian-dev.keystore -storepass android -alias androiddebugkey | grep -F 'ED:AE:EC:C9:E4:A2:7E:64:F0:7D:92:64:3F:B8:51:40:72:50:83:AB:ED:55:3F:91:2A:0D:EE:03:87:FB:D8:2C'
       - name: Download and verify the last APK delivered to the owner
-        if: github.event.pull_request.number == 344
+        if: github.event.pull_request.number == 343
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          # The last APK actually delivered and verified for the owner is the
+          # For the active integration candidate PR #343, the last APK actually delivered and verified for the owner is the
           # immutable 0.7.64-dev / versionCode 77 artifact. Public GitHub
           # Releases lag behind this delivered APK, so do not use them as the
           # Android upgrade baseline.
@@ -319,7 +319,7 @@ jobs:
           echo "Owner-delivered predecessor APK package, version and signer independently verified."
 
       - name: Download and verify the latest published development APK
-        if: github.event.pull_request.number != 344
+        if: github.event.pull_request.number != 343
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
