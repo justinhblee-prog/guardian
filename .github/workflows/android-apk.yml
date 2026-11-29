@@ -66,7 +66,7 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       GUARDIAN_UPDATE_CHANNEL: ${{ github.event_name == 'workflow_dispatch' && inputs.channel || 'dev' }}
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -644,7 +644,7 @@ jobs:
         continue-on-error: true
         # Bound a wedged ADB/emulator boot so the job reaches its diagnostic
         # and final-report steps instead of sitting on a silent runner.
-        timeout-minutes: 35
+        timeout-minutes: 55
         shell: bash
         run: |
           set -Eeuo pipefail
