@@ -11,7 +11,8 @@
 - 서버 개인키 및 조회용 비밀값: Neon `guardianapi` Function 환경변수
   - `GUARDIAN_LICENSE_PRIVATE_KEY`
   - `GUARDIAN_LICENSE_LOOKUP_SECRET`
-- 배포된 Neon Function 버전: 9 (Node.js 24, 배포 완료)
+- 배포된 Neon Function 버전: 10 (Node.js 24, 배포 완료)
+- 서버 준비 상태 검사에서 개인키와 Android 공개키의 일치 여부를 검증하는 코드가 버전 10에 배포되었습니다.
 - 공개키 값도 서버 Function 환경에 함께 등록되어 배포 스크립트의 키 일치 검증과 운영 추적에 사용됩니다.
 
 개인키와 조회용 비밀값은 저장소, APK, 소스 ZIP, 일반 로그에 포함하지 않습니다. 공개키만 Android 앱에 포함합니다.
