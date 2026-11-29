@@ -24,7 +24,7 @@ Set-ExecutionPolicy -Scope Process Bypass
 도구가 생성하는 파일은 Guardian 데이터 경로의 `secrets` 폴더에 저장됩니다.
 
 - `guardian-filter-signing-private-key.dpapi`: 현재 Windows 사용자 DPAPI 보호 개인키
-- `guardian-filter-signing-private-key.encrypted.json`: PBKDF2-SHA256 600,000회 및 AES-256-CBC로 암호화한 이식 가능한 PKCS#8 백업
+- `guardian-filter-signing-private-key.encrypted.json`: PBKDF2-HMAC-SHA256 600,000회 및 AES-256-GCM으로 암호화한 이식 가능한 PKCS#8 개인키 백업
 - `guardian-filter-manifest-public-key.x509.b64`: Android에 고정할 공개키
 - `guardian-filter-manifest-key-metadata.json`: 공개키 지문과 키 메타데이터
 
