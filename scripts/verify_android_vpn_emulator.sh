@@ -1365,7 +1365,7 @@ echo "Reopening the upgraded Guardian app for the foreground compatibility test.
 adb_cmd shell monkey -p "$PACKAGE" 1 >/dev/null
 sleep 2
 current_version="$(adb_cmd shell dumpsys package "$PACKAGE" | sed -n 's/.*versionName=//p' | head -1 | tr -d '\r')"
-expected_version="${GUARDIAN_CURRENT_VERSION_NAME:-0.7.64-dev}"
+expected_version="${GUARDIAN_CURRENT_VERSION_NAME:-0.7.65-dev}"
 if [[ "$current_version" != "$expected_version" ]]; then
   echo "Foreground-app compatibility test requires $expected_version but installed Guardian is $current_version."
   adb_cmd shell dumpsys package "$PACKAGE" | grep -E 'versionCode|versionName' || true
