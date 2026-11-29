@@ -99,7 +99,7 @@ class FilterUpdateWorker(
             applicationContext.sendBroadcast(
                 Intent(ACTION_FILTERS_CHANGED).setPackage(applicationContext.packageName)
             )
-            if (optionalFailure && runAttemptCount < MAX_PROFILE_REFRESH_ATTEMPTS) Result.retry()
+            if (optionalFailure && FilterUpdatePolicy.shouldRetry(forceRefresh, runAttemptCount, MAX_PROFILE_REFRESH_ATTEMPTS)) Result.retry()
             else if (optionalFailure) Result.failure()
             else Result.success()
         } catch (e: Exception) {
