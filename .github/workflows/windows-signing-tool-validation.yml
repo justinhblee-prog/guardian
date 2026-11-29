@@ -42,6 +42,9 @@ jobs:
             'GUARDIAN_RELEASE_KEY_ALIAS',
             'GUARDIAN_RELEASE_KEY_PASSWORD',
             '$alias = "guardian-release"',
+            'guardian-release-store-password.dpapi',
+            'guardian-release-key-password.dpapi',
+            'Get-GuardianPaths -RepositoryRoot',
             'Refusing to overwrite or rotate an existing key',
             'ZeroFreeBSTR'
           )
