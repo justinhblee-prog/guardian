@@ -3230,7 +3230,7 @@ for attempt in $(seq 1 120); do
   if grep -Fq "name=\"filter_cached_profile\">${target_profile}</string>" <<<"$prefs" &&
      grep -q 'name="filter_auto_update"[^>]*value="false"' <<<"$prefs" &&
      grep -q 'name="filter_list_block_count"[^>]*value="[1-9][0-9]*"' <<<"$prefs" &&
-     grep -Fq "profileChanged=true selectedProfile=${target_profile} cachedProfile=\${cached_profile}" <<<"$guardian_logs" &&
+     grep -Fq "profileChanged=true selectedProfile=${target_profile} cachedProfile=${cached_profile}" <<<"$guardian_logs" &&
      grep -Fq "Starting filter update for ${target_profile}" <<<"$guardian_logs"; then
     profile_refresh=1
     break
