@@ -62,7 +62,10 @@ if ($ConfigureGitHubSecrets) {
     $env:GUARDIAN_OWNER_STORE_PASSWORD = $storePassword
     $keytool = Find-Keytool
     & $keytool -list -keystore $keystorePath -storetype JKS -storepass:env GUARDIAN_OWNER_STORE_PASSWORD -alias $metadata.alias *> $null
-    if ($LASTEXITCODE -ne 0) { throw "Owner keystore/store password/alias validation failed. No GitHub secrets were changed." }
+    if ($LASTEXITCODE -ne 0) {
+      Remove-Item Env:GUARDIAN_OWNER_STORE_PASSWORD -ErrorAction SilentlyContinue
+      throw "Owner keystore/store password/alias validation failed. No GitHub secrets were changed."
+    }
     $requestPath = Join-Path $env:TEMP ("guardian-signing-preflight-" + [Guid]::NewGuid().ToString("N") + ".csr")
     $env:GUARDIAN_OWNER_KEY_PASSWORD = $keyPassword
     try {
