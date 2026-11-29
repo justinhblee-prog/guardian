@@ -30,5 +30,6 @@ This acceptance lane verifies an in-place upgrade from the latest delivered deve
 6. Verify the read-only Neon private update API check. If the GitHub admin token is unavailable, record the API check as skipped rather than claiming production readiness.
 7. Record emulator acceptance separately from physical-device acceptance.
 8. The Neon function bundle used for the read-only API check is the verified artifact from License API workflow run 46229636158; deployment preserves existing environment variables and does not publish an update manifest.
+9. Android 8.0+ compatibility is retained for the 7-day chart; the horizontal ProgressBar uses only API-26-compatible sizing APIs.
 
 The earlier integrated 0.7.63-dev build passed the emulator upgrade/VPN/DNS suite from the older published predecessor. This acceptance lane specifically verifies the delivered 0.7.63-dev (76) to integrated 0.7.64-dev (77) upgrade.
