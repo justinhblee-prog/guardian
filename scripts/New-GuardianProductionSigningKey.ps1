@@ -124,6 +124,14 @@ try {
   $exportArgs = @("-exportcert","-keystore",$keystorePath,"-storetype","JKS","-storepass:env","GUARDIAN_KEYSTORE_PASSWORD","-alias",$alias,"-file",$certificatePath)
   & $keytool @exportArgs
   if ($LASTEXITCODE -ne 0 -or -not (Test-Path $certificatePath)) { throw "Could not export public signing certificate." }
+  $generationRequestPath = Join-Path $env:TEMP ("guardian-signing-generation-" + [Guid]::NewGuid().ToString("N") + ".csr")
+  try {
+    $validateArgs = @("-certreq","-rfc","-keystore",$keystorePath,"-storetype","JKS","-storepass:env","GUARDIAN_KEYSTORE_PASSWORD","-keypass:env","GUARDIAN_PRIVATE_KEY_PASSWORD","-alias",$alias,"-file",$generationRequestPath)
+    & $keytool @validateArgs *> $null
+    if ($LASTEXITCODE -ne 0 -or -not (Test-Path $generationRequestPath)) { throw "Generated private key/password validation failed." }
+  } finally {
+    Remove-Item $generationRequestPath -Force -ErrorAction SilentlyContinue
+  }
   $storeDpapi = ConvertTo-SecureString -String $storePassword -AsPlainText -Force | ConvertFrom-SecureString
   $keyDpapi = ConvertTo-SecureString -String $keyPassword -AsPlainText -Force | ConvertFrom-SecureString
   Set-Content -NoNewline -Encoding ascii -Path $storePasswordPath -Value $storeDpapi
