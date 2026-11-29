@@ -121,6 +121,22 @@ class PremiumUrlRiskScannerTest {
         }
     }
 
+    @Test fun detectsIpv6UniqueLocalLinkLocalAndMappedPrivateAddresses() {
+        val privateCandidates = listOf(
+            "https://[fd12:3456::1]/",
+            "https://[fe80::1]/",
+            "https://[::ffff:127.0.0.1]/",
+            "https://[::ffff:192.168.1.10]/"
+        )
+        privateCandidates.forEach { candidate ->
+            val result = PremiumUrlRiskScanner.scan(candidate)
+            assertTrue("Expected private IPv6 indicator for $candidate: ${result.indicators}",
+                result.indicators.any { it.contains("로컬·사설") })
+        }
+        val publicIpv6 = PremiumUrlRiskScanner.scan("https://[2001:4860:4860::8888]/")
+        assertFalse(publicIpv6.indicators.any { it.contains("로컬·사설") })
+    }
+
     @Test fun ordinaryHttpsUrlHasNoHeuristicIndicators() {
         val result = PremiumUrlRiskScanner.scan("https://www.example.org/about")
         assertTrue(result.valid)
