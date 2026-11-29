@@ -1,4 +1,4 @@
-import { createPrivateKey, createPublicKey } from 'node:crypto';
+import { createPrivateKey, createPublicKey, verify as rsaVerify } from 'node:crypto';
 import { validateGooglePlayConfig } from '../src/google-play-config.mjs';
 import { readFile, stat } from 'node:fs/promises';
 import { basename, resolve } from 'node:path';
@@ -204,6 +204,34 @@ async function main() {
           } else {
             const payload = await response.json();
             verified = payload?.ok === true;
+            if (verified && path === 'ready' && values.GUARDIAN_LICENSE_PUBLIC_KEY) {
+              const proof = payload.signerProof;
+              const lines = typeof proof?.payload === 'string' ? proof.payload.split('\\n') : [];
+              const issuedAt = Number(lines[1]?.startsWith('issuedAt=') ? lines[1].slice(9) : NaN);
+              const nonce = lines[2]?.startsWith('nonce=') ? lines[2].slice(6) : '';
+              const nowSeconds = Math.floor(Date.now() / 1000);
+              const proofShapeValid = lines.length === 3 &&
+                lines[0] === 'guardian-license-signer-proof-v1' &&
+                Number.isSafeInteger(issuedAt) && issuedAt > 0 &&
+                Math.abs(nowSeconds - issuedAt) <= 300 &&
+                /^[A-Za-z0-9_-]{43}$/.test(nonce) &&
+                typeof proof.signature === 'string';
+              if (!proofShapeValid) {
+                verified = false;
+              } else {
+                const verifierKey = createPublicKey({
+                  key: Buffer.from(values.GUARDIAN_LICENSE_PUBLIC_KEY, 'base64'),
+                  format: 'der',
+                  type: 'spki'
+                });
+                verified = rsaVerify(
+                  'RSA-SHA256',
+                  Buffer.from(proof.payload, 'utf8'),
+                  verifierKey,
+                  Buffer.from(proof.signature, 'base64')
+                );
+              }
+            }
           }
           if (verified) break;
         }
