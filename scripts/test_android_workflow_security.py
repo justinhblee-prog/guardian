@@ -202,6 +202,7 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("minSdk = 26", gradle)
         self.assertIn('KeyStore.getInstance("AndroidKeyStore")', admin_store)
         self.assertIn("KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT", admin_store)
+        self.assertIn("setUserAuthenticationRequired(false)", admin_store)
         self.assertNotIn("setUserAuthenticationRequired(true)", admin_store)
         for forbidden in (
             "androidx.biometric",
