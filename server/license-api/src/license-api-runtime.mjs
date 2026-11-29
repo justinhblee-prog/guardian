@@ -664,12 +664,26 @@ async function listAdminUpdates(req) {
     }
     if (req.method === 'GET' && url.pathname === '/health') return json(res, 200, { ok: true, service: 'guardian-license-api' });
     if (req.method === 'GET' && url.pathname === '/ready/updates') {
+      let failedComponent = 'configuration';
       try {
         requireDatabaseAndAdmin();
         const schema = await pool.query(
-          "SELECT to_regclass('public.guardian_update_manifests') AS guardian_update_manifests"
+          "SELECT to_regclass('public.guardian_update_manifests') AS guardian_update_manifests, " +
+          "to_regclass('public.api_rate_limit_buckets') AS api_rate_limit_buckets"
         );
         if (!schema.rows[0]?.guardian_update_manifests) throw new Error('guardian_update_schema_not_initialized');
+        if (!schema.rows[0]?.api_rate_limit_buckets) throw new Error('shared_rate_limit_schema_not_initialized');
+
+        failedComponent = 'rate_limit';
+        await rateLimit('guardian-readiness-probe');
+
+        failedComponent = 'manifest_query';
+        await pool.query(
+          'SELECT channel,version_code,version_name,sha256,size_bytes,published,published_at ' +
+          'FROM guardian_update_manifests ORDER BY channel,version_code DESC LIMIT 1'
+        );
+
+        failedComponent = 'private_storage';
         createPresignedObjectUrl({
           method: 'GET',
           bucket: 'guardian-private-updates',
@@ -683,10 +697,12 @@ async function listAdminUpdates(req) {
           service: 'guardian-update-api',
           database: 'ready',
           adminAuth: 'ready',
+          rateLimit: 'ready',
+          manifestQuery: 'ready',
           privateStorage: 'configured'
         });
       } catch {
-        return json(res, 503, { ok: false, error: 'update_api_not_ready' });
+        return json(res, 503, { ok: false, error: 'update_api_not_ready', component: failedComponent });
       }
     }
     if (req.method === 'GET' && url.pathname === '/ready') {
