@@ -1899,6 +1899,61 @@ class MainActivity : Activity() {
             }.withTop(8))
         }
 
+        // Manual protection presets are PRO-gated in release builds. They reuse
+        // the existing filter downloader/cache and never weaken the two baseline
+        // security lists when switching between profiles.
+        if (proActive || developmentPreview) {
+            val filterPrefs = getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE)
+            val activeProfile = PremiumSecurityProfile.fromFilterProfileKey(
+                filterPrefs.getString(FilterListManager.KEY_FILTER_PROFILE, "adguard")
+            )
+            body.addView(text("보안 프로필", 18f, white, true).withTop(22))
+            body.addView(text(
+                "보호 강도를 직접 선택합니다. 모든 프로필에서 악성코드·피싱 및 Android 앱 광고 SDK 보호는 유지됩니다. 자동 상황 전환은 별도 개발 항목입니다.",
+                11f, muted, false
+            ).withTop(5))
+            PremiumSecurityProfile.entries.forEach { profile ->
+                body.addView(card(panel, 14).apply {
+                    setPadding(dp(15), dp(14), dp(15), dp(14))
+                    addView(text(profile.title, 14f, white, true))
+                    addView(text(profile.description, 11f, muted, false).withTop(5))
+                    addView(text(
+                        if (activeProfile == profile) "현재 적용 프로필" else "선택 가능한 프로필",
+                        10f, if (activeProfile == profile) accent else muted, true
+                    ).withTop(8))
+                    addView(Button(this@MainActivity).apply {
+                        text = if (activeProfile == profile) "현재 프로필" else "이 프로필 적용"
+                        isAllCaps = false
+                        isEnabled = activeProfile != profile
+                        setTextColor(if (isEnabled) bg else muted)
+                        background = shape(if (isEnabled) accent else panel2, 12)
+                        setOnClickListener {
+                            val saved = filterPrefs.edit()
+                                .putString(FilterListManager.KEY_FILTER_PROFILE, profile.filterProfileKey)
+                                .putBoolean(FilterListManager.KEY_SECURITY_ENABLED, true)
+                                .putBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, true)
+                                .commit()
+                            if (!saved) {
+                                Toast.makeText(this@MainActivity, "보안 프로필을 저장하지 못했습니다.", Toast.LENGTH_LONG).show()
+                                return@setOnClickListener
+                            }
+                            val cachesReady = FilterListManager.hasCachedList(this@MainActivity) &&
+                                FilterListManager.hasCachedSecurityList(this@MainActivity) &&
+                                FilterListManager.hasCachedAndroidAdsList(this@MainActivity)
+                            if (!cachesReady) {
+                                startFilterUpdate()
+                                Toast.makeText(this@MainActivity, "${profile.title}을 선택했습니다. 필요한 필터를 다운로드합니다.", Toast.LENGTH_LONG).show()
+                            } else {
+                                reloadProtectionRulesIfActive(filterPrefs)
+                                Toast.makeText(this@MainActivity, "${profile.title}을 적용했습니다.", Toast.LENGTH_SHORT).show()
+                            }
+                            showTab("settings")
+                        }
+                    }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(10) })
+                }.withTop(8))
+            }
+        }
+
         // Local report preview is available in DEBUG builds without granting PRO entitlement.
         // Production FREE builds remain gated by the verified signed-license entitlement.
         if (proActive || developmentPreview) {
