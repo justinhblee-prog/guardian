@@ -570,7 +570,18 @@ apply_premium_profile() {
   local title="$1" expected_key="$2" prefs current_key
   open_license_premium_menu
   # Previous Premium/report checks may leave the shared ScrollView near its bottom.
-  for reset_attempt in $(seq 1 5); do adb_cmd shell input swipe 540 420 540 1510 350; sleep 0.2; done
+  premium_top_xml=""
+  for reset_attempt in $(seq 1 12); do
+    adb_cmd shell input swipe 540 300 540 1600 250
+    sleep 0.2
+    premium_top_xml="$(dump_ui_hierarchy /sdcard/guardian-window.xml)"
+    if grep -Fq "보안 프로필" <<<"$premium_top_xml"; then break; fi
+  done
+  if ! grep -Fq "보안 프로필" <<<"$premium_top_xml"; then
+    echo "Premium protection profile controls did not appear after resetting the Premium page to its top."
+    echo "$premium_top_xml"
+    return 1
+  fi
   ensure_exact_text_visible "$title"
   prefs="$(read_prefs)"
   current_key="$(python3 -c 'import sys,xml.etree.ElementTree as ET
