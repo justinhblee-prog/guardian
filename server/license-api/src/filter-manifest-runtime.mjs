@@ -238,6 +238,7 @@ export function createFilterManifestRuntime(environment = process.env, options =
     let generatedAt;
     try {
       await client.query('BEGIN');
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", ['guardian_filter_manifest:' + sourceId]);
       const previous = await client.query(
         'SELECT source_version, generated_at, sha256 FROM guardian_filter_manifests WHERE source_id=$1 FOR UPDATE',
         [sourceId]
