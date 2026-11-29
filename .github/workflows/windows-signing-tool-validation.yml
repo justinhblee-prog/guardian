@@ -57,7 +57,7 @@ jobs:
             throw "Signing utility must never commit key material."
           }
           $releaseSetup = Get-Content -Raw 'server/license-api/windows/Prepare-GuardianProductionRelease.ps1'
-          if (-not $releaseSetup.Contains("'guardian-release'")) {
+          if (-not $releaseSetup.Contains("-alias guardian-release")) {
             throw "Owner signing key alias does not match the production release setup."
           }
           Write-Host "Signing key ownership, release alias, and secret-boundary checks passed."
