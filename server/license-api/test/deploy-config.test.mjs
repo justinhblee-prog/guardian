@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { readBoundedIntegerSetting } from '../src/license-api-runtime.mjs';
 
 test('Neon deployment guard reads the explicit Android-pinned license key and API URL', async () => {
   const gradlePath = new URL('../../../android/app/build.gradle.kts', import.meta.url);
@@ -36,4 +37,15 @@ test('Neon deployment guard reads the explicit Android-pinned license key and AP
   assert.ok(neonConfig.includes('GUARDIAN_LICENSE_LOOKUP_SECRET: { value: process.env.GUARDIAN_LICENSE_LOOKUP_SECRET, required: false }'));
   assert.ok(neonConfig.includes('GUARDIAN_LICENSE_PRIVATE_KEY: { value: process.env.GUARDIAN_LICENSE_PRIVATE_KEY, required: false }'));
   assert.ok(neonConfig.includes('GUARDIAN_LICENSE_PUBLIC_KEY: { value: process.env.GUARDIAN_LICENSE_PUBLIC_KEY, required: false }'));
+});
+
+test('runtime rejects malformed or unsafe operational limit settings', () => {
+  assert.equal(readBoundedIntegerSetting({}, 'GUARDIAN_RATE_LIMIT_MAX', 30, 1, 10000), 30);
+  assert.equal(readBoundedIntegerSetting({ LIMIT: '250' }, 'LIMIT', 30, 1, 10000), 250);
+  for (const value of ['0', '-1', 'NaN', '1.5', '10001']) {
+    assert.throws(
+      () => readBoundedIntegerSetting({ LIMIT: value }, 'LIMIT', 30, 1, 10000),
+      /LIMIT must be an integer between 1 and 10000/
+    );
+  }
 });
