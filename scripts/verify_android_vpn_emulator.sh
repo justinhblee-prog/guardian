@@ -379,16 +379,15 @@ raise SystemExit(0 if any(n.attrib.get("text","").strip()==sys.argv[1]
 
 
 # Reset the shared Premium ScrollView without assuming Android's gesture direction.
-# The page is recreated on navigation, but older settings transitions can retain
-# the prior offset; try both swipe directions and stop once the first feature card
-# proves that the top of the Premium workspace is visible.
+# The license status badge is always in the Premium page header, so it is a
+# reliable top-of-page sentinel even when the first feature card is below-fold.
 reset_premium_page_to_top() {
   local xml direction attempt
   for direction in down up; do
     for attempt in $(seq 1 12); do
       xml="$(dump_ui_hierarchy /sdcard/guardian-premium-top.xml)"
-      if grep -Fq "고급 광고·추적 차단" <<<"$xml"; then
-        echo "Premium workspace top confirmed (first feature card visible)."
+      if grep -Fq "PRO PREVIEW" <<<"$xml" || grep -Fq "PRO ACTIVE" <<<"$xml"; then
+        echo "Premium workspace top confirmed (license status badge visible)."
         return 0
       fi
       if [[ "$direction" == "down" ]]; then
@@ -399,7 +398,7 @@ reset_premium_page_to_top() {
       sleep 0.2
     done
   done
-  echo "Could not return the Premium workspace to its first feature card."
+  echo "Could not return the Premium workspace to its license status header."
   dump_ui_hierarchy /sdcard/guardian-premium-top.xml
   return 1
 }
