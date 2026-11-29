@@ -2301,10 +2301,6 @@ class MainActivity : Activity() {
                     val productStatus = text("Google Play 상품 정보를 확인하고 있습니다.", 11f, muted, false).withTop(10) as TextView
                     addView(productStatus)
                     addView(productsContainer, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-                    addView(text(
-                        "구매 복원은 현재 Google 계정의 구독을 다시 조회합니다. 구독 취소와 결제 관리는 Play 스토어에서 할 수 있습니다.",
-                        10f, muted, false
-                    ).withTop(8))
                     addView(Button(this@MainActivity).apply {
                         text = "구매 복원"
                         isAllCaps = false
@@ -2343,6 +2339,27 @@ class MainActivity : Activity() {
                     }
                 }
             }
+            addView(text(
+                "구독 취소와 결제 관리는 Google Play에서 언제든지 할 수 있습니다.",
+                10f, muted, false
+            ).withTop(10))
+            addView(Button(this@MainActivity).apply {
+                text = "Google Play 구독 관리"
+                contentDescription = "Google Play 구독 관리 열기"
+                isAllCaps = false
+                setTextColor(Color.parseColor("#1D4ED8"))
+                background = shape(Color.parseColor("#E8F1FF"), 12)
+                setOnClickListener {
+                    val subscriptionsUri = android.net.Uri.parse(
+                        "https://play.google.com/store/account/subscriptions?package=${BuildConfig.APPLICATION_ID}"
+                    )
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, subscriptionsUri))
+                    } catch (_: android.content.ActivityNotFoundException) {
+                        Toast.makeText(this@MainActivity, "Google Play 구독 관리 페이지를 열 수 없습니다.", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
         }.withTop(16))
     }
 
