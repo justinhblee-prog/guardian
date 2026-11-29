@@ -71,6 +71,14 @@ class PremiumDailyStatsStoreTest {
         assertTrue(!trend.contains("0000-00-00"))
     }
 
+    @Test fun dailyBucketRetentionRejectsMalformedAndExpiredDateKeys() {
+        assertTrue(PremiumDailyStatsStore.shouldRetainDateKey("20261129", "20261030"))
+        assertTrue(!PremiumDailyStatsStore.shouldRetainDateKey("20261029", "20261030"))
+        assertTrue(!PremiumDailyStatsStore.shouldRetainDateKey("20260230", "20261030"))
+        assertTrue(!PremiumDailyStatsStore.shouldRetainDateKey("99999999", "20261030"))
+        assertTrue(!PremiumDailyStatsStore.shouldRetainDateKey("20261129", "20260230"))
+    }
+
     @Test fun emptyTrendHasAnExplicitNoDataMessage() {
         assertTrue(PremiumDailyStatsStore.recentTrend(emptyMap()).contains("아직 없습니다"))
     }
