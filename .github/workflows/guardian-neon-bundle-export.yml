@@ -30,6 +30,9 @@ jobs:
       DATABASE_URL: postgres://guardian:guardian_test_password@localhost:5432/guardian_test
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Bundle the latest integration source, not the test-only PR overlay.
+          ref: integration/guardian-updater-premium-neon-0.7.63-20261129
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -75,7 +78,7 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -b temp-neon-bundle-export-4-20261129 "$GITHUB_SHA"
+          git checkout -b temp-neon-bundle-export-4-20261129 HEAD
           mkdir -p tmp
           cp "$RUNNER_TEMP/guardianapi.zip.b64" tmp/guardianapi.zip.b64
           git add tmp/guardianapi.zip.b64
