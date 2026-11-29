@@ -247,5 +247,17 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
 
 
 
+    def test_emulator_accepts_first_run_installed_app_inventory_disclosure(self):
+        vpn_script = (ROOT / "scripts/verify_android_vpn_emulator.sh").read_text(encoding="utf-8")
+        consent_start = vpn_script.index("accept_installed_app_inventory_disclosure()")
+        consent_end = vpn_script.index("# The current Android navigation", consent_start)
+        consent = vpn_script[consent_start:consent_end]
+        self.assertIn('text="설치 앱 목록 접근 안내"', consent)
+        self.assertIn('tap_text "동의하고 계속"', consent)
+        self.assertIn("first-run app-inventory disclosure", consent)
+        self.assertIn("accept_installed_app_inventory_disclosure", consent)
+        self.assertIn("remained open after the consent action", consent)
+
+
 if __name__ == "__main__":
     unittest.main()
