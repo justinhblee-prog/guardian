@@ -645,6 +645,61 @@ apply_premium_profile "강화 보호" "hagezi_pro"
 apply_premium_profile "가벼운 보호" "1hosts_lite"
 echo "All three manual Premium protection presets passed their UI and persisted-policy checks."
 
+echo "Verifying opt-in Premium network-aware profile automation against Android's validated active network."
+open_license_premium_menu
+reset_premium_page_to_top
+scroll_until_text_visible "네트워크 상황별 자동 전환"
+automation_before="$(read_prefs)"
+automation_was_enabled="$(python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+node=root.find(".//boolean[@name=\"premium_profile_automation_enabled\"]")
+print(node.get("value","false") if node is not None else "false")' <<<"$automation_before")"
+if [[ "$automation_was_enabled" == "true" ]]; then
+  tap_content_description "네트워크 상황별 자동 전환"
+  sleep 1
+fi
+tap_content_description "네트워크 상황별 자동 전환"
+automation_ready=0
+for attempt in $(seq 1 30); do
+  automation_prefs="$(read_prefs)"
+  if grep -q 'name="premium_profile_automation_last_network_class"' <<<"$automation_prefs"; then
+    automation_ready=1
+    break
+  fi
+  sleep 1
+done
+if [[ "$automation_ready" -ne 1 ]]; then
+  echo "Premium network automation did not classify the validated active network."
+  read_prefs
+  exit 1
+fi
+python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+strings={n.get("name"):(n.text or "").strip() for n in root.findall(".//string")}
+booleans={n.get("name"):n.get("value") for n in root.findall(".//boolean")}
+network=strings.get("premium_profile_automation_last_network_class")
+expected={"metered":"1hosts_lite","unmetered":"adguard"}.get(network)
+if expected is None:
+    raise SystemExit("Unexpected active network classification: "+repr(network))
+if strings.get("filter_profile") != expected:
+    raise SystemExit("Network automation selected the wrong profile for "+network+": "+repr(strings.get("filter_profile")))
+if booleans.get("premium_profile_automation_enabled") != "true":
+    raise SystemExit("Premium network automation did not persist as enabled.")
+for key in ("security_filter_enabled","android_ads_filter_enabled"):
+    if booleans.get(key) != "true":
+        raise SystemExit("Network automation disabled mandatory protection: "+key)
+print("Validated "+network+" network automatically selected "+expected+" with malware/phishing and Android app-ad protection enabled.")' <<<"$automation_prefs"
+tap_content_description "네트워크 상황별 자동 전환"
+sleep 1
+automation_off_prefs="$(read_prefs)"
+grep -q 'name="premium_profile_automation_enabled"[^>]*value="false"' <<<"$automation_off_prefs" || {
+  echo "Premium network automation did not persist as disabled after the acceptance test."
+  read_prefs
+  exit 1
+}
+echo "Premium network automation toggle and active-network profile selection passed; automation was returned to off."
+
+
 
 echo "Waiting for all enabled filter lists to be downloaded and cached."
 # This CI scenario explicitly enables the optional security filter before
