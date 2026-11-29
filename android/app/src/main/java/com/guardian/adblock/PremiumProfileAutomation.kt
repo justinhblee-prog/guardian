@@ -45,7 +45,7 @@ internal object PremiumProfileAutomationManager {
         if (!prefs.getBoolean(KEY_ENABLED, false) || !isEntitled(appContext)) return false
         val decision = PremiumProfileAutomationPolicy.decisionForNetwork(isMetered) ?: return false
         val current = FilterListManager.selectedProfile(appContext)
-        val networkClass = networkClass
+        val networkClass = if (isMetered == true) "metered" else "unmetered"
         val baselineEnabled = prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false) &&
             prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, true)
         if (current.key == decision.profile.filterProfileKey && baselineEnabled) {
