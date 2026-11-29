@@ -5,26 +5,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DevUpdateManagerTest {
-    @Test fun onlyFetchesManifestsForVersionsNewerThanInstalledBuild() {
-        assertTrue(DevUpdateManager.shouldFetchReleaseManifest(59, 60))
-        assertFalse(DevUpdateManager.shouldFetchReleaseManifest(59, 59))
-        assertFalse(DevUpdateManager.shouldFetchReleaseManifest(59, 58))
+    @Test fun releaseTagSequenceIsIndependentFromAndroidVersionCode() {
+        assertTrue(DevUpdateManager.shouldFetchReleaseManifest(3844, 64))
+        assertTrue(DevUpdateManager.shouldFetchReleaseManifest(64, 3844))
     }
 
-    @Test fun acceptsOnlyNewerReleaseWhoseTagMatchesManifest() {
-        assertTrue(DevUpdateManager.isNewerMatchingRelease(47, 48, 48))
-        assertTrue(DevUpdateManager.isNewerMatchingRelease(47, 120, 120))
+    @Test fun acceptsOnlyManifestVersionCodeNewerThanInstalledBuild() {
+        assertTrue(DevUpdateManager.isNewerMatchingRelease(77, 3844, 3845))
+        assertTrue(DevUpdateManager.isNewerMatchingRelease(77, 3845, 3844))
+        assertFalse(DevUpdateManager.isNewerMatchingRelease(3844, 64, 64))
+        assertFalse(DevUpdateManager.isNewerMatchingRelease(3844, 3845, 3844))
+        assertFalse(DevUpdateManager.isNewerMatchingRelease(3844, 3845, 3843))
     }
 
-    @Test fun rejectsSameOrOlderInstalledVersion() {
-        assertFalse(DevUpdateManager.isNewerMatchingRelease(48, 48, 48))
-        assertFalse(DevUpdateManager.isNewerMatchingRelease(49, 48, 48))
-    }
-
-    @Test fun rejectsTagAndManifestVersionMismatch() {
-        assertFalse(DevUpdateManager.isNewerMatchingRelease(47, 49, 48))
-        assertFalse(DevUpdateManager.isNewerMatchingRelease(47, 48, 49))
-    }
     @Test fun atomFallbackAcceptsOnlyCanonicalGuardianDevReleaseTags() {
         val feed = "https://github.com/justinhblee-prog/guardian/releases/tag/guardian-dev-v72\\n" +
             "https://github.com/attacker/guardian/releases/tag/guardian-dev-v999\\n" +
