@@ -46,7 +46,7 @@ internal object PremiumReportBuilder {
         return buildString {
             appendLine("Guardian Premium · DNS 보호 리포트")
             appendLine("생성 시각(UTC): $timestamp")
-            appendLine("분석 범위: 이 앱 설치 이후 누적")
+            appendLine("분석 범위: 현재 기기에 저장된 누적 통계")
             appendLine("보호 상태: ${if (snapshot.protectionActive) "활성" else "비활성"}")
             appendLine("관측 DNS 질의: ${count(total)}")
             appendLine("차단 질의: ${count(blocked)}")
