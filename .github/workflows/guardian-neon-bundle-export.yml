@@ -22,7 +22,7 @@ jobs:
 
       - name: Export verified bundled Neon function as temporary text source
         env:
-          GH_TOKEN: \${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
