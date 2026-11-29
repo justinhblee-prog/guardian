@@ -55,6 +55,9 @@ permissions:
 
 jobs:
   build-apk:
+    outputs:
+      update_api_ready: ${{ steps.update_api.outputs.ready }}
+      signer_ready: ${{ steps.live_signer.outputs.ready }}
     permissions:
       actions: read
       contents: read
@@ -115,7 +118,9 @@ jobs:
           fi
           echo "Private update channel version resolution completed."
       - name: Verify public Neon update API readiness without admin credentials (read-only)
+        id: update_api
         if: always()
+        continue-on-error: true
         shell: bash
         env:
 
@@ -150,9 +155,12 @@ jobs:
                   raise SystemExit(f"Guardian update readiness failed: {key} is not {value!r}.")
           print("Read-only Neon API, database, admin configuration, shared rate limit, manifest query and private storage checks passed.")
           PY
+          echo "ready=true" >> "$GITHUB_OUTPUT"
 
       - name: Verify live PRO license signer readiness (read-only)
+        id: live_signer
         if: always()
+        continue-on-error: true
         shell: bash
         env:
           GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
@@ -217,6 +225,7 @@ jobs:
           verified = subprocess.run(["openssl", "dgst", "-sha256", "-verify", str(public_pem_path), "-signature", str(signature_path), str(payload_path)], check=True, capture_output=True, text=True)
           print("Read-only Neon PRO signer readiness passed; Android-pinned public key fingerprint and fresh RSA-SHA256 signer proof both verified.")
           PY
+          echo "ready=true" >> "$GITHUB_OUTPUT"
 
       - name: Verify shared DNS filter rules
         run: test -s shared/filter_rules.txt
@@ -908,7 +917,7 @@ jobs:
 
   publish-development-release:
     name: Publish private development APK update
-    if: (github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) || (github.ref == 'refs/heads/feat/guardian-lifetime-license-admin-app-20261130' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.channel == 'dev')))
+    if: ((github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) || (github.ref == 'refs/heads/feat/guardian-lifetime-license-admin-app-20261130' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.channel == 'dev')))) && needs.build-apk.outputs.update_api_ready == 'true' && needs.build-apk.outputs.signer_ready == 'true'
     needs: build-apk
     runs-on: ubuntu-24.04
     permissions:
