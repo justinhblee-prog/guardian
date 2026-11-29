@@ -17,6 +17,8 @@ import android.graphics.drawable.GradientDrawable
 import android.net.VpnService
 import android.provider.Settings
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.Bundle
 import android.text.InputType
 import android.view.Gravity
@@ -47,6 +49,15 @@ import java.util.Locale
 import java.io.File
 
 class MainActivity : Activity() {
+    private val updateCheckHandler = Handler(Looper.getMainLooper())
+    private val developmentUpdateCheck = object : Runnable {
+        override fun run() {
+            if (BuildConfig.DEBUG && !isFinishing && !isDestroyed) {
+                checkAppUpdateOnStartup()
+                updateCheckHandler.postDelayed(this, GuardianAutoUpdateCheckPolicy.DEVELOPMENT_INTERVAL_MILLIS)
+            }
+        }
+    }
     private lateinit var root: LinearLayout
     private lateinit var status: TextView
     private lateinit var statusTitle: TextView
@@ -519,6 +530,13 @@ class MainActivity : Activity() {
         // to one minute. This keeps the dev feedback loop short without polling
         // continuously while the user is working in the app.
         checkAppUpdateOnStartup()
+        if (BuildConfig.DEBUG) {
+            updateCheckHandler.removeCallbacks(developmentUpdateCheck)
+            updateCheckHandler.postDelayed(
+                developmentUpdateCheck,
+                GuardianAutoUpdateCheckPolicy.DEVELOPMENT_INTERVAL_MILLIS
+            )
+        }
         // Retry the first-run readiness check if Activity startup was interrupted
         // by a permission/settings transition. The atomic gate prevents duplicate
         // downloads when the onCreate check is already running.
@@ -596,6 +614,7 @@ class MainActivity : Activity() {
     }
 
     override fun onStop() {
+        updateCheckHandler.removeCallbacks(developmentUpdateCheck)
         if (receiverRegistered) {
             unregisterReceiver(stateReceiver)
             receiverRegistered = false
