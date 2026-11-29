@@ -32,6 +32,7 @@ on:
       - 'scripts/verify_android_responsive_emulator.sh'
       - 'scripts/verify_guardian_crash_log.py'
       - 'scripts/test_verify_guardian_crash_log.py'
+      - 'scripts/test_android_workflow_security.py'
       - '.github/workflows/android-apk.yml'
       - '.github/workflows/guardian-engineering-orchestrator.yml'
   # PR verification is unconditional: the workflow definition on the base
