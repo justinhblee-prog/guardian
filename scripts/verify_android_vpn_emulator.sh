@@ -176,6 +176,30 @@ raise SystemExit(1)' "$wanted" <<<"$xml")" || {
   adb_cmd shell input tap "$x" "$y"
 }
 
+
+# First-run disclosure for the local installed-app inventory is an explicit
+# user-consent gate. The hosted acceptance fixture may accept this disclosure
+# so the test can exercise the subsequent app-exclusion and VPN flows. Never
+# grant Android runtime permissions or bypass the disclosure implicitly.
+accept_installed_app_inventory_disclosure() {
+  local xml
+  xml="$(dump_ui_hierarchy /sdcard/guardian-first-run-consent.xml)"
+  if grep -Fq 'text="설치 앱 목록 접근 안내"' <<<"$xml"; then
+    echo "Accepting the app-inventory disclosure in the isolated emulator fixture."
+    tap_text "동의하고 계속"
+    sleep 1
+    xml="$(dump_ui_hierarchy /sdcard/guardian-first-run-consent-result.xml)"
+    if grep -Fq 'text="설치 앱 목록 접근 안내"' <<<"$xml"; then
+      echo "The app-inventory disclosure remained open after the consent action."
+      echo "$xml"
+      return 1
+    fi
+  else
+    echo "No first-run app-inventory disclosure is blocking the emulator flow."
+  fi
+}
+accept_installed_app_inventory_disclosure
+
 # The current Android navigation has five primary destinations. Older
 # published APKs still expose Filter and App Exclusions as direct bottom tabs.
 # This script first exercises the previously published APK during upgrade E2E,
