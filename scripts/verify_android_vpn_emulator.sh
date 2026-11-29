@@ -348,11 +348,10 @@ raise SystemExit(0 if found else 1)' <<<"$xml"; then
   }
   echo "Resolved Settings item: $title -> $target"
   scroll_to_text "$target"
-  # Resolving and scrolling only makes the category label visible; it does not
-  # navigate away from the current Settings detail page. Activate the resolved
-  # clickable label explicitly, then wait for its destination content before
-  # continuing so later updater checks cannot run against a stale DNS detail.
-  tap_text "$target"
+  # scroll_to_text already activates the resolved clickable label when it
+  # becomes visible. Do not tap it a second time: the first tap can open the
+  # installed-app disclosure modal, making a duplicate tap target invisible.
+  # Wait for the destination to settle before continuing.
   sleep 0.8
   local destination_xml
   destination_xml="$(dump_ui_hierarchy /sdcard/guardian-settings-destination.xml)"
