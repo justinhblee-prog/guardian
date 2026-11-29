@@ -82,10 +82,13 @@ async function readBody(req) {
   }
   return parsed;
 }
-function requireEnv() {
+function requireDatabaseAndAdmin() {
   if (!pool) throw Object.assign(new Error('서버 데이터베이스가 구성되지 않았습니다.'), { status: 503 });
-  if (!LOOKUP_SECRET || LOOKUP_SECRET.length < 32) throw Object.assign(new Error('라이선스 조회용 서버 비밀값이 구성되지 않았습니다.'), { status: 503 });
   if (!ADMIN_TOKEN || ADMIN_TOKEN.length < 32) throw Object.assign(new Error('관리자 인증 토큰이 구성되지 않았습니다.'), { status: 503 });
+}
+function requireEnv() {
+  requireDatabaseAndAdmin();
+  if (!LOOKUP_SECRET || LOOKUP_SECRET.length < 32) throw Object.assign(new Error('라이선스 조회용 서버 비밀값이 구성되지 않았습니다.'), { status: 503 });
 }
 function requireAdmin(req) {
   const authorization = req.headers.authorization || '';
@@ -516,18 +519,18 @@ function validateUpdateMetadata(body) {
   };
 }
 async function createUpdateUploadUrl(body, req) {
-  requireEnv();
+  requireDatabaseAndAdmin();
   requireAdmin(req);
   const metadata = validateUpdateMetadata(body);
   const objectKey = 'android/' + metadata.channel + '/' + metadata.versionCode + '-' + metadata.sha256 + '.apk';
   const signed = createPresignedObjectUrl({
     method: 'PUT', bucket: 'guardian-private-updates', objectKey,
-    expiresInSeconds: 600, contentType: 'application/vnd.android.package-archive'
+    expiresInSeconds: 600, contentType: 'application/vnd.android.package-archive', environment
   });
   return { objectKey, uploadUrl: signed.url, method: signed.method, headers: signed.headers, expiresAt: signed.expiresAt };
 }
 async function publishUpdate(body, req) {
-  requireEnv();
+  requireDatabaseAndAdmin();
   requireAdmin(req);
   const metadata = validateUpdateMetadata(body);
   const expectedKey = 'android/' + metadata.channel + '/' + metadata.versionCode + '-' + metadata.sha256 + '.apk';
@@ -536,7 +539,7 @@ async function publishUpdate(body, req) {
   }
   const download = createPresignedObjectUrl({
     method: 'GET', bucket: 'guardian-private-updates', objectKey: expectedKey,
-    expiresInSeconds: 120
+    expiresInSeconds: 120, environment
   });
   const check = await fetchObject(download.url, { signal: AbortSignal.timeout(120000) });
   if (!check.ok || !check.body) {
@@ -592,7 +595,7 @@ async function getUpdateManifest(channel, req) {
   validateUpdateChannel(channel);
   if (!pool) throw Object.assign(new Error('서버 데이터베이스가 구성되지 않았습니다.'), { status: 503 });
   if (channel !== 'stable') {
-    requireEnv();
+    requireDatabaseAndAdmin();
     requireAdmin(req);
   }
   const result = await pool.query(
@@ -607,7 +610,7 @@ async function getUpdateManifest(channel, req) {
   const row = result.rows[0];
   const signed = createPresignedObjectUrl({
     method: 'GET', bucket: 'guardian-private-updates', objectKey: row.object_key,
-    expiresInSeconds: 300
+    expiresInSeconds: 300, environment
   });
   return {
     update: {
@@ -619,7 +622,7 @@ async function getUpdateManifest(channel, req) {
   };
 }
 async function listAdminUpdates(req) {
-  requireEnv();
+  requireDatabaseAndAdmin();
   requireAdmin(req);
   const result = await pool.query(
     `SELECT channel,version_code,version_name,sha256,size_bytes,published,published_at
@@ -660,6 +663,32 @@ async function listAdminUpdates(req) {
       }
     }
     if (req.method === 'GET' && url.pathname === '/health') return json(res, 200, { ok: true, service: 'guardian-license-api' });
+    if (req.method === 'GET' && url.pathname === '/ready/updates') {
+      try {
+        requireDatabaseAndAdmin();
+        const schema = await pool.query(
+          "SELECT to_regclass('public.guardian_update_manifests') AS guardian_update_manifests"
+        );
+        if (!schema.rows[0]?.guardian_update_manifests) throw new Error('guardian_update_schema_not_initialized');
+        createPresignedObjectUrl({
+          method: 'GET',
+          bucket: 'guardian-private-updates',
+          objectKey: 'health/readiness-probe.apk',
+          expiresInSeconds: 60,
+          environment
+        });
+        await pool.query('SELECT 1');
+        return json(res, 200, {
+          ok: true,
+          service: 'guardian-update-api',
+          database: 'ready',
+          adminAuth: 'ready',
+          privateStorage: 'configured'
+        });
+      } catch {
+        return json(res, 503, { ok: false, error: 'update_api_not_ready' });
+      }
+    }
     if (req.method === 'GET' && url.pathname === '/ready') {
       try {
         requireEnv();
