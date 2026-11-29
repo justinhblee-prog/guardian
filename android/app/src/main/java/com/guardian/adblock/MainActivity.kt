@@ -524,6 +524,13 @@ class MainActivity : Activity() {
         upstreamTestText?.text = upstreamTestDescription()
     }
 
+    override fun onPause() {
+        // Stop the one-minute development update poll as soon as the app leaves
+        // the foreground. onResume() will restart it with the normal throttle.
+        updateCheckHandler.removeCallbacks(developmentUpdateCheck)
+        super.onPause()
+    }
+
     override fun onResume() {
         super.onResume()
         // Development builds re-check when the app returns to foreground, throttled
