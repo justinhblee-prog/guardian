@@ -146,9 +146,9 @@ class GuardianDevVersionTests(unittest.TestCase):
         orchestrator = (root / ".github/workflows/guardian-engineering-orchestrator.yml").read_text(encoding="utf-8")
         # Main-branch private Beta/Dev builds resolve from the authenticated server feed.
         self.assertIn('BASELINE_VERSION="0.7.66-dev"', android_workflow)
-        self.assertIn("BASELINE_CODE=79", android_workflow)
+        self.assertIn("BASELINE_CODE=$((79 + GITHUB_RUN_NUMBER))", android_workflow)
         self.assertIn('BASELINE_VERSION="0.7.65-beta"', android_workflow)
-        self.assertIn("BASELINE_CODE=78", android_workflow)
+        self.assertIn("BASELINE_CODE=$((79 + GITHUB_RUN_NUMBER))", android_workflow)
         # PR-only throwaway builds and the engineering orchestrator retain the known delivered floor.
         fallback = re.search(r'BASELINE_VERSION="(0\.7\.66-dev)"', android_workflow)
         orchestrator_version = re.search(r'--baseline-version\s+"([^"]+)"', orchestrator)
