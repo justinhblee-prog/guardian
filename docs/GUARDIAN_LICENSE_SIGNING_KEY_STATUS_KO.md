@@ -6,8 +6,8 @@
 
 - 알고리즘: RSA 3072-bit
 - 서명 형식: PKCS#8 PEM private key / X.509 SubjectPublicKeyInfo public key
-- 공개키 SHA-256 지문: `8333fed0b3edb0fb910d29c076bea13ca2f6f7c8fc3dd82de24ec7a00dfdb3c3`
-- Android 검증 공개키: `android/app/build.gradle.kts`의 `GUARDIAN_LICENSE_PUBLIC_KEY` 기본값
+- 공개키 SHA-256 지문: `626af64e80f01b925122945c4cc2c1f401553c452b7d37f6fcf37fdbb4b3b9ba`
+- Android 검증 공개키: GitHub Actions 저장소 변수 `GUARDIAN_LICENSE_PUBLIC_KEY`에서 빌드 시 주입합니다. 앱 Gradle 기본값은 빈 값으로 fail-closed 처리하며, 오래된 공개키를 임의로 내장하지 않습니다.
 - 서버 개인키 및 조회용 비밀값: Neon `guardianapi` Function 환경변수
   - `GUARDIAN_LICENSE_PRIVATE_KEY`
   - `GUARDIAN_LICENSE_LOOKUP_SECRET`
