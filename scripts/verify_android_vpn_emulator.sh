@@ -3012,7 +3012,7 @@ echo "Selected filter profile refresh passed while automatic filter updates rema
 
 
 echo "Verifying the opt-in Premium network profile automation switch."
-tap_exact_text "설정"
+open_license_premium_menu
 sleep 1
 ensure_exact_text_visible "네트워크 상황별 자동 전환"
 tap_content_description "네트워크 상황별 자동 전환"
