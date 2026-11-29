@@ -2887,7 +2887,7 @@ class MainActivity : Activity() {
                         val item = items.optJSONObject(index) ?: continue
                         val id = item.optString("id")
                         val ref = item.optString("license_ref")
-                        val expiry = item.optString("expires_at").take(10).ifBlank { "영구" }
+                        val expiry = if (item.isNull("expires_at")) "영구" else item.optString("expires_at").take(10).ifBlank { "정보 없음" }
                         val status = item.optString("status", "unknown")
                         val row = card(panel2, 11).apply {
                             orientation = LinearLayout.VERTICAL
