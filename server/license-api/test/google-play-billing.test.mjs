@@ -41,6 +41,24 @@ function mockFetch(subscription, calls = []) {
   };
 }
 
+test('accepts escaped newline service-account PEM values from environment secrets', async () => {
+  const escapedJson = JSON.stringify({
+    type: 'service_account',
+    client_email: 'guardian-billing@example.iam.gserviceaccount.com',
+    private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }).toString().replace(/\n/g, '\\n')
+  });
+  const verifier = createGooglePlayBillingVerifier({
+    serviceAccountJson: escapedJson,
+    fetchImpl: mockFetch(activeSubscription()),
+    now
+  });
+  const result = await verifier.verifySubscription({
+    purchaseToken: 'escaped-pem-token',
+    productId: 'guardian_pro_monthly'
+  });
+  assert.equal(result.entitled, true);
+});
+
 test('verifies a subscription through the authenticated Publisher API and returns normalized entitlement', async () => {
   const calls = [];
   const verifier = createGooglePlayBillingVerifier({
