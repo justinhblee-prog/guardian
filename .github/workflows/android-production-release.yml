@@ -72,7 +72,9 @@ jobs:
           grep -F 'GUARDIAN_PLAY_PRODUCT_IDS: ${{ vars.GOOGLE_PLAY_PRODUCT_IDS }}' "$WORKFLOW"
           grep -F 'GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}' "$WORKFLOW"
           grep -F 'test -n "$GUARDIAN_PLAY_PRODUCT_IDS"' "$WORKFLOW"
+          grep -F 'test "$GUARDIAN_PLAY_PRODUCT_IDS" = "$GOOGLE_PLAY_PRODUCT_IDS"' "$WORKFLOW"
           grep -F 'test -n "$GOOGLE_PLAY_RTDN_AUDIENCE"' "$WORKFLOW"
+          grep -F 'test -n "$GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT_EMAIL"' "$WORKFLOW"
           grep -F 'validateGooglePlayConfig(process.env)' "$WORKFLOW"
           echo "Production Play distribution cannot proceed with missing product IDs, service account, or RTDN identity."
 
