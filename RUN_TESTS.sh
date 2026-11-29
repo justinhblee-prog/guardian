@@ -16,7 +16,7 @@ else
 fi
 
 if command -v kotlinc >/dev/null 2>&1 && command -v java >/dev/null 2>&1; then
-  ./VERIFY_ANDROID_CORE.sh
+  bash ./VERIFY_ANDROID_CORE.sh
 else
   echo "SKIP: Kotlin compiler/JDK unavailable; Android core smoke test not run."
 fi
