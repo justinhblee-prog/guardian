@@ -2323,7 +2323,7 @@ class MainActivity : Activity() {
                                         productStatus.text = "구매 가능한 구독 상품"
                                         products.forEach { product ->
                                             productsContainer.addView(Button(this@MainActivity).apply {
-                                                text = "${product.title} · ${product.formattedPrice}"
+                                                text = "${product.title} · ${product.formattedPrice}/${product.billingPeriodLabel}"
                                                 isAllCaps = false
                                                 setTextColor(bg)
                                                 background = shape(accent, 12)
@@ -2340,7 +2340,7 @@ class MainActivity : Activity() {
                 }
             }
             addView(text(
-                "구독 취소와 결제 관리는 Google Play에서 언제든지 할 수 있습니다.",
+                "구독은 취소 전까지 자동 갱신되며, 결제는 Google Play 계정에 청구됩니다. 언제든지 Google Play에서 취소할 수 있습니다.",
                 10f, muted, false
             ).withTop(10))
             addView(Button(this@MainActivity).apply {
