@@ -3007,7 +3007,7 @@ echo "Using profile mismatch fixture: cached=$cached_profile selected=$target_pr
 profile_fixture="$(sed -E \
   -e 's#<string name="filter_profile">[^<]*</string>##g' \
   -e 's#<boolean name="filter_auto_update" value="[^"]*" />##g' \
-  -e "s#</map>#<boolean name=\"filter_auto_update\" value=\"false\" /><string name=\"filter_profile\">\${target_profile}</string></map>#" \
+  -e "s#</map>#<boolean name=\"filter_auto_update\" value=\"false\" /><string name=\"filter_profile\">${target_profile}</string></map>#" \
   <<<"$profile_prefs")"
 printf '%s' "$profile_fixture" | adb_cmd shell run-as "$PACKAGE" tee shared_prefs/guardian_settings.xml >/dev/null
 adb_cmd logcat -c
@@ -3021,11 +3021,11 @@ profile_refresh=0
 for attempt in $(seq 1 120); do
   prefs="$(read_prefs)"
   guardian_logs="$(adb_poll shell logcat -d -s Guardian:I 2>/dev/null || true)"
-  if grep -Fq "name=\"filter_cached_profile\">\${target_profile}</string>" <<<"$prefs" &&
+  if grep -Fq "name=\"filter_cached_profile\">${target_profile}</string>" <<<"$prefs" &&
      grep -q 'name="filter_auto_update"[^>]*value="false"' <<<"$prefs" &&
      grep -q 'name="filter_list_block_count"[^>]*value="[1-9][0-9]*"' <<<"$prefs" &&
-     grep -Fq "profileChanged=true selectedProfile=\${target_profile} cachedProfile=\${cached_profile}" <<<"$guardian_logs" &&
-     grep -Fq "Starting filter update for \${target_profile}" <<<"$guardian_logs"; then
+     grep -Fq "profileChanged=true selectedProfile=${target_profile} cachedProfile=\${cached_profile}" <<<"$guardian_logs" &&
+     grep -Fq "Starting filter update for ${target_profile}" <<<"$guardian_logs"; then
     profile_refresh=1
     break
   fi
