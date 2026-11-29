@@ -34,8 +34,14 @@ test('Neon deployment guard reads the Android-pinned license key and API URL', a
   assert.match(deployScript, /const lookupSecret = process\.env\.GUARDIAN_LICENSE_LOOKUP_SECRET/);
   assert.match(deployScript, /Boolean\(lookupSecret\) !== Boolean\(rawPrivateKey\)/);
   assert.ok(deployScript.includes('ready/updates'));
+  assert.match(deployScript, /GUARDIAN_FILTER_SIGNING_PRIVATE_KEY and GUARDIAN_MANIFEST_PUBLIC_KEY must be configured together/);
+  assert.match(deployScript, /Filter manifest private key does not match GUARDIAN_MANIFEST_PUBLIC_KEY/);
+  assert.match(deployScript, /ready\\/filters/);
+  assert.match(deployScript, /AWS_ACCESS_KEY_ID: values\\.AWS_ACCESS_KEY_ID/);
   const neonConfig = await readFile(new URL('../neon.ts', import.meta.url), 'utf8');
   assert.ok(neonConfig.includes('GUARDIAN_LICENSE_LOOKUP_SECRET: { value: process.env.GUARDIAN_LICENSE_LOOKUP_SECRET, required: false }'));
   assert.ok(neonConfig.includes('GUARDIAN_LICENSE_PRIVATE_KEY: { value: process.env.GUARDIAN_LICENSE_PRIVATE_KEY, required: false }'));
   assert.ok(neonConfig.includes('GUARDIAN_LICENSE_PUBLIC_KEY: { value: process.env.GUARDIAN_LICENSE_PUBLIC_KEY, required: false }'));
+  assert.ok(neonConfig.includes('GUARDIAN_FILTER_SIGNING_PRIVATE_KEY: { value: process.env.GUARDIAN_FILTER_SIGNING_PRIVATE_KEY, required: false, onUndefined: \'skip\' }'));
+  assert.ok(neonConfig.includes('GUARDIAN_MANIFEST_PUBLIC_KEY: { value: process.env.GUARDIAN_MANIFEST_PUBLIC_KEY, required: false, onUndefined: \'skip\' }'));
 });
