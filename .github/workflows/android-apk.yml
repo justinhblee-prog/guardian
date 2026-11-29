@@ -122,12 +122,24 @@ jobs:
           set -euo pipefail
           API="${GUARDIAN_LICENSE_API_BASE_URL:-https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech}"
           API="${API%/}"
-          curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
-            -H "Accept: application/json" -H "Cache-Control: no-store" \
-            "$API/health" > "$RUNNER_TEMP/guardian-api-health.json"
-          curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
-            -H "Accept: application/json" -H "Cache-Control: no-store" \
-            "$API/ready/updates" > "$RUNNER_TEMP/guardian-api-readiness.json"
+          probe() {
+            local name="$1" url="$2" output="$3" status
+            status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
+              -H "Accept: application/json" -H "Cache-Control: no-store" \
+              -o "$output" -w "%{http_code}" "$url")" || {
+                echo "FAIL: Neon endpoint $name transport error."
+                return 1
+              }
+            echo "Neon endpoint $name HTTP $status"
+            if [[ "$status" != "200" ]]; then
+              echo "Response body (first 1200 bytes):"
+              head -c 1200 "$output" || true
+              echo
+              return 1
+            fi
+          }
+          probe health "$API/health" "$RUNNER_TEMP/guardian-api-health.json"
+          probe update-readiness "$API/ready/updates" "$RUNNER_TEMP/guardian-api-readiness.json"
           python3 - "$RUNNER_TEMP/guardian-api-health.json" "$RUNNER_TEMP/guardian-api-readiness.json" <<'PY'
           import json, pathlib, sys
           health = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
