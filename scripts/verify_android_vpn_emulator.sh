@@ -612,21 +612,7 @@ if [[ "$premium_features_visible" -ne 1 ]]; then
   echo "$premium_features_xml"
   exit 1
 fi
-open_license_premium_menu
-# Premium activation and subscription-management controls live above the
-# feature cards in the shared scroll surface. Restore the visible status badge
-# at the top before searching downward for the subscription-management action.
-reset_premium_page_to_top
-ensure_exact_text_visible "Google Play 구독 관리"
-manage_subscription_xml="$(dump_ui_hierarchy /sdcard/guardian-google-play-manage.xml)"
-python3 -c 'import sys,xml.etree.ElementTree as ET
-root=ET.fromstring(sys.stdin.read())
-if not any(node.attrib.get("content-desc")=="Google Play 구독 관리 열기"
-           and node.attrib.get("visible-to-user","true")=="true"
-           for node in root.iter("node")):
-    raise SystemExit("Premium screen is missing its accessible Google Play subscription-management action.")' <<<"$manage_subscription_xml"
-echo "Premium menu, entitlement status, activation-field focus, and feature status passed."
-
+echo "Legacy Premium menu, entitlement status, activation-field focus, and feature status passed."
 echo "Waiting for all enabled filter lists to be downloaded and cached."
 # This CI scenario explicitly enables the optional security filter before
 # first launch; require its cache and parsed rule count rather than treating it
@@ -1604,6 +1590,22 @@ if [[ "$premium_candidate_visible" -ne 1 ]]; then
   exit 1
 fi
 echo "Candidate Premium 7-day DNS trend and non-entitlement debug preview passed."
+
+# Google Play subscription-management UI is candidate-only. The predecessor
+# APK intentionally has no BillingClient screen, so verify this control only
+# after the in-place upgrade has confirmed the current candidate version.
+open_license_premium_menu
+collapse_premium_activation_accordion
+reset_premium_page_to_top
+ensure_exact_text_visible "Google Play 구독 관리"
+manage_subscription_xml="$(dump_ui_hierarchy /sdcard/guardian-google-play-manage.xml)"
+python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+if not any(node.attrib.get("content-desc")=="Google Play 구독 관리 열기"
+           and node.attrib.get("visible-to-user","true")=="true"
+           for node in root.iter("node")):
+    raise SystemExit("Upgraded Premium screen is missing its accessible Google Play subscription-management action.")' <<<"$manage_subscription_xml"
+echo "Upgraded candidate Google Play subscription-management action passed."
 
 # Network automation is candidate-only; run it after replacing the predecessor APK.
 run_premium_network_profile_e2e
