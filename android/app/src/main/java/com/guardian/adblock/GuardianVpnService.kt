@@ -914,6 +914,39 @@ class GuardianVpnService : VpnService() {
         }
     }
 
+    private fun resolveUnderlyingNetworkMetered(
+        connectivity: ConnectivityManager,
+        vpnCapabilities: NetworkCapabilities
+    ): Boolean? {
+        // Android reports the VPN TUN as the active default network. Its own
+        // isActiveNetworkMetered value can be true even when the physical Wi-Fi
+        // underneath is explicitly unmetered. Prefer the VPN's underlying
+        // Network list, then fall back to validated non-VPN networks on older APIs.
+        val underlying = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            vpnCapabilities.underlyingNetworks.orEmpty()
+        } else {
+            emptyList()
+        }
+        val candidates = (underlying + connectivity.allNetworks.toList()).distinct()
+            .mapNotNull { network ->
+                val capabilities = connectivity.getNetworkCapabilities(network) ?: return@mapNotNull null
+                if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ||
+                    !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
+                    !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+                    return@mapNotNull null
+                }
+                capabilities
+            }
+        val selected = candidates.firstOrNull { it.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) }
+            ?: candidates.firstOrNull()
+            ?: return null
+        return PremiumProfileAutomationPolicy.meteredFromNetworkCapabilities(
+            hasInternet = selected.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET),
+            isValidated = selected.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
+            hasNotMeteredCapability = selected.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+        )
+    }
+
     private fun applyPremiumProfileForActiveNetwork(connectivity: ConnectivityManager) {
         // A callback can race service teardown; ignore a rejected enqueue after shutdown.
         runCatching {
@@ -925,7 +958,16 @@ class GuardianVpnService : VpnService() {
                 val capabilities = connectivity.getNetworkCapabilities(activeNetwork) ?: return@execute
                 if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
                     !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return@execute
-                val metered = runCatching { connectivity.isActiveNetworkMetered }.getOrNull() ?: return@execute
+                val metered = if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
+                    resolveUnderlyingNetworkMetered(connectivity, capabilities)
+                } else {
+                    PremiumProfileAutomationPolicy.meteredFromNetworkCapabilities(
+                        hasInternet = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET),
+                        isValidated = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
+                        hasNotMeteredCapability = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+                    )
+                } ?: return@execute
+                android.util.Log.i("Guardian", "Premium profile automation classified underlying network as ${if (metered) "metered" else "unmetered"}")
                 PremiumProfileAutomationManager.applyForNetwork(this@GuardianVpnService, metered)
             }
         }
