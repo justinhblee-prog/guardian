@@ -18,7 +18,7 @@ internal data class PremiumReportSnapshot(
 )
 
 internal object PremiumReportBuilder {
-    fun build(snapshot: PremiumReportSnapshot, generatedAtEpochMillis: Long): String {
+    fun build(snapshot: PremiumReportSnapshot, generatedAtEpochMillis: Long, dailyTrend: String = ""): String {
         fun safe(value: Long): Long = value.coerceAtLeast(0L)
         fun count(value: Long): String = String.format(Locale.getDefault(), "%,d", safe(value))
         fun percentage(value: Long, total: Long): Double =
@@ -53,6 +53,11 @@ internal object PremiumReportBuilder {
             appendLine("광고 차단: ${count(snapshot.adBlocked)}")
             appendLine("추적 차단: ${count(snapshot.trackerBlocked)}")
             appendLine("미분류 차단: ${count(snapshot.otherBlocked)}")
+            if (dailyTrend.isNotBlank()) {
+                appendLine()
+                appendLine("최근 일별 DNS 통계:")
+                appendLine(dailyTrend)
+            }
             appendLine()
             appendLine("상태 점검: $health")
             appendLine()
