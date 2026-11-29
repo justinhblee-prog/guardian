@@ -39,6 +39,9 @@ internal object PremiumDailyStatsStore {
     private fun increment(value: Long, shouldIncrement: Boolean): Long =
         incrementCounter(value, shouldIncrement)
 
+    fun shouldRetainDateKey(value: String, oldestAllowed: String): Boolean =
+        isValidDateKey(value) && isValidDateKey(oldestAllowed) && value >= oldestAllowed
+
     private fun isValidDateKey(value: String): Boolean {
         if (value.length != 8 || !value.all(Char::isDigit)) return false
         val year = value.substring(0, 4).toIntOrNull() ?: return false
