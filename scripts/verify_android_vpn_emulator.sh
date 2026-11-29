@@ -569,6 +569,8 @@ echo "Verifying all three manual PRO protection presets and their persisted secu
 apply_premium_profile() {
   local title="$1" expected_key="$2" prefs current_key
   open_license_premium_menu
+  # Previous Premium/report checks may leave the shared ScrollView near its bottom.
+  for reset_attempt in $(seq 1 5); do adb_cmd shell input swipe 540 420 540 1510 350; sleep 0.2; done
   ensure_exact_text_visible "$title"
   prefs="$(read_prefs)"
   current_key="$(python3 -c 'import sys,xml.etree.ElementTree as ET
