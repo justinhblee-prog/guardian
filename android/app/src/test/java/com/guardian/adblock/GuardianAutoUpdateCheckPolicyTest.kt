@@ -17,7 +17,7 @@ class GuardianAutoUpdateCheckPolicyTest {
     }
 
     @Test
-    fun developmentAutoCheckIsSuppressedWithinSixHours() {
+    fun developmentAutoCheckIsSuppressedWithinOneMinute() {
         val interval = GuardianAutoUpdateCheckPolicy.DEVELOPMENT_INTERVAL_MILLIS
         assertFalse(
             GuardianAutoUpdateCheckPolicy.shouldCheck(
@@ -29,7 +29,7 @@ class GuardianAutoUpdateCheckPolicyTest {
     }
 
     @Test
-    fun developmentAutoCheckRunsAtSixHourBoundary() {
+    fun developmentAutoCheckRunsAtOneMinuteBoundary() {
         val interval = GuardianAutoUpdateCheckPolicy.DEVELOPMENT_INTERVAL_MILLIS
         assertTrue(
             GuardianAutoUpdateCheckPolicy.shouldCheck(
