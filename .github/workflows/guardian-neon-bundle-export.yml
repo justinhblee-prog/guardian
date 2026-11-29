@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   export-bundle:
-    if: github.event.pull_request.number == 348
+    if: github.event.pull_request.number == 348 || github.event.pull_request.number == 349
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     services:
@@ -75,7 +75,7 @@ jobs:
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -b temp-neon-bundle-export-3-20261129 "$GITHUB_SHA"
+          git checkout -b temp-neon-bundle-export-4-20261129 "$GITHUB_SHA"
           mkdir -p tmp
           cp "$RUNNER_TEMP/guardianapi.zip.b64" tmp/guardianapi.zip.b64
           git add tmp/guardianapi.zip.b64
