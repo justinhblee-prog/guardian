@@ -153,6 +153,8 @@ jobs:
         shell: bash
         env:
           GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
+          # Same repository variable is deployed to Neon and pinned into the Android APK.
+          GUARDIAN_LICENSE_PUBLIC_KEY: ${{ vars.GUARDIAN_LICENSE_PUBLIC_KEY }}
         run: |
           set -euo pipefail
           status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
@@ -165,13 +167,24 @@ jobs:
             exit 1
           fi
           python3 - "$RUNNER_TEMP/guardian-license-readiness.json" <<'PY'
-          import json, pathlib, sys
+          import base64, hashlib, json, os, pathlib, sys
           ready = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
           expected = {"ok": True, "service": "guardian-license-api", "database": "ready", "signer": "ready"}
           for key, value in expected.items():
               if ready.get(key) != value:
                   raise SystemExit(f"Guardian PRO license readiness failed: {key} is not {value!r}.")
-          print("Read-only Neon PRO license database and RSA signer readiness passed.")
+          public_key = os.environ.get("GUARDIAN_LICENSE_PUBLIC_KEY", "")
+          if not public_key:
+              raise SystemExit("Guardian Android license verifier public key is missing.")
+          try:
+              public_key_der = base64.b64decode(public_key, validate=True)
+          except Exception as error:
+              raise SystemExit("Guardian Android license verifier public key is not valid base64.") from error
+          fingerprint = hashlib.sha256(public_key_der).hexdigest()
+          expected_fingerprint = "626af64e80f01b925122945c4cc2c1f401553c452b7d37f6fcf37fdbb4b3b9ba"
+          if fingerprint != expected_fingerprint:
+              raise SystemExit("Guardian Android verifier public key fingerprint does not match the deployed PRO signer key.")
+          print("Read-only Neon PRO license database and RSA signer readiness passed; Android-pinned public key fingerprint matches.")
           PY
 
       - name: Verify shared DNS filter rules
