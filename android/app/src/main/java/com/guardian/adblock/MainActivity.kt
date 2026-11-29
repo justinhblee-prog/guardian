@@ -2582,6 +2582,7 @@ class MainActivity : Activity() {
     private fun renderAdminLicensePanel(body: LinearLayout) {
         if (body.findViewWithTag<View>("guardian_admin_license_panel") != null) return
         val token = GuardianAdminSessionStore.read(this) ?: return
+        val licenseList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val panel = card(panel, 16).apply {
             tag = "guardian_admin_license_panel"
             orientation = LinearLayout.VERTICAL
@@ -2719,7 +2720,6 @@ class MainActivity : Activity() {
             addView(feedback)
         }
 
-        val licenseList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val listHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -2762,9 +2762,7 @@ class MainActivity : Activity() {
                         val item = items.optJSONObject(index) ?: continue
                         val id = item.optString("id")
                         val ref = item.optString("license_ref")
-                        val expiry = item.optString("expires_at").takeIf { it.isNotBlank() }?.let {
-                            runCatching { java.text.SimpleDateFormat("yyyy-MM-dd", Locale.KOREA).format(java.util.Date(java.time.Instant.parse(it).toEpochMilli())) }.getOrNull()
-                        } ?: "영구 또는 만료일 없음"
+                        val expiry = item.optString("expires_at").take(10).ifBlank { "영구" }
                         val status = item.optString("status", "unknown")
                         val row = card(panel2, 11).apply {
                             orientation = LinearLayout.VERTICAL
