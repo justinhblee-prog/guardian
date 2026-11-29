@@ -33,7 +33,7 @@ internal object PremiumProfileAutomationManager {
 
     fun isEntitled(context: Context): Boolean =
         BuildConfig.DEBUG ||
-            LicenseEntitlementStore.current(context) != null
+            runCatching { LicenseEntitlementStore.current(context) != null }.getOrDefault(false)
 
     /**
      * Metered networks use the light profile; validated unmetered networks use balanced.
