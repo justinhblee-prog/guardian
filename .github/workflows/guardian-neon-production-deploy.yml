@@ -108,5 +108,5 @@ jobs:
           GUARDIAN_LICENSE_LOOKUP_SECRET: ${{ secrets.GUARDIAN_LICENSE_LOOKUP_SECRET }}
           GUARDIAN_LICENSE_PRIVATE_KEY: ${{ secrets.GUARDIAN_LICENSE_PRIVATE_KEY }}
           GUARDIAN_LICENSE_PUBLIC_KEY: ${{ vars.GUARDIAN_LICENSE_PUBLIC_KEY }}
-          GUARDIAN_LICENSE_API_BASE_URL: ${{ vars.GUARDIAN_LICENSE_API_BASE_URL }}
+          GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
         run: node scripts/deploy-neon-function.mjs "$RUNNER_TEMP/guardianapi.zip"
