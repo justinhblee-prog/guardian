@@ -1,6 +1,7 @@
 package com.guardian.adblock
 
 import java.net.IDN
+import java.net.InetAddress
 import java.net.URI
 import java.util.Locale
 
@@ -93,6 +94,51 @@ internal object PremiumUrlRiskScanner {
         }
     }
 
+    private fun isPrivateIpv4Address(octets: List<Int>): Boolean =
+        octets.size == 4 && (
+            octets[0] == 10 ||
+                octets[0] == 127 ||
+                octets[0] == 0 ||
+                (octets[0] == 169 && octets[1] == 254) ||
+                (octets[0] == 172 && octets[1] in 16..31) ||
+                (octets[0] == 192 && octets[1] == 168) ||
+                (octets[0] == 100 && octets[1] in 64..127)
+            )
+
+    private fun isPrivateOrLocalAddress(host: String): Boolean {
+        val normalized = host.trim('[', ']').trimEnd('.').lowercase(Locale.ROOT)
+        if (normalized == "localhost" || normalized.endsWith(".localhost") ||
+            normalized.endsWith(".local") || normalized.endsWith(".internal")
+        ) return true
+
+        if (normalized.contains(':')) {
+            // A colon guarantees this is an IPv6 literal, so parsing cannot trigger
+            // hostname DNS resolution. Inspect bytes to cover compressed forms,
+            // IPv4-mapped literals, ULA, link-local, loopback and multicast ranges.
+            val address = runCatching { InetAddress.getByName(normalized) }.getOrNull()
+                ?: return false
+            val bytes = address.address
+            // The JDK may canonicalize IPv4-mapped IPv6 literals to Inet4Address.
+            if (bytes.size == 4) {
+                return isPrivateIpv4Address(bytes.map { it.toInt() and 0xff })
+            }
+            if (bytes.size != 16) return false
+            val isIpv4Mapped = bytes.take(10).all { it.toInt() == 0 } &&
+                (bytes[10].toInt() and 0xff) == 0xff &&
+                (bytes[11].toInt() and 0xff) == 0xff
+            if (isIpv4Mapped) {
+                return isPrivateIpv4Address(bytes.takeLast(4).map { it.toInt() and 0xff })
+            }
+            val first = bytes[0].toInt() and 0xff
+            return address.isAnyLocalAddress || address.isLoopbackAddress ||
+                address.isLinkLocalAddress || address.isSiteLocalAddress ||
+                address.isMulticastAddress || (first and 0xfe) == 0xfc
+        }
+
+        if (!isCanonicalIpv4(normalized)) return false
+        return isPrivateIpv4Address(normalized.split('.').map { it.toInt() })
+    }
+
     /** WHATWG-style URL parsing accepts one-to-four decimal or hexadecimal IPv4 labels. */
     private fun isBrowserIpv4Notation(host: String): Boolean {
         val labels = host.split('.')
@@ -124,6 +170,10 @@ internal object PremiumUrlRiskScanner {
             }
         }
         if (rawHost.isBlank() || rawHost.contains('@')) return null
+        if (rawHost.contains(':')) {
+            val ipv6 = rawHost.trim('[', ']').lowercase(Locale.ROOT)
+            return ipv6 to false
+        }
         val unicodeHost = rawHost.any { it.code > 127 }
         return try {
             IDN.toASCII(rawHost, IDN.USE_STD3_ASCII_RULES)
@@ -161,6 +211,9 @@ internal object PremiumUrlRiskScanner {
             indicators += "도메인 대신 IPv4 주소를 직접 사용합니다."
         } else if (isBrowserIpv4Notation(host)) {
             indicators += "IPv4 주소로 해석될 수 있는 비표준 숫자 호스트 표기입니다."
+        }
+        if (isPrivateOrLocalAddress(host)) {
+            indicators += "로컬·사설 네트워크 주소입니다. 공개 웹사이트 주소인지 확인하세요."
         }
         if (host.count { it == '.' } >= 4) indicators += "하위 도메인이 비정상적으로 많습니다."
         if (host in shorteners) indicators += "목적지를 숨길 수 있는 URL 단축 서비스입니다."

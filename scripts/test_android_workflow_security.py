@@ -17,11 +17,43 @@ def job_block(name: str) -> str:
 
 
 class AndroidWorkflowPermissionTests(unittest.TestCase):
+    def test_standalone_dns_core_smoke_compiles_ipv6_extension_parser_dependency(self):
+        smoke = (ROOT / "VERIFY_ANDROID_CORE.sh").read_text(encoding="utf-8")
+        ipv6_udp = (ROOT / "android/app/src/main/java/com/guardian/adblock/Ipv6Udp.kt").read_text(encoding="utf-8")
+        self.assertIn("Ipv6ExtensionHeaderParser", ipv6_udp)
+        self.assertIn('"$ROOT/android/app/src/main/java/com/guardian/adblock/DnsTcpPacket.kt"', smoke)
+        self.assertLess(
+            smoke.index('"$ROOT/android/app/src/main/java/com/guardian/adblock/DnsTcpPacket.kt"'),
+            smoke.index('"$ROOT/android/app/src/main/java/com/guardian/adblock/Ipv6Udp.kt"'),
+        )
     def test_workflow_default_token_is_read_only(self):
         match = re.search(r"(?m)^permissions:\n(?P<body>(?:^  [^\n]*\n)+)", WORKFLOW)
         self.assertIsNotNone(match, "top-level permissions must be explicit")
         self.assertIn("contents: read", match.group("body"))
         self.assertNotIn("contents: write", match.group("body"))
+
+    def test_owner_upgrade_baseline_is_scoped_to_the_acceptance_pr(self):
+        build = job_block("build-apk")
+        self.assertIn("actions: read", build)
+        self.assertIn("if: github.event.pull_request.number == 344", build)
+        self.assertIn("PREVIOUS_RUN_ID=46233722969", build)
+        self.assertIn("versionCode 77", build)
+        self.assertIn("0.7.64-dev", build)
+        self.assertIn("if: github.event.pull_request.number != 344", build)
+        self.assertIn("Download and verify the latest published development APK", build)
+
+    def test_android_and_release_workflows_use_the_live_neon_api_origin(self):
+        neon = "https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech"
+        for path in (
+            ".github/workflows/android-apk.yml",
+            ".github/workflows/android-production-release.yml",
+            ".github/workflows/guardian-neon-production-deploy.yml",
+        ):
+            workflow = (ROOT / path).read_text(encoding="utf-8")
+            self.assertNotIn("vars.GUARDIAN_LICENSE_API_BASE_URL", workflow)
+            self.assertIn(neon, workflow)
+        gradle = (ROOT / "android/app/build.gradle.kts").read_text(encoding="utf-8")
+        self.assertIn(neon, gradle)
 
     def test_android_build_job_cannot_publish_releases(self):
         build = job_block("build-apk")
@@ -41,14 +73,19 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn('SIGNER_SHA256="$APK_SIGNER_SHA256"', WORKFLOW[manifest_step:])
         self.assertIn('assert manifest["signerSha256"] == os.environ["APK_SIGNER_SHA256"]', WORKFLOW[manifest_step:])
 
-    def test_release_write_permission_is_isolated_to_main_only_job(self):
+    def test_private_update_publisher_has_no_github_release_write_permission(self):
         publish = job_block("publish-development-release")
         self.assertIn("needs: build-apk", publish)
         self.assertIn("if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')", publish)
-        self.assertRegex(publish, r"(?m)^    permissions:\n      contents: write$")
+        self.assertIn("contents: read", publish)
+        self.assertNotIn("contents: write", publish)
         self.assertIn("actions/download-artifact@v4", publish)
-        self.assertIn("gh release create", publish)
-        self.assertIn("gh release upload", publish)
+        self.assertIn("GUARDIAN_ADMIN_TOKEN", publish)
+        self.assertIn("/v1/admin/updates/upload-url", publish)
+        self.assertIn("/v1/admin/updates/publish", publish)
+        self.assertIn("application/vnd.android.package-archive", publish)
+        self.assertNotIn("gh release create", publish)
+        self.assertNotIn("gh release upload", publish)
 
 
 if __name__ == "__main__":

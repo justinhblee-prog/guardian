@@ -1,4 +1,4 @@
-import { createHash, createPrivateKey, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, createPrivateKey, createPublicKey, randomBytes, randomUUID } from 'node:crypto';
 import { createPresignedObjectUrl } from './update-storage.mjs';
 import { readFile } from 'node:fs/promises';
 import pg from 'pg';
@@ -8,12 +8,48 @@ import {
   validateDeviceBinding, verifyLicenseKey
 } from './license-core.mjs';
 
+/**
+ * Validate the server's RSA signer and, when configured, bind it to the
+ * public key pinned by Android. Readiness must fail closed on a mismatched pair.
+ */
+export function validateLicenseSignerKeyPair(privateKeyValue, publicKeyValue = '') {
+  if (typeof privateKeyValue !== 'string' || !privateKeyValue.trim()) {
+    throw new Error('license_signer_missing');
+  }
+  const privateKey = createPrivateKey(privateKeyValue.replace(/\\n/g, '\n'));
+  const privateBits = privateKey.asymmetricKeyDetails?.modulusLength ?? 0;
+  if (privateKey.asymmetricKeyType !== 'rsa' || privateBits < 2048 || privateBits > 4096) {
+    throw new Error('license_signer_invalid');
+  }
+  const expected = typeof publicKeyValue === 'string' ? publicKeyValue.trim() : '';
+  if (expected) {
+    if (!/^[A-Za-z0-9+/]+={0,2}$/.test(expected)) {
+      throw new Error('license_verifier_key_invalid');
+    }
+    const verifierKey = createPublicKey({
+      key: Buffer.from(expected, 'base64'),
+      format: 'der',
+      type: 'spki'
+    });
+    const verifierBits = verifierKey.asymmetricKeyDetails?.modulusLength ?? 0;
+    if (verifierKey.asymmetricKeyType !== 'rsa' || verifierBits < 2048 || verifierBits > 4096) {
+      throw new Error('license_verifier_key_invalid');
+    }
+    const derived = createPublicKey(privateKey)
+      .export({ type: 'spki', format: 'der' })
+      .toString('base64');
+    if (derived !== expected) throw new Error('license_signer_key_mismatch');
+  }
+  return privateKey;
+}
+
 export function createLicenseApiRuntime(environment = process.env, options = {}) {
 const { Pool } = pg;
 const fetchObject = options.fetch ?? ((...args) => globalThis.fetch(...args));
 const DATABASE_URL = environment.DATABASE_URL;
 const ADMIN_TOKEN = environment.GUARDIAN_ADMIN_TOKEN;
 const PRIVATE_KEY = environment.GUARDIAN_LICENSE_PRIVATE_KEY;
+const PUBLIC_KEY = environment.GUARDIAN_LICENSE_PUBLIC_KEY;
 const LOOKUP_SECRET = environment.GUARDIAN_LICENSE_LOOKUP_SECRET;
 const TOKEN_TTL_SECONDS = 24 * 60 * 60;
 const BODY_LIMIT = 16 * 1024;
@@ -82,10 +118,13 @@ async function readBody(req) {
   }
   return parsed;
 }
-function requireEnv() {
+function requireDatabaseAndAdmin() {
   if (!pool) throw Object.assign(new Error('서버 데이터베이스가 구성되지 않았습니다.'), { status: 503 });
-  if (!LOOKUP_SECRET || LOOKUP_SECRET.length < 32) throw Object.assign(new Error('라이선스 조회용 서버 비밀값이 구성되지 않았습니다.'), { status: 503 });
   if (!ADMIN_TOKEN || ADMIN_TOKEN.length < 32) throw Object.assign(new Error('관리자 인증 토큰이 구성되지 않았습니다.'), { status: 503 });
+}
+function requireEnv() {
+  requireDatabaseAndAdmin();
+  if (!LOOKUP_SECRET || LOOKUP_SECRET.length < 32) throw Object.assign(new Error('라이선스 조회용 서버 비밀값이 구성되지 않았습니다.'), { status: 503 });
 }
 function requireAdmin(req) {
   const authorization = req.headers.authorization || '';
@@ -166,15 +205,10 @@ async function deactivateActivation(licenseId, activationId, req) {
   }
 }
 function requireSigner() {
-  if (!PRIVATE_KEY) throw Object.assign(new Error('라이선스 서명 키가 서버에 구성되지 않았습니다.'), { status: 503 });
   try {
-    const key = createPrivateKey(PRIVATE_KEY.replace(/\\n/g, '\n'));
-    if (key.asymmetricKeyType !== 'rsa' || (key.asymmetricKeyDetails?.modulusLength || 0) < 2048) {
-      throw new Error('weak_or_non_rsa_key');
-    }
-    return key;
+    return validateLicenseSignerKeyPair(PRIVATE_KEY, PUBLIC_KEY);
   } catch {
-    throw Object.assign(new Error('RSA 2048비트 이상의 라이선스 서명 키 구성이 올바르지 않습니다.'), { status: 503 });
+    throw Object.assign(new Error('RSA 라이선스 서명 개인키와 Android 검증 공개키 구성이 올바르지 않습니다.'), { status: 503 });
   }
 }
 function tokenFor(row, deviceBinding) {
@@ -516,18 +550,18 @@ function validateUpdateMetadata(body) {
   };
 }
 async function createUpdateUploadUrl(body, req) {
-  requireEnv();
+  requireDatabaseAndAdmin();
   requireAdmin(req);
   const metadata = validateUpdateMetadata(body);
   const objectKey = 'android/' + metadata.channel + '/' + metadata.versionCode + '-' + metadata.sha256 + '.apk';
   const signed = createPresignedObjectUrl({
     method: 'PUT', bucket: 'guardian-private-updates', objectKey,
-    expiresInSeconds: 600, contentType: 'application/vnd.android.package-archive'
+    expiresInSeconds: 600, contentType: 'application/vnd.android.package-archive', environment
   });
   return { objectKey, uploadUrl: signed.url, method: signed.method, headers: signed.headers, expiresAt: signed.expiresAt };
 }
 async function publishUpdate(body, req) {
-  requireEnv();
+  requireDatabaseAndAdmin();
   requireAdmin(req);
   const metadata = validateUpdateMetadata(body);
   const expectedKey = 'android/' + metadata.channel + '/' + metadata.versionCode + '-' + metadata.sha256 + '.apk';
@@ -536,7 +570,7 @@ async function publishUpdate(body, req) {
   }
   const download = createPresignedObjectUrl({
     method: 'GET', bucket: 'guardian-private-updates', objectKey: expectedKey,
-    expiresInSeconds: 120
+    expiresInSeconds: 120, environment
   });
   const check = await fetchObject(download.url, { signal: AbortSignal.timeout(120000) });
   if (!check.ok || !check.body) {
@@ -592,7 +626,7 @@ async function getUpdateManifest(channel, req) {
   validateUpdateChannel(channel);
   if (!pool) throw Object.assign(new Error('서버 데이터베이스가 구성되지 않았습니다.'), { status: 503 });
   if (channel !== 'stable') {
-    requireEnv();
+    requireDatabaseAndAdmin();
     requireAdmin(req);
   }
   const result = await pool.query(
@@ -607,7 +641,7 @@ async function getUpdateManifest(channel, req) {
   const row = result.rows[0];
   const signed = createPresignedObjectUrl({
     method: 'GET', bucket: 'guardian-private-updates', objectKey: row.object_key,
-    expiresInSeconds: 300
+    expiresInSeconds: 300, environment
   });
   return {
     update: {
@@ -619,7 +653,7 @@ async function getUpdateManifest(channel, req) {
   };
 }
 async function listAdminUpdates(req) {
-  requireEnv();
+  requireDatabaseAndAdmin();
   requireAdmin(req);
   const result = await pool.query(
     `SELECT channel,version_code,version_name,sha256,size_bytes,published,published_at
@@ -660,6 +694,48 @@ async function listAdminUpdates(req) {
       }
     }
     if (req.method === 'GET' && url.pathname === '/health') return json(res, 200, { ok: true, service: 'guardian-license-api' });
+    if (req.method === 'GET' && url.pathname === '/ready/updates') {
+      let failedComponent = 'configuration';
+      try {
+        requireDatabaseAndAdmin();
+        const schema = await pool.query(
+          "SELECT to_regclass('public.guardian_update_manifests') AS guardian_update_manifests, " +
+          "to_regclass('public.api_rate_limit_buckets') AS api_rate_limit_buckets"
+        );
+        if (!schema.rows[0]?.guardian_update_manifests) throw new Error('guardian_update_schema_not_initialized');
+        if (!schema.rows[0]?.api_rate_limit_buckets) throw new Error('shared_rate_limit_schema_not_initialized');
+
+        failedComponent = 'rate_limit';
+        await rateLimit('guardian-readiness-probe');
+
+        failedComponent = 'manifest_query';
+        await pool.query(
+          'SELECT channel,version_code,version_name,sha256,size_bytes,published,published_at ' +
+          'FROM guardian_update_manifests ORDER BY channel,version_code DESC LIMIT 1'
+        );
+
+        failedComponent = 'private_storage';
+        createPresignedObjectUrl({
+          method: 'GET',
+          bucket: 'guardian-private-updates',
+          objectKey: 'health/readiness-probe.apk',
+          expiresInSeconds: 60,
+          environment
+        });
+        await pool.query('SELECT 1');
+        return json(res, 200, {
+          ok: true,
+          service: 'guardian-update-api',
+          database: 'ready',
+          adminAuth: 'ready',
+          rateLimit: 'ready',
+          manifestQuery: 'ready',
+          privateStorage: 'configured'
+        });
+      } catch {
+        return json(res, 503, { ok: false, error: 'update_api_not_ready', component: failedComponent });
+      }
+    }
     if (req.method === 'GET' && url.pathname === '/ready') {
       try {
         requireEnv();
