@@ -1582,7 +1582,7 @@ required_settings = {"설정", "일반", "필터링", "소스 삭제", "라이�
 missing_settings = required_settings - texts
 if missing_settings or not selected_settings:
     raise SystemExit("Guardian Settings landing page is missing agreed categories: " + repr(sorted(missing_settings)))
-print("Redesigned Settings categories passed: " + ", ".join(sorted(required_settings)))' <<<"$settings_tab_xml"
+print("Redesigned Settings categories and selected tab passed: " + ", ".join(sorted(required_settings)))' <<<"$settings_tab_xml"
 # Settings is now a persistent compact left rail with a right-side content
 # workspace. All five categories remain visible without scrolling.
 ensure_text_visible() {
