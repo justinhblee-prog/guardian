@@ -1850,12 +1850,12 @@ class MainActivity : Activity() {
         ).withTop(5))
         body.addView(card(panel, 16).apply {
             setPadding(dp(15), dp(15), dp(15), dp(15))
-            addView(text("앱 코드 피싱 보호", 15f, white, true))
+            addView(text("피싱 URL 위험 신호 검사", 15f, white, true))
             addView(text(
-                "PRO 전용 기능으로 분류할 수 있도록 메뉴를 마련했습니다. 다만 현재 앱에는 앱 코드·링크를 판별하는 검사 엔진이 연결되어 있지 않아 아직 실제 탐지나 차단은 수행하지 않습니다.",
+                "URL을 기기 안에서 검사해 단축 주소, IP 호스트, 사용자 정보 삽입, 의심 포트와 혼동 유도 패턴을 안내합니다. 검사 주소를 서버로 전송하지 않으며 DNS 차단을 대체하지 않습니다.",
                 11f, muted, false
             ).withTop(6))
-            addView(text("검사 엔진 연동 필요", 10f, Color.rgb(238, 176, 82), true).withTop(9))
+            addView(text("오프라인 URL 휴리스틱 검사 연결 완료 · 앱 코드 분석 미지원", 10f, Color.rgb(238, 176, 82), true).withTop(9))
         }.withTop(10))
         body.addView(Button(this).apply {
             text = "URL 위험 신호 검사"
