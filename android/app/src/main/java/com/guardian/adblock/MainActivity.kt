@@ -1941,9 +1941,12 @@ class MainActivity : Activity() {
                 11f, if (proActive) accent else if (retainedLicense != null) Color.rgb(238, 176, 82) else muted, true
             ).withTop(14))
             if (proActive && entitlement != null) {
-                val expiry = SimpleDateFormat("yyyy.MM.dd HH:mm", Locale.getDefault())
-                    .format(Date(entitlement.expiresAt * 1000L))
-                addView(text("라이선스 유효 기간 · $expiry 까지", 11f, muted, false).withTop(6))
+                // expiresAt belongs to the short-lived signed device token, not the
+                // underlying license. Perpetual/annual validity is decided by the server.
+                addView(text(
+                    "기기 서명 토큰은 24시간 유효하며 앱이 네트워크 연결 시 12시간 주기로 갱신을 시도합니다. 실제 라이선스 만료·영구 여부는 서버에서 관리됩니다.",
+                    11f, muted, false
+                ).withTop(6))
             }
             addView(activationButton, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(16) })
         }.withTop(16))
