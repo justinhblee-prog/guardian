@@ -64,6 +64,18 @@ jobs:
           gradle-version: '8.9'
       - name: Test production filter redistribution approval gate
         run: node --test server/filter-distribution/test/production-approval-gate.test.mjs
+      - name: Verify Google Play subscription release gate is fail-closed
+        shell: bash
+        run: |
+          set -euo pipefail
+          WORKFLOW='.github/workflows/android-production-release.yml'
+          grep -F 'GUARDIAN_PLAY_PRODUCT_IDS: ${{ vars.GOOGLE_PLAY_PRODUCT_IDS }}' "$WORKFLOW"
+          grep -F 'GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}' "$WORKFLOW"
+          grep -F 'test -n "$GUARDIAN_PLAY_PRODUCT_IDS"' "$WORKFLOW"
+          grep -F 'test -n "$GOOGLE_PLAY_RTDN_AUDIENCE"' "$WORKFLOW"
+          grep -F 'validateGooglePlayConfig(process.env)' "$WORKFLOW"
+          echo "Production Play distribution cannot proceed with missing product IDs, service account, or RTDN identity."
+
       - name: Verify monotonic production version code policy
         shell: bash
         run: |
@@ -292,6 +304,12 @@ jobs:
       GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
       GUARDIAN_VERSION_NAME: ${{ vars.GUARDIAN_VERSION_NAME }}
       GUARDIAN_VERSION_CODE: ${{ vars.GUARDIAN_VERSION_CODE }}
+      GUARDIAN_PLAY_PRODUCT_IDS: ${{ vars.GOOGLE_PLAY_PRODUCT_IDS }}
+      GOOGLE_PLAY_PACKAGE_NAME: ${{ vars.GOOGLE_PLAY_PACKAGE_NAME || 'com.guardian.adblock' }}
+      GOOGLE_PLAY_PRODUCT_IDS: ${{ vars.GOOGLE_PLAY_PRODUCT_IDS }}
+      GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+      GOOGLE_PLAY_RTDN_AUDIENCE: ${{ vars.GOOGLE_PLAY_RTDN_AUDIENCE }}
+      GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT_EMAIL: ${{ vars.GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT_EMAIL }}
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -342,6 +360,18 @@ jobs:
           test -n "$GUARDIAN_MANIFEST_PUBLIC_KEY"
           test -n "$GUARDIAN_LICENSE_PUBLIC_KEY"
           test -n "$GUARDIAN_LICENSE_API_BASE_URL"
+          test -n "$GUARDIAN_PLAY_PRODUCT_IDS"
+          test -n "$GOOGLE_PLAY_PRODUCT_IDS"
+          test "$GUARDIAN_PLAY_PRODUCT_IDS" = "$GOOGLE_PLAY_PRODUCT_IDS"
+          test -n "$GOOGLE_PLAY_SERVICE_ACCOUNT_JSON"
+          test -n "$GOOGLE_PLAY_RTDN_AUDIENCE"
+          test -n "$GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT_EMAIL"
+          node --input-type=module - <<'NODE'
+          import { validateGooglePlayConfig } from './server/license-api/src/google-play-config.mjs';
+          const config = validateGooglePlayConfig(process.env);
+          if (!config) throw new Error('Google Play subscription configuration is not enabled.');
+          console.log(`Google Play subscription config valid for ${config.packageName} with ${config.productIds.split(',').length} product(s).`);
+          NODE
           [[ "$GUARDIAN_VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]
           [[ "$GUARDIAN_VERSION_CODE" =~ ^[1-9][0-9]*$ ]]
           if (( GUARDIAN_VERSION_CODE < 2000000 )); then
