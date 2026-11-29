@@ -66,6 +66,8 @@ internal object GuardianAdminSessionStore {
             KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
         ).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            // Administrator sessions must work on devices without biometrics.
+            .setUserAuthenticationRequired(false)
             .setRandomizedEncryptionRequired(true)
             .build())
         return generator.generateKey()
