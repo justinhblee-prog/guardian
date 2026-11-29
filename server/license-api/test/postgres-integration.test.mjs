@@ -309,7 +309,18 @@ if (!databaseUrl) {
   test('readiness endpoint requires a reachable database and valid RSA signer', async () => {
     const response = await fetch(`${baseUrl}/ready`);
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { ok: true, service: 'guardian-license-api', database: 'ready', signer: 'ready' });
+    const readiness = await response.json();
+    assert.equal(readiness.ok, true);
+    assert.equal(readiness.service, 'guardian-license-api');
+    assert.equal(readiness.database, 'ready');
+    assert.equal(readiness.signer, 'ready');
+    assert.equal(typeof readiness.signerProof?.payload, 'string');
+    assert.equal(typeof readiness.signerProof?.signature, 'string');
+    assert.equal(
+      verify('RSA-SHA256', Buffer.from(readiness.signerProof.payload, 'utf8'),
+        publicKey, Buffer.from(readiness.signerProof.signature, 'base64')),
+      true
+    );
   });
 
   after(async () => {
