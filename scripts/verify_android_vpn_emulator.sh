@@ -1534,6 +1534,7 @@ if grep -Fq 'content-desc="광고 차단이 되지 않아요 답변 펼치기"' 
 else
   # Main still exposes the legacy AlertDialog FAQ list. Exercise its answer
   # and dismiss the actual visible Android button instead of assuming "닫기".
+  # AlertDialog ListView children are non-clickable in UIAutomator; tap the exact row bounds.
   tap_text_row "광고 차단이 되지 않아요"
   sleep 1
   support_faq_answer_xml="$(dump_ui_hierarchy /sdcard/guardian-support-faq-answer.xml)"
