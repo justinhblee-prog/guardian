@@ -22,3 +22,6 @@ Required acceptance coverage:
 The previous acceptance run passed VPN startup, allowed DNS, built-in/custom DNS blocking, app-exclusion reconfiguration, in-place update recovery, and expanded PubMatic blocking. It failed because its stale Settings assertion expected the removed labels "PRO" and "지원". The current integration source uses "라이선스 및 프리미엄" and "고객 지원"; this branch deliberately inherits the current integration test suite and must not reintroduce the stale assertions.
 
 This PR is test-only. Do not merge it into main or publish a release from it.
+
+
+Latest base synchronization: the integration branch now includes the opt-in network-aware profile switch and VPN service callback. The acceptance run must be regenerated against the current integration tip before interpreting the automation assertion; an older synthetic merge may not contain the updated UI.
