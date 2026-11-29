@@ -47,6 +47,17 @@ class PremiumReportBuilderTest {
         assertTrue(report.contains("업스트림 연결과 비공개 DNS 설정을 점검하세요"))
     }
 
+    @Test fun reportIncludesTheSevenDayLocalDnsTrendWhenAvailable() {
+        val trend = "2026-11-29 · 질의 12 / 차단 3 / 전달 9 / 실패 0"
+        val report = PremiumReportBuilder.build(
+            PremiumReportSnapshot(12, 3, 9, 0, 1, 1, 1, true),
+            0L,
+            trend
+        )
+        assertTrue(report.contains("최근 일별 DNS 통계:"))
+        assertTrue(report.contains(trend))
+    }
+
     @Test fun activeProtectionWithoutObservedQueriesIsNotReportedAsHealthy() {
         val report = PremiumReportBuilder.build(PremiumReportSnapshot(0, 0, 0, 0, 0, 0, 0, true), 0L)
         assertTrue(report.contains("아직 관측된 DNS 질의가 없습니다"))
