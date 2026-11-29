@@ -58,7 +58,9 @@ jobs:
             '$generationRequestPath',
             '$validateArgs = @("-certreq","-rfc"',
             'Generated private key/password validation failed.',
-            'Owner private-key password validation failed. No GitHub secrets were changed.'
+            'Owner private-key password validation failed. No GitHub secrets were changed.',
+            'Remove-Item -LiteralPath $partialPath -Force',
+            'failed first-time generation can be retried safely.'
           )
           foreach ($needle in $required) {
             if (-not $script.Contains($needle)) {
