@@ -3009,3 +3009,27 @@ if [[ "$profile_refresh" -ne 1 ]]; then
   exit 1
 fi
 echo "Selected filter profile refresh passed while automatic filter updates remained disabled."
+
+
+echo "Verifying the opt-in Premium network profile automation switch."
+tap_exact_text "설정"
+sleep 1
+ensure_exact_text_visible "네트워크 상황별 자동 전환"
+tap_content_description "네트워크 상황별 자동 전환"
+sleep 1
+automation_prefs="$(read_prefs)"
+python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+values={node.get("name"):node.get("value") for node in root.findall(".//boolean")}
+if values.get("premium_profile_automation_enabled") != "true":
+    raise SystemExit("Premium network profile automation did not persist enabled state.")
+print("Premium network profile automation enabled state persisted.")' <<<"$automation_prefs"
+tap_content_description "네트워크 상황별 자동 전환"
+sleep 1
+automation_prefs="$(read_prefs)"
+python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+values={node.get("name"):node.get("value") for node in root.findall(".//boolean")}
+if values.get("premium_profile_automation_enabled") != "false":
+    raise SystemExit("Premium network profile automation did not persist disabled state.")
+print("Premium network profile automation disabled state persisted.")' <<<"$automation_prefs"
