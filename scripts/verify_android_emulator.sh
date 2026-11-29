@@ -54,25 +54,38 @@ wait_for_package_service
 # cache state on hosted emulators that refuse outbound TCP/853.
 adb_cmd shell settings put global private_dns_mode off
 adb_cmd shell settings delete global private_dns_specifier >/dev/null 2>&1 || true
+private_dns_mode="$(adb_cmd shell settings get global private_dns_mode | tr -d '\\r')"
+if [[ "$private_dns_mode" != "off" ]]; then
+  echo "Android Private DNS did not switch off before the first Guardian launch: $private_dns_mode"
+  exit 1
+fi
+echo "Android Private DNS is disabled before the first filter download."
 
 wait_for_network() {
   local host result
-  for host in adguardteam.github.io raw.githubusercontent.com cdn.jsdelivr.net; do
-    result=""
-    for attempt in $(seq 1 15); do
-      result="$(adb_cmd shell ping -c 1 -W 3 "$host" 2>&1 || true)"
-      if grep -Eq "PING ${host//./\\.} \\([^)]*\\)" <<<"$result"; then
-        echo "Emulator DNS resolved $host: $result"
-        break
-      fi
-      sleep 2
-    done
-    if ! grep -Eq "PING ${host//./\\.} \\([^)]*\\)" <<<"$result"; then
-      echo "Emulator DNS could not resolve required filter host: $host"
-      echo "$result"
-      adb_cmd shell dumpsys connectivity || true
-      adb_cmd shell getprop | grep -E 'net\\.dns|dhcp' || true
-      return 1
+  for attempt in $(seq 1 30); do
+    result="$(adb_cmd shell ping -c 1 -W 3 adguardteam.github.io 2>&1 || true)"
+    if grep -Eq 'PING adguardteam\\.github\\.io \\([^)]*\\)' <<<"$result"; then
+      echo "Emulator DNS resolves the primary filter host: $result"
+      break
+    fi
+    sleep 2
+  done
+  if ! grep -Eq 'PING adguardteam\\.github\\.io \\([^)]*\\)' <<<"$result"; then
+    echo "Emulator cannot resolve the primary filter host."
+    echo "$result"
+    adb_cmd shell dumpsys connectivity || true
+    adb_cmd shell getprop | grep -E 'net\\.dns|dhcp' || true
+    return 1
+  fi
+  # Redirect/CDN hosts are probed separately. Their absence disables only
+  # remote feed/profile acceptance; the bundled offline baseline remains testable.
+  for host in raw.githubusercontent.com cdn.jsdelivr.net; do
+    result="$(adb_cmd shell ping -c 1 -W 3 "$host" 2>&1 || true)"
+    if grep -Fq "PING $host (" <<<"$result"; then
+      echo "Optional filter CDN DNS resolved: $host"
+    else
+      echo "Optional filter CDN DNS unavailable: $host; bundled baseline tests remain enabled."
     fi
   done
 }
