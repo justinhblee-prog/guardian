@@ -57,7 +57,7 @@ class FilterUpdateWorker(
                         FilterListManager.KEY_SECURITY_LAST_ERROR,
                         SafeFailureSummary.codeFor(e)
                     )
-                    if (!forceRefresh && FilterUpdatePolicy.shouldDisableOptionalFilter(securityEnabled, securityCacheReady)) {
+                    if (FilterUpdatePolicy.shouldDisableOptionalFilter(securityEnabled, securityCacheReady, forceRefresh)) {
                         editor.putBoolean(FilterListManager.KEY_SECURITY_ENABLED, false)
                     }
                     editor.apply()
@@ -79,7 +79,7 @@ class FilterUpdateWorker(
                         FilterListManager.KEY_ANDROID_ADS_LAST_ERROR,
                         SafeFailureSummary.codeFor(e)
                     )
-                    if (!forceRefresh && FilterUpdatePolicy.shouldDisableOptionalFilter(androidAdsEnabled, androidAdsCacheReady)) {
+                    if (FilterUpdatePolicy.shouldDisableOptionalFilter(androidAdsEnabled, androidAdsCacheReady, forceRefresh)) {
                         editor.putBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false)
                     }
                     editor.apply()
@@ -125,8 +125,11 @@ class FilterUpdateWorker(
 /** Pure per-source refresh policy, also used to verify retry behavior. */
 internal object FilterUpdatePolicy {
     /** Disable an optional source only when its first download failed and no trusted cache exists. */
-    fun shouldDisableOptionalFilter(wasEnabled: Boolean, hadValidCache: Boolean): Boolean =
-        wasEnabled && !hadValidCache
+    fun shouldDisableOptionalFilter(
+        wasEnabled: Boolean,
+        hadValidCache: Boolean,
+        forceRefresh: Boolean = false
+    ): Boolean = !forceRefresh && wasEnabled && !hadValidCache
 
     /** Preserve the last failure until a due refresh actually succeeds. */
     fun shouldClearBaseError(updateWasDue: Boolean, updateSucceeded: Boolean): Boolean =
