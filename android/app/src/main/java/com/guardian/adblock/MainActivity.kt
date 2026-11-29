@@ -1882,7 +1882,9 @@ class MainActivity : Activity() {
             }.withTop(8))
         }
 
-        if (proActive) {
+        // Local report preview is available in DEBUG builds without granting PRO entitlement.
+        // Production FREE builds remain gated by the verified signed-license entitlement.
+        if (proActive || developmentPreview) {
             val reportPrefs = getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE)
             val reportBlocked = reportPrefs.getLong(GuardianVpnService.KEY_DNS_BLOCKED, 0L).coerceAtLeast(0L)
             val reportAds = reportPrefs.getLong(GuardianVpnService.KEY_DNS_AD_BLOCKED, 0L).coerceAtLeast(0L)
@@ -1934,6 +1936,9 @@ class MainActivity : Activity() {
             body.addView(card(panel, 16).apply {
                 setPadding(dp(15), dp(15), dp(15), dp(15))
                 addView(text("프리미엄 DNS 리포트", 15f, white, true))
+                if (!proActive) {
+                    addView(text("개발 미리보기 · 실제 PRO 권한은 부여되지 않습니다.", 10f, Color.rgb(238, 176, 82), true).withTop(4))
+                }
                 addView(text(
                     "이 기기에서 수집한 누적 DNS 통계를 기반으로 생성합니다. 방문 도메인과 사용자 규칙은 포함하지 않습니다.",
                     11f, muted, false
