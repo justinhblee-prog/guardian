@@ -34,3 +34,4 @@ This acceptance lane verifies an in-place upgrade from the last integrated devel
 The previous 0.7.64 build inherited the repository variable `GUARDIAN_LICENSE_API_BASE_URL`, which pointed at an obsolete Tailscale hostname. That hostname did not resolve in the emulator/CI environment. The corrected build pins the public HTTPS Neon Function origin in Android, update-version resolution, release validation and publishing workflows. A regression test now prevents the obsolete variable from overriding the Neon origin.
 
 The previous 0.7.64 artifact is retained only as the in-place upgrade predecessor; use 0.7.65-dev for testing the corrected Neon-connected build.
+The CI workflow now sets the Neon API origin explicitly instead of inheriting the stale Tailscale repository variable, and checks `/health` plus `/ready/updates` before building.
