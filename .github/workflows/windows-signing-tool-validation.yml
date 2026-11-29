@@ -98,6 +98,75 @@ jobs:
           if ($before -ne $after) { throw 'Existing owner key sentinel changed.' }
           if ((Get-ChildItem -Force $probe | Measure-Object).Count -ne 1) { throw 'Signing tool modified the existing key directory.' }
           Write-Host 'Existing signing key directory was preserved without overwrite.'
+      - name: Exercise owner key generation and DPAPI round-trip with disposable material
+        shell: pwsh
+        run: |
+          $work = Join-Path $env:RUNNER_TEMP 'guardian-owner-signing-integration'
+          $output = Join-Path $work 'secrets'
+          New-Item -ItemType Directory -Path $work -Force | Out-Null
+          $storePassword = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+          $keyPassword = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+          $script:guardianPasswordInputs = [System.Collections.Queue]::new()
+          $script:guardianPasswordInputs.Enqueue($storePassword)
+          $script:guardianPasswordInputs.Enqueue($keyPassword)
+          function Read-Host {
+            param([string]$Prompt, [switch]$AsSecureString)
+            if ($script:guardianPasswordInputs.Count -eq 0) { throw 'Unexpected signing password prompt.' }
+            $value = [string]$script:guardianPasswordInputs.Dequeue()
+            if ($AsSecureString) { return ConvertTo-SecureString -String $value -AsPlainText -Force }
+            return $value
+          }
+          function Unprotect-DpapiValue([string]$Value) {
+            $secure = ConvertTo-SecureString $Value
+            $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+            try { return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer) }
+            finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer) }
+          }
+          try {
+            $toolOutput = (& 'scripts/New-GuardianProductionSigningKey.ps1' -OutputDirectory $output 2>&1 | Out-String)
+            if ($toolOutput.Contains($storePassword) -or $toolOutput.Contains($keyPassword)) {
+              throw 'Owner signing key generation exposed a password in console output.'
+            }
+            $expectedFiles = @(
+              'guardian-release.jks',
+              'guardian-release-certificate.der',
+              'owner-protected-secrets.json',
+              'guardian-release-store-password.dpapi',
+              'guardian-release-key-password.dpapi'
+            ) | Sort-Object
+            $actualFiles = @(Get-ChildItem -File -Force $output | Select-Object -ExpandProperty Name | Sort-Object)
+            if (Compare-Object $expectedFiles $actualFiles) { throw 'Owner signing tool did not create exactly the expected protected key files.' }
+
+            $metadata = Get-Content -Raw (Join-Path $output 'owner-protected-secrets.json') | ConvertFrom-Json
+            if ($metadata.alias -ne 'guardian-release') { throw 'Owner signing tool stored an unexpected key alias.' }
+            if ((Unprotect-DpapiValue $metadata.storePassword) -ne $storePassword) { throw 'Stored keystore password did not survive the DPAPI round-trip.' }
+            if ((Unprotect-DpapiValue $metadata.keyPassword) -ne $keyPassword) { throw 'Stored private-key password did not survive the DPAPI round-trip.' }
+            if ((Unprotect-DpapiValue (Get-Content -Raw (Join-Path $output 'guardian-release-store-password.dpapi'))) -ne $storePassword) {
+              throw 'Standalone keystore DPAPI file did not survive the round-trip.'
+            }
+            if ((Unprotect-DpapiValue (Get-Content -Raw (Join-Path $output 'guardian-release-key-password.dpapi'))) -ne $keyPassword) {
+              throw 'Standalone private-key DPAPI file did not survive the round-trip.'
+            }
+
+            $env:GUARDIAN_TEST_STORE_PASSWORD = $storePassword
+            $env:GUARDIAN_TEST_KEY_PASSWORD = $keyPassword
+            $store = Join-Path $output 'guardian-release.jks'
+            $certificate = Join-Path $output 'guardian-release-certificate.der'
+            $csr = Join-Path $work 'owner-key-validation.csr'
+            & keytool -list -keystore $store -storetype JKS -storepass:env GUARDIAN_TEST_STORE_PASSWORD -alias guardian-release *> $null
+            if ($LASTEXITCODE -ne 0) { throw 'Generated owner keystore could not be opened with its stored password and alias.' }
+            & keytool -certreq -rfc -keystore $store -storetype JKS -storepass:env GUARDIAN_TEST_STORE_PASSWORD -keypass:env GUARDIAN_TEST_KEY_PASSWORD -alias guardian-release -file $csr *> $null
+            if ($LASTEXITCODE -ne 0 -or -not (Test-Path $csr)) { throw 'Generated owner private-key password did not unlock the signing key.' }
+            $certificateInfo = (& keytool -printcert -file $certificate 2>&1 | Out-String)
+            if ($certificateInfo -notmatch '(?m)^\s*SHA256:') { throw 'Generated public certificate did not expose its SHA-256 fingerprint.' }
+            Write-Host 'Owner key generation, alias, private-key validation, and current-user DPAPI round-trips passed with disposable CI-only material.'
+          } finally {
+            Remove-Item Env:GUARDIAN_TEST_STORE_PASSWORD,Env:GUARDIAN_TEST_KEY_PASSWORD -ErrorAction SilentlyContinue
+            Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
+            $script:guardianPasswordInputs = $null
+            $storePassword = $null
+            $keyPassword = $null
+          }
       - name: Exercise JKS and private-key password validation with disposable test key
         shell: pwsh
         env:
