@@ -24,6 +24,23 @@ class PremiumProfileAutomationTest {
         assertNull(PremiumProfileAutomationPolicy.decisionForNetwork(null))
     }
 
+    @Test fun disabledAutomationNeverChangesTheSelectedProfile() {
+        assertNull(PremiumProfileAutomationPolicy.decisionForNetwork(automationEnabled = false, isMetered = true))
+        assertNull(PremiumProfileAutomationPolicy.decisionForNetwork(automationEnabled = false, isMetered = false))
+    }
+
+    @Test fun enabledAutomationUsesTheCurrentNetworkClassification() {
+        assertEquals(
+            PremiumSecurityProfile.LIGHT,
+            PremiumProfileAutomationPolicy.decisionForNetwork(automationEnabled = true, isMetered = true)?.profile
+        )
+        assertEquals(
+            PremiumSecurityProfile.BALANCED,
+            PremiumProfileAutomationPolicy.decisionForNetwork(automationEnabled = true, isMetered = false)?.profile
+        )
+    }
+
+
     @Test fun repeatedNetworkEventsForTheSameTargetKeepAnInFlightRefresh() {
         assertFalse(
             PremiumProfileAutomationPolicy.shouldReplaceRefreshWork(
