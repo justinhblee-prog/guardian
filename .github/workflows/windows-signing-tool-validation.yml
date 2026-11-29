@@ -14,6 +14,11 @@ jobs:
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
+      - name: Set up JDK for isolated keytool validation
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
       - name: Parse PowerShell script
         shell: pwsh
         run: |
@@ -91,3 +96,23 @@ jobs:
           if ($before -ne $after) { throw 'Existing owner key sentinel changed.' }
           if ((Get-ChildItem -Force $probe | Measure-Object).Count -ne 1) { throw 'Signing tool modified the existing key directory.' }
           Write-Host 'Existing signing key directory was preserved without overwrite.'
+      - name: Exercise JKS and private-key password validation with disposable test key
+        shell: pwsh
+        env:
+          GUARDIAN_TEST_STORE_PASSWORD: 'ci-only-store-password-0123456789'
+          GUARDIAN_TEST_KEY_PASSWORD: 'ci-only-private-key-password-987654'
+        run: |
+          $work = Join-Path $env:RUNNER_TEMP 'guardian-signing-keytool-smoke'
+          New-Item -ItemType Directory -Path $work -Force | Out-Null
+          $store = Join-Path $work 'disposable-validation.jks'
+          $csr = Join-Path $work 'disposable-validation.csr'
+          try {
+            & keytool -genkeypair -noprompt -keystore $store -storetype JKS -storepass:env GUARDIAN_TEST_STORE_PASSWORD -keypass:env GUARDIAN_TEST_KEY_PASSWORD -alias guardian-release -keyalg RSA -keysize 3072 -sigalg SHA256withRSA -validity 2 -dname 'CN=Guardian CI Disposable, O=Guardian, C=KR'
+            if ($LASTEXITCODE -ne 0 -or -not (Test-Path $store)) { throw 'Disposable JKS generation failed.' }
+            & keytool -certreq -rfc -keystore $store -storetype JKS -storepass:env GUARDIAN_TEST_STORE_PASSWORD -keypass:env GUARDIAN_TEST_KEY_PASSWORD -alias guardian-release -file $csr
+            if ($LASTEXITCODE -ne 0 -or -not (Test-Path $csr)) { throw 'Disposable private-key password/CSR validation failed.' }
+            Write-Host 'JKS creation and private-key password validation passed with disposable CI-only material.'
+          } finally {
+            Remove-Item Env:GUARDIAN_TEST_STORE_PASSWORD,Env:GUARDIAN_TEST_KEY_PASSWORD -ErrorAction SilentlyContinue
+            Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
+          }
