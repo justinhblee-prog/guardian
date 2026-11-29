@@ -130,7 +130,7 @@ async function applyProductionMigrations(values) {
     values.NEON_API_KEY
   );
   const connectionString = connectionInfo?.uri;
-  if (typeof connectionString !== 'string' || !/^postgres(?:ql)?:\\/\\//.test(connectionString) || /-pooler\\./i.test(new URL(connectionString).hostname)) {
+  if (typeof connectionString !== 'string' || !/^postgres(?:ql)?:\/\//.test(connectionString) || /-pooler\./i.test(new URL(connectionString).hostname)) {
     throw new Error('Neon did not return a valid direct PostgreSQL connection URI.');
   }
 
