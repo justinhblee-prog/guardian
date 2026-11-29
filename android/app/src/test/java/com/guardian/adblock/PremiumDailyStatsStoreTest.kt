@@ -42,6 +42,28 @@ class PremiumDailyStatsStoreTest {
         assertTrue(!trend.contains("2026-11-26"))
     }
 
+    @Test fun countersSaturateInsteadOfOverflowing() {
+        val max = Long.MAX_VALUE
+        val current = PremiumDailyDnsStats(max, max, max, max, max, max, max)
+        assertEquals(current, PremiumDailyStatsStore.record(current, true, false, "AD"))
+    }
+
+    @Test fun recentTrendRejectsImpossibleCalendarDates() {
+        val data = mapOf(
+            "20261128" to PremiumDailyDnsStats(1, 1, 0, 0),
+            "20260230" to PremiumDailyDnsStats(999, 999, 0, 0),
+            "20261301" to PremiumDailyDnsStats(999, 999, 0, 0),
+            "20260229" to PremiumDailyDnsStats(2, 1, 1, 0),
+            "00000000" to PremiumDailyDnsStats(999, 999, 0, 0)
+        )
+        val trend = PremiumDailyStatsStore.recentTrend(data)
+        assertTrue(trend.contains("2026-11-28"))
+        assertTrue(trend.contains("2026-02-29"))
+        assertTrue(!trend.contains("2026-02-30"))
+        assertTrue(!trend.contains("2026-13-01"))
+        assertTrue(!trend.contains("0000-00-00"))
+    }
+
     @Test fun emptyTrendHasAnExplicitNoDataMessage() {
         assertTrue(PremiumDailyStatsStore.recentTrend(emptyMap()).contains("아직 없습니다"))
     }
