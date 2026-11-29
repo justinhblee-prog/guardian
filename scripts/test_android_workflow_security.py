@@ -90,7 +90,12 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
     def test_private_update_publisher_has_no_github_release_write_permission(self):
         publish = job_block("publish-development-release")
         self.assertIn("needs: build-apk", publish)
-        self.assertIn("if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')", publish)
+        self.assertIn("github.ref == 'refs/heads/main'", publish)
+        self.assertIn("github.ref == 'refs/heads/feat/guardian-lifetime-license-admin-app-20261130'", publish)
+        self.assertIn("github.event_name == 'push'", publish)
+        self.assertIn("inputs.channel == 'dev'", publish)
+        self.assertIn("branches: [main, feat/guardian-lifetime-license-admin-app-20261130]", WORKFLOW)
+        self.assertIn("github.event.pull_request.number != 362", job_block("build-apk"))
         self.assertIn("contents: read", publish)
         self.assertNotIn("contents: write", publish)
         self.assertIn("actions/download-artifact@v4", publish)
