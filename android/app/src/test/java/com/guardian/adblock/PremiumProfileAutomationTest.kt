@@ -1,6 +1,7 @@
 package com.guardian.adblock
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -21,6 +22,36 @@ class PremiumProfileAutomationTest {
 
     @Test fun unknownNetworkNeverChangesTheSelectedProfile() {
         assertNull(PremiumProfileAutomationPolicy.decisionForNetwork(null))
+    }
+
+    @Test fun repeatedNetworkEventsForTheSameTargetKeepAnInFlightRefresh() {
+        assertFalse(
+            PremiumProfileAutomationPolicy.shouldReplaceRefreshWork(
+                currentProfileKey = "1hosts_lite",
+                targetProfileKey = "1hosts_lite",
+                baselineEnabled = true
+            )
+        )
+    }
+
+    @Test fun aChangedTargetReplacesARefreshForThePreviousProfile() {
+        assertTrue(
+            PremiumProfileAutomationPolicy.shouldReplaceRefreshWork(
+                currentProfileKey = "1hosts_lite",
+                targetProfileKey = "adguard",
+                baselineEnabled = true
+            )
+        )
+    }
+
+    @Test fun aMatchingProfileStillReappliesDisabledBaselineFilters() {
+        assertTrue(
+            PremiumProfileAutomationPolicy.shouldReplaceRefreshWork(
+                currentProfileKey = "adguard",
+                targetProfileKey = "adguard",
+                baselineEnabled = false
+            )
+        )
     }
 
     @Test fun everyAutomaticDecisionPreservesBaselineSecurityFilters() {
