@@ -32,6 +32,16 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("contents: read", match.group("body"))
         self.assertNotIn("contents: write", match.group("body"))
 
+    def test_owner_upgrade_baseline_is_scoped_to_the_acceptance_pr(self):
+        build = job_block("build-apk")
+        self.assertIn("actions: read", build)
+        self.assertIn("if: github.event.pull_request.number == 344", build)
+        self.assertIn("PREVIOUS_RUN_ID=46231932150", build)
+        self.assertIn("versionCode 76", build)
+        self.assertIn("0.7.63-dev", build)
+        self.assertIn("if: github.event.pull_request.number != 344", build)
+        self.assertIn("Download and verify the latest published development APK", build)
+
     def test_android_build_job_cannot_publish_releases(self):
         build = job_block("build-apk")
         self.assertNotIn("contents: write", build)
