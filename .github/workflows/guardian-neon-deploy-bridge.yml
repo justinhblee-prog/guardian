@@ -1,4 +1,4 @@
-name: Guardian Neon Deploy Bridge
+name: Guardian Neon Function Bundle Validation (No Deployment)
 
 on:
   pull_request:
@@ -8,7 +8,7 @@ permissions:
   contents: read
 
 jobs:
-  deploy:
+  validate:
     if: github.event.pull_request.number == 345
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -17,12 +17,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-          cache: npm
-          cache-dependency-path: server/license-api/package-lock.json
       - name: Install and test
         working-directory: server/license-api
         run: |
-          npm ci
+          npm install --no-audit --no-fund --ignore-scripts
           npm test
       - name: Bundle
         working-directory: server/license-api
@@ -39,14 +37,10 @@ jobs:
           node --check "$bundle/dist/index.mjs"
           (cd "$bundle/dist" && zip -q "$RUNNER_TEMP/guardianapi.zip" index.mjs)
           unzip -t "$RUNNER_TEMP/guardianapi.zip"
-      - name: Deploy and verify
-        env:
-          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
-          NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
-          NEON_BRANCH_ID: ${{ vars.NEON_BRANCH_ID }}
-          GUARDIAN_ADMIN_TOKEN: ${{ secrets.GUARDIAN_ADMIN_TOKEN }}
-          GUARDIAN_LICENSE_LOOKUP_SECRET: ${{ secrets.GUARDIAN_LICENSE_LOOKUP_SECRET }}
-          GUARDIAN_LICENSE_PRIVATE_KEY: ${{ secrets.GUARDIAN_LICENSE_PRIVATE_KEY }}
-          GUARDIAN_LICENSE_PUBLIC_KEY: ${{ vars.GUARDIAN_LICENSE_PUBLIC_KEY }}
-          GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
-        run: node server/license-api/scripts/deploy-neon-function.mjs "$RUNNER_TEMP/guardianapi.zip"
+      - name: Upload validated Neon Function bundle (no deployment)
+        uses: actions/upload-artifact@v4
+        with:
+          name: guardian-neon-function-bundle-validation
+          path: ${{ runner.temp }}/guardianapi.zip
+          if-no-files-found: error
+          retention-days: 3
