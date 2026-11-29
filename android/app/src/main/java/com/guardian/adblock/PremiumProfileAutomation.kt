@@ -48,7 +48,13 @@ internal object PremiumProfileAutomationManager {
         val networkClass = if (isMetered == true) "metered" else "unmetered"
         val baselineEnabled = prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false) &&
             prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, true)
-        if (current.key == decision.profile.filterProfileKey && baselineEnabled) {
+        val cachesReady = runCatching {
+            FilterListManager.hasCachedList(appContext) &&
+                FilterListManager.cachedProfile(appContext).key == decision.profile.filterProfileKey &&
+                FilterListManager.hasCachedSecurityList(appContext) &&
+                FilterListManager.hasCachedAndroidAdsList(appContext)
+        }.getOrDefault(false)
+        if (current.key == decision.profile.filterProfileKey && baselineEnabled && cachesReady) {
             if (prefs.getString(KEY_LAST_NETWORK_CLASS, null) != networkClass) {
                 prefs.edit().putString(KEY_LAST_NETWORK_CLASS, networkClass).apply()
             }
@@ -62,13 +68,6 @@ internal object PremiumProfileAutomationManager {
             .putString(KEY_LAST_NETWORK_CLASS, if (isMetered == true) "metered" else "unmetered")
             .commit()
         if (!saved) return false
-
-        val cachesReady = runCatching {
-            FilterListManager.hasCachedList(appContext) &&
-                FilterListManager.cachedProfile(appContext).key == decision.profile.filterProfileKey &&
-                FilterListManager.hasCachedSecurityList(appContext) &&
-                FilterListManager.hasCachedAndroidAdsList(appContext)
-        }.getOrDefault(false)
 
         if (cachesReady) {
             if (GuardianVpnService.isTunnelActive()) {
