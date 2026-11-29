@@ -12,6 +12,8 @@ import java.net.URL
  * Admin-only API client. The bearer credential is supplied at runtime and is
  * never compiled into BuildConfig or shipped as an application constant.
  */
+internal class GuardianAdminApiException(val statusCode: Int, message: String) : IOException(message)
+
 internal object GuardianAdminApiClient {
     private const val CONNECT_TIMEOUT_MS = 10_000
     private const val READ_TIMEOUT_MS = 15_000
@@ -101,7 +103,7 @@ internal object GuardianAdminApiClient {
             }
             if (status !in 200..299) {
                 val message = response.optString("error").ifBlank { "관리자 요청 실패 (HTTP $status)" }
-                throw LicenseApiException(status, message)
+                throw GuardianAdminApiException(status, message)
             }
             return response
         } finally {
