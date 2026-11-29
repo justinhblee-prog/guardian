@@ -193,7 +193,7 @@ jobs:
           signature = proof.get("signature")
           if not isinstance(payload, str) or not isinstance(signature, str):
               raise SystemExit("Live Guardian signer proof is malformed.")
-          parts = payload.split("\\n")
+          parts = payload.split("\n")
           if len(parts) != 3 or parts[0] != "guardian-license-signer-proof-v1" or not parts[1].startswith("issuedAt=") or not parts[2].startswith("nonce="):
               raise SystemExit("Live Guardian signer proof payload format is invalid.")
           issued_at = int(parts[1].removeprefix("issuedAt="))
@@ -210,7 +210,7 @@ jobs:
           payload_path.write_text(payload, encoding="utf-8")
           subprocess.run(["openssl", "pkey", "-pubin", "-inform", "DER", "-in", str(public_der_path), "-out", str(public_pem_path)], check=True, capture_output=True)
           key_info = subprocess.run(["openssl", "pkey", "-pubin", "-in", str(public_pem_path), "-text", "-noout"], check=True, capture_output=True, text=True).stdout
-          modulus = re.search(r"Public-Key: \\((\\d+) bit\\)", key_info)
+          modulus = re.search(r"Public-Key: \((\d+) bit\)", key_info)
           if not modulus or int(modulus.group(1)) < 2048:
               raise SystemExit("Live Guardian signer public key is not RSA-2048 or stronger.")
           verified = subprocess.run(["openssl", "dgst", "-sha256", "-verify", str(public_pem_path), "-signature", str(signature_path), str(payload_path)], check=True, capture_output=True, text=True)
