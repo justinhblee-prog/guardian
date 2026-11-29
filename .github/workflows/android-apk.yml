@@ -207,7 +207,7 @@ jobs:
       - name: Download and verify the last APK delivered to the owner
         shell: bash
         env:
-          GH_TOKEN: \${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           # The last APK actually delivered and verified for the owner is the
