@@ -17,6 +17,15 @@ def job_block(name: str) -> str:
 
 
 class AndroidWorkflowPermissionTests(unittest.TestCase):
+    def test_standalone_dns_core_smoke_compiles_ipv6_extension_parser_dependency(self):
+        smoke = (ROOT / "VERIFY_ANDROID_CORE.sh").read_text(encoding="utf-8")
+        ipv6_udp = (ROOT / "android/app/src/main/java/com/guardian/adblock/Ipv6Udp.kt").read_text(encoding="utf-8")
+        self.assertIn("Ipv6ExtensionHeaderParser", ipv6_udp)
+        self.assertIn('"$ROOT/android/app/src/main/java/com/guardian/adblock/DnsTcpPacket.kt"', smoke)
+        self.assertLess(
+            smoke.index('"$ROOT/android/app/src/main/java/com/guardian/adblock/DnsTcpPacket.kt"'),
+            smoke.index('"$ROOT/android/app/src/main/java/com/guardian/adblock/Ipv6Udp.kt"'),
+        )
     def test_workflow_default_token_is_read_only(self):
         match = re.search(r"(?m)^permissions:\n(?P<body>(?:^  [^\n]*\n)+)", WORKFLOW)
         self.assertIsNotNone(match, "top-level permissions must be explicit")
