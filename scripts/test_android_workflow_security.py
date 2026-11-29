@@ -90,6 +90,7 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
     def test_private_update_publisher_has_no_github_release_write_permission(self):
         publish = job_block("publish-development-release")
         self.assertIn("needs: build-apk", publish)
+        self.assertIn("needs.build-apk.outputs.private_version_ready == 'true'", publish)
         self.assertIn("github.ref == 'refs/heads/main'", publish)
         self.assertIn("github.ref == 'refs/heads/feat/guardian-lifetime-license-admin-app-20261130'", publish)
         self.assertIn("github.event_name == 'push'", publish)
@@ -110,6 +111,7 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         build = job_block("build-apk")
         self.assertIn("update_api_ready: ${{ steps.update_api.outputs.ready }}", build)
         self.assertIn("signer_ready: ${{ steps.live_signer.outputs.ready }}", build)
+        self.assertIn("private_version_ready: ${{ steps.dev_version.outputs.private_version_ready }}", build)
         update_start = build.index("- name: Verify public Neon update API readiness")
         signer_start = build.index("- name: Verify live PRO license signer readiness", update_start)
         update_check = build[update_start:signer_start]
@@ -123,6 +125,21 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         publish = job_block("publish-development-release")
         self.assertIn("needs.build-apk.outputs.update_api_ready == 'true'", publish)
         self.assertIn("needs.build-apk.outputs.signer_ready == 'true'", publish)
+
+
+    def test_feature_branch_private_version_uses_server_manifest_and_monotonic_baseline(self):
+        build = job_block("build-apk")
+        resolver_start = build.index("- name: Resolve the next private update channel version")
+        readiness_start = build.index("- name: Verify public Neon update API readiness", resolver_start)
+        resolver = build[resolver_start:readiness_start]
+        self.assertIn("refs/heads/feat/guardian-lifetime-license-admin-app-20261130", resolver)
+        self.assertIn("secrets.GUARDIAN_ADMIN_TOKEN", resolver)
+        self.assertIn("/v1/admin/updates", resolver)
+        self.assertIn("resolve_guardian_private_update_version.py", resolver)
+        self.assertIn('BASELINE_VERSION="0.7.66-dev"', resolver)
+        self.assertIn("BASELINE_CODE=79", resolver)
+        self.assertIn('echo "private_version_ready=true" >> "$GITHUB_OUTPUT"', resolver)
+        self.assertIn('echo "private_version_ready=false" >> "$GITHUB_OUTPUT"', resolver)
 
     def test_license_admin_and_private_updates_share_one_keystore_credential(self):
         admin_store = (ROOT / "android/app/src/main/java/com/guardian/adblock/GuardianAdminSessionStore.kt").read_text(encoding="utf-8")
