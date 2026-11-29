@@ -89,9 +89,6 @@ class SafeFailureSummaryTest {
         assertFalse(SafeFailureSummary.describe(GuardianAdminApiException(401, "secret token rejected")).contains("secret"))
     }
 
-}
-
-
 @Test fun licenseActivationFailuresExposeSpecificSafeCauses() {
     assertEquals(
         "운영 서버에 라이선스 서명 증명 설정이 없습니다",
@@ -109,4 +106,6 @@ class SafeFailureSummaryTest {
         "운영 라이선스 서버 내부 오류(HTTP 5xx)",
         SafeFailureSummary.describe(LicenseApiException(503, "private details"))
     )
+}
+
 }
