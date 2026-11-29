@@ -125,6 +125,12 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         publish = job_block("publish-development-release")
         self.assertIn("needs.build-apk.outputs.update_api_ready == 'true'", publish)
         self.assertIn("needs.build-apk.outputs.signer_ready == 'true'", publish)
+        report_start = build.index("- name: Write final runtime verification result")
+        report = build[report_start:build.index("- name: Upload final verification report", report_start)]
+        self.assertIn("UPDATE_API_OUTCOME", report)
+        self.assertIn("LIVE_SIGNER_OUTCOME", report)
+        self.assertIn("PRIVATE_VERSION_READY", report)
+        self.assertIn("비공개 개발 채널 자동 발행 가능 여부", report)
 
 
     def test_feature_branch_private_version_uses_server_manifest_and_monotonic_baseline(self):
