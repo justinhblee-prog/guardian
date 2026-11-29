@@ -178,6 +178,15 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("LinearLayout.LayoutParams(0, -2, 1f)", profile_row)
 
 
+    def test_pro_status_does_not_mislabel_short_lived_token_as_license_expiry(self):
+        activity = (ROOT / "android/app/src/main/java/com/guardian/adblock/MainActivity.kt").read_text(encoding="utf-8")
+        scheduler = (ROOT / "android/app/src/main/java/com/guardian/adblock/LicenseRefreshScheduler.kt").read_text(encoding="utf-8")
+        self.assertIn("실제 라이선스 만료·영구 여부는 서버에서 관리됩니다.", activity)
+        self.assertIn("기기 서명 토큰은 24시간 유효", activity)
+        self.assertIn("REFRESH_INTERVAL_HOURS = 12L", scheduler)
+        self.assertNotIn('text("라이선스 유효 기간 · $expiry 까지"', activity)
+
+
     def test_android_authentication_does_not_require_fingerprint_or_samsung_services(self):
         gradle = (ROOT / "android/app/build.gradle.kts").read_text(encoding="utf-8")
         admin_store = (ROOT / "android/app/src/main/java/com/guardian/adblock/GuardianAdminSessionStore.kt").read_text(encoding="utf-8")
