@@ -65,4 +65,20 @@ class SafeFailureSummaryTest {
     @Test fun unknownLegacyOrArbitraryCodeIsGeneric() {
         assertEquals("원인을 안전하게 분류할 수 없는 오류", SafeFailureSummary.describeCode("https://token.invalid/key"))
     }
+    @Test fun classifiesLicenseTokenFailuresWithoutExposingInternalMessages() {
+        val cases = mapOf(
+            "LICENSE_TOKEN_SIGNATURE_INVALID" to "라이선스 서버 서명 검증 실패",
+            "LICENSE_TOKEN_DEVICE_MISMATCH" to "이 기기에 발급된 라이선스가 아닙니다",
+            "LICENSE_TOKEN_TIME_INVALID" to "기기 시간 또는 라이선스 유효 기간 확인 필요",
+            "LICENSE_TOKEN_KEY_INVALID" to "앱에 포함된 라이선스 검증 키 오류",
+            "LICENSE_TOKEN_PAYLOAD_INVALID" to "라이선스 서버 응답의 필수 정보가 올바르지 않습니다"
+        )
+        cases.forEach { (code, description) ->
+            val error = LicenseTokenVerificationException(code, IllegalArgumentException("private token and key"))
+            assertEquals(code, SafeFailureSummary.codeFor(error))
+            assertEquals(description, SafeFailureSummary.describe(error))
+            assertFalse(SafeFailureSummary.describe(error).contains("private"))
+        }
+    }
+
 }
