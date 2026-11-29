@@ -376,7 +376,7 @@ ensure_exact_text_visible() {
     echo "Could not determine a usable emulator display size: $size"
     return 1
   fi
-  center_x=$((width / 2))
+  center_x=$((width * 9 / 10))
   start_y=$((height * 4 / 5))
   end_y=$((height / 5))
   for attempt in $(seq 1 10); do
@@ -398,7 +398,17 @@ raise SystemExit(0 if any(n.attrib.get("text","").strip()==sys.argv[1]
 }
 
 reset_premium_page_to_top() {
-  local xml direction attempt
+  local xml direction attempt size width height center_x start_y end_y
+  size="$(adb_cmd shell wm size | awk -F': ' '/Physical size/ {print $2; exit}')"
+  width="${size%x*}"
+  height="${size#*x}"
+  if [[ -z "$width" || -z "$height" || "$width" == "$height" ]]; then
+    echo "Could not determine a usable emulator display size for the Premium scroll reset: $size"
+    return 1
+  fi
+  center_x=$((width * 9 / 10))
+  start_y=$((height / 6))
+  end_y=$((height * 5 / 6))
   for direction in down up; do
     for attempt in $(seq 1 12); do
       xml="$(dump_ui_hierarchy /sdcard/guardian-premium-top.xml)"
@@ -418,9 +428,9 @@ raise SystemExit(1)' <<<"$xml"; then
         return 0
       fi
       if [[ "$direction" == "down" ]]; then
-        adb_cmd shell input swipe 540 300 540 1600 350
+        adb_cmd shell input swipe "$center_x" "$start_y" "$center_x" "$end_y" 350
       else
-        adb_cmd shell input swipe 540 1600 540 300 350
+        adb_cmd shell input swipe "$center_x" "$end_y" "$center_x" "$start_y" 350
       fi
       sleep 0.2
     done
@@ -612,8 +622,7 @@ if [[ "$premium_features_visible" -ne 1 ]]; then
   echo "$premium_features_xml"
   exit 1
 fi
-echo "Premium menu, entitlement status, activation-field focus, and feature status passed."
-
+echo "Legacy Premium menu, entitlement status, activation-field focus, and feature status passed."
 echo "Waiting for all enabled filter lists to be downloaded and cached."
 # This CI scenario explicitly enables the optional security filter before
 # first launch; require its cache and parsed rule count rather than treating it
@@ -1561,6 +1570,9 @@ fi
 echo "Verifying candidate-only Premium 7-day DNS trend after the in-place upgrade."
 open_license_premium_menu
 sleep 1
+# Restore the visible license header before resolving the activation accordion;
+# its accessibility node may otherwise exist only as an off-screen child.
+reset_premium_page_to_top
 # The previous license-focus assertion may leave the activation accordion expanded.
 # Collapse it only when needed; the persisted state may already be collapsed.
 collapse_premium_activation_accordion
@@ -1591,6 +1603,22 @@ if [[ "$premium_candidate_visible" -ne 1 ]]; then
   exit 1
 fi
 echo "Candidate Premium 7-day DNS trend and non-entitlement debug preview passed."
+
+# Google Play subscription-management UI is candidate-only. The predecessor
+# APK intentionally has no BillingClient screen, so verify this control only
+# after the in-place upgrade has confirmed the current candidate version.
+open_license_premium_menu
+collapse_premium_activation_accordion
+reset_premium_page_to_top
+ensure_exact_text_visible "Google Play 구독 관리"
+manage_subscription_xml="$(dump_ui_hierarchy /sdcard/guardian-google-play-manage.xml)"
+python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+if not any(node.attrib.get("content-desc")=="Google Play 구독 관리 열기"
+           and node.attrib.get("visible-to-user","true")=="true"
+           for node in root.iter("node")):
+    raise SystemExit("Upgraded Premium screen is missing its accessible Google Play subscription-management action.")' <<<"$manage_subscription_xml"
+echo "Upgraded candidate Google Play subscription-management action passed."
 
 # Network automation is candidate-only; run it after replacing the predecessor APK.
 run_premium_network_profile_e2e

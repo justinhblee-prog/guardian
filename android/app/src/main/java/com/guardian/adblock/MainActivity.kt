@@ -98,6 +98,7 @@ class MainActivity : Activity() {
     private var contentScrollView: ScrollView? = null
     private var focusLicenseActivationOnBuild = false
     private var licenseKeyInput: EditText? = null
+    private var googlePlayBillingManager: GooglePlayBillingManager? = null
     private val filterUpdateRunning = AtomicBoolean(false)
     private val startupFilterCheckStarted = AtomicBoolean(false)
     private val protectionCheckRunning = AtomicBoolean(false)
@@ -448,6 +449,12 @@ class MainActivity : Activity() {
                 refreshStatus()
             }
         }
+        if (currentTab == "settings" &&
+            getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE)
+                .getString("settings_selected_section_v1", "general") == "premium"
+        ) {
+            getGooglePlayBillingManager()?.restorePurchases(silentIfEmpty = true)
+        }
         restoreProtectionAfterUpdateIfNeeded()
     }
 
@@ -511,6 +518,12 @@ class MainActivity : Activity() {
                 .putString(GuardianVpnService.KEY_STATUS, "업데이트 후 VPN 자동 복구 요청에 실패했습니다. 다시 시도합니다.")
                 .commit()
         }
+    }
+
+    override fun onDestroy() {
+        googlePlayBillingManager?.close()
+        googlePlayBillingManager = null
+        super.onDestroy()
     }
 
     override fun onStop() {
@@ -1821,6 +1834,7 @@ class MainActivity : Activity() {
             buildLicenseActivation(activationPanel, embedded = true)
         }
         body.addView(activationPanel, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        buildGooglePlaySubscriptionCard(body, apiReady)
 
         body.addView(text("멤버십 상태", 18f, white, true).withTop(22))
         body.addView(infoRow(
@@ -2238,6 +2252,115 @@ class MainActivity : Activity() {
                     .show()
             }
             .show()
+    }
+
+
+    private fun configuredPlayProductIds(): List<String> =
+        parseGuardianPlayProductIds(BuildConfig.PLAY_SUBSCRIPTION_PRODUCT_IDS)
+
+    private fun getGooglePlayBillingManager(): GooglePlayBillingManager? {
+        val productIds = try {
+            configuredPlayProductIds()
+        } catch (error: IllegalArgumentException) {
+            Toast.makeText(this, error.message ?: "Google Play 상품 설정을 확인하세요.", Toast.LENGTH_LONG).show()
+            return null
+        }
+        if (productIds.isEmpty()) return null
+        googlePlayBillingManager?.let { return it }
+        return GooglePlayBillingManager(this, productIds) { outcome ->
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                Toast.makeText(this, outcome.message, Toast.LENGTH_LONG).show()
+                if (outcome.success) showTab("settings")
+            }
+        }.also { googlePlayBillingManager = it }
+    }
+
+    private fun buildGooglePlaySubscriptionCard(body: LinearLayout, apiReady: Boolean) {
+        val productIds = runCatching { configuredPlayProductIds() }.getOrElse { emptyList() }
+        body.addView(card(panel, 16).apply {
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+            addView(text("Google Play PRO 구독", 16f, white, true))
+            addView(text(
+                "Google Play 결제 후 Guardian 서버가 구매를 직접 확인하고 이 기기에 서명된 PRO 권한을 발급합니다.",
+                11f, muted, false
+            ).withTop(5))
+            when {
+                !apiReady -> addView(text(
+                    "운영 라이선스 API 주소와 검증 공개키를 설정한 뒤 구독을 사용할 수 있습니다.",
+                    11f, Color.rgb(238, 176, 82), true
+                ).withTop(10))
+                productIds.isEmpty() -> addView(text(
+                    "Google Play 구독 상품 ID가 아직 빌드 설정에 등록되지 않았습니다. 상품 ID를 등록하면 구매 및 복원 기능이 활성화됩니다.",
+                    11f, Color.rgb(238, 176, 82), true
+                ).withTop(10))
+                else -> {
+                    val productsContainer = LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.VERTICAL
+                    }
+                    val productStatus = text("Google Play 상품 정보를 확인하고 있습니다.", 11f, muted, false).withTop(10) as TextView
+                    addView(productStatus)
+                    addView(productsContainer, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+                    addView(Button(this@MainActivity).apply {
+                        text = "구매 복원"
+                        isAllCaps = false
+                        setTextColor(white)
+                        background = shape(panel2, 12)
+                        setOnClickListener { getGooglePlayBillingManager()?.restorePurchases() }
+                    }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(10) })
+                    val manager = getGooglePlayBillingManager()
+                    if (manager == null) {
+                        productStatus.text = "Google Play 결제 설정을 초기화할 수 없습니다."
+                    } else {
+                        manager.queryProducts { products, error ->
+                            runOnUiThread {
+                                if (isFinishing || isDestroyed) return@runOnUiThread
+                                productsContainer.removeAllViews()
+                                when {
+                                    error != null -> productStatus.text = error
+                                    products.isEmpty() -> productStatus.text = "Google Play Console에서 구매 가능한 구독 상품을 찾지 못했습니다."
+                                    else -> {
+                                        productStatus.text = "구매 가능한 구독 상품"
+                                        products.forEach { product ->
+                                            productsContainer.addView(Button(this@MainActivity).apply {
+                                                text = "${product.title} · ${product.formattedPrice}/${product.billingPeriodLabel}"
+                                                isAllCaps = false
+                                                setTextColor(bg)
+                                                background = shape(accent, 12)
+                                                setOnClickListener {
+                                                    getGooglePlayBillingManager()?.launchPurchase(this@MainActivity, product.productId)
+                                                }
+                                            }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(6) })
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            addView(text(
+                "구독은 취소 전까지 자동 갱신되며, 결제는 Google Play 계정에 청구됩니다. 언제든지 Google Play에서 취소할 수 있습니다.",
+                10f, muted, false
+            ).withTop(10))
+            addView(Button(this@MainActivity).apply {
+                text = "Google Play 구독 관리"
+                contentDescription = "Google Play 구독 관리 열기"
+                isAllCaps = false
+                setTextColor(Color.parseColor("#1D4ED8"))
+                background = shape(Color.parseColor("#E8F1FF"), 12)
+                setOnClickListener {
+                    val subscriptionsUri = android.net.Uri.parse(
+                        "https://play.google.com/store/account/subscriptions?package=${BuildConfig.APPLICATION_ID}"
+                    )
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, subscriptionsUri))
+                    } catch (_: android.content.ActivityNotFoundException) {
+                        Toast.makeText(this@MainActivity, "Google Play 구독 관리 페이지를 열 수 없습니다.", Toast.LENGTH_LONG).show()
+                    }
+                }
+            }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+        }.withTop(16))
     }
 
     private fun buildSettings(body: LinearLayout) {
