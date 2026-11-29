@@ -520,7 +520,7 @@ class GuardianDesktop:
         tk.Button(buttons,text="설정 저장",command=lambda: (save_config(),status.set("설정 저장 완료")),bg="#33404c",fg="white",relief="flat").pack(side="left",padx=5)
         tk.Button(buttons,text="라이선스 활성화",command=activate,bg="#197a57",fg="white",relief="flat").pack(side="left",padx=5)
         tk.Button(buttons,text="갱신",command=refresh,bg="#294e70",fg="white",relief="flat").pack(side="left",padx=5)
-         tk.Button(buttons,text="서버 상태 확인",command=check_server,bg="#40556d",fg="white",relief="flat").pack(side="left",padx=5)
+        tk.Button(buttons,text="서버 상태 확인",command=check_server,bg="#40556d",fg="white",relief="flat").pack(side="left",padx=5)
         tk.Button(buttons,text="이 기기 해제",command=deactivate,bg="#8b3940",fg="white",relief="flat").pack(side="left",padx=5)
     def update_filters(self):
         try:
