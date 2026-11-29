@@ -360,7 +360,7 @@ jobs:
           # This is the exact 0.7.65-dev / versionCode 78 APK already delivered
           # to the owner in the verified artifact from run 46235685872.
           PREVIOUS_RUN_ID=46235685872
-          PREVIOUS_ARTIFACT_NAME=guardian-0.7.66-dev-verified.zip
+          PREVIOUS_ARTIFACT_NAME=guardian-android-debug
           mkdir -p /tmp/guardian-previous-release
           gh run download "$PREVIOUS_RUN_ID" \
             --repo "$GITHUB_REPOSITORY" \
