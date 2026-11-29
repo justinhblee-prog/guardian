@@ -53,12 +53,12 @@ class PremiumDailyStatsStoreTest {
             "20261128" to PremiumDailyDnsStats(1, 1, 0, 0),
             "20260230" to PremiumDailyDnsStats(999, 999, 0, 0),
             "20261301" to PremiumDailyDnsStats(999, 999, 0, 0),
-            "20260229" to PremiumDailyDnsStats(2, 1, 1, 0),
+            "20240229" to PremiumDailyDnsStats(2, 1, 1, 0),
             "00000000" to PremiumDailyDnsStats(999, 999, 0, 0)
         )
         val trend = PremiumDailyStatsStore.recentTrend(data)
         assertTrue(trend.contains("2026-11-28"))
-        assertTrue(trend.contains("2026-02-29"))
+        assertTrue(trend.contains("2024-02-29"))
         assertTrue(!trend.contains("2026-02-30"))
         assertTrue(!trend.contains("2026-13-01"))
         assertTrue(!trend.contains("0000-00-00"))
