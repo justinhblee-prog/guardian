@@ -155,6 +155,7 @@ jobs:
           GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
           # Same repository variable is deployed to Neon and pinned into the Android APK.
           GUARDIAN_LICENSE_PUBLIC_KEY: ${{ vars.GUARDIAN_LICENSE_PUBLIC_KEY }}
+          GUARDIAN_PLAY_PRODUCT_IDS: ${{ vars.GUARDIAN_PLAY_PRODUCT_IDS }}
         run: |
           set -euo pipefail
           status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
