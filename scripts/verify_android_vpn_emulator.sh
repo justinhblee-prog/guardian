@@ -1557,7 +1557,7 @@ texts={node.attrib.get("text","") for node in nodes}
 selected_settings=any(node.attrib.get("content-desc")=="설정"
                       and node.attrib.get("selected")=="true"
                       for node in nodes)
-required_settings = {"설정", "일반", "필터링", "PRO", "지원", "정보"}
+required_settings = {"설정", "일반", "필터링", "소스 삭제", "라이선스 및 프리미엄", "고객 지원", "정보"}
 missing_settings = required_settings - texts
 if missing_settings or not selected_settings:
     raise SystemExit("Guardian Settings landing page is missing agreed categories: " + repr(sorted(missing_settings)))' <<<"$settings_tab_xml"
@@ -1589,12 +1589,12 @@ ensure_text_visible() {
   dump_ui_hierarchy /sdcard/guardian-scroll-target.xml
   return 1
 }
-ensure_text_visible "PRO"
+ensure_text_visible "라이선스 및 프리미엄"
 sleep 1
 adb_cmd shell uiautomator dump /sdcard/guardian-license-menu.xml >/dev/null 2>&1
 license_menu_xml="$(adb_cmd exec-out cat /sdcard/guardian-license-menu.xml | tr -d '\r')"
-if ! grep -Fq 'PRO' <<<"$license_menu_xml"; then
-  echo "The compact PRO Settings rail entry is not visible."
+if ! grep -Fq '라이선스 및 프리미엄' <<<"$license_menu_xml"; then
+  echo "The compact License and Premium Settings rail entry is not visible."
   echo "$license_menu_xml"
   exit 1
 fi
@@ -1840,12 +1840,12 @@ sleep 1
 # The support card is rendered in the right workspace after selecting the
 # persistent left-rail destination; it is no longer a card in a vertical index.
 # The redesigned Settings rail exposes both a clickable parent description
-# ("지원 설정") and a visible child label ("지원"). Some API 35 UIAutomator
+# ("고객 지원 설정") and a visible child label ("고객 지원"). Some API 35 UIAutomator
 # snapshots omit the parent content description while retaining the child.
 # Prefer the stable parent, then fall back to the visible label and its clickable
 # ancestor so this check follows the actual UI rather than failing on a11y tree shape.
-if ! tap_content_description "지원 설정"; then
-  tap_text "지원"
+if ! tap_content_description "고객 지원 설정"; then
+  tap_text "고객 지원"
 fi
 sleep 1
 adb_cmd shell uiautomator dump /sdcard/guardian-support-settings.xml >/dev/null 2>&1
@@ -2536,7 +2536,7 @@ texts={node.attrib.get("text","") for node in nodes}
 selected_settings=any(node.attrib.get("content-desc")=="설정"
                       and node.attrib.get("selected")=="true"
                       for node in nodes)
-required_settings = {"설정", "일반", "필터링", "PRO", "지원", "정보"}
+required_settings = {"설정", "일반", "필터링", "소스 삭제", "라이선스 및 프리미엄", "고객 지원", "정보"}
 missing_settings = required_settings - texts
 if missing_settings or not selected_settings:
     raise SystemExit("Guardian Settings landing page is missing agreed categories: " + repr(sorted(missing_settings)))' <<<"$settings_tab_xml"
@@ -2568,12 +2568,12 @@ ensure_text_visible() {
   dump_ui_hierarchy /sdcard/guardian-scroll-target.xml
   return 1
 }
-ensure_text_visible "PRO"
+ensure_text_visible "라이선스 및 프리미엄"
 sleep 1
 adb_cmd shell uiautomator dump /sdcard/guardian-license-menu.xml >/dev/null 2>&1
 license_menu_xml="$(adb_cmd exec-out cat /sdcard/guardian-license-menu.xml | tr -d '\r')"
-if ! grep -Fq 'PRO' <<<"$license_menu_xml"; then
-  echo "The compact PRO Settings rail entry is not visible."
+if ! grep -Fq '라이선스 및 프리미엄' <<<"$license_menu_xml"; then
+  echo "The compact License and Premium Settings rail entry is not visible."
   echo "$license_menu_xml"
   exit 1
 fi
@@ -2814,12 +2814,12 @@ sleep 1
 # The support card is rendered in the right workspace after selecting the
 # persistent left-rail destination; it is no longer a card in a vertical index.
 # The redesigned Settings rail exposes both a clickable parent description
-# ("지원 설정") and a visible child label ("지원"). Some API 35 UIAutomator
+# ("고객 지원 설정") and a visible child label ("고객 지원"). Some API 35 UIAutomator
 # snapshots omit the parent content description while retaining the child.
 # Prefer the stable parent, then fall back to the visible label and its clickable
 # ancestor so this check follows the actual UI rather than failing on a11y tree shape.
-if ! tap_content_description "지원 설정"; then
-  tap_text "지원"
+if ! tap_content_description "고객 지원 설정"; then
+  tap_text "고객 지원"
 fi
 sleep 1
 adb_cmd shell uiautomator dump /sdcard/guardian-support-settings.xml >/dev/null 2>&1
