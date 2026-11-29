@@ -126,7 +126,7 @@ class FilterUpdateWorker(
 /** Pure per-source refresh policy, also used to verify retry behavior. */
 internal object FilterUpdatePolicy {
     fun shouldRetry(forceRefresh: Boolean, runAttemptCount: Int, maxAttempts: Int): Boolean =
-        !forceRefresh || runAttemptCount < maxAttempts
+        !forceRefresh || runAttemptCount < (maxAttempts - 1).coerceAtLeast(0)
 
     /** Disable an optional source only when its first download failed and no trusted cache exists. */
     fun shouldDisableOptionalFilter(
