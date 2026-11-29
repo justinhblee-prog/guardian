@@ -42,6 +42,19 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("if: github.event.pull_request.number != 344", build)
         self.assertIn("Download and verify the latest published development APK", build)
 
+    def test_android_and_release_workflows_use_the_live_neon_api_origin(self):
+        neon = "https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech"
+        for path in (
+            ".github/workflows/android-apk.yml",
+            ".github/workflows/android-production-release.yml",
+            ".github/workflows/guardian-neon-production-deploy.yml",
+        ):
+            workflow = (ROOT / path).read_text(encoding="utf-8")
+            self.assertNotIn("vars.GUARDIAN_LICENSE_API_BASE_URL", workflow)
+            self.assertIn(neon, workflow)
+        gradle = (ROOT / "android/app/build.gradle.kts").read_text(encoding="utf-8")
+        self.assertIn(neon, gradle)
+
     def test_android_build_job_cannot_publish_releases(self):
         build = job_block("build-apk")
         self.assertNotIn("contents: write", build)
