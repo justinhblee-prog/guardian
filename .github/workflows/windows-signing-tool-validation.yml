@@ -1,0 +1,194 @@
+name: Guardian Windows signing tool validation
+on:
+  pull_request:
+    paths:
+      - 'scripts/New-GuardianProductionSigningKey.ps1'
+      - '.github/workflows/windows-signing-tool-validation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate-windows-signing-tool:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Set up JDK for isolated keytool validation
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Parse PowerShell script
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $PWD 'scripts/New-GuardianProductionSigningKey.ps1'),
+            [ref]$tokens,
+            [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | Format-List | Out-String | Write-Error
+            exit 1
+          }
+          Write-Host "PowerShell parser accepted signing key setup script."
+      - name: Check key ownership and secret boundaries
+        shell: pwsh
+        run: |
+          $script = Get-Content -Raw 'scripts/New-GuardianProductionSigningKey.ps1'
+          $required = @(
+            '-keyalg","RSA"',
+            '-keysize","3072"',
+            'ConvertFrom-SecureString',
+            'GUARDIAN_RELEASE_KEYSTORE_BASE64',
+            'GUARDIAN_RELEASE_STORE_PASSWORD',
+            'GUARDIAN_RELEASE_KEY_ALIAS',
+            'GUARDIAN_RELEASE_KEY_PASSWORD',
+            '$alias = "guardian-release"',
+            'guardian-release-store-password.dpapi',
+            'guardian-release-key-password.dpapi',
+            'Get-GuardianPaths -RepositoryRoot',
+            'canonical Guardian secrets directory',
+            'Refusing to overwrite or rotate an existing key',
+            'ZeroFreeBSTR',
+            'Keystore and private-key passwords must be different.',
+            '-certreq -rfc',
+            '$generationRequestPath',
+            '$validateArgs = @("-certreq","-rfc"',
+            'Generated private key/password validation failed.',
+            'Owner private-key password validation failed. No GitHub secrets were changed.',
+            'Remove-Item -LiteralPath $partialPath -Force',
+            'failed first-time generation can be retried safely.',
+            'ForceReplaceExistingGitHubSecrets',
+            'gh secret list --json name',
+            'Existing production signing secrets already exist',
+            'refusing to change production signing secrets.'
+          )
+          foreach ($needle in $required) {
+            if (-not $script.Contains($needle)) {
+              throw "Missing required signing security control: $needle"
+            }
+          }
+          if ($script -match '(?i)Write-Host\s+.*(storePassword|keyPassword|keystoreBase64)') {
+            throw "Potential private signing secret disclosure in console output."
+          }
+          if ($script -match '(?i)git\s+add|git\s+commit') {
+            throw "Signing utility must never commit key material."
+          }
+          $releaseSetup = Get-Content -Raw 'server/license-api/windows/Prepare-GuardianProductionRelease.ps1'
+          if (-not $releaseSetup.Contains("-alias guardian-release")) {
+            throw "Owner signing key alias does not match the production release setup."
+          }
+          Write-Host "Signing key ownership, release alias, and secret-boundary checks passed."
+      - name: Verify existing key directory is never overwritten
+        shell: pwsh
+        run: |
+          $probe = Join-Path $env:RUNNER_TEMP 'guardian-signing-no-overwrite-probe'
+          New-Item -ItemType Directory -Path $probe -Force | Out-Null
+          $sentinel = Join-Path $probe 'guardian-release.jks'
+          Set-Content -Path $sentinel -Value 'preserve-existing-guardian-release-key-material'
+          $before = (Get-FileHash -Algorithm SHA256 $sentinel).Hash
+          $failedAsExpected = $false
+          try {
+            & 'scripts/New-GuardianProductionSigningKey.ps1' -OutputDirectory $probe
+          } catch {
+            if ($_.Exception.Message -like '*Refusing to overwrite or rotate*') { $failedAsExpected = $true }
+            else { throw }
+          }
+          if (-not $failedAsExpected) { throw 'Signing tool did not refuse a non-empty key directory.' }
+          $after = (Get-FileHash -Algorithm SHA256 $sentinel).Hash
+          if ($before -ne $after) { throw 'Existing owner key sentinel changed.' }
+          if ((Get-ChildItem -Force $probe | Measure-Object).Count -ne 1) { throw 'Signing tool modified the existing key directory.' }
+          Write-Host 'Existing signing key directory was preserved without overwrite.'
+      - name: Exercise owner key generation and DPAPI round-trip with disposable material
+        shell: pwsh
+        run: |
+          $work = Join-Path $env:RUNNER_TEMP 'guardian-owner-signing-integration'
+          $output = Join-Path $work 'secrets'
+          New-Item -ItemType Directory -Path $work -Force | Out-Null
+          $storePassword = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+          $keyPassword = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+          $global:guardianPasswordInputs = [System.Collections.Queue]::new()
+          $global:guardianPasswordInputs.Enqueue($storePassword)
+          $global:guardianPasswordInputs.Enqueue($keyPassword)
+          function global:Read-Host {
+            param([string]$Prompt, [switch]$AsSecureString)
+            if ($global:guardianPasswordInputs.Count -eq 0) { throw 'Unexpected signing password prompt.' }
+            $value = [string]$global:guardianPasswordInputs.Dequeue()
+            if ($AsSecureString) { return ConvertTo-SecureString -String $value -AsPlainText -Force }
+            return $value
+          }
+          function Unprotect-DpapiValue([string]$Value) {
+            $secure = ConvertTo-SecureString $Value
+            $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+            try { return [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer) }
+            finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer) }
+          }
+          try {
+            $toolOutput = (& 'scripts/New-GuardianProductionSigningKey.ps1' -OutputDirectory $output 2>&1 | Out-String)
+            if ($toolOutput.Contains($storePassword) -or $toolOutput.Contains($keyPassword)) {
+              throw 'Owner signing key generation exposed a password in console output.'
+            }
+            $expectedFiles = @(
+              'guardian-release.jks',
+              'guardian-release-certificate.der',
+              'owner-protected-secrets.json',
+              'guardian-release-store-password.dpapi',
+              'guardian-release-key-password.dpapi'
+            ) | Sort-Object
+            $actualFiles = @(Get-ChildItem -File -Force $output | Select-Object -ExpandProperty Name | Sort-Object)
+            if (Compare-Object $expectedFiles $actualFiles) { throw 'Owner signing tool did not create exactly the expected protected key files.' }
+
+            $metadata = Get-Content -Raw (Join-Path $output 'owner-protected-secrets.json') | ConvertFrom-Json
+            if ($metadata.alias -ne 'guardian-release') { throw 'Owner signing tool stored an unexpected key alias.' }
+            if ((Unprotect-DpapiValue $metadata.storePassword) -ne $storePassword) { throw 'Stored keystore password did not survive the DPAPI round-trip.' }
+            if ((Unprotect-DpapiValue $metadata.keyPassword) -ne $keyPassword) { throw 'Stored private-key password did not survive the DPAPI round-trip.' }
+            if ((Unprotect-DpapiValue (Get-Content -Raw (Join-Path $output 'guardian-release-store-password.dpapi'))) -ne $storePassword) {
+              throw 'Standalone keystore DPAPI file did not survive the round-trip.'
+            }
+            if ((Unprotect-DpapiValue (Get-Content -Raw (Join-Path $output 'guardian-release-key-password.dpapi'))) -ne $keyPassword) {
+              throw 'Standalone private-key DPAPI file did not survive the round-trip.'
+            }
+
+            $env:GUARDIAN_TEST_STORE_PASSWORD = $storePassword
+            $env:GUARDIAN_TEST_KEY_PASSWORD = $keyPassword
+            $store = Join-Path $output 'guardian-release.jks'
+            $certificate = Join-Path $output 'guardian-release-certificate.der'
+            $csr = Join-Path $work 'owner-key-validation.csr'
+            & keytool -list -keystore $store -storetype JKS -storepass:env GUARDIAN_TEST_STORE_PASSWORD -alias guardian-release *> $null
+            if ($LASTEXITCODE -ne 0) { throw 'Generated owner keystore could not be opened with its stored password and alias.' }
+            & keytool -certreq -rfc -keystore $store -storetype JKS -storepass:env GUARDIAN_TEST_STORE_PASSWORD -keypass:env GUARDIAN_TEST_KEY_PASSWORD -alias guardian-release -file $csr *> $null
+            if ($LASTEXITCODE -ne 0 -or -not (Test-Path $csr)) { throw 'Generated owner private-key password did not unlock the signing key.' }
+            $certificateInfo = (& keytool -printcert -file $certificate 2>&1 | Out-String)
+            if ($certificateInfo -notmatch '(?m)^\s*SHA256:') { throw 'Generated public certificate did not expose its SHA-256 fingerprint.' }
+            Write-Host 'Owner key generation, alias, private-key validation, and current-user DPAPI round-trips passed with disposable CI-only material.'
+          } finally {
+            Remove-Item Env:GUARDIAN_TEST_STORE_PASSWORD,Env:GUARDIAN_TEST_KEY_PASSWORD -ErrorAction SilentlyContinue
+            Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
+            $global:guardianPasswordInputs = $null
+            Remove-Item Function:\Read-Host -ErrorAction SilentlyContinue
+            $storePassword = $null
+            $keyPassword = $null
+          }
+      - name: Exercise JKS and private-key password validation with disposable test key
+        shell: pwsh
+        env:
+          GUARDIAN_TEST_STORE_PASSWORD: 'ci-only-store-password-0123456789'
+          GUARDIAN_TEST_KEY_PASSWORD: 'ci-only-private-key-password-987654'
+        run: |
+          $work = Join-Path $env:RUNNER_TEMP 'guardian-signing-keytool-smoke'
+          New-Item -ItemType Directory -Path $work -Force | Out-Null
+          $store = Join-Path $work 'disposable-validation.jks'
+          $csr = Join-Path $work 'disposable-validation.csr'
+          try {
+            & keytool -genkeypair -noprompt -keystore $store -storetype JKS -storepass:env GUARDIAN_TEST_STORE_PASSWORD -keypass:env GUARDIAN_TEST_KEY_PASSWORD -alias guardian-release -keyalg RSA -keysize 3072 -sigalg SHA256withRSA -validity 2 -dname 'CN=Guardian CI Disposable, O=Guardian, C=KR'
+            if ($LASTEXITCODE -ne 0 -or -not (Test-Path $store)) { throw 'Disposable JKS generation failed.' }
+            & keytool -certreq -rfc -keystore $store -storetype JKS -storepass:env GUARDIAN_TEST_STORE_PASSWORD -keypass:env GUARDIAN_TEST_KEY_PASSWORD -alias guardian-release -file $csr
+            if ($LASTEXITCODE -ne 0 -or -not (Test-Path $csr)) { throw 'Disposable private-key password/CSR validation failed.' }
+            Write-Host 'JKS creation and private-key password validation passed with disposable CI-only material.'
+          } finally {
+            Remove-Item Env:GUARDIAN_TEST_STORE_PASSWORD,Env:GUARDIAN_TEST_KEY_PASSWORD -ErrorAction SilentlyContinue
+            Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
+          }
