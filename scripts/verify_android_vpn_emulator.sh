@@ -612,6 +612,15 @@ if [[ "$premium_features_visible" -ne 1 ]]; then
   echo "$premium_features_xml"
   exit 1
 fi
+open_license_premium_menu
+ensure_exact_text_visible "Google Play 구독 관리"
+manage_subscription_xml="$(dump_ui_hierarchy /sdcard/guardian-google-play-manage.xml)"
+python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+if not any(node.attrib.get("content-desc")=="Google Play 구독 관리 열기"
+           and node.attrib.get("visible-to-user","true")=="true"
+           for node in root.iter("node")):
+    raise SystemExit("Premium screen is missing its accessible Google Play subscription-management action.")' <<<"$manage_subscription_xml"
 echo "Premium menu, entitlement status, activation-field focus, and feature status passed."
 
 echo "Waiting for all enabled filter lists to be downloaded and cached."
