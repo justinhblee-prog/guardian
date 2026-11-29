@@ -376,7 +376,7 @@ ensure_exact_text_visible() {
     echo "Could not determine a usable emulator display size: $size"
     return 1
   fi
-  center_x=$((width / 2))
+  center_x=$((width * 9 / 10))
   start_y=$((height * 4 / 5))
   end_y=$((height / 5))
   for attempt in $(seq 1 10); do
@@ -398,7 +398,17 @@ raise SystemExit(0 if any(n.attrib.get("text","").strip()==sys.argv[1]
 }
 
 reset_premium_page_to_top() {
-  local xml direction attempt
+  local xml direction attempt size width height center_x start_y end_y
+  size="$(adb_cmd shell wm size | awk -F': ' '/Physical size/ {print $2; exit}')"
+  width="${size%x*}"
+  height="${size#*x}"
+  if [[ -z "$width" || -z "$height" || "$width" == "$height" ]]; then
+    echo "Could not determine a usable emulator display size for the Premium scroll reset: $size"
+    return 1
+  fi
+  center_x=$((width * 9 / 10))
+  start_y=$((height / 6))
+  end_y=$((height * 5 / 6))
   for direction in down up; do
     for attempt in $(seq 1 12); do
       xml="$(dump_ui_hierarchy /sdcard/guardian-premium-top.xml)"
@@ -418,9 +428,9 @@ raise SystemExit(1)' <<<"$xml"; then
         return 0
       fi
       if [[ "$direction" == "down" ]]; then
-        adb_cmd shell input swipe 540 300 540 1600 350
+        adb_cmd shell input swipe "$center_x" "$start_y" "$center_x" "$end_y" 350
       else
-        adb_cmd shell input swipe 540 1600 540 300 350
+        adb_cmd shell input swipe "$center_x" "$end_y" "$center_x" "$start_y" 350
       fi
       sleep 0.2
     done
