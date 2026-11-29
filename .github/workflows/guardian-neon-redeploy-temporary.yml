@@ -1,0 +1,58 @@
+name: Guardian Neon Function Re-deploy (Temporary)
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  deploy-neon-function:
+    if: github.event.pull_request.number == 344
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/license-api/package-lock.json
+
+      - name: Install and test License API
+        working-directory: server/license-api
+        run: |
+          npm ci
+          npm test
+
+      - name: Bundle Neon Function
+        working-directory: server/license-api
+        env:
+          BUNDLE_ENTRY: \${{ runner.temp }}/guardianapi-bundle/dist/index.mjs
+        run: |
+          set -euo pipefail
+          bundle="$RUNNER_TEMP/guardianapi-bundle"
+          mkdir -p "$bundle/dist"
+          npx --yes esbuild@0.25.12 functions/guardianapi/index.mjs \
+            --bundle --platform=node --target=node24 --format=esm \
+            --banner:js='import{createRequire as ___cr}from"module";import{fileURLToPath as ___f}from"url";import{dirname as ___d}from"path";const require=___cr(import.meta.url);const __filename=___f(import.meta.url);const __dirname=___d(___f(import.meta.url));' \
+            --outfile="$bundle/dist/index.mjs"
+          node --check "$bundle/dist/index.mjs"
+          (cd "$bundle/dist" && zip -q "$RUNNER_TEMP/guardianapi.zip" index.mjs)
+          unzip -t "$RUNNER_TEMP/guardianapi.zip"
+
+      - name: Deploy and verify live Neon readiness
+        env:
+          NEON_API_KEY: \${{ secrets.NEON_API_KEY }}
+          NEON_PROJECT_ID: \${{ vars.NEON_PROJECT_ID }}
+          NEON_BRANCH_ID: \${{ vars.NEON_BRANCH_ID }}
+          GUARDIAN_ADMIN_TOKEN: \${{ secrets.GUARDIAN_ADMIN_TOKEN }}
+          GUARDIAN_LICENSE_LOOKUP_SECRET: \${{ secrets.GUARDIAN_LICENSE_LOOKUP_SECRET }}
+          GUARDIAN_LICENSE_PRIVATE_KEY: \${{ secrets.GUARDIAN_LICENSE_PRIVATE_KEY }}
+          GUARDIAN_LICENSE_PUBLIC_KEY: \${{ vars.GUARDIAN_LICENSE_PUBLIC_KEY }}
+          GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
+        run: node server/license-api/scripts/deploy-neon-function.mjs "$RUNNER_TEMP/guardianapi.zip"
