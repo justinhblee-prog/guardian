@@ -1710,6 +1710,28 @@ class MainActivity : Activity() {
             }.withTop(8))
         }
 
+        // Production access is granted only by a currently verified signed
+        // entitlement. DEBUG builds may preview the UI and local engines.
+        if (!PremiumFeatureAccessPolicy.canAccess(proActive, developmentPreview)) {
+            body.addView(card(panel, 16).apply {
+                setPadding(dp(16), dp(16), dp(16), dp(16))
+                addView(text("PRO 라이선스 활성화 필요", 15f, white, true))
+                addView(text(
+                    "프리미엄 URL 분석과 DNS 리포트는 유효한 PRO 라이선스가 확인된 기기에서 사용할 수 있습니다. 개발 미리보기는 정식 배포 빌드에서 제공되지 않습니다.",
+                    11f, muted, false
+                ).withTop(7))
+                addView(Button(this@MainActivity).apply {
+                    text = "PRO 라이선스 활성화"
+                    isAllCaps = false
+                    setTextColor(bg)
+                    typeface = Typeface.DEFAULT_BOLD
+                    background = shape(accent, 12)
+                    setOnClickListener { showTab("settings-general", focusLicenseActivation = true) }
+                }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(12) })
+            }.withTop(14))
+            return
+        }
+
         body.addView(card(panel, 16).apply {
             setPadding(dp(15), dp(15), dp(15), dp(15))
             addView(text("피싱 의심 URL 검사", 15f, white, true))
