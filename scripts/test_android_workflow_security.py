@@ -175,7 +175,7 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
 
         # Guardian's admin session uses Android Keystore encryption, not a biometric gate.
         # A fingerprint sensor, Samsung framework, or BiometricPrompt is not a prerequisite.
-        self.assertRegex(gradle, r"minSdk\\s*=\\s*26")
+        self.assertIn("minSdk = 26", gradle)
         self.assertIn('KeyStore.getInstance("AndroidKeyStore")', admin_store)
         self.assertIn("KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT", admin_store)
         self.assertNotIn("setUserAuthenticationRequired(true)", admin_store)
