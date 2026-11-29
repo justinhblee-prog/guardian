@@ -398,6 +398,7 @@ jobs:
           # Never pass the license signing private key or Android release keystore here.
           GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
           GUARDIAN_LICENSE_PUBLIC_KEY: ${{ vars.GUARDIAN_LICENSE_PUBLIC_KEY }}
+          GUARDIAN_PLAY_PRODUCT_IDS: ${{ vars.GUARDIAN_PLAY_PRODUCT_IDS }}
           # The emulator acceptance run verifies the built-in public filter path.
           # Signed-manifest delivery is validated separately by release configuration and
           # signed-manifest tests; do not make this runtime test depend on a live endpoint.
