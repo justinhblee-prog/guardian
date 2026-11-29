@@ -53,6 +53,9 @@ permissions:
 
 jobs:
   build-apk:
+    permissions:
+      actions: read
+      contents: read
     # Pull requests provide the authoritative validation for feature branches.
     # Avoid running the same expensive emulator suite twice on every PR commit.
     # Keep main pushes and explicit workflow_dispatch builds fully enabled.
