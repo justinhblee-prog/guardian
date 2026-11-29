@@ -136,9 +136,9 @@ class GuardianDevVersionTests(unittest.TestCase):
     def test_installed_060_floor_forces_next_build_above_latest_verified_apk(self):
         # 0.7.62-dev / versionCode 75 is the latest APK already delivered to the user.
         # It is not a GitHub Release, so the explicit baseline prevents rollback.
-        result = resolve_next_version([], "7" * 40, "0.7.62-dev", 74)
+        result = resolve_next_version([], "7" * 40, "0.7.62-dev", 75)
         self.assertEqual((result["version_name"], result["version_code"], result["tag"]),
-                         ("0.7.62-dev", 75, "guardian-dev-v75"))
+                         ("0.7.63-dev", 76, "guardian-dev-v76"))
 
     def test_android_build_workflows_share_the_latest_delivered_version_floor(self):
         root = Path(__file__).resolve().parents[1]
@@ -148,7 +148,7 @@ class GuardianDevVersionTests(unittest.TestCase):
         self.assertIn('--baseline-version "0.7.62-$GUARDIAN_UPDATE_CHANNEL"', android_workflow)
         self.assertIn("--baseline-code 75", android_workflow)
         # PR-only throwaway builds and the engineering orchestrator retain the known delivered floor.
-        fallback = re.search(r'--baseline-version\s+"(0\.7\.61-dev)"', android_workflow)
+        fallback = re.search(r'--baseline-version\s+"(0\.7\.62-dev)"', android_workflow)
         orchestrator_version = re.search(r'--baseline-version\s+"([^"]+)"', orchestrator)
         orchestrator_code = re.search(r"--baseline-code\s+([0-9]+)", orchestrator)
         self.assertIsNotNone(fallback)
