@@ -1965,7 +1965,6 @@ class MainActivity : Activity() {
                         addView(ProgressBar(this@MainActivity, null, android.R.attr.progressBarStyleHorizontal).apply {
                             max = 100
                             progress = ratio
-                            minHeight = dp(7)
                             minimumHeight = dp(7)
                             progressTintList = ColorStateList.valueOf(accent)
                             progressBackgroundTintList = ColorStateList.valueOf(panel2)
