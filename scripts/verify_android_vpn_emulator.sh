@@ -1371,7 +1371,13 @@ run_premium_network_profile_e2e() (
     local target="$1" network_class="$2" prefs attempt
     for attempt in $(seq 1 180); do
       prefs="$(read_prefs)"
-      if grep -Fq "name=\"filter_profile\">$target</string>" <<<"$prefs" &&
+      # Balanced AdGuard is the documented default. SharedPreferences may
+      # omit filter_profile until the user explicitly selects another profile.
+      selected_profile="$(python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+node=root.find(".//string[@name=\"filter_profile\"]")
+print((node.text or "").strip() if node is not None else "adguard")' <<<"$prefs")"
+      if [[ "$selected_profile" == "$target" ]] &&
          grep -Fq "name=\"filter_cached_profile\">$target</string>" <<<"$prefs" &&
          grep -Fq "name=\"premium_profile_automation_last_network_class\">$network_class</string>" <<<"$prefs" &&
          grep -Fq 'name="security_filter_enabled" value="true"' <<<"$prefs" &&
