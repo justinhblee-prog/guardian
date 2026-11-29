@@ -221,7 +221,7 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         )
         activity = (ROOT / "android/app/src/main/java/com/guardian/adblock/MainActivity.kt").read_text(encoding="utf-8")
         self.assertIn("지문 센서가 없거나 Samsung 휴대폰이 아니어도 되나요?", activity)
-        self.assertIn("지문·얼굴 센서나 Samsung 전용 서비스가 필요하지 않습니다.", activity)
+        self.assertIn("지문·얼굴 센서와 Samsung 전용 서비스는 필요하지 않습니다.", activity)
 
         # Guardian's admin session uses Android Keystore encryption, not a biometric gate.
         # A fingerprint sensor, Samsung framework, or BiometricPrompt is not a prerequisite.
