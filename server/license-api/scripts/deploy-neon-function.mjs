@@ -39,6 +39,56 @@ async function validateSecrets() {
   if (!apiUrlMatch) throw new Error('Could not read the default license API URL pinned in Android build configuration.');
   values.GUARDIAN_LICENSE_API_BASE_URL = (process.env.GUARDIAN_LICENSE_API_BASE_URL || apiUrlMatch[1]).trim().replace(/\/+$/, '');
 
+  const rawFilterPrivateKey = process.env.GUARDIAN_FILTER_SIGNING_PRIVATE_KEY?.trim() || '';
+  const rawManifestPublicKey = process.env.GUARDIAN_MANIFEST_PUBLIC_KEY?.trim() || '';
+  if (Boolean(rawFilterPrivateKey) !== Boolean(rawManifestPublicKey)) {
+    throw new Error('GUARDIAN_FILTER_SIGNING_PRIVATE_KEY and GUARDIAN_MANIFEST_PUBLIC_KEY must be configured together.');
+  }
+  if (rawFilterPrivateKey && rawManifestPublicKey) {
+    const pem = rawFilterPrivateKey.replace(/\\n/g, '\n');
+    const key = createPrivateKey(pem);
+    const bits = key.asymmetricKeyDetails?.modulusLength ?? 0;
+    if (key.asymmetricKeyType !== 'rsa' || bits < 2048 || bits > 4096) {
+      throw new Error('GUARDIAN_FILTER_SIGNING_PRIVATE_KEY must be an RSA key between 2048 and 4096 bits.');
+    }
+    let expectedKey;
+    try {
+      expectedKey = createPublicKey({
+        key: Buffer.from(rawManifestPublicKey, 'base64'),
+        format: 'der',
+        type: 'spki'
+      });
+    } catch {
+      throw new Error('GUARDIAN_MANIFEST_PUBLIC_KEY must be a valid Base64 X.509 RSA public key.');
+    }
+    const expectedBits = expectedKey.asymmetricKeyDetails?.modulusLength ?? 0;
+    if (expectedKey.asymmetricKeyType !== 'rsa' || expectedBits < 2048 || expectedBits > 4096) {
+      throw new Error('GUARDIAN_MANIFEST_PUBLIC_KEY must be an RSA key between 2048 and 4096 bits.');
+    }
+    const derived = createPublicKey(key).export({ type: 'spki', format: 'der' }).toString('base64');
+    if (derived !== rawManifestPublicKey) {
+      throw new Error('Filter manifest private key does not match GUARDIAN_MANIFEST_PUBLIC_KEY. Refusing deployment.');
+    }
+    values.GUARDIAN_FILTER_SIGNING_PRIVATE_KEY = pem;
+    values.GUARDIAN_MANIFEST_PUBLIC_KEY = rawManifestPublicKey;
+    values.GUARDIAN_FILTER_API_BASE_URL = (
+      process.env.GUARDIAN_FILTER_API_BASE_URL || values.GUARDIAN_LICENSE_API_BASE_URL
+    ).trim().replace(/\\/+$/, '');
+    const sourcesJson = process.env.GUARDIAN_FILTER_SOURCES_JSON?.trim() || '';
+    if (sourcesJson) {
+      let parsed;
+      try { parsed = JSON.parse(sourcesJson); } catch {
+        throw new Error('GUARDIAN_FILTER_SOURCES_JSON must be valid JSON.');
+      }
+      if (!parsed || !Array.isArray(parsed.sources)) {
+        throw new Error('GUARDIAN_FILTER_SOURCES_JSON must contain a sources array.');
+      }
+      values.GUARDIAN_FILTER_SOURCES_JSON = JSON.stringify(parsed);
+    }
+    const cacheMs = process.env.GUARDIAN_FILTER_MANIFEST_CACHE_MS?.trim() || '';
+    if (cacheMs) values.GUARDIAN_FILTER_MANIFEST_CACHE_MS = cacheMs;
+  }
+
   if (lookupSecret && rawPrivateKey) {
     if (lookupSecret.length < 32) {
       throw new Error('GUARDIAN_LICENSE_LOOKUP_SECRET must contain at least 32 characters.');
@@ -118,6 +168,17 @@ async function main() {
     environment.GUARDIAN_LICENSE_LOOKUP_SECRET = values.GUARDIAN_LICENSE_LOOKUP_SECRET;
     environment.GUARDIAN_LICENSE_PRIVATE_KEY = values.GUARDIAN_LICENSE_PRIVATE_KEY;
   }
+  if (values.GUARDIAN_FILTER_SIGNING_PRIVATE_KEY && values.GUARDIAN_MANIFEST_PUBLIC_KEY) {
+    environment.GUARDIAN_FILTER_SIGNING_PRIVATE_KEY = values.GUARDIAN_FILTER_SIGNING_PRIVATE_KEY;
+    environment.GUARDIAN_MANIFEST_PUBLIC_KEY = values.GUARDIAN_MANIFEST_PUBLIC_KEY;
+    environment.GUARDIAN_FILTER_API_BASE_URL = values.GUARDIAN_FILTER_API_BASE_URL;
+    if (values.GUARDIAN_FILTER_SOURCES_JSON) {
+      environment.GUARDIAN_FILTER_SOURCES_JSON = values.GUARDIAN_FILTER_SOURCES_JSON;
+    }
+    if (values.GUARDIAN_FILTER_MANIFEST_CACHE_MS) {
+      environment.GUARDIAN_FILTER_MANIFEST_CACHE_MS = values.GUARDIAN_FILTER_MANIFEST_CACHE_MS;
+    }
+  }
 
   const form = new FormData();
   form.append('zip', new Blob([zipBytes], { type: 'application/zip' }), basename(zipPath));
@@ -165,6 +226,12 @@ async function main() {
   const readinessPaths = values.GUARDIAN_LICENSE_PRIVATE_KEY
     ? ['health', 'ready/updates', 'ready']
     : ['health', 'ready/updates'];
+  if (values.GUARDIAN_FILTER_SIGNING_PRIVATE_KEY && values.GUARDIAN_FILTER_SOURCES_JSON) {
+    const configuredSources = JSON.parse(values.GUARDIAN_FILTER_SOURCES_JSON).sources;
+    if (configuredSources.some(source =>
+      source.redistributionApproved === true && source.thirdPartyProvenanceReviewed === true
+    )) readinessPaths.push('ready/filters');
+  }
   for (const path of readinessPaths) {
     let verified = false;
     for (let attempt = 1; attempt <= 6; attempt += 1) {
