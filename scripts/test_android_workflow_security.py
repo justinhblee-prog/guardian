@@ -163,6 +163,21 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertNotIn("KeyGenerator", update_manager)
 
 
+    def test_update_channel_chevron_is_explicitly_white_and_security_profiles_are_horizontal(self):
+        activity = (ROOT / "android/app/src/main/java/com/guardian/adblock/MainActivity.kt").read_text(encoding="utf-8")
+        self.assertIn("ShapeDrawable(PathShape(arrowPath, 16f, 8f))", activity)
+        self.assertIn("paint.color = Color.WHITE", activity)
+        self.assertIn("setLayerGravity(1, Gravity.END or Gravity.CENTER_VERTICAL)", activity)
+        self.assertIn("setLayerInsetEnd(1, dp(14))", activity)
+        self.assertIn("setPadding(dp(14), 0, dp(40), 0)", activity)
+        profile_start = activity.index('val profileRow = LinearLayout(this)')
+        profile_end = activity.index('body.addView(profileRow', profile_start)
+        profile_row = activity[profile_start:profile_end]
+        self.assertIn("orientation = LinearLayout.HORIZONTAL", profile_row)
+        self.assertIn("PremiumSecurityProfile.entries.forEachIndexed", profile_row)
+        self.assertIn("LinearLayout.LayoutParams(0, -2, 1f)", profile_row)
+
+
     def test_android_authentication_does_not_require_fingerprint_or_samsung_services(self):
         gradle = (ROOT / "android/app/build.gradle.kts").read_text(encoding="utf-8")
         admin_store = (ROOT / "android/app/src/main/java/com/guardian/adblock/GuardianAdminSessionStore.kt").read_text(encoding="utf-8")
