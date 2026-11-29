@@ -67,6 +67,7 @@ class GuardianVpnService : VpnService() {
         private const val VIRTUAL_DNS = "10.13.37.2"
         private const val VIRTUAL_DNS_V6 = "fd13:37::2"
         private const val MAX_UDP_DNS_RESPONSE_BYTES = 1232
+        const val KEY_VPN_DATA_DISCLOSURE_ACCEPTED = "vpn_data_disclosure_accepted_v1"
         const val KEY_UPSTREAM_DNS = "upstream_dns"
         const val KEY_UPSTREAM_TRANSPORT = "upstream_transport"
         const val KEY_UPSTREAM_TLS_HOST = "upstream_tls_host"
@@ -125,6 +126,21 @@ class GuardianVpnService : VpnService() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStartId = startId
+        val disclosurePrefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        if ((intent?.action == ACTION_START || intent?.action == null) &&
+            !disclosurePrefs.getBoolean(KEY_VPN_DATA_DISCLOSURE_ACCEPTED, false)
+        ) {
+            disclosurePrefs.edit()
+                .putBoolean(KEY_ACTIVE, false)
+                .putBoolean(KEY_RECOVERY_PENDING, false)
+                .putString(KEY_STATUS, "DNS 보호 데이터 안내에 동의한 뒤 VPN 보호를 시작할 수 있습니다.")
+                .commit()
+            stopPremiumProfileAutomationCallback()
+            stopForegroundAppMonitor()
+            sendBroadcast(Intent(ACTION_STATUS_CHANGED).setPackage(packageName))
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
         when (intent?.action) {
             AppForegroundPauseSettings.ACTION_SETTINGS_CHANGED -> {
                 syncPremiumProfileAutomationCallback()
