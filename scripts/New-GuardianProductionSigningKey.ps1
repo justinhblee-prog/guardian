@@ -143,6 +143,13 @@ try {
   Write-Host "Keystore: $keystorePath"; Write-Host "Public certificate: $certificatePath"; Write-Host "Certificate fingerprint: $fingerprint"
   Write-Host "DPAPI password files are compatible with Guardian's existing Windows release setup and protected for this Windows user."
   Write-Host "After backup, run this script with -ConfigureGitHubSecrets from the Guardian repository root."
+} catch {
+  # This invocation began only after proving that no managed key material existed.
+  # Remove partial output so a failed first-time generation can be retried safely.
+  foreach ($partialPath in @($keystorePath, $certificatePath, $metadataPath, $storePasswordPath, $keyPasswordPath)) {
+    Remove-Item -LiteralPath $partialPath -Force -ErrorAction SilentlyContinue
+  }
+  throw
 } finally {
   Remove-Item Env:GUARDIAN_KEYSTORE_PASSWORD -ErrorAction SilentlyContinue
   Remove-Item Env:GUARDIAN_PRIVATE_KEY_PASSWORD -ErrorAction SilentlyContinue
