@@ -133,6 +133,22 @@ class LicenseApiClientTest {
     }
 
     @Test
+    fun staleSavedApiOriginFallsBackToPinnedBuildOriginOnlyWhenDifferent() {
+        assertTrue(shouldRetryLicenseApiWithBuildDefault(
+            "https://old-license.example.com",
+            "https://licenses.example.com"
+        ))
+        assertFalse(shouldRetryLicenseApiWithBuildDefault(
+            "https://licenses.example.com/",
+            "https://licenses.example.com"
+        ))
+        assertFalse(shouldRetryLicenseApiWithBuildDefault(
+            "not a url",
+            "https://licenses.example.com"
+        ))
+    }
+
+    @Test
     fun endpointResolutionUsesRootOriginInsteadOfAppendingToConfiguredPath() {
         val origin = parseLicenseApiBaseUrl("https://licenses.example.com/")
         assertEquals(
