@@ -208,6 +208,9 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn('if [[ "$REMOTE_FILTER_FEEDS_READY" -eq 1 ]]; then', vpn_script)
         self.assertIn("SKIP: Premium network-profile automation needs remote filter caches", vpn_script)
         self.assertIn("SKIP: selected-profile cache refresh needs a remote filter feed", vpn_script)
+        self.assertIn('open_settings_menu_item "일반"', vpn_script)
+        self.assertIn("re-entering Settings > General", vpn_script)
+        self.assertIn("after re-entering Settings > General", vpn_script)
 
 
     def test_android_authentication_does_not_require_fingerprint_or_samsung_services(self):
