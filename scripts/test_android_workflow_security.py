@@ -35,11 +35,11 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
     def test_owner_upgrade_baseline_is_scoped_to_the_acceptance_pr(self):
         build = job_block("build-apk")
         self.assertIn("actions: read", build)
-        self.assertIn("if: github.event.pull_request.number == 344", build)
+        self.assertIn("if: github.event.pull_request.number == 343", build)
         self.assertIn("PREVIOUS_RUN_ID=46233722969", build)
         self.assertIn("versionCode 77", build)
         self.assertIn("0.7.64-dev", build)
-        self.assertIn("if: github.event.pull_request.number != 344", build)
+        self.assertIn("if: github.event.pull_request.number != 343", build)
         self.assertIn("Download and verify the latest published development APK", build)
 
     def test_pull_request_validation_never_receives_admin_token(self):
