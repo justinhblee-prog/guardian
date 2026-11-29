@@ -4,8 +4,8 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
 /**
- * Local, domain-free daily aggregates for the Premium DNS report.
- * Storage contains dates and counters only; no hostnames, app IDs, IPs or URLs.
+ * UTC-day, domain-free aggregates for the Premium DNS report.
+ * Storage contains UTC dates and counters only; no hostnames, app IDs, IPs or URLs.
  */
 internal data class DailyDnsStats(
     val date: LocalDate,
