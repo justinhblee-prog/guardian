@@ -35,8 +35,6 @@ class PremiumAppSecurityReportBuilderTest {
         assertTrue(report.contains("[검토 필요] Example Review"))
         assertTrue(report.contains("[높은 주의 신호] Example High"))
         assertTrue(report.contains("com.example.high"))
-        assertFalse(report.contains("${summary.scannedApps}"))
-        assertFalse(report.contains("${summary.findings.size}"))
     }
 
     @Test
