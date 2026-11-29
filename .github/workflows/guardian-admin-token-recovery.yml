@@ -1,0 +1,48 @@
+name: Guardian Admin Token Recovery (Encrypted, Temporary)
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  encrypt:
+    if: github.event.pull_request.number == 350
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Encrypt existing admin token to one-time public key
+        env:
+          GUARDIAN_ADMIN_TOKEN: ${{ secrets.GUARDIAN_ADMIN_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$GUARDIAN_ADMIN_TOKEN"
+          cat > "$RUNNER_TEMP/recovery-public.pem" <<'PUB'
+-----BEGIN PUBLIC KEY-----
+MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEArPhMmIwAe/pgd/7Q5B5J
+Oc8ycwYezw4/OMe65xhsWCXZ+0NcemeBGz26v35Qc+LuLlyliamP9NCzHMkwtpg+
+RWF+mDD7DZlkHRvCZw3Xe7bnOhH1E+ZsPeNvaH9wHxfTErRRf6yd3SklXQll9lBp
+BUu8t7usYo3uWsdbL3Vf2qOePVUJxsSBfTd8qyBmeAvHxka2n2VU1yNiX4nfKHPV
+AvCQDLul5BRuCrG0sh+si7oUkq3nP/VUAXOFWPPY33sQizvxyCeDiHvDnKOLzUyL
+0ImvCG0nBpgOFdYViyrYWC0a/KYESG8wcYXOypFthNpZ1KWV1Ahmu6rzMzElMYfo
+vmzWA7Ftgw0XrQBT2iUAuOW+8uU2q6nPApM8cvVc9B6HLQ9ewen2Wsz43iih6TIp
++61RIkcR7SLquFdw9HKnxsRYo1xwGGDYmgA8ZCo9GO5XuOuDIHI7+hQVDv4nozXV
+O5nKBUjCC4oLMIe2A0/pNsKu/W/WI65+PhomiDq89xQrAgMBAAE=
+-----END PUBLIC KEY-----
+PUB
+          printf '%s' "$GUARDIAN_ADMIN_TOKEN" | openssl pkeyutl -encrypt -pubin \
+            -inkey "$RUNNER_TEMP/recovery-public.pem" \
+            -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 \
+            -out "$RUNNER_TEMP/admin-token.enc"
+          mkdir -p "$RUNNER_TEMP/recovery"
+          cp "$RUNNER_TEMP/admin-token.enc" "$RUNNER_TEMP/recovery/admin-token.enc"
+          sha256sum "$RUNNER_TEMP/recovery/admin-token.enc" > "$RUNNER_TEMP/recovery/SHA256SUMS.txt"
+          echo "Admin token encrypted for the one-time owner recovery key; plaintext was not logged or uploaded."
+      - uses: actions/upload-artifact@v4
+        with:
+          name: guardian-admin-token-ciphertext
+          path: ${{ runner.temp }}/recovery/
+          if-no-files-found: error
+          retention-days: 1
