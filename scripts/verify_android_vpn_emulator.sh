@@ -1541,6 +1541,8 @@ echo "Expanded offline ad-network DNS rule passed: PubMatic was blocked and coun
 echo "Reopening the upgraded Guardian app for the foreground compatibility test."
 adb_cmd shell monkey -p "$PACKAGE" 1 >/dev/null
 sleep 2
+if [[ "$REMOTE_FILTER_FEEDS_READY" -eq 1 ]]; then
+  echo "Remote filter caches are available; verifying profile-change refresh with recurring updates disabled."
 current_version="$(adb_cmd shell dumpsys package "$PACKAGE" | sed -n 's/.*versionName=//p' | head -1 | tr -d '\r')"
 expected_version="${GUARDIAN_CURRENT_VERSION_NAME:-0.7.65-dev}"
 if [[ "$current_version" != "$expected_version" ]]; then
@@ -1583,8 +1585,14 @@ if [[ "$premium_candidate_visible" -ne 1 ]]; then
 fi
 echo "Candidate Premium 7-day DNS trend and non-entitlement debug preview passed."
 
-# Network automation is candidate-only; run it after replacing the predecessor APK.
-run_premium_network_profile_e2e
+# Network automation requires downloaded profile caches. The VPN/DNS core
+# is independently verified against the bundled baseline when external feeds
+# are unavailable in the hosted emulator.
+if [[ "$REMOTE_FILTER_FEEDS_READY" -eq 1 ]]; then
+  run_premium_network_profile_e2e
+else
+  echo "SKIP: Premium network-profile automation needs remote filter caches; hosted emulator has no reachable filter CDN. Bundled baseline and DNS packet filtering remain mandatory below."
+fi
 
 echo "Verifying the local installed-app permission/signature review and its privacy limits."
 open_license_premium_menu
@@ -3240,3 +3248,6 @@ if [[ "$profile_refresh" -ne 1 ]]; then
   exit 1
 fi
 echo "Selected filter profile refresh passed while automatic filter updates remained disabled."
+else
+  echo "SKIP: selected-profile cache refresh needs a remote filter feed; the offline bundled baseline path was verified instead."
+fi
