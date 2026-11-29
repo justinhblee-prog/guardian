@@ -1,8 +1,11 @@
 import { createPrivateKey, createPublicKey, verify as rsaVerify } from 'node:crypto';
 import { validateGooglePlayConfig } from '../src/google-play-config.mjs';
 import { readFile, stat } from 'node:fs/promises';
+import pg from 'pg';
 import { basename, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+
+const { Pool } = pg;
 
 const required = [
   'NEON_API_KEY',
@@ -39,6 +42,8 @@ async function validateSecrets() {
   const apiUrlMatch = /val guardianLicenseApiBaseUrl\s*=\s*[\s\S]*?\.getOrElse\("([^"]+)"\)/.exec(gradleSource);
   if (!apiUrlMatch) throw new Error('Could not read the default license API URL pinned in Android build configuration.');
   values.GUARDIAN_LICENSE_API_BASE_URL = (process.env.GUARDIAN_LICENSE_API_BASE_URL || apiUrlMatch[1]).trim().replace(/\/+$/, '');
+  values.NEON_DATABASE_NAME = process.env.NEON_DATABASE_NAME?.trim() || 'guardian';
+  values.NEON_DATABASE_ROLE = process.env.NEON_DATABASE_ROLE?.trim() || 'guardian';
 
   if (lookupSecret && rawPrivateKey) {
     if (lookupSecret.length < 32) {
@@ -113,6 +118,87 @@ async function neonRequest(url, apiKey, init = {}) {
   return response.json();
 }
 
+async function applyProductionMigrations(values) {
+  const query = new URLSearchParams({
+    branch_id: values.NEON_BRANCH_ID,
+    database_name: values.NEON_DATABASE_NAME,
+    role_name: values.NEON_DATABASE_ROLE,
+    pooled: 'false'
+  });
+  const connectionInfo = await neonRequest(
+    `https://console.neon.tech/api/v2/projects/${encodeURIComponent(values.NEON_PROJECT_ID)}/connection_uri?${query}`,
+    values.NEON_API_KEY
+  );
+  const connectionString = connectionInfo?.uri;
+  if (typeof connectionString !== 'string' || !/^postgres(?:ql)?:\\/\\//.test(connectionString) || /-pooler\\./i.test(new URL(connectionString).hostname)) {
+    throw new Error('Neon did not return a valid direct PostgreSQL connection URI.');
+  }
+
+  const pool = new Pool({
+    connectionString,
+    max: 1,
+    connectionTimeoutMillis: 10_000,
+    idleTimeoutMillis: 10_000,
+    statement_timeout: 30_000,
+    query_timeout: 35_000
+  });
+  try {
+    const baseSchema = await pool.query(`
+      SELECT
+        to_regclass('public.licenses') AS licenses,
+        to_regclass('public.products') AS products,
+        (SELECT is_nullable FROM information_schema.columns
+         WHERE table_schema='public' AND table_name='licenses' AND column_name='expires_at') AS expiry_nullable
+    `);
+    const before = baseSchema.rows[0];
+    if (!before?.licenses || !before?.products || !before?.expiry_nullable) {
+      throw new Error('Existing Guardian license base schema is incomplete; refusing automatic migration.');
+    }
+
+    const migrations = [
+      '002_shared_rate_limit_buckets.sql',
+      '003_support_tickets.sql',
+      '004_customers.sql',
+      '005_shared_guardian_product.sql',
+      '006_private_update_channels.sql',
+      '007_google_play_billing.sql',
+      '008_perpetual_licenses.sql'
+    ];
+    for (const filename of migrations) {
+      const sql = await readFile(new URL(`../migrations/${filename}`, import.meta.url), 'utf8');
+      await pool.query(sql);
+      console.log(`Applied idempotent Neon migration ${filename}.`);
+    }
+
+    const verification = await pool.query(`
+      SELECT
+        (SELECT is_nullable FROM information_schema.columns
+         WHERE table_schema='public' AND table_name='licenses' AND column_name='expires_at') AS expiry_nullable,
+        to_regclass('public.api_rate_limit_buckets') AS rate_limits,
+        to_regclass('public.support_tickets') AS support_tickets,
+        to_regclass('public.customers') AS customers,
+        to_regclass('public.guardian_update_manifests') AS update_manifests,
+        to_regclass('public.google_play_purchases') AS play_purchases,
+        to_regclass('public.google_play_rtdn_events') AS play_rtdn,
+        (SELECT code FROM products WHERE code='guardian-pro' AND active=true LIMIT 1) AS shared_product
+    `);
+    const row = verification.rows[0];
+    if (row.expiry_nullable !== 'YES' ||
+        row.rate_limits !== 'api_rate_limit_buckets' ||
+        row.support_tickets !== 'support_tickets' ||
+        row.customers !== 'customers' ||
+        row.update_manifests !== 'guardian_update_manifests' ||
+        row.play_purchases !== 'google_play_purchases' ||
+        row.play_rtdn !== 'google_play_rtdn_events' ||
+        row.shared_product !== 'guardian-pro') {
+      throw new Error('Neon production schema verification failed after migrations.');
+    }
+    console.log('Neon production schema verified, including perpetual-license expiry support.');
+  } finally {
+    await pool.end();
+  }
+}
+
 async function main() {
   const values = await validateSecrets();
   const zipPath = resolve(process.argv[2] || '');
@@ -120,6 +206,10 @@ async function main() {
   const zipInfo = await stat(zipPath);
   if (!zipInfo.isFile() || zipInfo.size < 100) throw new Error('Function bundle ZIP is missing or unexpectedly small.');
   const zipBytes = await readFile(zipPath);
+
+  // Only migrate after deployment secrets and the release bundle pass preflight.
+  // Migrations are idempotent and additive; a schema mismatch stops Function deployment.
+  await applyProductionMigrations(values);
 
   const base = `https://console.neon.tech/api/v2/projects/${encodeURIComponent(values.NEON_PROJECT_ID)}/branches/${encodeURIComponent(values.NEON_BRANCH_ID)}/functions/guardianapi`;
   const environment = {

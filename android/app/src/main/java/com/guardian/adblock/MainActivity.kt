@@ -2631,7 +2631,7 @@ class MainActivity : Activity() {
     private fun buildAdmin(body: LinearLayout) {
         body.addView(text("관리자 인증", 25f, white, true))
         body.addView(text(
-            "서버 관리자 인증 후 Guardian Pro 라이선스를 발급하고 등록 현황을 관리합니다. 관리자 비밀키는 앱에 포함되지 않으며 Android Keystore로 암호화해 이 기기에만 저장합니다.",
+            "관리자 API 비밀키는 앱에서 만들 수 없습니다. 서버 운영자가 안전한 경로로 전달한 GUARDIAN_ADMIN_TOKEN을 입력하세요. 고객용 라이선스 키와 다릅니다. 인증 후 Guardian Pro 라이선스를 발급·정지하고 기기를 관리할 수 있으며, 토큰은 Android Keystore로 암호화해 이 기기에만 저장합니다.",
             12f, muted, false
         ).withTop(6))
 

@@ -99,3 +99,13 @@ Android 1.0 출시 필수 조건이 닫힌 뒤 Windows 보호 엔진과 설치 �
 - 별도 Android run [44785000260](https://github.com/justinhblee-prog/guardian/actions/runs/44785000260)은 완료 success이며 emulator install/launch 및 VPN DNS E2E 성공. 단, head SHA는 `bdb63e201f1e7aa0cc92a322e93c4c206e21f816`로 현재 main SHA와 다르므로 최신 main 검증으로 대체하지 않습니다.
 - main 개발 APK `0.7.34-dev` (versionCode 47)은 별도 artifact에서 다운로드 및 SHA-256 검증 후 사용자에게 전달했습니다. 이는 debug/dev 서명 APK이며 Production release가 아닙니다.
 - 실기기 Samsung `Library file not found`는 여전히 미확정입니다. 새 진단은 실제 단말에서 발생한 root cause frame을 보존하기 위한 개선이며, 단말 로그 없이 원인을 해결했다고 주장하지 않습니다.
+
+
+## 2026-11-30 업데이트 — Lifetime/Neon 운영 스키마 및 Android 검증
+
+- PR #362 브랜치 `feat/guardian-lifetime-license-admin-app-20261130`의 최신 기능은 관리자 Android 화면의 영구 상품(기간 0일), 서버의 `expires_at=NULL`, 짧은 서명 토큰 갱신 및 만료 상태 표시를 포함합니다. 이 문서의 2026-11-20 섹션에 적힌 “Lifetime은 계속 미지원”은 당시 상태이며 현재 구현에는 해당하지 않습니다.
+- Guardian License API run `46297183269`에서 격리 PostgreSQL 기반 테스트 102/102 통과, skip 0. `perpetual license can activate, refresh, and report active without an expiry date` 통합 테스트도 통과했습니다.
+- Neon 운영 DB는 읽기 전용으로 확인했으며 `licenses.expires_at`은 아직 `NOT NULL`이고 Google Play 구매/RTDN 테이블이 없습니다. 따라서 운영 Lifetime/Google Play 발급은 migration `007_google_play_billing.sql` 및 `008_perpetual_licenses.sql` 적용 전까지 차단 상태입니다. 운영 DB에는 아직 migration이나 데이터 변경을 하지 않았습니다.
+- 보호된 main 전용 수동 Neon 배포 workflow에 migration 002~008 적용 및 `is_nullable=YES` 검증을 추가합니다. PR #362가 Draft인 동안에는 운영 migration/Function 배포/토큰 교체를 수행하지 않습니다.
+- Android APK `0.7.66-dev` (versionCode 79)는 build/unit tests/lint/package/signature/filter asset checks를 통과했고 artifact ZIP을 독립적으로 해시 검증했습니다. API 35 에뮬레이터 설치·실행, VPN/DNS E2E 및 responsive UI 결과는 Android APK workflow `46297183081`의 최종 완료 후 기록합니다. Debug APK는 Production release 또는 실기기 수용 완료가 아닙니다.
+- Production DB migration, live `/ready`/signer proof, 실기기 Samsung `Library file not found`, 운영 서명키 APK/AAB, 필터 재배포 권리 승인 및 결제 실거래는 별도 완료 조건입니다.

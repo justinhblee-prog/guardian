@@ -5,6 +5,8 @@ Node.js 22 + PostgreSQL 기반의 라이선스 발급/기기 활성화 API와 �
 ## 포함 기능
 - 관리자 인증이 필요한 Pro 라이선스 발급, 최근 200건 조회, 고객명·이메일 기반 고객 디렉터리(최대 200명), 최근 100건 감사 기록 조회, 정지/활성 기기 해제
 - 라이선스 키는 화면에 발급 순간 한 번만 노출합니다. DB에는 임의 salt 기반 scrypt 해시와 서버 HMAC 조회 인덱스만 저장합니다.
+- Android 앱 설정에도 관리자 인증 및 Pro 라이선스 발급 화면을 제공합니다. 관리자 토큰은 앱 상수에 포함하지 않으며 Android Keystore AES-GCM으로 해당 기기에 암호화 저장합니다.
+- 관리자 상품은 7/30/90/365일, 직접 입력(1~36,500일), Lifetime(0일)을 지원합니다. Lifetime은 DB `expires_at=NULL`이며 임의의 100년 기간제로 처리하지 않습니다.
 - 기기별 활성화 수 제한, 동일 기기 재활성화, 만료/정지 라이선스 거부
 - 앱 검증기와 호환되는 정확한 UTF-8 key=value payload 및 RSA-SHA256 PKCS#1 v1.5 서명 토큰
 - 서명된 오프라인 entitlement는 라이선스 만료 시각과 최대 24시간 중 더 이른 시각에 만료되며, 응답의 `expiresIn`은 서명 payload의 실제 남은 수명과 일치합니다. 서버 재접속 시 refresh로 갱신
@@ -29,20 +31,11 @@ Node.js 22 + PostgreSQL 기반의 라이선스 발급/기기 활성화 API와 �
 
 ### 분실했을 때
 
-1. Neon 계정 소유자가 Neon Console에 로그인합니다. 계정 이메일/비밀번호와 계정의 MFA를 사용하며, 이 절차는 Guardian 관리자 토큰에 의존하지 않습니다.
-2. 프로젝트 `guardian-license-api`의 `production` 브랜치에서 Function `guardianapi`를 엽니다.
-3. Function 배포 환경변수 `GUARDIAN_ADMIN_TOKEN`을 새 48바이트 이상 무작위 값으로 교체합니다. 기존 값은 확인하거나 복구하려 하지 않습니다.
-4. 새 환경변수만 변경하는 Function 배포를 수행합니다. Neon API의 기존 Function 배포는 환경변수만 갱신할 수 있으며, 미지정 환경변수는 유지됩니다. CLI를 쓸 경우 저장소의 `server/license-api` 디렉터리에서 다음처럼 Function 소스와 새 값을 지정합니다.
-   ```sh
-   npx neon@latest functions deploy guardianapi --src functions/guardianapi/index.mjs --runtime nodejs24 --env GUARDIAN_ADMIN_TOKEN=<새_무작위_토큰>
-   ```
-5. 배포 상태가 `completed`인지 확인한 뒤 `/admin`에 새 토큰으로 로그인합니다. 이전 토큰은 더 이상 인증되지 않습니다.
-6. 새 토큰을 비밀번호 관리자에 저장하고, 임시 파일·터미널 기록·클립보드 공유본은 정리합니다.
-
-새 토큰은 운영체제의 암호학적 난수 생성기로 생성합니다. Node.js 예:
-```sh
-node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"
-```
+1. 새 48바이트 이상 무작위 토큰을 안전한 비밀번호 관리자에서 생성합니다. 기존 토큰 원문은 조회하거나 복구하려 하지 않습니다.
+2. GitHub 저장소의 Settings → Secrets and variables → Actions에서 `GUARDIAN_ADMIN_TOKEN` Secret을 새 값으로 교체합니다. 토큰을 소스, 채팅, workflow 로그 또는 일반 Variable에 넣지 않습니다.
+3. PR이 main에 병합되고 배포가 승인된 뒤, main에서 수동 전용 `.github/workflows/guardian-neon-production-deploy.yml`을 실행합니다. 이 workflow는 Secret을 검증하고 운영 DB migration 및 Function 배포·`/ready` 검증을 수행합니다. PR Draft 상태에서는 실행하지 않습니다.
+4. workflow 성공 후 Android 관리자 화면 또는 HTTPS `/admin`에서 새 토큰으로 인증합니다. 이전 토큰은 더 이상 인증되지 않습니다.
+5. 새 토큰은 비밀번호 관리자에만 보관하고 임시 파일·터미널 기록·클립보드 공유본은 정리합니다. Neon Console에서만 값을 바꾸면 다음 보호 배포가 GitHub Secret 값으로 덮어쓸 수 있으므로 GitHub Secret을 기준으로 관리합니다.
 
 ### 복구 시 영향
 
@@ -61,7 +54,7 @@ npm test
 npm start
 ```
 
-운영에서는 반드시 HTTPS reverse proxy 또는 HTTPS를 제공하는 호스팅 플랫폼 뒤에 배치하고, 관리자 페이지도 HTTPS로만 접근시켜야 합니다. API의 rate limit 카운터는 PostgreSQL에 저장되어 동일 DB를 사용하는 여러 API 인스턴스 사이에서 공유됩니다. 프록시 뒤에서는 소켓 peer 기준이 프록시 주소가 될 수 있으므로, 공개 운영 환경에서는 프록시/WAF에서 신뢰 가능한 실제 클라이언트 IP 기준 추가 분산 rate limit을 반드시 적용해야 합니다. `GUARDIAN_RATE_LIMIT_WINDOW_MS`(기본 60000)와 `GUARDIAN_RATE_LIMIT_MAX`(기본 30)로 앱 내부 창과 요청 수를 조정할 수 있습니다. 데이터베이스 백업, Secret Manager, 로그 접근통제, 분산 rate limit/WAF, 모니터링, 복구 계획을 추가로 구성한 후 공개해야 합니다. 2026-11-26 운영 확인 결과 Neon 프로젝트 `guardian-license-api`와 `production` 브랜치, 라이선스 관련 7개 테이블 및 기본 상품 레코드는 존재합니다. 그러나 Function `guardianapi`의 현재 배포 버전 2는 ZIP 루트에 `index.mjs` 진입점이 없어 로드에 실패했으며, 현재 정상 동작하는 활성 배포로 확인되지 않았습니다. GitHub Actions `Guardian License API` run 723은 테스트와 루트 `index.mjs`를 포함한 배포용 ZIP 패키징을 통과했고 `guardian-neon-function-bundle` 아티팩트를 생성했습니다. 이 아티팩트의 Neon 배포, 필수 비밀값(`GUARDIAN_ADMIN_TOKEN`, `GUARDIAN_LICENSE_LOOKUP_SECRET`, `GUARDIAN_LICENSE_PRIVATE_KEY`) 등록 여부, `/health`·`/ready` 실제 HTTP 응답 및 Android 실기기 발급·활성화 E2E가 모두 확인되기 전까지 운영 API가 준비되었다고 간주하지 않습니다. API 주소는 `https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech`입니다.
+운영에서는 반드시 HTTPS reverse proxy 또는 HTTPS를 제공하는 호스팅 플랫폼 뒤에 배치하고, 관리자 페이지도 HTTPS로만 접근시켜야 합니다. API의 rate limit 카운터는 PostgreSQL에 저장되어 동일 DB를 사용하는 여러 API 인스턴스 사이에서 공유됩니다. 프록시 뒤에서는 소켓 peer 기준이 프록시 주소가 될 수 있으므로, 공개 운영 환경에서는 프록시/WAF에서 신뢰 가능한 실제 클라이언트 IP 기준 추가 분산 rate limit을 적용해야 합니다. `GUARDIAN_RATE_LIMIT_WINDOW_MS`(기본 60000)와 `GUARDIAN_RATE_LIMIT_MAX`(기본 30)로 앱 내부 창과 요청 수를 조정할 수 있습니다. 데이터베이스 백업, Secret Manager, 로그 접근통제, WAF, 모니터링 및 복구 계획은 공개 운영 전 별도 점검이 필요합니다. 2026-11-29 Neon Function `guardianapi` deployment #11은 Neon Function 메타데이터에서 `completed`로 확인했습니다. 이 메타데이터는 Secret 값이나 전체 환경변수 구성을 공개하지 않으므로, 비밀값 준비 여부와 live `/ready` 응답은 별도로 검증해야 합니다. 2026-11-30 읽기 전용 운영 DB 점검에서 `google_play_purchases`/`google_play_rtdn_events` 테이블이 없고 `licenses.expires_at`이 아직 `NOT NULL`임을 확인했습니다. 따라서 API 코드와 관리자 UI의 Lifetime 지원은 구현되어 있어도 운영 DB migration `007_google_play_billing.sql` 및 `008_perpetual_licenses.sql` 적용 전에는 Google Play 구독 및 운영 Lifetime 발급이 준비된 상태가 아닙니다. PR #362가 Draft인 동안에는 운영 DB/Function을 변경하지 않습니다. API 주소는 `https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech`입니다.
 
 ## Docker Compose 배포 준비
 
@@ -144,7 +137,7 @@ PowerShell 7.2에서 저장소의 `server/license-api/windows` 폴더에서 다�
 ### 보안·배포 원칙
 
 - 함수 런타임의 DB 주소는 Neon이 주입하는 `DATABASE_URL_UNPOOLED`(트랜잭션 사용) 또는 `DATABASE_URL`을 사용합니다. DB 주소와 RSA 개인키, 관리자 토큰, HMAC 비밀값을 소스에 저장하지 않습니다.
-- 기존 `Guardian License API` 워크플로는 단위/통합 테스트와 배포 ZIP 검증만 수행합니다. 운영 배포는 별도 수동 실행 워크플로 `.github/workflows/guardian-neon-production-deploy.yml`에서만 수행하며, 필수 Secret/Variable이 준비되지 않으면 배포 전에 중단합니다. 이 워크플로는 Neon 배포 완료와 실제 `/ready` 응답의 `ok=true`까지 확인합니다. 설정 항목과 키 보존 원칙은 [`docs/GUARDIAN_CLOUD_OPERATIONS_KO.md`](../../docs/GUARDIAN_CLOUD_OPERATIONS_KO.md)를 참조하세요.
+- Guardian License API CI는 격리 PostgreSQL에서 schema 및 migration 002~008을 적용하고 API/암호화/DB 통합 테스트를 실행합니다. 운영 배포는 별도 main 전용 수동 workflow `.github/workflows/guardian-neon-production-deploy.yml`에서만 수행합니다. 이 workflow는 운영 DB에 migration 002~008을 직접 연결로 멱등 적용하고 `expires_at` nullable 및 필수 테이블을 검증한 뒤 Function을 배포하고 실제 `/ready`와 signer proof를 확인합니다. PR Draft 또는 일반 push에서는 운영 DB/Function을 변경하지 않습니다. 설정 항목과 키 보존 원칙은 [`docs/GUARDIAN_CLOUD_OPERATIONS_KO.md`](../../docs/GUARDIAN_CLOUD_OPERATIONS_KO.md)를 참조하세요.
 - DB 연결, 서명키, 관리자 인증 설정이 없거나 무료 사용량이 소진되면 발급/갱신은 실패 처리합니다. 검증 우회나 임의 PRO 권한 부여는 하지 않습니다.
 - Neon 계정 연결, 프로젝트 생성 및 최초 배포는 소유자 계정의 인증이 필요합니다. 저장소만으로 외부 계정을 만들거나 비밀값을 추정해 배포하지 않습니다.
 
@@ -168,7 +161,7 @@ PowerShell 7.2에서 저장소의 `server/license-api/windows` 폴더에서 다�
 활성화/갱신 성공 시 `payload`, `signature`, `expiresIn`을 반환합니다. 서버는 `Bearer` 인증 스킴을 엄격히 요구하며, `expiresIn`은 서명된 `expiresAt - issuedAt`과 일치합니다. Windows와 Android 클라이언트에는 같은 RSA 키쌍의 X.509 공개키를 배포하고 개인키는 API 서버에만 보관합니다. 신규 토큰의 제품 claim은 플랫폼 중립적인 `guardian`이며, Android 검증기는 기존 `guardian-android` 토큰도 호환합니다. 각 클라이언트는 서명, 상품, 권한, 만료 시각, 설치별 deviceBinding을 검증해야 합니다.
 
 ## 고객 디렉터리 DB 마이그레이션
-기존 데이터베이스에는 `migrations/004_customers.sql` 및 `migrations/005_shared_guardian_product.sql`을 한 번 적용해야 합니다. 005는 공통 `guardian-pro` 제품 레코드를 추가하며 기존 Android 라이선스와 제품 레코드를 삭제하거나 변환하지 않습니다. 이 migration은 customers 테이블과 선택적 license.customer_id/order_ref 컬럼 및 인덱스를 추가하며 기존 라이선스·키 해시·활성화 기록을 삭제하거나 변경하지 않습니다. 적용 전 백업을 만들고, 적용 후 `/ready`와 관리자 고객 목록 API를 검증합니다.
+기존 DB는 migration `002_shared_rate_limit_buckets.sql`부터 `008_perpetual_licenses.sql`까지 순서대로 적용합니다. 모두 반복 적용을 고려한 idempotent migration이며, 기존 라이선스 키·고객·활성화 기록을 삭제하지 않습니다. 004는 고객 연결 컬럼을, 005는 공통 `guardian-pro` 제품을, 007은 Google Play 구매/RTDN 테이블을 추가합니다. 008은 `licenses.expires_at`의 NOT NULL 제약만 제거해 Lifetime의 `NULL` 만료일을 허용합니다. 적용 전 백업을 만들고, 적용 후 `is_nullable=YES`, `/ready` 및 관리자 고객/라이선스 목록을 확인합니다.
 
 ## 보안 및 출시 전 남은 작업
 - API 인스턴스 간 rate limiting은 PostgreSQL 공유 카운터로 구현했지만, 프록시/WAF의 신뢰 IP 기반 방어와 DDoS 완화는 별도 구성해야 합니다. 관리자 토큰은 Bearer 방식이며 브라우저 메모리에만 보관합니다. 공개 운영 전 MFA 또는 SSO, 관리자별 RBAC, 토큰 교체·폐기 절차, 접근 감사, 비밀값 저장소, WAF 및 침투 테스트를 추가해야 합니다. 관리자 다중 사용자/RBAC, 이메일/구매 복구, Google Play Billing 및 결제 webhook, 자동 환불/차지백 동기화도 공개 전 별도 구현이 필요합니다.
@@ -186,4 +179,4 @@ PowerShell 7.2에서 저장소의 `server/license-api/windows` 폴더에서 다�
 - `GET /ready/google-play-billing`은 구독 SKU, 서비스 계정, RTDN 인증 설정, DB 테이블과 RSA 서명 키 준비 상태를 별도로 점검합니다. 일반 라이선스/업데이트 API readiness와 분리되어 있습니다.
 - 운영 설정: `GOOGLE_PLAY_PACKAGE_NAME`, `GOOGLE_PLAY_PRODUCT_IDS`, `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`, `GOOGLE_PLAY_RTDN_AUDIENCE`, `GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT_EMAIL`. 실제 Play Console SKU와 Google Cloud 서비스 계정·Pub/Sub 설정을 사용해야 하며 임의 값은 사용하지 않습니다.
 - 구매 토큰 원문과 Pub/Sub 원문 payload는 DB에 저장하지 않습니다. DB에는 purchase token hash, SKU, 상태, 만료 시각과 RTDN message/payload hash만 저장합니다.
-- 기존 DB는 `migrations/007_google_play_billing.sql`을 백업 후 적용해야 합니다. 신규 DB는 `schema.sql`에 포함된 테이블을 생성합니다.
+- 기존 DB는 migration 007과 008을 포함한 002~008을 백업 후 적용해야 합니다. 신규 DB는 `schema.sql`에 포함된 전체 테이블과 nullable expiry 컬럼을 생성합니다.

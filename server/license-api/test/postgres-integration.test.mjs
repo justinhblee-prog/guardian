@@ -660,6 +660,8 @@ if (!databaseUrl) {
 
 
   test('existing license databases can apply migrations 002 through 008 repeatedly', async () => {
+    await pool.query('UPDATE licenses SET expires_at = now() WHERE expires_at IS NULL');
+    await pool.query('ALTER TABLE licenses ALTER COLUMN expires_at SET NOT NULL');
     await pool.query('DROP TABLE IF EXISTS google_play_rtdn_events; DROP TABLE IF EXISTS google_play_purchases; DROP TABLE IF EXISTS guardian_update_manifests; DROP TABLE IF EXISTS support_tickets; DROP TABLE IF EXISTS api_rate_limit_buckets;');
     for (const migrationPath of [
       new URL('../migrations/002_shared_rate_limit_buckets.sql', import.meta.url),

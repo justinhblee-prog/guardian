@@ -45,6 +45,31 @@ test('Neon deployment guard reads the explicit Android-pinned license key and AP
   assert.match(deployScript, /GOOGLE_PLAY_SERVICE_ACCOUNT_JSON/);
   assert.ok(deployWorkflow.includes('GOOGLE_PLAY_PRODUCT_IDS: ${{ vars.GOOGLE_PLAY_PRODUCT_IDS }}'));
   assert.ok(deployWorkflow.includes('GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}'));
+  assert.match(deployScript, /async function applyProductionMigrations\\(values\\)/);
+  assert.match(deployScript, /connection_uri\\?/);
+  assert.match(deployScript, /pooled: 'false'/);
+  assert.match(deployScript, /008_perpetual_licenses\\.sql/);
+  assert.match(deployScript, /row\\.expiry_nullable !== 'YES'/);
+  assert.doesNotMatch(deployScript, /console\\.log\\([^)]*(?:connectionString|uri)/i);
+  assert.match(deployScript, /await applyProductionMigrations\\(values\\)/);
+  assert.match(deployScript, /NEON_DATABASE_NAME/);
+  assert.match(deployScript, /NEON_DATABASE_ROLE/);
+  const secretValidationIndex = deployScript.indexOf('const values = await validateSecrets()');
+  const migrationIndex = deployScript.indexOf('await applyProductionMigrations(values)');
+  const functionDeployIndex = deployScript.indexOf('const requested = await neonRequest');
+  assert.ok(secretValidationIndex >= 0 && migrationIndex > secretValidationIndex && functionDeployIndex > migrationIndex,
+    'deployment secrets and release bundle must pass before DB migrations, which must finish before Function deployment');
+  const windowsMigration = await readFile(new URL('../windows/Apply-GuardianLicenseMigrations.ps1', import.meta.url), 'utf8');
+  assert.ok(windowsMigration.includes("'migrations/008_perpetual_licenses.sql'"));
+  assert.ok(windowsMigration.includes("column_name='expires_at'"));
+  assert.ok(windowsMigration.includes("'guardian-pro|YES'"));
+  const apiWorkflow = await readFile(new URL('../../../.github/workflows/license-api.yml', import.meta.url), 'utf8');
+  assert.ok(apiWorkflow.includes('migrations/007_google_play_billing.sql'));
+  assert.ok(apiWorkflow.includes('migrations/008_perpetual_licenses.sql'));
+  assert.ok(deployWorkflow.includes('migrations/007_google_play_billing.sql'));
+  assert.ok(deployWorkflow.includes('migrations/008_perpetual_licenses.sql'));
+  assert.ok(deployWorkflow.includes("NEON_DATABASE_NAME: ${{ vars.NEON_DATABASE_NAME || 'guardian' }}"));
+  assert.ok(deployWorkflow.includes("NEON_DATABASE_ROLE: ${{ vars.NEON_DATABASE_ROLE || 'guardian' }}"));
   // Android purchase-product build wiring is validated by the client integration PR.
   // Keep this server-only deployment contract independent of that parallel PR.
 });
