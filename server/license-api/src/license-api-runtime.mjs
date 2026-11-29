@@ -3,6 +3,7 @@ import { createPresignedObjectUrl } from './update-storage.mjs';
 import { readFile } from 'node:fs/promises';
 import pg from 'pg';
 import { createPostgresRateLimiter, createRateLimiter } from './rate-limit.mjs';
+import { createFilterManifestRuntime } from './filter-manifest-runtime.mjs';
 import {
   adminTokenMatches, hashLicenseKey, issueEntitlementToken, newLicenseKey,
   validateDeviceBinding, verifyLicenseKey
@@ -77,6 +78,11 @@ const pool = DATABASE_URL ? new Pool({
 const rateLimit = pool
   ? createPostgresRateLimiter(pool, rateLimitOptions)
   : createRateLimiter(rateLimitOptions);
+const filterManifestRuntime = createFilterManifestRuntime(environment, {
+  pool,
+  fetchImpl: fetchObject,
+  now: options.now
+});
 
 function json(res, status, value) {
   const body = JSON.stringify(value);
@@ -665,6 +671,7 @@ async function listAdminUpdates(req) {
   async function handleNodeRequest(req, res) {
   try {
     const url = new URL(req.url, 'http://localhost');
+    if (await filterManifestRuntime.handle(req, res, url)) return;
     if (RATE_LIMITED_PATHS.has(url.pathname) || /^\/v1\/admin\/(?:licenses|support\/tickets)(?:\/|$)/.test(url.pathname)) {
       // Use the socket peer address; do not trust caller-supplied X-Forwarded-For.
       const peer = req.socket.remoteAddress || 'unknown';
