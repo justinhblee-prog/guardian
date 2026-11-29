@@ -122,7 +122,7 @@ adb_cmd shell run-as com.guardian.adblock mkdir -p shared_prefs
 # must still run because a missing first-run cache is setup, not a scheduled
 # refresh. Mark the migration as complete so the explicit OFF choice survives
 # the in-place update verification.
-printf '%s' '<map><boolean name="security_filter_enabled" value="true" /><boolean name="filter_auto_update" value="false" /><boolean name="filter_auto_update_default_off_v1" value="true" /></map>' |
+printf '%s' '<map><boolean name="security_filter_enabled" value="true" /><boolean name="filter_auto_update" value="false" /><boolean name="filter_auto_update_default_off_v1" value="true" /><string name="upstream_dns">10.0.2.3</string><string name="upstream_transport">udp</string></map>' |
   adb_cmd shell run-as com.guardian.adblock tee shared_prefs/guardian_settings.xml >/dev/null
 
 adb_cmd shell am start -n com.guardian.adblock/.MainActivity
