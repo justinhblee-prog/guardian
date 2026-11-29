@@ -9,23 +9,55 @@ permissions:
 
 jobs:
   export-bundle:
-    if: github.event.pull_request.number == 344
+    if: github.event.pull_request.number == 347
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: guardian
+          POSTGRES_PASSWORD: guardian_test_password
+          POSTGRES_DB: guardian_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U guardian -d guardian_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgres://guardian:guardian_test_password@localhost:5432/guardian_test
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          fetch-depth: 1
-          persist-credentials: true
-
-      - name: Test and bundle Neon Function
-        shell: bash
+          node-version: 22
+      - name: Install API dependencies
+        working-directory: server/license-api
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Build admin assets
+        working-directory: server/license-api
+        run: npm run build:admin-assets
+      - name: Initialize isolated test database
         working-directory: server/license-api
         run: |
           set -euo pipefail
-          npm ci
-          npm test
+          for attempt in $(seq 1 20); do
+            if pg_isready -h localhost -p 5432 -U guardian -d guardian_test; then break; fi
+            sleep 2
+          done
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f schema.sql
+          for migration in migrations/002_shared_rate_limit_buckets.sql migrations/003_support_tickets.sql migrations/004_customers.sql migrations/005_shared_guardian_product.sql migrations/006_private_update_channels.sql; do
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
+          done
+      - name: Run API tests
+        working-directory: server/license-api
+        run: npm test
+      - name: Bundle Neon Function
+        working-directory: server/license-api
+        run: |
+          set -euo pipefail
           bundle="$RUNNER_TEMP/guardianapi-bundle"
           mkdir -p "$bundle/dist"
           npx --yes esbuild@0.25.12 functions/guardianapi/index.mjs \
@@ -37,20 +69,15 @@ jobs:
           unzip -t "$RUNNER_TEMP/guardianapi.zip"
           base64 -w0 "$RUNNER_TEMP/guardianapi.zip" > "$RUNNER_TEMP/guardianapi.zip.b64"
           test "$(wc -c < "$RUNNER_TEMP/guardianapi.zip.b64")" -gt 50000
-          echo "Bundled Neon Function passed tests and syntax validation."
-
       - name: Export temporary bundle source
-        env:
-          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -b temp-neon-bundle-export-2-20261129 "$GITHUB_SHA"
+          git checkout -b temp-neon-bundle-export-3-20261129 "$GITHUB_SHA"
           mkdir -p tmp
           cp "$RUNNER_TEMP/guardianapi.zip.b64" tmp/guardianapi.zip.b64
           git add tmp/guardianapi.zip.b64
-          git commit -m "chore(temp): export rebuilt Neon function bundle"
-          git push origin HEAD:refs/heads/temp-neon-bundle-export-2-20261129
-          echo "Temporary bundle source exported."
+          git commit -m "chore(temp): export verified Neon bundle for direct deployment"
+          git push origin HEAD:refs/heads/temp-neon-bundle-export-3-20261129
