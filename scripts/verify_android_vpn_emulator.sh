@@ -1583,6 +1583,8 @@ missing_settings = required_settings - texts
 if missing_settings or not selected_settings:
     raise SystemExit("Guardian Settings landing page is missing agreed categories: " + repr(sorted(missing_settings)))
 print("Redesigned Settings categories and selected tab passed: " + ", ".join(sorted(required_settings)))' <<<"$settings_tab_xml"
+# Use the current localized License/Premium and Customer Support labels; the older
+# short PRO/Support labels were removed during the approved navigation redesign.
 # Settings is now a persistent compact left rail with a right-side content
 # workspace. All five categories remain visible without scrolling.
 ensure_text_visible() {
