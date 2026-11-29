@@ -63,6 +63,9 @@ def test_premium_daily_dns_stats_are_recorded_and_rendered_without_domain_histor
     assert "PremiumDailyStatsStore.record(" in service
     assert "LocalDate.now(ZoneOffset.UTC)" in service or "java.time.LocalDate.now(java.time.ZoneOffset.UTC)" in service
     assert "PremiumDailyStatsStore.parse(" in activity
+    assert "if (proActive || developmentPreview)" in activity
+    assert "개발 미리보기 · 실제 PRO 권한은 부여되지 않습니다." in activity
+    assert "LicenseEntitlementStore.current(this) == null && !BuildConfig.DEBUG" in activity
     assert '"최근 7일 DNS 추이"' in activity
     assert "방문 도메인과 사용자 규칙은 포함하지 않습니다." in activity
     assert "no hostnames, app IDs, IPs or URLs" in store
