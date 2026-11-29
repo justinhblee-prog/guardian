@@ -515,6 +515,10 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        // Development builds re-check when the app returns to foreground, throttled
+        // to one minute. This keeps the dev feedback loop short without polling
+        // continuously while the user is working in the app.
+        checkAppUpdateOnStartup()
         // Retry the first-run readiness check if Activity startup was interrupted
         // by a permission/settings transition. The atomic gate prevents duplicate
         // downloads when the onCreate check is already running.
