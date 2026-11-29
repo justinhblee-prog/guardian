@@ -2887,17 +2887,21 @@ class MainActivity : Activity() {
                         val item = items.optJSONObject(index) ?: continue
                         val id = item.optString("id")
                         val ref = item.optString("license_ref")
-                        val expiry = if (item.isNull("expires_at")) "영구" else item.optString("expires_at").take(10).ifBlank { "정보 없음" }
+                        val expiresAt = if (item.isNull("expires_at")) "" else item.optString("expires_at")
+                        val expiry = if (expiresAt.isBlank()) "영구" else expiresAt.take(10).ifBlank { "정보 없음" }
                         val status = item.optString("status", "unknown")
+                        val isExpired = status == "active" && expiresAt.isNotBlank() &&
+                            runCatching { !java.time.Instant.parse(expiresAt).isAfter(java.time.Instant.now()) }.getOrDefault(false)
+                        val displayStatus = if (isExpired) "expired" else status
                         val row = card(panel2, 11).apply {
                             orientation = LinearLayout.VERTICAL
                             setPadding(dp(11), dp(10), dp(11), dp(10))
                             addView(text(ref, 11f, white, true))
                             addView(text(
-                                "${if (status == "active") "사용 가능" else if (status == "revoked") "정지" else status} · 만료: $expiry · 기기: ${item.optInt("active_devices")}/${item.optInt("max_devices", 1)}",
+                                "${when (displayStatus) { "active" -> "사용 가능"; "expired" -> "만료"; "revoked" -> "정지"; else -> displayStatus }} · 만료: $expiry · 기기: ${item.optInt("active_devices")}/${item.optInt("max_devices", 1)}",
                                 10f, muted, false
                             ).withTop(5))
-                            if (status == "active") {
+                            if (displayStatus == "active") {
                                 addView(Button(this@MainActivity).apply {
                                     text = "라이선스 정지"
                                     isAllCaps = false
