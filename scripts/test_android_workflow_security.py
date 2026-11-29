@@ -216,6 +216,8 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertNotIn('tap_text "$target"', settings_helper)
         self.assertIn("Do not tap it a second time", settings_helper)
         self.assertIn("Settings category did not remain visible after activation", vpn_script)
+        self.assertIn('if [[ "$title" == "앱 제외 관리" ]]; then', settings_helper)
+        self.assertIn("accept_installed_app_inventory_disclosure", settings_helper)
 
 
     def test_android_authentication_does_not_require_fingerprint_or_samsung_services(self):
