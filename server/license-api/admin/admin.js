@@ -17,7 +17,7 @@ function setStatus(message, kind = "neutral") {
 
 function dateLabel(value) {
   const date = new Date(value);
-  return Number.isFinite(date.getTime()) ? date.toLocaleString() : "정보 없음";
+  return value ? (Number.isFinite(date.getTime()) ? date.toLocaleString() : "정보 없음") : "영구";
 }
 
 async function api(path, options = {}) {
@@ -154,7 +154,7 @@ function renderLicenses() {
     const meta = document.createElement("div");
     meta.className = "license-meta";
     const expiry = document.createElement("span");
-    expiry.textContent = `만료: ${dateLabel(item.expires_at)}`;
+    expiry.textContent = item.expires_at ? `만료: ${dateLabel(item.expires_at)}` : "만료: 영구";
     const devices = document.createElement("span");
     devices.textContent = `활성 기기: ${Number(item.active_devices) || 0}/${Number(item.max_devices) || 1}`;
     const created = document.createElement("span");
@@ -368,7 +368,13 @@ $("connect").addEventListener("click", async () => {
 });
 
 $("planPreset").addEventListener("change", () => {
-  if ($("planPreset").value !== "custom") $("days").value = ({ annual_365d: 365, monthly_30d: 30, quarterly_90d: 90, short_7d: 7 })[$("planPreset").value];
+  const plan = $("planPreset").value;
+  if (plan !== "custom") {
+    $("days").value = plan === "lifetime"
+      ? 0
+      : ({ annual_365d: 365, monthly_30d: 30, quarterly_90d: 90, short_7d: 7 })[plan];
+  }
+  $("days").disabled = plan !== "custom";
 });
 
 $("issue").addEventListener("click", async () => {
