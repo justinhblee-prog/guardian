@@ -1547,7 +1547,10 @@ class MainActivity : Activity() {
                     }
                     AlertDialog.Builder(this@MainActivity)
                         .setTitle("관리자 채널 인증")
-                        .setMessage("관리자 인증 토큰은 Android Keystore로 암호화해 이 기기에 저장합니다. APK나 앱 소스에는 포함하지 않습니다.")
+                        .setMessage(
+                            "운영 Windows PC의 %LOCALAPPDATA%\\Guardian\\license-api\\.env 파일에서 GUARDIAN_ADMIN_TOKEN 값을 확인해 입력하세요. " +
+                                "토큰은 Android Keystore로 암호화해 이 기기에 저장하며 APK나 앱 소스에는 포함하지 않습니다. 토큰을 채팅이나 공개 메시지로 보내지 마세요."
+                        )
                         .setView(tokenInput)
                         .setNegativeButton("취소", null)
                         .setPositiveButton("인증") { _, _ ->
