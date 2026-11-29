@@ -381,6 +381,24 @@ raise SystemExit(0 if any(n.attrib.get("text","").strip()==sys.argv[1]
 # Reset the shared Premium ScrollView without assuming Android's gesture direction.
 # The license status badge is always in the Premium page header, so it is a
 # reliable top-of-page sentinel even when the first feature card is below-fold.
+
+# Small incremental swipes avoid jumping over compact Premium cards between UI dumps.
+scroll_until_text_visible() {
+  local wanted="$1" xml attempt
+  for attempt in $(seq 1 24); do
+    xml="$(dump_ui_hierarchy /sdcard/guardian-premium-target.xml)"
+    if grep -Fq "$wanted" <<<"$xml"; then
+      echo "Premium control is visible: $wanted"
+      return 0
+    fi
+    adb_cmd shell input swipe 540 1370 540 1030 350
+    sleep 0.2
+  done
+  echo "Premium control did not enter the visible viewport: $wanted"
+  dump_ui_hierarchy /sdcard/guardian-premium-target.xml
+  return 1
+}
+
 reset_premium_page_to_top() {
   local xml direction attempt
   for direction in down up; do
@@ -1293,7 +1311,8 @@ run_premium_network_profile_e2e() (
   cleanup() {
     if [[ "$automation_enabled" == "true" ]]; then
       open_license_premium_menu >/dev/null 2>&1 || true
-      scroll_to_text "네트워크 상황별 자동 전환" >/dev/null 2>&1 || true
+      scroll_until_text_visible "네트워크 상황별 자동 전환"
+  tap_content_description "네트워크 상황별 자동 전환" >/dev/null 2>&1 || true
       sleep 0.5
     fi
     adb_cmd shell "cmd netpolicy set metered-network \"$wifi_ssid\" $wifi_restore_state" >/dev/null 2>&1 || true
