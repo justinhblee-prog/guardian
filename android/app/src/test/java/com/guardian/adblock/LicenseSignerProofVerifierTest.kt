@@ -1,7 +1,6 @@
 package com.guardian.adblock
 
 import org.junit.Assert.assertThrows
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.security.KeyPair
 import java.security.KeyPairGenerator
@@ -34,7 +33,6 @@ class LicenseSignerProofVerifierTest {
     @Test fun acceptsFreshProofSignedByPinnedServerKey() {
         val pair = keyPair()
         LicenseSignerProofVerifier.verify(payload(), signature(payload(), pair), publicKey(pair), now)
-        assertTrue(true)
     }
 
     @Test fun rejectsProofSignedByDifferentServerKey() {
@@ -50,7 +48,7 @@ class LicenseSignerProofVerifierTest {
         val valid = payload()
         val signed = signature(valid, pair)
         assertThrows(IllegalArgumentException::class.java) {
-            LicenseSignerProofVerifier.verify(valid.replace("issuedAt=", "issuedAt=1"), signed, publicKey(pair), now)
+            LicenseSignerProofVerifier.verify(valid.replace("issuedAt=$now", "issuedAt=${now - 1}"), signed, publicKey(pair), now)
         }
         val expired = payload(now - 301)
         assertThrows(IllegalArgumentException::class.java) {
