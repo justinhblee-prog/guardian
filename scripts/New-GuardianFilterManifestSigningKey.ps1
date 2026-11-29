@@ -79,7 +79,7 @@ function Save-KeyFiles([string]$PrivatePem, [string]$PublicKey, [string]$Fingerp
     encryptedBackupFile = [IO.Path]::GetFileName($files.Backup)
     publicKeyFile = [IO.Path]::GetFileName($files.Public)
     privateKeyProtection = 'Windows DPAPI current-user'
-    portableBackupProtection = 'Encrypted PKCS#8, PBKDF2-SHA256, AES-256-CBC'
+    portableBackupProtection = 'AES-256-GCM, PBKDF2-HMAC-SHA256, 600000 iterations'
   }
   [IO.File]::WriteAllText($files.Metadata, (($metadata | ConvertTo-Json -Depth 4) + [Environment]::NewLine), [Text.UTF8Encoding]::new($false))
 }
@@ -185,12 +185,17 @@ function New-OwnerKey {
     $publicKey = [Convert]::ToBase64String($publicBytes)
     $fingerprint = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($publicBytes)).ToLowerInvariant()
     $passwordBytes = [Text.Encoding]::UTF8.GetBytes($backupPassword)
-    $pbe = [Security.Cryptography.PbeParameters]::new(
-      [Security.Cryptography.PbeEncryptionAlgorithm]::Aes256Cbc,
-      [Security.Cryptography.HashAlgorithmName]::SHA256,
-      600000
+    $salt = [Security.Cryptography.RandomNumberGenerator]::GetBytes(16)
+    $nonce = [Security.Cryptography.RandomNumberGenerator]::GetBytes(12)
+    $derivedKey = [Security.Cryptography.Rfc2898DeriveBytes]::Pbkdf2(
+      $passwordBytes, $salt, 600000, [Security.Cryptography.HashAlgorithmName]::SHA256, 32
     )
-    $encrypted = $rsa.ExportEncryptedPkcs8PrivateKey($passwordBytes, $pbe)
+    $plainBytes = [Text.Encoding]::UTF8.GetBytes($privatePem)
+    $ciphertext = New-Object byte[] $plainBytes.Length
+    $tag = New-Object byte[] 16
+    $aes = [Security.Cryptography.AesGcm]::new($derivedKey, 16)
+    try { $aes.Encrypt($nonce, $plainBytes, $ciphertext, $tag) }
+    finally { $aes.Dispose() }
     $backup = [ordered]@{
       backupVersion = 1
       algorithm = 'RSA-SHA256'
@@ -199,8 +204,11 @@ function New-OwnerKey {
       publicKeySha256 = $fingerprint
       kdf = 'PBKDF2-HMAC-SHA256'
       iterations = 600000
-      encryption = 'AES-256-CBC'
-      encryptedPkcs8PrivateKeyBase64 = [Convert]::ToBase64String($encrypted)
+      encryption = 'AES-256-GCM'
+      saltBase64 = [Convert]::ToBase64String($salt)
+      nonceBase64 = [Convert]::ToBase64String($nonce)
+      tagBase64 = [Convert]::ToBase64String($tag)
+      ciphertextBase64 = [Convert]::ToBase64String($ciphertext)
     }
     Save-KeyFiles $privatePem $publicKey $fingerprint 3072 (($backup | ConvertTo-Json -Depth 4))
     Write-Host 'Owner-controlled filter manifest signing key generated.'
@@ -222,42 +230,53 @@ function Restore-OwnerKey([string]$BackupPath) {
   Assert-NoExistingKeyFiles $files
   $backup = Get-Content -Raw $BackupPath | ConvertFrom-Json
   if ($backup.backupVersion -ne 1 -or $backup.algorithm -ne 'RSA-SHA256' -or
-      $backup.kdf -ne 'PBKDF2-HMAC-SHA256' -or $backup.encryption -ne 'AES-256-CBC' -or
-      $backup.keySizeBits -lt 2048 -or $backup.keySizeBits -gt 4096) {
+      $backup.kdf -ne 'PBKDF2-HMAC-SHA256' -or $backup.encryption -ne 'AES-256-GCM' -or
+      $backup.iterations -ne 600000 -or $backup.keySizeBits -lt 2048 -or $backup.keySizeBits -gt 4096) {
     throw 'Encrypted filter signing backup metadata is invalid or unsupported.'
   }
   $backupSecure = Read-Host 'Enter the portable-backup passphrase' -AsSecureString
   $password = Convert-SecureStringToPlainText $backupSecure
   $passwordBytes = [Text.Encoding]::UTF8.GetBytes($password)
-  $encrypted = [Convert]::FromBase64String($backup.encryptedPkcs8PrivateKeyBase64)
+  $salt = [Convert]::FromBase64String($backup.saltBase64)
+  $nonce = [Convert]::FromBase64String($backup.nonceBase64)
+  $tag = [Convert]::FromBase64String($backup.tagBase64)
+  $ciphertext = [Convert]::FromBase64String($backup.ciphertextBase64)
+  if ($salt.Length -ne 16 -or $nonce.Length -ne 12 -or $tag.Length -ne 16 -or $ciphertext.Length -lt 100 -or $ciphertext.Length -gt 32768) {
+    throw 'Encrypted filter signing backup payload has invalid dimensions.'
+  }
+  $derivedKey = [Security.Cryptography.Rfc2898DeriveBytes]::Pbkdf2(
+    $passwordBytes, $salt, 600000, [Security.Cryptography.HashAlgorithmName]::SHA256, 32
+  )
+  $plainBytes = New-Object byte[] $ciphertext.Length
+  $aes = [Security.Cryptography.AesGcm]::new($derivedKey, 16)
+  try {
+    $aes.Decrypt($nonce, $ciphertext, $tag, $plainBytes)
+  } catch {
+    throw 'Could not decrypt the portable backup. Check the passphrase and backup integrity.'
+  } finally {
+    $aes.Dispose()
+  }
+  $privatePem = [Text.Encoding]::UTF8.GetString($plainBytes)
   $rsa = [Security.Cryptography.RSA]::Create()
   try {
-    $bytesRead = 0
-    $rsa.ImportEncryptedPkcs8PrivateKey($passwordBytes, $encrypted, [ref]$bytesRead)
-    if ($bytesRead -ne $encrypted.Length -or $rsa.KeySize -ne $backup.keySizeBits) {
-      throw 'Encrypted filter signing backup payload is invalid.'
-    }
+    $rsa.ImportFromPem($privatePem)
+    if ($rsa.KeySize -ne $backup.keySizeBits) { throw 'Restored filter signing key size does not match backup metadata.' }
     $publicBytes = $rsa.ExportSubjectPublicKeyInfo()
     $publicKey = [Convert]::ToBase64String($publicBytes)
     $fingerprint = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($publicBytes)).ToLowerInvariant()
     if ($publicKey -ne $backup.publicKeyX509Base64 -or $fingerprint -ne $backup.publicKeySha256) {
       throw 'Restored filter signing key does not match the backup public-key fingerprint.'
     }
-    $privatePem = $rsa.ExportPkcs8PrivateKeyPem()
     $backupJson = Get-Content -Raw $BackupPath
     Save-KeyFiles $privatePem $publicKey $fingerprint $rsa.KeySize $backupJson
     Write-Host 'Encrypted filter manifest signing key restored to the current Windows user DPAPI store.'
     Write-Host "Restored public-key SHA-256: $fingerprint"
-    $privatePem = $null
-  } catch {
-    if ($_.Exception.Message -match 'password|decrypt|ASN\.1|invalid data') {
-      throw 'Could not decrypt the portable backup. Check the passphrase and backup integrity.'
-    }
-    throw
   } finally {
     $rsa.Dispose()
     $password = $null
     $passwordBytes = $null
+    $derivedKey = $null
+    $plainBytes = $null
     $privatePem = $null
   }
 }
