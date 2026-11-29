@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   export-bundle:
-    if: github.event.pull_request.number == 347
+    if: github.event.pull_request.number == 348
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     services:
