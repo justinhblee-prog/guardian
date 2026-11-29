@@ -125,7 +125,7 @@ class MainActivity : Activity() {
     private val bg = Color.rgb(10, 16, 30)
     private val panel = Color.rgb(20, 29, 48)
     private val panel2 = Color.rgb(27, 39, 61)
-    private val accent = Color.rgb(72, 220, 174)
+    private val accent = Color.rgb(62, 207, 142) // Guardian emerald primary (#3ECF8E), inspired by awesome-design-md Supabase palette
     private val muted = Color.rgb(151, 166, 190)
     private val white = Color.rgb(241, 246, 255)
     private val red = Color.rgb(255, 112, 125)
