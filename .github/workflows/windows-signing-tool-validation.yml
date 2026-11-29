@@ -106,13 +106,13 @@ jobs:
           New-Item -ItemType Directory -Path $work -Force | Out-Null
           $storePassword = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
           $keyPassword = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
-          $script:guardianPasswordInputs = [System.Collections.Queue]::new()
-          $script:guardianPasswordInputs.Enqueue($storePassword)
-          $script:guardianPasswordInputs.Enqueue($keyPassword)
-          function Read-Host {
+          $global:guardianPasswordInputs = [System.Collections.Queue]::new()
+          $global:guardianPasswordInputs.Enqueue($storePassword)
+          $global:guardianPasswordInputs.Enqueue($keyPassword)
+          function global:Read-Host {
             param([string]$Prompt, [switch]$AsSecureString)
-            if ($script:guardianPasswordInputs.Count -eq 0) { throw 'Unexpected signing password prompt.' }
-            $value = [string]$script:guardianPasswordInputs.Dequeue()
+            if ($global:guardianPasswordInputs.Count -eq 0) { throw 'Unexpected signing password prompt.' }
+            $value = [string]$global:guardianPasswordInputs.Dequeue()
             if ($AsSecureString) { return ConvertTo-SecureString -String $value -AsPlainText -Force }
             return $value
           }
@@ -163,7 +163,8 @@ jobs:
           } finally {
             Remove-Item Env:GUARDIAN_TEST_STORE_PASSWORD,Env:GUARDIAN_TEST_KEY_PASSWORD -ErrorAction SilentlyContinue
             Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
-            $script:guardianPasswordInputs = $null
+            $global:guardianPasswordInputs = $null
+            Remove-Item Function:\Read-Host -ErrorAction SilentlyContinue
             $storePassword = $null
             $keyPassword = $null
           }
