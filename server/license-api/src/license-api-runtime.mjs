@@ -2,6 +2,7 @@ import { createHash, createPrivateKey, createPublicKey, randomBytes, randomUUID 
 import { createPresignedObjectUrl } from './update-storage.mjs';
 import { createGooglePlayBillingVerifier } from './google-play-billing.mjs';
 import { createGooglePlayRtdnVerifier } from './google-play-rtdn.mjs';
+import { validateGooglePlayConfig } from './google-play-config.mjs';
 import { readFile } from 'node:fs/promises';
 import pg from 'pg';
 import { createPostgresRateLimiter, createRateLimiter } from './rate-limit.mjs';
@@ -1114,27 +1115,12 @@ async function listAdminUpdates(req) {
       }
     }
     if (req.method === 'GET' && url.pathname === '/ready/google-play-billing') {
-      let component = 'configuration';
       try {
         requireEnv();
         requireSigner();
-        const productIds = String(environment.GOOGLE_PLAY_PRODUCT_IDS || '')
-          .split(',').map(value => value.trim()).filter(Boolean);
-        if (productIds.length < 1 || productIds.length > 10 ||
-            productIds.some(value => !/^[A-Za-z0-9_.-]{1,120}$/.test(value)) ||
-            new Set(productIds).size !== productIds.length) {
-          throw new Error('google_play_product_ids_invalid');
-        }
-        component = 'service_account';
+        const config = validateGooglePlayConfig(environment);
+        if (!config) throw new Error('google_play_billing_not_configured');
         getGooglePlayBillingVerifier();
-        component = 'rtdn_configuration';
-        if (typeof environment.GOOGLE_PLAY_RTDN_AUDIENCE !== 'string' ||
-            !/^https:\/\//i.test(environment.GOOGLE_PLAY_RTDN_AUDIENCE) ||
-            typeof environment.GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT_EMAIL !== 'string' ||
-            !/^[^\s@]+@[^\s@]+\.iam\.gserviceaccount\.com$/.test(environment.GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT_EMAIL)) {
-          throw new Error('google_play_rtdn_configuration_invalid');
-        }
-        component = 'database_schema';
         const schema = await pool.query(
           "SELECT to_regclass('public.google_play_purchases') AS purchases, " +
           "to_regclass('public.google_play_rtdn_events') AS rtdn_events"
@@ -1147,13 +1133,13 @@ async function listAdminUpdates(req) {
           ok: true,
           service: 'guardian-google-play-billing',
           publisherApi: 'configured',
-          products: productIds.length,
+          products: config.productIds.split(',').length,
           rtdn: 'configured',
           database: 'ready',
           signer: 'ready'
         });
       } catch {
-        return json(res, 503, { ok: false, error: 'google_play_billing_not_ready', component });
+        return json(res, 503, { ok: false, error: 'google_play_billing_not_ready' });
       }
     }
     if (req.method === 'GET' && url.pathname === '/ready') {
