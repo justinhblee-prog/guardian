@@ -145,7 +145,7 @@ class GuardianDevVersionTests(unittest.TestCase):
         android_workflow = (root / ".github/workflows/android-apk.yml").read_text(encoding="utf-8")
         orchestrator = (root / ".github/workflows/guardian-engineering-orchestrator.yml").read_text(encoding="utf-8")
         # Main-branch private Beta/Dev builds resolve from the authenticated server feed.
-        self.assertIn('--baseline-version "0.7.63-$GUARDIAN_UPDATE_CHANNEL"', android_workflow)
+        self.assertIn('--baseline-version "0.7.64-$GUARDIAN_UPDATE_CHANNEL"', android_workflow)
         self.assertIn("--baseline-code 77", android_workflow)
         # PR-only throwaway builds and the engineering orchestrator retain the known delivered floor.
         fallback = re.search(r'--baseline-version\s+"(0\.7\.63-dev)"', android_workflow)
@@ -155,13 +155,13 @@ class GuardianDevVersionTests(unittest.TestCase):
         self.assertIsNotNone(orchestrator_version)
         self.assertIsNotNone(orchestrator_code)
         self.assertEqual(fallback.group(1), "0.7.64-dev")
-        self.assertEqual((orchestrator_version.group(1), int(orchestrator_code.group(1))), ("0.7.64-dev", 77))
+        self.assertEqual((orchestrator_version.group(1), int(orchestrator_code.group(1))), ("0.7.65-dev", 78))
         resolver = (root / "scripts/resolve_guardian_dev_version.py").read_text(encoding="utf-8")
         default_version = re.search(r'--baseline-version", default="([^"]+)"', resolver)
         default_code = re.search(r'--baseline-code", type=int, default=([0-9]+)', resolver)
         self.assertIsNotNone(default_version)
         self.assertIsNotNone(default_code)
-        self.assertEqual((default_version.group(1), int(default_code.group(1))), ("0.7.64-dev", 77))
+        self.assertEqual((default_version.group(1), int(default_code.group(1))), ("0.7.65-dev", 78))
         gradle = (root / "android/app/build.gradle.kts").read_text(encoding="utf-8")
         self.assertIn('.getOrElse("0.7.64-dev")', gradle)
         self.assertIn("}.getOrElse(77)", gradle)
@@ -172,9 +172,9 @@ class GuardianDevVersionTests(unittest.TestCase):
 
 
     def test_empty_release_history_keeps_floor_above_last_verified_apk(self):
-        result = resolve_next_version([], "1" * 40, "0.7.64-dev", 76)
+        result = resolve_next_version([], "1" * 40, "0.7.64-dev", 77)
         self.assertEqual((result["version_name"], result["version_code"]),
-                         ("0.7.64-dev", 77))
+                         ("0.7.65-dev", 78))
 
     def test_old_published_release_cannot_lower_verified_version_floor(self):
         old_releases = [{
@@ -184,9 +184,9 @@ class GuardianDevVersionTests(unittest.TestCase):
             "prerelease": True,
             "body": "Legacy release."
         }]
-        result = resolve_next_version(old_releases, "2" * 40, "0.7.64-dev", 76)
+        result = resolve_next_version(old_releases, "2" * 40, "0.7.64-dev", 77)
         self.assertEqual((result["version_name"], result["version_code"]),
-                         ("0.7.64-dev", 77))
+                         ("0.7.65-dev", 78))
 
 
 if __name__ == "__main__":
