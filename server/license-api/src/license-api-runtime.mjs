@@ -53,7 +53,7 @@ export function createLicenseSignerProof(privateKey, now = Date.now()) {
     'guardian-license-signer-proof-v1',
     `issuedAt=${issuedAt}`,
     `nonce=${nonce}`
-  ].join('\\n');
+  ].join('\n');
   const signature = rsaSign('RSA-SHA256', Buffer.from(payload, 'utf8'), privateKey).toString('base64');
   return { payload, signature };
 }
