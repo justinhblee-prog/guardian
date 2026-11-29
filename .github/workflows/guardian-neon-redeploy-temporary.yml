@@ -32,7 +32,7 @@ jobs:
       - name: Bundle Neon Function
         working-directory: server/license-api
         env:
-          BUNDLE_ENTRY: \${{ runner.temp }}/guardianapi-bundle/dist/index.mjs
+          BUNDLE_ENTRY: ${{ runner.temp }}/guardianapi-bundle/dist/index.mjs
         run: |
           set -euo pipefail
           bundle="$RUNNER_TEMP/guardianapi-bundle"
@@ -47,12 +47,12 @@ jobs:
 
       - name: Deploy and verify live Neon readiness
         env:
-          NEON_API_KEY: \${{ secrets.NEON_API_KEY }}
-          NEON_PROJECT_ID: \${{ vars.NEON_PROJECT_ID }}
-          NEON_BRANCH_ID: \${{ vars.NEON_BRANCH_ID }}
-          GUARDIAN_ADMIN_TOKEN: \${{ secrets.GUARDIAN_ADMIN_TOKEN }}
-          GUARDIAN_LICENSE_LOOKUP_SECRET: \${{ secrets.GUARDIAN_LICENSE_LOOKUP_SECRET }}
-          GUARDIAN_LICENSE_PRIVATE_KEY: \${{ secrets.GUARDIAN_LICENSE_PRIVATE_KEY }}
-          GUARDIAN_LICENSE_PUBLIC_KEY: \${{ vars.GUARDIAN_LICENSE_PUBLIC_KEY }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
+          NEON_BRANCH_ID: ${{ vars.NEON_BRANCH_ID }}
+          GUARDIAN_ADMIN_TOKEN: ${{ secrets.GUARDIAN_ADMIN_TOKEN }}
+          GUARDIAN_LICENSE_LOOKUP_SECRET: ${{ secrets.GUARDIAN_LICENSE_LOOKUP_SECRET }}
+          GUARDIAN_LICENSE_PRIVATE_KEY: ${{ secrets.GUARDIAN_LICENSE_PRIVATE_KEY }}
+          GUARDIAN_LICENSE_PUBLIC_KEY: ${{ vars.GUARDIAN_LICENSE_PUBLIC_KEY }}
           GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
         run: node server/license-api/scripts/deploy-neon-function.mjs "$RUNNER_TEMP/guardianapi.zip"
