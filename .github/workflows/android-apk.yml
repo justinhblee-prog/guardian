@@ -12,7 +12,7 @@ on:
   push:
     # Verify development branches as well as main; their commit checks also
     # surface on the associated PR, even if a PR webhook is missed.
-    branches: [main]
+    branches: [main, feat/guardian-lifetime-license-admin-app-20261130]
     paths:
       - 'android/**'
       - 'shared/**'
@@ -58,8 +58,9 @@ jobs:
       contents: read
     # Pull requests provide the authoritative validation for feature branches.
     # Avoid running the same expensive emulator suite twice on every PR commit.
-    # Keep main pushes and explicit workflow_dispatch builds fully enabled.
-    if: (github.event_name != 'push' || github.ref == 'refs/heads/main') && (github.event_name != 'pull_request' || github.event.pull_request.number != 351)
+    # Run the dedicated Guardian licensing branch on push so its verified dev APK can be privately published.
+    # Skip the duplicate PR build for #362; the branch-push run is the authoritative emulator/build check.
+    if: (github.event_name != 'push' || contains(fromJSON('["refs/heads/main","refs/heads/feat/guardian-lifetime-license-admin-app-20261130"]'), github.ref)) && (github.event_name != 'pull_request' || (github.event.pull_request.number != 351 && github.event.pull_request.number != 362))
     name: Test and assemble debug APK
     # Pin the stable Ubuntu 24.04 image: ubuntu-latest moved to 26.04,
     # whose Android Emulator runtime is missing libpulse.so.0.
@@ -231,6 +232,17 @@ jobs:
         run: |
           ruby - <<'RUBY'
           require 'yaml'
+          apk_workflow = YAML.load_file('.github/workflows/android-apk.yml', aliases: true)
+          apk_push = apk_workflow.dig('on', 'push')
+          abort 'Only main and the dedicated Guardian licensing branch may auto-build/publish private APKs.' unless
+            apk_push && apk_push['branches'] == ['main', 'feat/guardian-lifetime-license-admin-app-20261130']
+          apk_build_if = apk_workflow.dig('jobs', 'build-apk', 'if').to_s
+          apk_publish_if = apk_workflow.dig('jobs', 'publish-development-release', 'if').to_s
+          abort 'The dedicated licensing branch must use its push build, not a duplicate PR emulator build.' unless
+            apk_build_if.include?('github.event.pull_request.number != 362') && apk_build_if.include?('refs/heads/feat/guardian-lifetime-license-admin-app-20261130')
+          abort 'The dedicated licensing branch may publish only its private dev channel.' unless
+            apk_publish_if.include?("github.ref == 'refs/heads/feat/guardian-lifetime-license-admin-app-20261130'") &&
+            apk_publish_if.include?("github.event_name == 'push'") && apk_publish_if.include?("inputs.channel == 'dev'")
           workflow = YAML.load_file('.github/workflows/android-production-release.yml', aliases: true)
           triggers = workflow.fetch('on')
           abort 'Expected pull_request, main push and manual workflow_dispatch triggers.' unless %w[pull_request push workflow_dispatch].all? { |event| triggers.key?(event) }
@@ -868,7 +880,7 @@ jobs:
 
   publish-development-release:
     name: Publish private development APK update
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    if: (github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) || (github.ref == 'refs/heads/feat/guardian-lifetime-license-admin-app-20261130' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.channel == 'dev')))
     needs: build-apk
     runs-on: ubuntu-24.04
     permissions:
