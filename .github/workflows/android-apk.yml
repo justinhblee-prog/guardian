@@ -207,7 +207,7 @@ jobs:
       - name: Download and verify the last APK delivered to the owner
         shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: \${{ github.token }}
         run: |
           set -euo pipefail
           # The last APK actually delivered and verified for the owner is the
@@ -217,9 +217,9 @@ jobs:
           PREVIOUS_RUN_ID=46165001998
           PREVIOUS_ARTIFACT_NAME=guardian-android-debug
           mkdir -p /tmp/guardian-previous-release
-          gh run download "$PREVIOUS_RUN_ID" \\
-            --repo "$GITHUB_REPOSITORY" \\
-            --name "$PREVIOUS_ARTIFACT_NAME" \\
+          gh run download "$PREVIOUS_RUN_ID" \
+            --repo "$GITHUB_REPOSITORY" \
+            --name "$PREVIOUS_ARTIFACT_NAME" \
             --dir /tmp/guardian-previous-release
           PREVIOUS_APK="/tmp/guardian-previous-release/android/app/build/outputs/apk/debug/app-debug.apk"
           PREVIOUS_MANIFEST="/tmp/guardian-previous-release/release/guardian-android-dev.json"
@@ -239,9 +239,9 @@ jobs:
           assert manifest.get("sha256") == digest, "Previous APK SHA-256 does not match its manifest."
           print(f"Verified owner-delivered predecessor: {manifest['versionName']} ({manifest['versionCode']}), SHA-256 {digest}")
           with open(__import__("os").environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
-              env.write(f"GUARDIAN_PREVIOUS_APK={apk_path}\\n")
-              env.write(f"GUARDIAN_PREVIOUS_VERSION_CODE={manifest['versionCode']}\\n")
-              env.write(f"GUARDIAN_PREVIOUS_VERSION_NAME={manifest['versionName']}\\n")
+              env.write(f"GUARDIAN_PREVIOUS_APK={apk_path}\n")
+              env.write(f"GUARDIAN_PREVIOUS_VERSION_CODE={manifest['versionCode']}\n")
+              env.write(f"GUARDIAN_PREVIOUS_VERSION_NAME={manifest['versionName']}\n")
           PY
 
           # Independently inspect APK metadata and signing certificate.
