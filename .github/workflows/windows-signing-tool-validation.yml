@@ -1,0 +1,58 @@
+name: Guardian Windows signing tool validation
+on:
+  pull_request:
+    paths:
+      - 'scripts/New-GuardianProductionSigningKey.ps1'
+      - '.github/workflows/windows-signing-tool-validation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate-windows-signing-tool:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+      - name: Parse PowerShell script
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile(
+            (Join-Path $PWD 'scripts/New-GuardianProductionSigningKey.ps1'),
+            [ref]$tokens,
+            [ref]$errors
+          ) | Out-Null
+          if ($errors.Count -gt 0) {
+            $errors | Format-List | Out-String | Write-Error
+            exit 1
+          }
+          Write-Host "PowerShell parser accepted signing key setup script."
+      - name: Check key ownership and secret boundaries
+        shell: pwsh
+        run: |
+          $script = Get-Content -Raw 'scripts/New-GuardianProductionSigningKey.ps1'
+          $required = @(
+            '-keyalg","RSA"',
+            '-keysize","3072"',
+            'ConvertFrom-SecureString',
+            'GUARDIAN_RELEASE_KEYSTORE_BASE64',
+            'GUARDIAN_RELEASE_STORE_PASSWORD',
+            'GUARDIAN_RELEASE_KEY_ALIAS',
+            'GUARDIAN_RELEASE_KEY_PASSWORD',
+            'Refusing to overwrite or rotate an existing key',
+            'ZeroFreeBSTR'
+          )
+          foreach ($needle in $required) {
+            if (-not $script.Contains($needle)) {
+              throw "Missing required signing security control: $needle"
+            }
+          }
+          if ($script -match '(?i)Write-Host\s+.*(storePassword|keyPassword|keystoreBase64)') {
+            throw "Potential private signing secret disclosure in console output."
+          }
+          if ($script -match '(?i)git\s+add|git\s+commit') {
+            throw "Signing utility must never commit key material."
+          }
+          Write-Host "Signing key ownership and secret-boundary checks passed."
