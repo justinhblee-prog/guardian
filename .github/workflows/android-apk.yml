@@ -384,9 +384,9 @@ jobs:
           assert manifest.get("sha256") == digest, "Delivered APK SHA-256 does not match its manifest."
           print(f"Verified exact owner-delivered predecessor: {manifest['versionName']} ({manifest['versionCode']}), SHA-256 {digest}")
           with open(__import__("os").environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
-              env.write(f"GUARDIAN_PREVIOUS_APK={apk_path}\\n")
-              env.write(f"GUARDIAN_PREVIOUS_VERSION_CODE={manifest['versionCode']}\\n")
-              env.write(f"GUARDIAN_PREVIOUS_VERSION_NAME={manifest['versionName']}\\n")
+              env.write(f"GUARDIAN_PREVIOUS_APK={apk_path}\n")
+              env.write(f"GUARDIAN_PREVIOUS_VERSION_CODE={manifest['versionCode']}\n")
+              env.write(f"GUARDIAN_PREVIOUS_VERSION_NAME={manifest['versionName']}\n")
           PY
 
           BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$PREVIOUS_APK")"
