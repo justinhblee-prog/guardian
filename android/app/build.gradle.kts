@@ -28,7 +28,7 @@ val guardianManifestBaseUrl = providers.gradleProperty("guardianManifestBaseUrl"
 val guardianManifestPublicKey = providers.gradleProperty("guardianManifestPublicKey")
     .orElse(providers.environmentVariable("GUARDIAN_MANIFEST_PUBLIC_KEY")).getOrElse("")
 val guardianLicensePublicKey = providers.gradleProperty("guardianLicensePublicKey")
-    .orElse(providers.environmentVariable("GUARDIAN_LICENSE_PUBLIC_KEY")).getOrElse("MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAj8aOT25is4bxYZnlZbcVYwvabE/OjcXo7pTWsdnbENh8O53TofA0PwXGVS6N9AygFLZxFSiFHWqpfrmppYBVkizqiYjuUGynr5B6OZycOa9Ckb8i6kyKGmgeFruq62Z4W4K54oyqyRbngJPhTJ0lSjwCe9JPE3RvrDxo2EWb0hHeACZa1mmLxkpXX4RtNjToPp8bcvBXsZy39W2JTEogzlGrKA2eg9gPWyjj2I2mrkSta9HPLiU8gEearW5SFdD+j5LobNnno1yn0X+Hj/UxpJuWRc9paNeC+6a53AbSGjH2k5Jpn0NAi65hr4tlDzZoqOW2t9V9q+2xhEAE/aCZIrcaPZse8OoelMAht2Y/PdWuIDSnlvSZDvbZOwCkLASSbPYlYjUEeErDJCYdF3iQ3F7d5IFVWYMULnYx+FkSt7gQOSZ33BPfeurslO/0djm3GWI6hZN3xcsMYpJnsI+MmhARbRDa12aZoQ/JgueQ2AXSAUKTND+Mz7F873vvIOSbAgMBAAE=")
+    .orElse(providers.environmentVariable("GUARDIAN_LICENSE_PUBLIC_KEY")).getOrElse("")
 val guardianLicenseApiBaseUrl = providers.gradleProperty("guardianLicenseApiBaseUrl")
     .orElse(providers.environmentVariable("GUARDIAN_LICENSE_API_BASE_URL")).getOrElse("https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech")
 val guardianReleaseStoreFile = providers.gradleProperty("guardianReleaseStoreFile")
