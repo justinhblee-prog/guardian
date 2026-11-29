@@ -106,3 +106,19 @@ PowerShell 7.2에서 저장소의 `server/license-api/windows` 폴더에서 다�
 - 운영 RSA 개인키와 관리자/HMAC 비밀값, DATABASE_URL은 절대 저장소/앱/채팅에 커밋하지 않습니다.
 - Google Play 구매 검증은 서버 전용 서비스 계정으로 Publisher API를 호출합니다. RTDN은 Pub/Sub OIDC JWT의 서명·audience·email·email_verified를 검증하고 Google 서명 인증서를 캐시합니다. 취소는 만료 시각까지 유지하며, 보류/일시중지/만료/철회는 서버 재조회 결과에 따라 entitlement를 회수합니다. RTDN 철회 이벤트는 `revoked_by_rtdn`에 기록해 동일 purchaseToken 재검증으로 권한이 되살아나지 않도록 합니다.
 - 실제 Play Console SKU, Google Cloud Pub/Sub topic/push subscription, Publisher API 서비스 계정 권한, audience/email, Secret Manager 및 HTTPS 공개 endpoint는 운영자가 배포 환경에서 설정해야 합니다. 이 저장소의 서버는 운영 결제 환경에 배포된 상태가 아닙니다.
+
+
+## Google Play 실결제 검증 게이트
+
+Google Play Billing 클라이언트와 서버 구매 검증기는 별도 검증 단계입니다. CI의 모의 구매 토큰 테스트는 Google Play Developer API에 실제로 연결했다는 뜻이 아닙니다.
+
+운영 전에는 다음이 모두 필요합니다.
+
+- Play Console에 Guardian PRO 월간/연간 구독 상품 및 base plan 등록
+- 앱 서명 인증서와 패키지 ID를 포함한 Google Play Developer API 접근 설정
+- 서버 전용 서비스 계정 JSON을 GOOGLE_PLAY_SERVICE_ACCOUNT_JSON으로 등록
+- 운영 상품 ID를 앱 빌드 설정에 주입
+- 내부 테스트 트랙에서 실제 구매·복원·갱신·취소·환불·유예기간·계정 보류 이벤트를 검증
+- RTDN Pub/Sub 구독의 서명·패키지·상품·토큰 일치 검증
+
+위 Play Console 자격 증명과 실제 상품 설정이 없으면 운영 결제 연결 완료로 표시하지 않습니다.
