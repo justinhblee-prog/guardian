@@ -60,9 +60,18 @@ if ($ConfigureGitHubSecrets) {
     $storePassword = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($storePtr)
     $keyPassword = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($keyPtr)
     $env:GUARDIAN_OWNER_STORE_PASSWORD = $storePassword
-    & (Find-Keytool) -list -keystore $keystorePath -storetype JKS -storepass:env GUARDIAN_OWNER_STORE_PASSWORD -alias $metadata.alias *> $null
-    if ($LASTEXITCODE -ne 0) { throw "Owner keystore validation failed. No GitHub secrets were changed." }
-    Remove-Item Env:GUARDIAN_OWNER_STORE_PASSWORD -ErrorAction SilentlyContinue
+    $keytool = Find-Keytool
+    & $keytool -list -keystore $keystorePath -storetype JKS -storepass:env GUARDIAN_OWNER_STORE_PASSWORD -alias $metadata.alias *> $null
+    if ($LASTEXITCODE -ne 0) { throw "Owner keystore/store password/alias validation failed. No GitHub secrets were changed." }
+    $requestPath = Join-Path $env:TEMP ("guardian-signing-preflight-" + [Guid]::NewGuid().ToString("N") + ".csr")
+    $env:GUARDIAN_OWNER_KEY_PASSWORD = $keyPassword
+    try {
+      & $keytool -certreq -rfc -keystore $keystorePath -storetype JKS -storepass:env GUARDIAN_OWNER_STORE_PASSWORD -keypass:env GUARDIAN_OWNER_KEY_PASSWORD -alias $metadata.alias -file $requestPath *> $null
+      if ($LASTEXITCODE -ne 0 -or -not (Test-Path $requestPath)) { throw "Owner private-key password validation failed. No GitHub secrets were changed." }
+    } finally {
+      Remove-Item Env:GUARDIAN_OWNER_STORE_PASSWORD,Env:GUARDIAN_OWNER_KEY_PASSWORD -ErrorAction SilentlyContinue
+      Remove-Item $requestPath -Force -ErrorAction SilentlyContinue
+    }
     $keystoreBase64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($keystorePath))
     Set-GitHubSecretFromMemory "GUARDIAN_RELEASE_KEYSTORE_BASE64" $keystoreBase64
     Set-GitHubSecretFromMemory "GUARDIAN_RELEASE_STORE_PASSWORD" $storePassword
