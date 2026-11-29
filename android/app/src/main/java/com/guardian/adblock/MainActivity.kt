@@ -1617,6 +1617,8 @@ class MainActivity : Activity() {
             adapter = channelAdapter(channelNames)
             isEnabled = true
             contentDescription = "Guardian 업데이트 채널 선택"
+            // Keep the dropdown indicator clearly visible on the dark surface.
+            backgroundTintList = ColorStateList.valueOf(Color.WHITE)
         }
         body.addView(text("업데이트 채널", 13f, white, true).withTop(14))
         body.addView(channelSpinner, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(5) })
@@ -2027,26 +2029,32 @@ class MainActivity : Activity() {
                 "보호 강도를 직접 선택하거나 네트워크 자동 전환을 켤 수 있습니다. 종량제 연결은 가벼운 보호, 비종량제 연결은 균형 보호로 바뀌며 악성코드·피싱 및 Android 앱 광고 SDK 보호는 항상 유지됩니다.",
                 11f, muted, false
             ).withTop(5))
-            PremiumSecurityProfile.entries.forEach { profile ->
-                body.addView(card(panel, 14).apply {
-                    setPadding(dp(15), dp(14), dp(15), dp(14))
-                    addView(text(profile.title, 14f, white, true))
-                    addView(text(profile.description, 11f, muted, false).withTop(5))
+            val profileRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.TOP
+                weightSum = PremiumSecurityProfile.entries.size.toFloat()
+            }
+            PremiumSecurityProfile.entries.forEachIndexed { index, profile ->
+                val profileCard = card(panel, 13).apply {
+                    setPadding(dp(9), dp(12), dp(9), dp(11))
+                    addView(text(profile.title, 13f, white, true))
+                    addView(text(profile.description, 10f, muted, false).withTop(6))
                     addView(text(
-                        if (activeProfile == profile) "현재 적용 프로필" else "선택 가능한 프로필",
-                        10f, if (activeProfile == profile) accent else muted, true
+                        if (activeProfile == profile) "적용 중" else "선택 가능",
+                        9f, if (activeProfile == profile) accent else muted, true
                     ).withTop(8))
                     addView(Button(this@MainActivity).apply {
-                        text = if (activeProfile == profile) "현재 프로필" else "이 프로필 적용"
+                        text = if (activeProfile == profile) "선택됨" else "선택"
                         contentDescription = if (activeProfile == profile) {
                             "현재 보안 프로필 ${profile.title}"
                         } else {
-                            "보안 프로필 ${profile.title} 적용"
+                            "보안 프로필 ${profile.title} 선택"
                         }
                         isAllCaps = false
+                        textSize = 11f
                         isEnabled = activeProfile != profile
                         setTextColor(if (isEnabled) bg else muted)
-                        background = shape(if (isEnabled) accent else panel2, 12)
+                        background = shape(if (isEnabled) accent else panel2, 10)
                         setOnClickListener {
                             val saved = filterPrefs.edit()
                                 .putString(FilterListManager.KEY_FILTER_PROFILE, profile.filterProfileKey)
@@ -2069,9 +2077,14 @@ class MainActivity : Activity() {
                             }
                             showTab("settings")
                         }
-                    }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(10) })
-                }.withTop(8))
+                    }, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(9) })
+                }
+                val params = LinearLayout.LayoutParams(0, -2, 1f).apply {
+                    if (index > 0) leftMargin = dp(6)
+                }
+                profileRow.addView(profileCard, params)
             }
+            body.addView(profileRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(9) })
             body.addView(card(panel, 14).apply {
                 setPadding(dp(15), dp(14), dp(15), dp(14))
                 val automationSwitch = Switch(this@MainActivity).apply {
