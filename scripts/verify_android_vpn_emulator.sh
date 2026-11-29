@@ -891,7 +891,7 @@ controls=[node.attrib.get("text","").strip() for node in nodes
     and node.attrib.get("visible-to-user","true")=="true"
     and node.attrib.get("clickable")=="true"]
 if len(controls)!=1:
-    raise SystemExit("Home must expose exactly one protection control; found "+repr(controls))
+    raise SystemExit("Home must expose exactly one protection control; found "+repr(controls))' <<<"$home_navigation_xml"
 previous_navigation_layout="$(python3 scripts/android_navigation_compat.py navigation <<<"$home_navigation_xml")"
 case "$previous_navigation_layout" in
   redesigned) previous_navigation_labels=("보호" "앱 제외" "활동" "설정") ;;
