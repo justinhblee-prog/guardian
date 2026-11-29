@@ -64,3 +64,23 @@ jobs:
             throw "Owner signing key alias does not match the production release setup."
           }
           Write-Host "Signing key ownership, release alias, and secret-boundary checks passed."
+      - name: Verify existing key directory is never overwritten
+        shell: pwsh
+        run: |
+          $probe = Join-Path $env:RUNNER_TEMP 'guardian-signing-no-overwrite-probe'
+          New-Item -ItemType Directory -Path $probe -Force | Out-Null
+          $sentinel = Join-Path $probe 'owner-key-sentinel.txt'
+          Set-Content -Path $sentinel -Value 'preserve-existing-owner-key-material'
+          $before = (Get-FileHash -Algorithm SHA256 $sentinel).Hash
+          $failedAsExpected = $false
+          try {
+            & 'scripts/New-GuardianProductionSigningKey.ps1' -OutputDirectory $probe
+          } catch {
+            if ($_.Exception.Message -like '*Refusing to overwrite or rotate*') { $failedAsExpected = $true }
+            else { throw }
+          }
+          if (-not $failedAsExpected) { throw 'Signing tool did not refuse a non-empty key directory.' }
+          $after = (Get-FileHash -Algorithm SHA256 $sentinel).Hash
+          if ($before -ne $after) { throw 'Existing owner key sentinel changed.' }
+          if ((Get-ChildItem -Force $probe | Measure-Object).Count -ne 1) { throw 'Signing tool modified the existing key directory.' }
+          Write-Host 'Existing signing key directory was preserved without overwrite.'
