@@ -24,6 +24,12 @@ internal object PremiumProfileAutomationPolicy {
             null -> null
         }
 
+    fun decisionForNetwork(
+        automationEnabled: Boolean,
+        isMetered: Boolean?
+    ): PremiumProfileAutomationDecision? =
+        if (automationEnabled) decisionForNetwork(isMetered) else null
+
     /** Replace pending refresh only when the selected target or mandatory filters actually change. */
     fun shouldReplaceRefreshWork(
         currentProfileKey: String,
@@ -49,8 +55,11 @@ internal object PremiumProfileAutomationManager {
     fun applyForNetwork(context: Context, isMetered: Boolean?): Boolean {
         val appContext = context.applicationContext
         val prefs = appContext.getSharedPreferences(GuardianVpnService.PREFS, Context.MODE_PRIVATE)
-        if (!prefs.getBoolean(KEY_ENABLED, false) || !isEntitled(appContext)) return false
-        val decision = PremiumProfileAutomationPolicy.decisionForNetwork(isMetered) ?: return false
+        if (!isEntitled(appContext)) return false
+        val decision = PremiumProfileAutomationPolicy.decisionForNetwork(
+            prefs.getBoolean(KEY_ENABLED, false),
+            isMetered
+        ) ?: return false
         val current = FilterListManager.selectedProfile(appContext)
         val networkClass = if (isMetered == true) "metered" else "unmetered"
         val baselineEnabled = prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false) &&
