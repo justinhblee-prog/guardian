@@ -613,6 +613,10 @@ if [[ "$premium_features_visible" -ne 1 ]]; then
   exit 1
 fi
 open_license_premium_menu
+# Premium activation and subscription-management controls live above the
+# feature cards in the shared scroll surface. Restore the visible status badge
+# at the top before searching downward for the subscription-management action.
+reset_premium_page_to_top
 ensure_exact_text_visible "Google Play 구독 관리"
 manage_subscription_xml="$(dump_ui_hierarchy /sdcard/guardian-google-play-manage.xml)"
 python3 -c 'import sys,xml.etree.ElementTree as ET
