@@ -214,6 +214,24 @@ open_license_premium_menu() {
   sleep 1
 }
 
+collapse_premium_activation_accordion() {
+  local xml
+  xml="$(dump_ui_hierarchy /sdcard/guardian-premium-accordion-state.xml)"
+  if grep -Fq 'content-desc="PRO 라이선스 활성화 내용 접기"' <<<"$xml"; then
+    tap_content_description "PRO 라이선스 활성화 내용 접기"
+  elif grep -Fq 'content-desc="PRO 라이선스 활성화 내용 펼치기"' <<<"$xml"; then
+    : # Already collapsed; do not tap the expand control.
+  elif grep -Fq 'content-desc="PRO 라이선스 관리 내용 접기"' <<<"$xml"; then
+    tap_content_description "PRO 라이선스 관리 내용 접기"
+  elif grep -Fq 'content-desc="PRO 라이선스 관리 내용 펼치기"' <<<"$xml"; then
+    : # Legacy panel is already collapsed.
+  else
+    echo "Could not resolve the current or legacy PRO activation accordion state."
+    echo "$xml"
+    return 1
+  fi
+}
+
 open_settings_menu_item() {
   local title="$1"
   local xml target
@@ -1294,7 +1312,7 @@ run_premium_network_profile_e2e() (
 
   echo "Verifying live PRO network automation using emulator Wi-Fi '$wifi_ssid' (initial metered=$wifi_original_state)."
   open_license_premium_menu
-  tap_content_description "PRO 라이선스 활성화 내용 접기"
+  collapse_premium_activation_accordion
   sleep 1
   # Reset to the first Premium feature card, scroll until the switch is actually
   # visible, then toggle it. Merely finding the off-screen text in a hierarchy
@@ -1513,9 +1531,9 @@ fi
 echo "Verifying candidate-only Premium 7-day DNS trend after the in-place upgrade."
 open_license_premium_menu
 sleep 1
-# The previous license-focus assertion intentionally opened this accordion.
-# Collapse it to clear the focused EditText before scrolling the Premium page.
-tap_content_description "PRO 라이선스 활성화 내용 접기"
+# The previous license-focus assertion may leave the activation accordion expanded.
+# Collapse it only when needed; the persisted state may already be collapsed.
+collapse_premium_activation_accordion
 sleep 1
 premium_candidate_visible=0
 for attempt in $(seq 1 8); do
