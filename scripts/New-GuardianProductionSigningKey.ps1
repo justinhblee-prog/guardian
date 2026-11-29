@@ -1,10 +1,16 @@
 [CmdletBinding()]
 param(
-  [string]$OutputDirectory = (Join-Path $env:LOCALAPPDATA "Guardian\ProductionSigning"),
+  [string]$OutputDirectory,
   [switch]$ConfigureGitHubSecrets
 )
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
+
+if ([string]::IsNullOrWhiteSpace($OutputDirectory)) {
+  $repositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+  . (Join-Path $repositoryRoot 'server/license-api/windows/Guardian-Paths.ps1')
+  $OutputDirectory = (Get-GuardianPaths -RepositoryRoot $repositoryRoot).Secrets
+}
 
 function Find-Keytool {
   $cmd = Get-Command keytool -ErrorAction SilentlyContinue
@@ -32,8 +38,11 @@ if ($ConfigureGitHubSecrets) {
   if ($LASTEXITCODE -ne 0 -or $repository -ne "justinhblee-prog/guardian") { throw "GitHub CLI must be authenticated in the justinhblee-prog/guardian repository directory. Detected: $repository" }
   $metadataPath = Join-Path $OutputDirectory "owner-protected-secrets.json"
   $keystorePath = Join-Path $OutputDirectory "guardian-release.jks"
-  if (-not (Test-Path $metadataPath) -or -not (Test-Path $keystorePath)) { throw "Owner key files not found. Generate first without -ConfigureGitHubSecrets." }
+  $storePasswordPath = Join-Path $OutputDirectory "guardian-release-store-password.dpapi"
+  $keyPasswordPath = Join-Path $OutputDirectory "guardian-release-key-password.dpapi"
+  if (-not (Test-Path $metadataPath) -or -not (Test-Path $keystorePath) -or -not (Test-Path $storePasswordPath) -or -not (Test-Path $keyPasswordPath)) { throw "Owner key files not found or incomplete. Generate first without -ConfigureGitHubSecrets." }
   $metadata = Get-Content -Raw $metadataPath | ConvertFrom-Json
+  if ($metadata.alias -ne "guardian-release") { throw "Stored key alias does not match the production release configuration." }
   $storeSecure = ConvertTo-SecureString $metadata.storePassword
   $keySecure = ConvertTo-SecureString $metadata.keyPassword
   $storePtr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($storeSecure)
@@ -41,6 +50,10 @@ if ($ConfigureGitHubSecrets) {
   try {
     $storePassword = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($storePtr)
     $keyPassword = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($keyPtr)
+    $env:GUARDIAN_OWNER_STORE_PASSWORD = $storePassword
+    & (Find-Keytool) -list -keystore $keystorePath -storetype JKS -storepass:env GUARDIAN_OWNER_STORE_PASSWORD -alias $metadata.alias *> $null
+    if ($LASTEXITCODE -ne 0) { throw "Owner keystore validation failed. No GitHub secrets were changed." }
+    Remove-Item Env:GUARDIAN_OWNER_STORE_PASSWORD -ErrorAction SilentlyContinue
     $keystoreBase64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($keystorePath))
     Set-GitHubSecretFromMemory "GUARDIAN_RELEASE_KEYSTORE_BASE64" $keystoreBase64
     Set-GitHubSecretFromMemory "GUARDIAN_RELEASE_STORE_PASSWORD" $storePassword
@@ -59,6 +72,8 @@ $keytool = Find-Keytool
 $keystorePath = Join-Path $OutputDirectory "guardian-release.jks"
 $certificatePath = Join-Path $OutputDirectory "guardian-release-certificate.der"
 $metadataPath = Join-Path $OutputDirectory "owner-protected-secrets.json"
+$storePasswordPath = Join-Path $OutputDirectory "guardian-release-store-password.dpapi"
+$keyPasswordPath = Join-Path $OutputDirectory "guardian-release-key-password.dpapi"
 $alias = "guardian-release"
 $storeSecure = Read-Host "Create a strong unique keystore password (minimum 20 characters)" -AsSecureString
 $keySecure = Read-Host "Enter the private-key password (minimum 20 characters)" -AsSecureString
@@ -75,16 +90,19 @@ try {
   $exportArgs = @("-exportcert","-keystore",$keystorePath,"-storetype","JKS","-storepass:env","GUARDIAN_KEYSTORE_PASSWORD","-alias",$alias,"-file",$certificatePath)
   & $keytool @exportArgs
   if ($LASTEXITCODE -ne 0 -or -not (Test-Path $certificatePath)) { throw "Could not export public signing certificate." }
-  $metadata = [ordered]@{ alias=$alias; storePassword=(ConvertFrom-SecureString $storeSecure); keyPassword=(ConvertFrom-SecureString $keySecure); createdUtc=[DateTime]::UtcNow.ToString("o") }
+  $storeDpapi = ConvertTo-SecureString -String $storePassword -AsPlainText -Force | ConvertFrom-SecureString
+  $keyDpapi = ConvertTo-SecureString -String $keyPassword -AsPlainText -Force | ConvertFrom-SecureString
+  Set-Content -NoNewline -Encoding ascii -Path $storePasswordPath -Value $storeDpapi
+  Set-Content -NoNewline -Encoding ascii -Path $keyPasswordPath -Value $keyDpapi
+  $metadata = [ordered]@{ alias=$alias; storePassword=$storeDpapi; keyPassword=$keyDpapi; createdUtc=[DateTime]::UtcNow.ToString("o") }
   $metadata | ConvertTo-Json | Set-Content -Encoding UTF8 -Path $metadataPath
-  $acl = Get-Acl $OutputDirectory; $acl.SetAccessRuleProtection($true, $false)
   $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
-  $rule = New-Object System.Security.AccessControl.FileSystemAccessRule($identity, "FullControl", "ContainerInherit,ObjectInherit", "None", "Allow")
-  $acl.SetAccessRule($rule); Set-Acl -Path $OutputDirectory -AclObject $acl
+  & icacls.exe $OutputDirectory /inheritance:r /grant:r ($identity + ':(OI)(CI)F') '*S-1-5-18:(OI)(CI)F' | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw "Could not restrict signing key directory ACL." }
   $fingerprint = (& $keytool -printcert -file $certificatePath 2>&1 | Select-String "SHA256:" | Select-Object -First 1).ToString().Trim()
   Write-Host "Production signing key created locally; private key remains on this Windows account."
   Write-Host "Keystore: $keystorePath"; Write-Host "Public certificate: $certificatePath"; Write-Host "Certificate fingerprint: $fingerprint"
-  Write-Host "Password metadata is DPAPI-protected for this Windows user. Back up keystore and passwords offline in encrypted storage."
+  Write-Host "DPAPI password files are compatible with Guardian's existing Windows release setup and protected for this Windows user."
   Write-Host "After backup, run this script with -ConfigureGitHubSecrets from the Guardian repository root."
 } finally {
   Remove-Item Env:GUARDIAN_KEYSTORE_PASSWORD -ErrorAction SilentlyContinue
