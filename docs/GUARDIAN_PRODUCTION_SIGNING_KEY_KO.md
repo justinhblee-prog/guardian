@@ -15,7 +15,7 @@
     .\scripts\New-GuardianProductionSigningKey.ps1
 
 3. 강력하고 고유한 암호 2개를 입력합니다(각각 20자 이상).
-4. 기본 경로는 %LOCALAPPDATA%\Guardian\ProductionSigning 입니다. 개인키는 JKS 파일에, 암호 메타데이터는 현재 Windows 사용자 DPAPI로 보호됩니다.
+4. 기본 경로는 기존 운영 배포 체계와 동일한 `%LOCALAPPDATA%\Guardian\secrets` 입니다. `GUARDIAN_DATA_DIR`가 설정되어 있으면 해당 경로 아래 `secrets` 폴더를 사용합니다. 개인키는 `guardian-release.jks`에 저장하고, 암호는 `guardian-release-store-password.dpapi` 및 `guardian-release-key-password.dpapi`로 현재 Windows 사용자 DPAPI 보호를 적용합니다. 이는 기존 `Prepare-GuardianProductionRelease.ps1`의 경로·파일명·형식과 호환됩니다.
 5. 공개 인증서 SHA-256 지문을 확인하고 JKS와 암호를 별도 오프라인 암호화 매체에 백업합니다.
 
 ## GitHub Actions Secret 등록
