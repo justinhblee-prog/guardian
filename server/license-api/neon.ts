@@ -1,0 +1,27 @@
+import { defineConfig } from '@neon/config/v1';
+
+export default defineConfig({
+  buckets: {
+    // Beta/Dev APKs and manifests must never be anonymously readable.
+    'guardian-private-updates': { access: 'private' }
+  },
+  functions: {
+    guardianapi: {
+      name: 'Guardian License API',
+      source: './functions/guardianapi/index.mjs',
+      env: {
+        GUARDIAN_ADMIN_TOKEN: { value: process.env.GUARDIAN_ADMIN_TOKEN, required: true },
+        GUARDIAN_LICENSE_LOOKUP_SECRET: { value: process.env.GUARDIAN_LICENSE_LOOKUP_SECRET, required: false },
+        GUARDIAN_LICENSE_PRIVATE_KEY: { value: process.env.GUARDIAN_LICENSE_PRIVATE_KEY, required: false },
+        PG_POOL_MAX: { value: process.env.PG_POOL_MAX || '5' },
+        GUARDIAN_RATE_LIMIT_WINDOW_MS: { value: process.env.GUARDIAN_RATE_LIMIT_WINDOW_MS || '60000' },
+        GUARDIAN_RATE_LIMIT_MAX: { value: process.env.GUARDIAN_RATE_LIMIT_MAX || '30' }
+      }
+    }
+  },
+  branch: () => ({
+    functions: {
+      guardianapi: { runtime: 'nodejs24' }
+    }
+  })
+});
