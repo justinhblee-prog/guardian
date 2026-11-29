@@ -377,6 +377,50 @@ raise SystemExit(0 if any(n.attrib.get("text","").strip()==sys.argv[1]
   return 1
 }
 
+
+# Reset the shared Premium ScrollView without assuming Android's gesture direction.
+# The license status badge is always in the Premium page header, so it is a
+# reliable top-of-page sentinel even when the first feature card is below-fold.
+
+# Small incremental swipes avoid jumping over compact Premium cards between UI dumps.
+scroll_until_text_visible() {
+  local wanted="$1" xml attempt
+  for attempt in $(seq 1 24); do
+    xml="$(dump_ui_hierarchy /sdcard/guardian-premium-target.xml)"
+    if grep -Fq "$wanted" <<<"$xml"; then
+      echo "Premium control is visible: $wanted"
+      return 0
+    fi
+    adb_cmd shell input swipe 540 1370 540 1030 350
+    sleep 0.2
+  done
+  echo "Premium control did not enter the visible viewport: $wanted"
+  dump_ui_hierarchy /sdcard/guardian-premium-target.xml
+  return 1
+}
+
+reset_premium_page_to_top() {
+  local xml direction attempt
+  for direction in down up; do
+    for attempt in $(seq 1 12); do
+      xml="$(dump_ui_hierarchy /sdcard/guardian-premium-top.xml)"
+      if grep -Fq "PRO PREVIEW" <<<"$xml" || grep -Fq "PRO ACTIVE" <<<"$xml"; then
+        echo "Premium workspace top confirmed (license status badge visible)."
+        return 0
+      fi
+      if [[ "$direction" == "down" ]]; then
+        adb_cmd shell input swipe 540 300 540 1600 350
+      else
+        adb_cmd shell input swipe 540 1600 540 300 350
+      fi
+      sleep 0.2
+    done
+  done
+  echo "Could not return the Premium workspace to its license status header."
+  dump_ui_hierarchy /sdcard/guardian-premium-top.xml
+  return 1
+}
+
 tap_exact_text() {
   local wanted="$1" xml bounds
   xml="$(dump_ui_hierarchy /sdcard/guardian-exact-tap-target.xml)"
@@ -564,6 +608,43 @@ if [[ "$premium_features_visible" -ne 1 ]]; then
   exit 1
 fi
 echo "Premium menu, entitlement status, activation-field focus, and feature status passed."
+
+echo "Verifying all three manual PRO protection presets and their persisted security invariants."
+apply_premium_profile() {
+  local title="$1" expected_key="$2" prefs current_key
+  open_license_premium_menu
+  # Reset to the actual first Premium feature card before locating profile controls.
+  reset_premium_page_to_top
+  prefs="$(read_prefs)"
+  current_key="$(python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+node=root.find(".//string[@name=\"filter_profile\"]")
+print((node.text or "").strip() if node is not None else "adguard")' <<<"$prefs")"
+  if [[ "$current_key" != "$expected_key" ]]; then
+    scroll_until_text_visible "보안 프로필 ${title} 적용"
+    tap_content_description "보안 프로필 ${title} 적용"
+    sleep 1
+  else
+    scroll_until_text_visible "현재 보안 프로필 ${title}"
+  fi
+  prefs="$(read_prefs)"
+  python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+values={n.get("name"):(n.text or "").strip() for n in root.findall(".//string")}
+booleans={n.get("name"):n.get("value") for n in root.findall(".//boolean")}
+expected=sys.argv[1]
+if values.get("filter_profile","adguard") != expected:
+    raise SystemExit("Selected Premium profile did not persist: expected "+expected+", got "+repr(values.get("filter_profile")))
+for key in ("security_filter_enabled","android_ads_filter_enabled"):
+    if booleans.get(key) != "true":
+        raise SystemExit("Premium profile disabled required protection: "+key)
+print("Persisted profile "+expected+"; malware/phishing and Android app-ad protection remain enabled.")' "$expected_key" <<<"$prefs"
+}
+apply_premium_profile "균형 보호" "adguard"
+apply_premium_profile "강화 보호" "hagezi_pro"
+apply_premium_profile "가벼운 보호" "1hosts_lite"
+echo "All three manual Premium protection presets passed their UI and persisted-policy checks."
+
 
 echo "Waiting for all enabled filter lists to be downloaded and cached."
 # This CI scenario explicitly enables the optional security filter before
