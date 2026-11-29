@@ -381,6 +381,24 @@ raise SystemExit(0 if any(n.attrib.get("text","").strip()==sys.argv[1]
 # Reset the shared Premium ScrollView without assuming Android's gesture direction.
 # The license status badge is always in the Premium page header, so it is a
 # reliable top-of-page sentinel even when the first feature card is below-fold.
+
+# Small incremental swipes avoid jumping over compact Premium cards between UI dumps.
+scroll_until_text_visible() {
+  local wanted="$1" xml attempt
+  for attempt in $(seq 1 24); do
+    xml="$(dump_ui_hierarchy /sdcard/guardian-premium-target.xml)"
+    if grep -Fq "$wanted" <<<"$xml"; then
+      echo "Premium control is visible: $wanted"
+      return 0
+    fi
+    adb_cmd shell input swipe 540 1370 540 1030 350
+    sleep 0.2
+  done
+  echo "Premium control did not enter the visible viewport: $wanted"
+  dump_ui_hierarchy /sdcard/guardian-premium-target.xml
+  return 1
+}
+
 reset_premium_page_to_top() {
   local xml direction attempt
   for direction in down up; do
@@ -597,15 +615,17 @@ apply_premium_profile() {
   open_license_premium_menu
   # Reset to the actual first Premium feature card before locating profile controls.
   reset_premium_page_to_top
-  ensure_exact_text_visible "$title"
   prefs="$(read_prefs)"
   current_key="$(python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 node=root.find(".//string[@name=\"filter_profile\"]")
 print((node.text or "").strip() if node is not None else "adguard")' <<<"$prefs")"
   if [[ "$current_key" != "$expected_key" ]]; then
+    scroll_until_text_visible "보안 프로필 ${title} 적용"
     tap_content_description "보안 프로필 ${title} 적용"
     sleep 1
+  else
+    scroll_until_text_visible "현재 보안 프로필 ${title}"
   fi
   prefs="$(read_prefs)"
   python3 -c 'import sys,xml.etree.ElementTree as ET
