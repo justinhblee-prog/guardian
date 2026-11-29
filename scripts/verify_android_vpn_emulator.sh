@@ -448,21 +448,13 @@ raise SystemExit(1)' "$wanted" <<<"$xml")" || {
   adb_cmd shell input tap "$x" "$y"
 }
 
-# Android AlertDialog ListView row TextViews are intentionally non-clickable
-# in UIAutomator's accessibility tree; ListView itself dispatches row taps.
-# Resolve only an exact child of android:id/select_dialog_listview, leaving
-# the generic clickable-control helper strict for buttons and navigation.
+# The current Support FAQ is an inline accordion, not an Android
+# AlertDialog ListView. Resolve the visible question's clickable parent just
+# like other current UI controls; this also works for legacy dialogs whose row
+# exposes a clickable ancestor.
 tap_text_row() {
   local wanted="$1"
-  local xml bounds
-  xml="$(dump_ui_hierarchy /sdcard/guardian-window.xml)"
-  if ! bounds="$(python3 scripts/resolve_android_dialog_row.py "$wanted" <<<"$xml")"; then
-    echo "Could not resolve one exact visible AlertDialog ListView row: $wanted"
-    echo "$xml"
-    return 1
-  fi
-  read -r x y <<<"$bounds"
-  adb_cmd shell input tap "$x" "$y"
+  tap_text "$wanted"
 }
 
 dismiss_dev_update_prompt() {
