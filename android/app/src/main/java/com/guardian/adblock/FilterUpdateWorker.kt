@@ -111,8 +111,8 @@ class FilterUpdateWorker(
             applicationContext.sendBroadcast(
                 Intent(ACTION_FILTERS_CHANGED).setPackage(applicationContext.packageName)
             )
-            if (forceRefresh && runAttemptCount >= MAX_PROFILE_REFRESH_ATTEMPTS) Result.failure()
-            else Result.retry()
+            if (FilterUpdatePolicy.shouldRetry(forceRefresh, runAttemptCount, MAX_PROFILE_REFRESH_ATTEMPTS)) Result.retry()
+            else Result.failure()
         }
     }
 
@@ -125,6 +125,9 @@ class FilterUpdateWorker(
 
 /** Pure per-source refresh policy, also used to verify retry behavior. */
 internal object FilterUpdatePolicy {
+    fun shouldRetry(forceRefresh: Boolean, runAttemptCount: Int, maxAttempts: Int): Boolean =
+        !forceRefresh || runAttemptCount < maxAttempts
+
     /** Disable an optional source only when its first download failed and no trusted cache exists. */
     fun shouldDisableOptionalFilter(
         wasEnabled: Boolean,
