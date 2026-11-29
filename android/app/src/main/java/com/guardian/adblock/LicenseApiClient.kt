@@ -9,6 +9,7 @@ import java.net.URL
 import java.net.UnknownHostException
 import java.security.KeyFactory
 import java.security.interfaces.RSAPublicKey
+import java.security.Signature
 import java.security.spec.X509EncodedKeySpec
 import java.nio.ByteBuffer
 import java.nio.charset.CodingErrorAction
@@ -140,8 +141,10 @@ internal object LicenseApiClient {
     @Synchronized
     fun activate(context: Context, licenseKey: String, appVersion: String): LicenseEntitlementVerifier.Entitlement {
         require(licenseKey.isNotBlank() && licenseKey.length <= 100) { "라이선스 키를 확인하세요." }
-        // Fail locally before the server allocates a device activation slot.
+        // Verify the live server's actual signing operation against this APK's pinned key
+        // before the server allocates a device activation slot.
         validateLicensePublicKeyConfiguration(BuildConfig.LICENSE_PUBLIC_KEY)
+        verifyLiveSigner(context)
         val response = post(context,
             "/v1/licenses/activate",
             JSONObject()
@@ -156,6 +159,7 @@ internal object LicenseApiClient {
     fun refresh(context: Context): LicenseEntitlementVerifier.Entitlement {
         val current = LicenseEntitlementStore.currentForRefresh(context)
             ?: throw IllegalStateException("갱신할 라이선스 정보가 없습니다.")
+        verifyLiveSigner(context)
         val response = try {
             post(context,
                 "/v1/licenses/refresh",
@@ -245,6 +249,72 @@ internal object LicenseApiClient {
             .put("ticketRef", ticketRef.trim().uppercase())
             .put("accessToken", accessToken.trim())
     )
+
+    
+    private fun verifyLiveSigner(context: Context) {
+        val readiness = get(context, "/ready")
+        require(readiness.optBoolean("ok") &&
+            readiness.optString("service") == "guardian-license-api") {
+            "라이선스 서버 서명 검증 준비 상태를 확인할 수 없습니다."
+        }
+        val proof = readiness.optJSONObject("signerProof")
+            ?: throw IllegalArgumentException("라이선스 서버 서명 증명 데이터가 없습니다. 서버 업데이트가 필요합니다.")
+        LicenseSignerProofVerifier.verify(
+            payload = proof.optString("payload"),
+            signatureBase64 = proof.optString("signature"),
+            publicKeyX509Base64 = BuildConfig.LICENSE_PUBLIC_KEY,
+            nowEpochSeconds = System.currentTimeMillis() / 1000L
+        )
+    }
+
+    private fun get(context: Context, path: String): JSONObject {
+        val configured = configuredBaseUrl(context)
+        return try {
+            getFromBaseUrl(configured, path)
+        } catch (primaryDnsError: UnknownHostException) {
+            val buildDefault = BuildConfig.LICENSE_API_BASE_URL
+            if (!shouldRetryLicenseApiWithBuildDefault(configured, buildDefault)) {
+                throw IOException("라이선스 서버 주소를 DNS에서 찾을 수 없습니다. 네트워크의 DNS 연결을 확인하세요.", primaryDnsError)
+            }
+            try {
+                val response = getFromBaseUrl(buildDefault, path)
+                resetBaseUrl(context)
+                response
+            } catch (fallbackError: UnknownHostException) {
+                fallbackError.addSuppressed(primaryDnsError)
+                throw IOException("저장된 주소와 기본 라이선스 서버 주소 모두 DNS에서 확인되지 않습니다. 네트워크의 DNS 연결을 확인하세요.", fallbackError)
+            }
+        }
+    }
+
+    private fun getFromBaseUrl(base: String, path: String): JSONObject {
+        val endpoint = URL(parseLicenseApiBaseUrl(base), path)
+        val connection = (endpoint.openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = CONNECT_TIMEOUT_MS
+            readTimeout = READ_TIMEOUT_MS
+            instanceFollowRedirects = false
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Cache-Control", "no-store")
+        }
+        try {
+            val code = connection.responseCode
+            val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+            val bytes = stream?.use { readBounded(it) } ?: ByteArray(0)
+            val responseText = decodeLicenseApiResponseUtf8(bytes)
+            if (code !in 200..299) {
+                val message = try {
+                    JSONObject(responseText).optString("error", "라이선스 서버 요청에 실패했습니다.")
+                } catch (_: Exception) {
+                    "라이선스 서버 요청에 실패했습니다. (HTTP $code)"
+                }
+                throw LicenseApiException(code, message)
+            }
+            return JSONObject(responseText)
+        } finally {
+            connection.disconnect()
+        }
+    }
 
     private fun persistToken(
         context: Context,
