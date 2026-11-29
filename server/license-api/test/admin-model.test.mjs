@@ -36,10 +36,10 @@ test("perpetual licenses use zero duration and remain a supported plan", () => {
 });
 
 test("unknown plan codes are rejected", () => {
-  assert.throws(() => validateIssueInput("30", "2", "lifetime"), /영구 라이선스/);
+  assert.throws(() => validateIssueInput("30", "2", "unknown"), /상품 유형/);
 });
 
 test("device and duration bounds remain enforced", () => {
-  assert.throws(() => validateIssueInput("0", "2", "custom"), /유효 기간/);
+  assert.throws(() => validateIssueInput("0", "2", "custom"), /기간제 라이선스/);
   assert.throws(() => validateIssueInput("30", "21", "custom"), /최대 기기/);
 });
