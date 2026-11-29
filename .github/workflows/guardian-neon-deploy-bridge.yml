@@ -11,21 +11,51 @@ jobs:
   deploy:
     if: github.event.pull_request.number == 346
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: guardian
+          POSTGRES_PASSWORD: guardian_test_password
+          POSTGRES_DB: guardian_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U guardian -d guardian_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgres://guardian:guardian_test_password@localhost:5432/guardian_test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 24
-      - name: Install and test
+          node-version: 22
+      - name: Install API dependencies
+        working-directory: server/license-api
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Build admin assets
+        working-directory: server/license-api
+        run: npm run build:admin-assets
+      - name: Initialize isolated test database
         working-directory: server/license-api
         run: |
-          npm ci
-          npm test
-      - name: Bundle
+          set -euo pipefail
+          for attempt in $(seq 1 20); do
+            if pg_isready -h localhost -p 5432 -U guardian -d guardian_test; then break; fi
+            sleep 2
+          done
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f schema.sql
+          for migration in migrations/002_shared_rate_limit_buckets.sql migrations/003_support_tickets.sql migrations/004_customers.sql migrations/005_shared_guardian_product.sql migrations/006_private_update_channels.sql; do
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
+          done
+      - name: Run API tests
         working-directory: server/license-api
-        env:
-          BUNDLE_ENTRY: ${{ runner.temp }}/guardianapi-bundle/dist/index.mjs
+        run: npm test
+      - name: Bundle Neon Function
+        working-directory: server/license-api
         run: |
           set -euo pipefail
           bundle="$RUNNER_TEMP/guardianapi-bundle"
@@ -37,7 +67,7 @@ jobs:
           node --check "$bundle/dist/index.mjs"
           (cd "$bundle/dist" && zip -q "$RUNNER_TEMP/guardianapi.zip" index.mjs)
           unzip -t "$RUNNER_TEMP/guardianapi.zip"
-      - name: Deploy and verify
+      - name: Deploy and verify Neon readiness
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
