@@ -30,6 +30,13 @@ internal object PremiumProfileAutomationPolicy {
     ): PremiumProfileAutomationDecision? =
         if (automationEnabled) decisionForNetwork(isMetered) else null
 
+    /** A physical network without NOT_METERED is metered; invalid/unknown networks do not switch profiles. */
+    fun meteredFromNetworkCapabilities(
+        hasInternet: Boolean,
+        isValidated: Boolean,
+        hasNotMeteredCapability: Boolean?
+    ): Boolean? = if (hasInternet && isValidated) hasNotMeteredCapability?.not() else null
+
     /** Replace pending refresh only when the selected target or mandatory filters actually change. */
     fun shouldReplaceRefreshWork(
         currentProfileKey: String,
