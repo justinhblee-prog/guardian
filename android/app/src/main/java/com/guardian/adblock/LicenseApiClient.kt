@@ -109,6 +109,13 @@ internal class LicenseApiException(
         get() = statusCode == 403
 }
 
+/** Safe, stable failure classification for the license activation preflight. */
+internal class LicenseActivationFailure(
+    val safeCode: String,
+    message: String,
+    cause: Throwable? = null
+) : IOException(message, cause)
+
 /** HTTPS-only client for the Guardian license service. Call from a worker thread. */
 internal object LicenseApiClient {
     private const val PREFS = "guardian_server_settings"
@@ -252,19 +259,41 @@ internal object LicenseApiClient {
 
     
     private fun verifyLiveSigner(context: Context) {
-        val readiness = get(context, "/ready")
-        require(readiness.optBoolean("ok") &&
-            readiness.optString("service") == "guardian-license-api") {
-            "라이선스 서버 서명 검증 준비 상태를 확인할 수 없습니다."
+        val readiness = try {
+            get(context, "/ready")
+        } catch (error: LicenseApiException) {
+            throw LicenseActivationFailure(
+                "LICENSE_SERVER_HTTP_${error.statusCode}",
+                "라이선스 서버 준비 상태 요청 실패 (HTTP ${error.statusCode})",
+                error
+            )
+        }
+        if (!readiness.optBoolean("ok") ||
+            readiness.optString("service") != "guardian-license-api") {
+            throw LicenseActivationFailure(
+                "LICENSE_SERVER_NOT_READY",
+                "운영 라이선스 서버가 활성화 요청을 받을 준비가 되지 않았습니다."
+            )
         }
         val proof = readiness.optJSONObject("signerProof")
-            ?: throw IllegalArgumentException("라이선스 서버 서명 증명 데이터가 없습니다. 서버 업데이트가 필요합니다.")
-        LicenseSignerProofVerifier.verify(
-            payload = proof.optString("payload"),
-            signatureBase64 = proof.optString("signature"),
-            publicKeyX509Base64 = BuildConfig.LICENSE_PUBLIC_KEY,
-            nowEpochSeconds = System.currentTimeMillis() / 1000L
-        )
+            ?: throw LicenseActivationFailure(
+                "LICENSE_SIGNER_PROOF_MISSING",
+                "운영 라이선스 서버 /ready 응답에 signerProof가 없습니다. 서버 서명 설정 또는 배포가 필요합니다."
+            )
+        try {
+            LicenseSignerProofVerifier.verify(
+                payload = proof.optString("payload"),
+                signatureBase64 = proof.optString("signature"),
+                publicKeyX509Base64 = BuildConfig.LICENSE_PUBLIC_KEY,
+                nowEpochSeconds = System.currentTimeMillis() / 1000L
+            )
+        } catch (error: IllegalArgumentException) {
+            throw LicenseActivationFailure(
+                "LICENSE_SIGNER_PROOF_INVALID",
+                "운영 서버 서명 증명이 앱에 내장된 검증 공개키와 일치하지 않거나 형식이 올바르지 않습니다.",
+                error
+            )
+        }
     }
 
     private fun get(context: Context, path: String): JSONObject {
