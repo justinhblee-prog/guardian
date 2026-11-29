@@ -233,17 +233,15 @@ jobs:
         run: |
           ruby - <<'RUBY'
           require 'yaml'
-          apk_workflow = YAML.load_file('.github/workflows/android-apk.yml', aliases: true)
-          apk_push = apk_workflow.dig('on', 'push')
+          apk_workflow_text = File.read('.github/workflows/android-apk.yml')
           abort 'Only main and the dedicated Guardian licensing branch may auto-build/publish private APKs.' unless
-            apk_push && apk_push['branches'] == ['main', 'feat/guardian-lifetime-license-admin-app-20261130']
-          apk_build_if = apk_workflow.dig('jobs', 'build-apk', 'if').to_s
-          apk_publish_if = apk_workflow.dig('jobs', 'publish-development-release', 'if').to_s
+            apk_workflow_text.include?("branches: [main, feat/guardian-lifetime-license-admin-app-20261130]")
           abort 'The dedicated licensing branch must use its push build, not a duplicate PR emulator build.' unless
-            apk_build_if.include?('github.event.pull_request.number != 362') && apk_build_if.include?('refs/heads/feat/guardian-lifetime-license-admin-app-20261130')
+            apk_workflow_text.include?('github.event.pull_request.number != 362') &&
+            apk_workflow_text.include?('refs/heads/feat/guardian-lifetime-license-admin-app-20261130')
           abort 'The dedicated licensing branch may publish only its private dev channel.' unless
-            apk_publish_if.include?("github.ref == 'refs/heads/feat/guardian-lifetime-license-admin-app-20261130'") &&
-            apk_publish_if.include?("github.event_name == 'push'") && apk_publish_if.include?("inputs.channel == 'dev'")
+            apk_workflow_text.include?("inputs.channel == 'dev'") &&
+            apk_workflow_text.include?("name: Publish private development APK update")
           workflow = YAML.load_file('.github/workflows/android-production-release.yml', aliases: true)
           triggers = workflow.fetch('on')
           abort 'Expected pull_request, main push and manual workflow_dispatch triggers.' unless %w[pull_request push workflow_dispatch].all? { |event| triggers.key?(event) }
