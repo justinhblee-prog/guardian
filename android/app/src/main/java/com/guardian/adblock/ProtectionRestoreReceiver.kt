@@ -27,6 +27,19 @@ class ProtectionRestoreReceiver : BroadcastReceiver() {
             Log.i("GuardianProtection", "Skipping automatic restore; action=$action protectionPreviouslyActive=$persistedActive restoreRequested=$restoreRequested")
             return
         }
+        if (!prefs.getBoolean(GuardianVpnService.KEY_VPN_DATA_DISCLOSURE_ACCEPTED, false)) {
+            prefs.edit()
+                .putBoolean(GuardianVpnService.KEY_ACTIVE, false)
+                .putBoolean(GuardianVpnService.KEY_RECOVERY_PENDING, false)
+                .putString(
+                    GuardianVpnService.KEY_STATUS,
+                    "DNS 보호 데이터 안내에 동의한 뒤 Guardian에서 다시 연결해 주세요."
+                )
+                .commit()
+            context.sendBroadcast(Intent(GuardianVpnService.ACTION_STATUS_CHANGED).setPackage(context.packageName))
+            Log.i("GuardianProtection", "Skipping automatic restore until the in-app DNS data disclosure is accepted")
+            return
+        }
 
         // Clear the stale "active" bit before relaunching the service. The UI must
         // not claim protection is live until the new TUN has actually been established.
