@@ -114,7 +114,7 @@ jobs:
           fi
           echo "Private update channel version resolution completed."
       - name: Verify public Neon update API readiness without admin credentials (read-only)
-        if: github.event_name == 'pull_request'
+        if: always()
         shell: bash
         env:
 
@@ -151,7 +151,7 @@ jobs:
           PY
 
       - name: Verify live PRO license signer readiness (read-only)
-        if: github.event_name == 'pull_request'
+        if: always()
         shell: bash
         env:
           GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
@@ -169,7 +169,7 @@ jobs:
             exit 1
           fi
           python3 - "$RUNNER_TEMP/guardian-license-readiness.json" <<'PY'
-          import base64, hashlib, json, os, pathlib, sys
+          import base64, hashlib, json, os, pathlib, re, subprocess, sys, time
           ready = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
           expected = {"ok": True, "service": "guardian-license-api", "database": "ready", "signer": "ready"}
           for key, value in expected.items():
@@ -186,7 +186,35 @@ jobs:
           expected_fingerprint = "626af64e80f01b925122945c4cc2c1f401553c452b7d37f6fcf37fdbb4b3b9ba"
           if fingerprint != expected_fingerprint:
               raise SystemExit("Guardian Android verifier public key fingerprint does not match the deployed PRO signer key.")
-          print("Read-only Neon PRO license database and RSA signer readiness passed; Android-pinned public key fingerprint matches.")
+          proof = ready.get("signerProof")
+          if not isinstance(proof, dict):
+              raise SystemExit("Live Guardian /ready is missing the signer proof required by Android license activation.")
+          payload = proof.get("payload")
+          signature = proof.get("signature")
+          if not isinstance(payload, str) or not isinstance(signature, str):
+              raise SystemExit("Live Guardian signer proof is malformed.")
+          parts = payload.split("\\n")
+          if len(parts) != 3 or parts[0] != "guardian-license-signer-proof-v1" or not parts[1].startswith("issuedAt=") or not parts[2].startswith("nonce="):
+              raise SystemExit("Live Guardian signer proof payload format is invalid.")
+          issued_at = int(parts[1].removeprefix("issuedAt="))
+          nonce = parts[2].removeprefix("nonce=")
+          if issued_at <= 0 or abs(int(time.time()) - issued_at) > 300 or not re.fullmatch(r"[A-Za-z0-9_-]{43}", nonce):
+              raise SystemExit("Live Guardian signer proof is stale or has an invalid nonce.")
+          signature_bytes = base64.b64decode(signature, validate=True)
+          public_der_path = pathlib.Path(sys.argv[1]).with_name("guardian-license-public.der")
+          public_pem_path = pathlib.Path(sys.argv[1]).with_name("guardian-license-public.pem")
+          signature_path = pathlib.Path(sys.argv[1]).with_name("guardian-license-proof.sig")
+          payload_path = pathlib.Path(sys.argv[1]).with_name("guardian-license-proof.txt")
+          public_der_path.write_bytes(public_key_der)
+          signature_path.write_bytes(signature_bytes)
+          payload_path.write_text(payload, encoding="utf-8")
+          subprocess.run(["openssl", "pkey", "-pubin", "-inform", "DER", "-in", str(public_der_path), "-out", str(public_pem_path)], check=True, capture_output=True)
+          key_info = subprocess.run(["openssl", "pkey", "-pubin", "-in", str(public_pem_path), "-text", "-noout"], check=True, capture_output=True, text=True).stdout
+          modulus = re.search(r"Public-Key: \\((\\d+) bit\\)", key_info)
+          if not modulus or int(modulus.group(1)) < 2048:
+              raise SystemExit("Live Guardian signer public key is not RSA-2048 or stronger.")
+          verified = subprocess.run(["openssl", "dgst", "-sha256", "-verify", str(public_pem_path), "-signature", str(signature_path), str(payload_path)], check=True, capture_output=True, text=True)
+          print("Read-only Neon PRO signer readiness passed; Android-pinned public key fingerprint and fresh RSA-SHA256 signer proof both verified.")
           PY
 
       - name: Verify shared DNS filter rules
