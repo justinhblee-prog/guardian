@@ -35,15 +35,15 @@ async function validateSecrets() {
 
   const gradlePath = new URL('../../../android/app/build.gradle.kts', import.meta.url);
   const gradleSource = await readFile(gradlePath, 'utf8');
-  const apiUrlMatch = /val guardianLicenseApiBaseUrl\\s*=\\s*[\\s\\S]*?\\.getOrElse\\("([^"]+)"\\)/.exec(gradleSource);
+  const apiUrlMatch = /val guardianLicenseApiBaseUrl\s*=\s*[\s\S]*?\.getOrElse\("([^"]+)"\)/.exec(gradleSource);
   if (!apiUrlMatch) throw new Error('Could not read the default license API URL pinned in Android build configuration.');
-  values.GUARDIAN_LICENSE_API_BASE_URL = (process.env.GUARDIAN_LICENSE_API_BASE_URL || apiUrlMatch[1]).trim().replace(/\\/+$/, '');
+  values.GUARDIAN_LICENSE_API_BASE_URL = (process.env.GUARDIAN_LICENSE_API_BASE_URL || apiUrlMatch[1]).trim().replace(/\/+$/, '');
 
   if (lookupSecret && rawPrivateKey) {
     if (lookupSecret.length < 32) {
       throw new Error('GUARDIAN_LICENSE_LOOKUP_SECRET must contain at least 32 characters.');
     }
-    const pem = rawPrivateKey.replace(/\\\\n/g, '\\n');
+  const pem = rawPrivateKey.replace(/\\n/g, '\n');
     const key = createPrivateKey(pem);
     const bits = key.asymmetricKeyDetails?.modulusLength ?? 0;
     if (key.asymmetricKeyType !== 'rsa' || bits < 2048 || bits > 4096) {
@@ -53,7 +53,7 @@ async function validateSecrets() {
     // Bind the deployed signer to the key actually pinned by the Android source.
     // A syntactically valid but unrelated RSA key would make every license fail
     // verification on already-installed clients.
-    const pinnedMatch = /val guardianLicensePublicKey\\s*=\\s*[\\s\\S]*?\\.getOrElse\\("([A-Za-z0-9+/=]+)"\\)/.exec(gradleSource);
+  const pinnedMatch = /val guardianLicensePublicKey\s*=\s*[\s\S]*?\.getOrElse\("([A-Za-z0-9+/=]+)"\)/.exec(gradleSource);
     if (!pinnedMatch) throw new Error('Could not read the default license public key pinned in Android build configuration.');
     const defaultPinnedPublicKey = pinnedMatch[1];
     const expectedPublicKey = (process.env.GUARDIAN_LICENSE_PUBLIC_KEY || defaultPinnedPublicKey).trim();
