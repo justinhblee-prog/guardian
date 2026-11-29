@@ -10,6 +10,17 @@ class PremiumSecurityProfileTest {
         assertEquals("1hosts_lite", PremiumSecurityProfile.LIGHT.filterProfileKey)
     }
 
+
+    @Test fun everyPresetResolvesToAnAvailableFilterSource() {
+        val availableKeys = FilterListManager.availableProfiles().map { it.key }.toSet()
+        PremiumSecurityProfile.entries.forEach { profile ->
+            assertTrue(
+                "Missing filter source for ${profile.id}: ${profile.filterProfileKey}",
+                profile.filterProfileKey in availableKeys
+            )
+        }
+    }
+
     @Test fun unknownOrMissingStoredProfileFallsBackToBalanced() {
         assertEquals(PremiumSecurityProfile.BALANCED, PremiumSecurityProfile.fromFilterProfileKey(null))
         assertEquals(PremiumSecurityProfile.BALANCED, PremiumSecurityProfile.fromFilterProfileKey("unknown"))
