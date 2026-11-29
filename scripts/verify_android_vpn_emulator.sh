@@ -1311,9 +1311,10 @@ run_premium_network_profile_e2e() (
   cleanup() {
     if [[ "$automation_enabled" == "true" ]]; then
       open_license_premium_menu >/dev/null 2>&1 || true
-      scroll_until_text_visible "네트워크 상황별 자동 전환"
-  tap_content_description "네트워크 상황별 자동 전환" >/dev/null 2>&1 || true
-      sleep 0.5
+      if ensure_exact_text_visible "네트워크 상황별 자동 전환" >/dev/null 2>&1; then
+        tap_content_description "네트워크 상황별 자동 전환" >/dev/null 2>&1 || true
+        sleep 0.5
+      fi
     fi
     adb_cmd shell "cmd netpolicy set metered-network \"$wifi_ssid\" $wifi_restore_state" >/dev/null 2>&1 || true
   }
@@ -1321,9 +1322,12 @@ run_premium_network_profile_e2e() (
 
   echo "Verifying live PRO network automation using emulator Wi-Fi '$wifi_ssid' (initial metered=$wifi_original_state)."
   open_license_premium_menu
-  # Reset to the first Premium feature card before locating the automation switch.
+  # Reset to the first Premium feature card, scroll until the switch is actually
+  # visible, then toggle it. Merely finding the off-screen text in a hierarchy
+  # dump does not activate an inline Switch.
   reset_premium_page_to_top
-  scroll_to_text "네트워크 상황별 자동 전환"
+  ensure_exact_text_visible "네트워크 상황별 자동 전환"
+  tap_content_description "네트워크 상황별 자동 전환"
   automation_enabled=true
   sleep 1
   prefs="$(read_prefs)"
@@ -1378,7 +1382,8 @@ run_premium_network_profile_e2e() (
   wait_for_profile adguard unmetered
 
   open_license_premium_menu
-  scroll_to_text "네트워크 상황별 자동 전환"
+  ensure_exact_text_visible "네트워크 상황별 자동 전환"
+  tap_content_description "네트워크 상황별 자동 전환"
   automation_enabled=false
   sleep 1
   prefs="$(read_prefs)"
