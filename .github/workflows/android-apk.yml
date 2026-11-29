@@ -94,8 +94,8 @@ jobs:
             python3 scripts/resolve_guardian_private_update_version.py \
               --updates-json release/guardian-private-updates.json \
               --channel "$GUARDIAN_UPDATE_CHANNEL" \
-              --baseline-version "0.7.64-$GUARDIAN_UPDATE_CHANNEL" \
-              --baseline-code 77 \
+              --baseline-version "0.7.65-$GUARDIAN_UPDATE_CHANNEL" \
+              --baseline-code 78 \
               --github-env "$GITHUB_ENV" \
               --github-output "$GITHUB_OUTPUT"
           else
@@ -105,8 +105,8 @@ jobs:
             python3 scripts/resolve_guardian_dev_version.py \
               --releases-json release/guardian-releases.json \
               --commit "$GITHUB_SHA" \
-              --baseline-version "0.7.64-dev" \
-              --baseline-code 77 \
+              --baseline-version "0.7.65-dev" \
+              --baseline-code 78 \
               --github-env "$GITHUB_ENV" \
               --github-output "$GITHUB_OUTPUT"
           fi
