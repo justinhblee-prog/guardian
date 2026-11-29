@@ -676,6 +676,7 @@ class MainActivity : Activity() {
             "updates" -> buildUpdates(body)
             "settings-general" -> buildSettingsGeneral(body)
             "license-activation" -> buildLicenseActivation(body)
+            "admin" -> buildAdmin(body)
             "settings-support" -> buildSettingsSupport(body)
             "settings-info" -> buildSettingsInfo(body)
             "app-exclusions" -> {
@@ -2247,6 +2248,7 @@ class MainActivity : Activity() {
             Triple("sources", "⌫", "소스 삭제"),
             Triple("premium", "◇", GuardianNavigation.LICENSE_PREMIUM_LABEL),
             Triple("support", "?", "고객 지원"),
+            Triple("admin", "♙", "관리자"),
             Triple("info", "ⓘ", "정보"),
             Triple("exit", "⏻", "종료")
         )
@@ -2309,6 +2311,7 @@ class MainActivity : Activity() {
             "sources" -> buildSettingsSources(content)
             "premium" -> buildPremium(content)
             "support" -> buildSettingsSupport(content)
+            "admin" -> buildAdmin(content)
             "info" -> buildSettingsInfo(content)
             else -> buildSettingsGeneral(content)
         }
@@ -2502,6 +2505,314 @@ class MainActivity : Activity() {
                     .show()
             }
         }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(16) })
+    }
+
+    private fun buildAdmin(body: LinearLayout) {
+        body.addView(text("관리자 인증", 25f, white, true))
+        body.addView(text(
+            "서버 관리자 인증 후 Guardian Pro 라이선스를 발급하고 등록 현황을 관리합니다. 관리자 비밀키는 앱에 포함되지 않으며 Android Keystore로 암호화해 이 기기에만 저장합니다.",
+            12f, muted, false
+        ).withTop(6))
+
+        val credentialCard = card(panel, 14).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            addView(text("관리자 API 비밀키", 14f, white, true))
+            val credentialInput = EditText(this@MainActivity).apply {
+                hint = "관리자 비밀키 입력"
+                setHintTextColor(muted)
+                setTextColor(white)
+                textSize = 13f
+                setSingleLine(true)
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                background = shape(panel2, 11)
+                contentDescription = "관리자 인증 비밀키"
+            }
+            addView(credentialInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(9) })
+            val authFeedback = text(
+                if (GuardianAdminSessionStore.read(this@MainActivity) == null)
+                    "관리자 비밀키를 입력하고 인증하세요."
+                else "이 기기에 암호화된 관리자 인증 정보가 있습니다. 비밀키를 다시 입력하지 않고 인증할 수 있습니다.",
+                10f, muted, false
+            ).withTop(8) as TextView
+            addView(authFeedback)
+            val authButton = Button(this@MainActivity).apply {
+                text = "관리자 인증 및 연결"
+                isAllCaps = false
+                setTextColor(bg)
+                background = shape(accent, 12)
+                setOnClickListener {
+                    val supplied = credentialInput.text?.toString()?.trim().orEmpty()
+                    val token = supplied.ifBlank { GuardianAdminSessionStore.read(this@MainActivity).orEmpty() }
+                    if (token.length < 32) {
+                        authFeedback.text = "관리자 비밀키를 입력하세요."
+                        return@setOnClickListener
+                    }
+                    isEnabled = false
+                    authFeedback.text = "서버에서 관리자 권한을 확인하고 있습니다."
+                    Thread({
+                        try {
+                            GuardianAdminApiClient.authenticate(this@MainActivity, token)
+                            GuardianAdminSessionStore.save(this@MainActivity, token)
+                            runOnUiThread {
+                                authFeedback.text = "관리자 인증 성공 · 라이선스 발급 기능을 사용할 수 있습니다."
+                                credentialInput.setText("")
+                                credentialInput.clearFocus()
+                                renderAdminLicensePanel(body)
+                                isEnabled = true
+                            }
+                        } catch (error: Exception) {
+                            runOnUiThread {
+                                authFeedback.text = "관리자 인증 실패: ${SafeFailureSummary.describe(error)}"
+                                isEnabled = true
+                            }
+                        }
+                    }, "guardian-admin-auth").start()
+                }
+            }
+            addView(authButton, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(10) })
+        }
+        body.addView(credentialCard.withTop(14))
+        if (GuardianAdminSessionStore.read(this) != null) {
+            renderAdminLicensePanel(body)
+        }
+    }
+
+    private fun renderAdminLicensePanel(body: LinearLayout) {
+        if (body.findViewWithTag<View>("guardian_admin_license_panel") != null) return
+        val token = GuardianAdminSessionStore.read(this) ?: return
+        val panel = card(panel, 16).apply {
+            tag = "guardian_admin_license_panel"
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            addView(text("라이선스 발급", 18f, white, true))
+            addView(text("고객 정보는 선택 사항입니다. 고객 정보를 입력할 경우 이름과 이메일을 함께 입력해야 합니다.", 11f, muted, false).withTop(4))
+
+            fun field(hintText: String, type: Int = InputType.TYPE_CLASS_TEXT): EditText =
+                EditText(this@MainActivity).apply {
+                    hint = hintText
+                    setHintTextColor(muted)
+                    setTextColor(white)
+                    textSize = 13f
+                    setSingleLine(true)
+                    inputType = type
+                    setPadding(dp(11), dp(10), dp(11), dp(10))
+                    background = shape(panel2, 10)
+                }
+
+            val customerName = field("고객 이름")
+            val customerEmail = field("고객 이메일", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+            val orderRef = field("주문 번호 (선택)")
+            addView(customerName, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(10) })
+            addView(customerEmail, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(7) })
+            addView(orderRef, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(7) })
+
+            val planSpinner = Spinner(this@MainActivity).apply {
+                adapter = android.widget.ArrayAdapter(
+                    this@MainActivity,
+                    android.R.layout.simple_spinner_dropdown_item,
+                    listOf("7일", "30일", "90일", "365일", "직접 입력")
+                )
+                setSelection(3)
+            }
+            val daysInput = field("유효 기간 (일)", InputType.TYPE_CLASS_NUMBER).apply { setText("365") }
+            val devicesInput = field("최대 등록 기기 수", InputType.TYPE_CLASS_NUMBER).apply { setText("1") }
+            addView(text("라이선스 기간", 12f, white, true).withTop(12))
+            addView(planSpinner, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(5) })
+            addView(daysInput, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(7) })
+            addView(text("기기 수 제한 (1~20대)", 11f, muted, false).withTop(8))
+            addView(devicesInput, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(5) })
+            planSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    val fixed = listOf(7, 30, 90, 365).getOrNull(position)
+                    if (fixed != null) daysInput.setText(fixed.toString())
+                    daysInput.isEnabled = position == 4
+                    daysInput.alpha = if (position == 4) 1f else 0.65f
+                }
+            }
+
+            val issuedCard = card(panel2, 12).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                visibility = View.GONE
+            }
+            val issuedKey = text("", 15f, accent, true)
+            val copyButton = Button(this@MainActivity).apply {
+                text = "발급 키 복사"
+                isAllCaps = false
+                setTextColor(white)
+                background = shape(panel, 10)
+                setOnClickListener {
+                    val key = issuedKey.text.toString()
+                    if (key.isNotBlank()) {
+                        val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Guardian license key", key))
+                        Toast.makeText(this@MainActivity, "라이선스 키를 복사했습니다.", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            issuedCard.addView(text("발급된 라이선스 키 · 이 화면에서만 표시", 11f, muted, false))
+            issuedCard.addView(issuedKey.withTop(8))
+            issuedCard.addView(copyButton, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
+            addView(issuedCard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+
+            val feedback = text("발급 키는 생성 직후 한 번만 표시됩니다. 안전한 곳에 보관하세요.", 10f, muted, false).withTop(9) as TextView
+            addView(Button(this@MainActivity).apply {
+                text = "PRO 라이선스 발급"
+                isAllCaps = false
+                setTextColor(bg)
+                background = shape(accent, 12)
+                setOnClickListener {
+                    val activeToken = GuardianAdminSessionStore.read(this@MainActivity)
+                    if (activeToken == null) {
+                        feedback.text = "관리자 인증이 만료되었습니다. 다시 인증하세요."
+                        return@setOnClickListener
+                    }
+                    val days = daysInput.text.toString().toIntOrNull()
+                    val devices = devicesInput.text.toString().toIntOrNull()
+                    if (days == null || days !in 1..36500 || devices == null || devices !in 1..20) {
+                        feedback.text = "유효 기간은 1~36500일, 기기 수는 1~20대로 입력하세요."
+                        return@setOnClickListener
+                    }
+                    val name = customerName.text.toString().trim()
+                    val email = customerEmail.text.toString().trim()
+                    val order = orderRef.text.toString().trim()
+                    if ((name.isNotEmpty() || email.isNotEmpty() || order.isNotEmpty()) &&
+                        (name.isEmpty() || email.isEmpty() || !android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches())) {
+                        feedback.text = "고객 정보를 입력할 때는 이름과 올바른 이메일을 함께 입력하세요."
+                        return@setOnClickListener
+                    }
+                    val planCode = when (planSpinner.selectedItemPosition) {
+                        0 -> "short_7d"
+                        1 -> "monthly_30d"
+                        2 -> "quarterly_90d"
+                        3 -> "annual_365d"
+                        else -> "custom"
+                    }
+                    isEnabled = false
+                    feedback.text = "서버에서 라이선스 키를 생성하고 있습니다."
+                    Thread({
+                        try {
+                            val result = GuardianAdminApiClient.issueLicense(
+                                this@MainActivity, activeToken, name, email, order, days, devices, planCode
+                            )
+                            val licenseKey = result.optString("licenseKey")
+                            if (licenseKey.isBlank()) throw IllegalStateException("서버가 발급 키를 반환하지 않았습니다.")
+                            runOnUiThread {
+                                issuedKey.text = licenseKey
+                                issuedCard.visibility = View.VISIBLE
+                                feedback.text = "발급 완료 · 키는 한 번만 표시됩니다."
+                                isEnabled = true
+                                loadAdminLicenses(token, licenseList, feedback)
+                            }
+                        } catch (error: Exception) {
+                            runOnUiThread {
+                                feedback.text = "라이선스 발급 실패: ${SafeFailureSummary.describe(error)}"
+                                isEnabled = true
+                            }
+                        }
+                    }, "guardian-license-issue").start()
+                }
+            }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(12) })
+            addView(feedback)
+        }
+
+        val licenseList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val listHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(text("발급 내역", 18f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(Button(this@MainActivity).apply {
+                text = "새로고침"
+                isAllCaps = false
+                setTextColor(white)
+                background = shape(panel2, 10)
+                setOnClickListener { loadAdminLicenses(token, licenseList, null) }
+            }, LinearLayout.LayoutParams(dp(88), dp(38)))
+        }
+        panel.addView(listHeader.withTop(18))
+        panel.addView(licenseList.withTop(8))
+        panel.addView(Button(this).apply {
+            text = "관리자 로그아웃"
+            isAllCaps = false
+            setTextColor(white)
+            background = shape(panel2, 11)
+            setOnClickListener {
+                GuardianAdminSessionStore.clear(this@MainActivity)
+                Toast.makeText(this@MainActivity, "관리자 인증을 종료했습니다.", Toast.LENGTH_SHORT).show()
+                showTab("admin")
+            }
+        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(16) })
+        body.addView(panel.withTop(14))
+        loadAdminLicenses(token, licenseList, null)
+    }
+
+    private fun loadAdminLicenses(token: String, container: LinearLayout, feedback: TextView?) {
+        Thread({
+            try {
+                val items = GuardianAdminApiClient.listLicenses(this, token)
+                runOnUiThread {
+                    container.removeAllViews()
+                    if (items.length() == 0) {
+                        container.addView(text("발급된 라이선스가 없습니다.", 11f, muted, false))
+                    }
+                    for (index in 0 until items.length()) {
+                        val item = items.optJSONObject(index) ?: continue
+                        val id = item.optString("id")
+                        val ref = item.optString("license_ref")
+                        val expiry = item.optString("expires_at").takeIf { it.isNotBlank() }?.let {
+                            runCatching { java.text.SimpleDateFormat("yyyy-MM-dd", Locale.KOREA).format(java.util.Date(java.time.Instant.parse(it).toEpochMilli())) }.getOrNull()
+                        } ?: "영구 또는 만료일 없음"
+                        val status = item.optString("status", "unknown")
+                        val row = card(panel2, 11).apply {
+                            orientation = LinearLayout.VERTICAL
+                            setPadding(dp(11), dp(10), dp(11), dp(10))
+                            addView(text(ref, 11f, white, true))
+                            addView(text(
+                                "${if (status == "active") "사용 가능" else if (status == "revoked") "정지" else status} · 만료: $expiry · 기기: ${item.optInt("active_devices")}/${item.optInt("max_devices", 1)}",
+                                10f, muted, false
+                            ).withTop(5))
+                            if (status == "active") {
+                                addView(Button(this@MainActivity).apply {
+                                    text = "라이선스 정지"
+                                    isAllCaps = false
+                                    setTextColor(Color.WHITE)
+                                    background = shape(Color.rgb(145, 54, 61), 9)
+                                    setOnClickListener {
+                                        AlertDialog.Builder(this@MainActivity)
+                                            .setTitle("라이선스를 정지할까요?")
+                                            .setMessage("이 라이선스와 등록된 모든 기기의 PRO 권한이 해제됩니다.")
+                                            .setNegativeButton("취소", null)
+                                            .setPositiveButton("정지") { _, _ ->
+                                                isEnabled = false
+                                                Thread({
+                                                    try {
+                                                        GuardianAdminApiClient.revokeLicense(this@MainActivity, token, id)
+                                                        loadAdminLicenses(token, container, feedback)
+                                                    } catch (error: Exception) {
+                                                        runOnUiThread {
+                                                            feedback?.text = "라이선스 정지 실패: ${SafeFailureSummary.describe(error)}"
+                                                            isEnabled = true
+                                                        }
+                                                    }
+                                                }, "guardian-license-revoke").start()
+                                            }.show()
+                                    }
+                                }, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(7) })
+                            }
+                        }
+                        container.addView(row)
+                    }
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    feedback?.text = "발급 내역 조회 실패: ${SafeFailureSummary.describe(error)}"
+                    if (container.childCount == 0) container.addView(text("관리자 인증을 확인하고 다시 새로고침하세요.", 11f, muted, false))
+                }
+            }
+        }, "guardian-admin-license-list").start()
     }
 
     private fun buildSettingsSupport(body: LinearLayout) {
