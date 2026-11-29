@@ -52,12 +52,12 @@ class FilterUpdateWorker(
                     FilterListManager.updateSecurity(applicationContext)
                     prefs.edit().remove(FilterListManager.KEY_SECURITY_LAST_ERROR).apply()
                 } catch (e: Exception) {
-                    optionalFailure = securityCacheReady
+                    optionalFailure = forceRefresh || securityCacheReady
                     val editor = prefs.edit().putString(
                         FilterListManager.KEY_SECURITY_LAST_ERROR,
                         SafeFailureSummary.codeFor(e)
                     )
-                    if (FilterUpdatePolicy.shouldDisableOptionalFilter(securityEnabled, securityCacheReady)) {
+                    if (!forceRefresh && FilterUpdatePolicy.shouldDisableOptionalFilter(securityEnabled, securityCacheReady)) {
                         editor.putBoolean(FilterListManager.KEY_SECURITY_ENABLED, false)
                     }
                     editor.apply()
@@ -74,12 +74,12 @@ class FilterUpdateWorker(
                     FilterListManager.updateAndroidAds(applicationContext)
                     prefs.edit().remove(FilterListManager.KEY_ANDROID_ADS_LAST_ERROR).apply()
                 } catch (e: Exception) {
-                    optionalFailure = optionalFailure || androidAdsCacheReady
+                    optionalFailure = optionalFailure || forceRefresh || androidAdsCacheReady
                     val editor = prefs.edit().putString(
                         FilterListManager.KEY_ANDROID_ADS_LAST_ERROR,
                         SafeFailureSummary.codeFor(e)
                     )
-                    if (FilterUpdatePolicy.shouldDisableOptionalFilter(androidAdsEnabled, androidAdsCacheReady)) {
+                    if (!forceRefresh && FilterUpdatePolicy.shouldDisableOptionalFilter(androidAdsEnabled, androidAdsCacheReady)) {
                         editor.putBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false)
                     }
                     editor.apply()
@@ -99,7 +99,9 @@ class FilterUpdateWorker(
             applicationContext.sendBroadcast(
                 Intent(ACTION_FILTERS_CHANGED).setPackage(applicationContext.packageName)
             )
-            if (optionalFailure) Result.retry() else Result.success()
+            if (optionalFailure && runAttemptCount < MAX_PROFILE_REFRESH_ATTEMPTS) Result.retry()
+            else if (optionalFailure) Result.failure()
+            else Result.success()
         } catch (e: Exception) {
             android.util.Log.e("Guardian", "Scheduled filter update failed: ${SafeFailureSummary.codeFor(e)}; causeTypes=${SafeFailureSummary.diagnosticTypeChain(e)}")
             prefs.edit().putString(
@@ -116,6 +118,7 @@ class FilterUpdateWorker(
     companion object {
         const val ACTION_FILTERS_CHANGED = "com.guardian.adblock.FILTERS_CHANGED"
         const val KEY_FORCE_REFRESH = "force_profile_refresh"
+        private const val MAX_PROFILE_REFRESH_ATTEMPTS = 5
     }
 }
 
