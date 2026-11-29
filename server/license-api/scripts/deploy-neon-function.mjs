@@ -206,7 +206,7 @@ async function main() {
             verified = payload?.ok === true;
             if (verified && path === 'ready' && values.GUARDIAN_LICENSE_PUBLIC_KEY) {
               const proof = payload.signerProof;
-              const lines = typeof proof?.payload === 'string' ? proof.payload.split('\\n') : [];
+              const lines = typeof proof?.payload === 'string' ? proof.payload.split('\n') : [];
               const issuedAt = Number(lines[1]?.startsWith('issuedAt=') ? lines[1].slice(9) : NaN);
               const nonce = lines[2]?.startsWith('nonce=') ? lines[2].slice(6) : '';
               const nowSeconds = Math.floor(Date.now() / 1000);
