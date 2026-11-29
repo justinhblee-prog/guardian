@@ -60,7 +60,11 @@ jobs:
             'Generated private key/password validation failed.',
             'Owner private-key password validation failed. No GitHub secrets were changed.',
             'Remove-Item -LiteralPath $partialPath -Force',
-            'failed first-time generation can be retried safely.'
+            'failed first-time generation can be retried safely.',
+            'ForceReplaceExistingGitHubSecrets',
+            'gh secret list --json name',
+            'Existing production signing secrets already exist',
+            'refusing to change production signing secrets.'
           )
           foreach ($needle in $required) {
             if (-not $script.Contains($needle)) {

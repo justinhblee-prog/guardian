@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
   [string]$OutputDirectory,
-  [switch]$ConfigureGitHubSecrets
+  [switch]$ConfigureGitHubSecrets,
+  [switch]$ForceReplaceExistingGitHubSecrets
 )
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
@@ -45,6 +46,19 @@ if ($ConfigureGitHubSecrets) {
   if (-not (Get-Command gh -ErrorAction SilentlyContinue)) { throw "GitHub CLI (gh) is required." }
   $repository = (& gh repo view --json nameWithOwner --jq .nameWithOwner 2>$null).Trim()
   if ($LASTEXITCODE -ne 0 -or $repository -ne "justinhblee-prog/guardian") { throw "GitHub CLI must be authenticated in the justinhblee-prog/guardian repository directory. Detected: $repository" }
+  $requiredSecretNames = @(
+    "GUARDIAN_RELEASE_KEYSTORE_BASE64",
+    "GUARDIAN_RELEASE_STORE_PASSWORD",
+    "GUARDIAN_RELEASE_KEY_ALIAS",
+    "GUARDIAN_RELEASE_KEY_PASSWORD"
+  )
+  $existingSecretJson = & gh secret list --json name 2>$null
+  if ($LASTEXITCODE -ne 0) { throw "Could not inspect existing Guardian Actions secret names; refusing to change production signing secrets." }
+  $existingSecretNames = @($existingSecretJson | ConvertFrom-Json | ForEach-Object { $_.name })
+  $existingSigningSecrets = @($existingSecretNames | Where-Object { $requiredSecretNames -contains $_ })
+  if ($existingSigningSecrets.Count -gt 0 -and -not $ForceReplaceExistingGitHubSecrets) {
+    throw ("Existing production signing secrets already exist: " + ($existingSigningSecrets -join ", ") + ". Refusing to overwrite a potentially active production key. Use -ForceReplaceExistingGitHubSecrets only after proving the local certificate matches the currently deployed signing certificate.")
+  }
   $metadataPath = Join-Path $OutputDirectory "owner-protected-secrets.json"
   $keystorePath = Join-Path $OutputDirectory "guardian-release.jks"
   $storePasswordPath = Join-Path $OutputDirectory "guardian-release-store-password.dpapi"
