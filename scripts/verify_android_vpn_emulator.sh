@@ -565,6 +565,39 @@ if [[ "$premium_features_visible" -ne 1 ]]; then
 fi
 echo "Premium menu, entitlement status, activation-field focus, and feature status passed."
 
+echo "Verifying all three manual PRO protection presets and their persisted security invariants."
+apply_premium_profile() {
+  local title="$1" expected_key="$2" prefs current_key
+  open_license_premium_menu
+  ensure_exact_text_visible "$title"
+  prefs="$(read_prefs)"
+  current_key="$(python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+node=root.find(".//string[@name=\"filter_profile\"]")
+print((node.text or "").strip() if node is not None else "adguard")' <<<"$prefs")"
+  if [[ "$current_key" != "$expected_key" ]]; then
+    tap_content_description "보안 프로필 ${title} 적용"
+    sleep 1
+  fi
+  prefs="$(read_prefs)"
+  python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+values={n.get("name"):(n.text or "").strip() for n in root.findall(".//string")}
+booleans={n.get("name"):n.get("value") for n in root.findall(".//boolean")}
+expected=sys.argv[1]
+if values.get("filter_profile","adguard") != expected:
+    raise SystemExit("Selected Premium profile did not persist: expected "+expected+", got "+repr(values.get("filter_profile")))
+for key in ("security_filter_enabled","android_ads_filter_enabled"):
+    if booleans.get(key) != "true":
+        raise SystemExit("Premium profile disabled required protection: "+key)
+print("Persisted profile "+expected+"; malware/phishing and Android app-ad protection remain enabled.")' "$expected_key" <<<"$prefs"
+}
+apply_premium_profile "균형 보호" "adguard"
+apply_premium_profile "강화 보호" "hagezi_pro"
+apply_premium_profile "가벼운 보호" "1hosts_lite"
+echo "All three manual Premium protection presets passed their UI and persisted-policy checks."
+
+
 echo "Waiting for all enabled filter lists to be downloaded and cached."
 # This CI scenario explicitly enables the optional security filter before
 # first launch; require its cache and parsed rule count rather than treating it
