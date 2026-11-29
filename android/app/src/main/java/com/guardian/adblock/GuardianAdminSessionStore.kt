@@ -27,6 +27,7 @@ internal object GuardianAdminSessionStore {
         check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString(KEY_TOKEN, Base64.encodeToString(packed, Base64.NO_WRAP))
             .commit()) { "관리자 인증 정보를 저장하지 못했습니다." }
+        GuardianUpdateAdminCredential.clearLegacy(context)
     }
 
     @Synchronized
@@ -48,6 +49,13 @@ internal object GuardianAdminSessionStore {
     @Synchronized
     fun clear(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_TOKEN).commit()
+
+    @Synchronized
+    fun clearAll(context: Context): Boolean {
+        val cleared = clear(context)
+        GuardianUpdateAdminCredential.clearLegacy(context)
+        return cleared
+    }
 
     private fun secretKey(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
