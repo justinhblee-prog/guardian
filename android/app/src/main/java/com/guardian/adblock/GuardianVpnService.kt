@@ -766,6 +766,23 @@ class GuardianVpnService : VpnService() {
                 if (category == DomainFilter.BlockCategory.TRACKER) 1L else 0L
             val otherBlocked = prefs.getLong(KEY_DNS_OTHER_BLOCKED, 0L) +
                 if (category == DomainFilter.BlockCategory.OTHER) 1L else 0L
+            val dailyDate = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.ROOT)
+                .format(java.util.Date())
+            val dailyKey = PremiumDailyStatsStore.KEY_PREFIX + dailyDate
+            val dailyStats = PremiumDailyStatsStore.record(
+                PremiumDailyStatsStore.parse(prefs.getString(dailyKey, null)),
+                blocked,
+                forwarded,
+                category?.name
+            )
+            val dailyCutoff = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.ROOT)
+                .format(java.util.Calendar.getInstance().apply {
+                    add(java.util.Calendar.DAY_OF_YEAR, -30)
+                }.time)
+            val expiredDailyKeys = prefs.all.keys.filter { key ->
+                key.startsWith(PremiumDailyStatsStore.KEY_PREFIX) &&
+                    key.removePrefix(PremiumDailyStatsStore.KEY_PREFIX).let { it.length == 8 && it < dailyCutoff }
+            }
             val outcome = when {
                 blocked -> "차단"
                 forwarded -> "전달"
@@ -782,7 +799,11 @@ class GuardianVpnService : VpnService() {
                 .putLong(KEY_DNS_TRACKER_BLOCKED, trackerBlocked)
                 .putLong(KEY_DNS_OTHER_BLOCKED, otherBlocked)
                 .putString(KEY_DNS_RECENT, lines.joinToString("\n"))
-                .apply()
+                .putString(dailyKey, PremiumDailyStatsStore.encode(dailyStats))
+                .apply {
+                    expiredDailyKeys.forEach(::remove)
+                    apply()
+                }
             if (!blocked && !forwarded) {
                 prefs.edit().putString(
                     KEY_DNS_DIAGNOSTIC,
