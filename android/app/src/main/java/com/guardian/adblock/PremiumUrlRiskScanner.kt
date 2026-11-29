@@ -1,6 +1,7 @@
 package com.guardian.adblock
 
 import java.net.IDN
+import java.net.InetAddress
 import java.net.URI
 import java.util.Locale
 
@@ -93,26 +94,45 @@ internal object PremiumUrlRiskScanner {
         }
     }
 
+    private fun isPrivateIpv4Address(octets: List<Int>): Boolean =
+        octets.size == 4 && (
+            octets[0] == 10 ||
+                octets[0] == 127 ||
+                octets[0] == 0 ||
+                (octets[0] == 169 && octets[1] == 254) ||
+                (octets[0] == 172 && octets[1] in 16..31) ||
+                (octets[0] == 192 && octets[1] == 168) ||
+                (octets[0] == 100 && octets[1] in 64..127)
+            )
+
     private fun isPrivateOrLocalAddress(host: String): Boolean {
         val normalized = host.trim('[', ']').trimEnd('.').lowercase(Locale.ROOT)
         if (normalized == "localhost" || normalized.endsWith(".localhost") ||
             normalized.endsWith(".local") || normalized.endsWith(".internal")
         ) return true
+
         if (normalized.contains(':')) {
-            return normalized == "::1" || normalized == "::" ||
-                normalized.startsWith("fc") || normalized.startsWith("fd") ||
-                normalized.startsWith("fe80:") || normalized.startsWith("::ffff:127.") ||
-                normalized.startsWith("::ffff:10.") || normalized.startsWith("::ffff:192.168.")
+            // A colon guarantees this is an IPv6 literal, so parsing cannot trigger
+            // hostname DNS resolution. Inspect bytes to cover compressed forms,
+            // IPv4-mapped literals, ULA, link-local, loopback and multicast ranges.
+            val address = runCatching { InetAddress.getByName(normalized) }.getOrNull()
+                ?: return false
+            val bytes = address.address
+            if (bytes.size != 16) return false
+            val isIpv4Mapped = bytes.take(10).all { it.toInt() == 0 } &&
+                bytes[10].toInt() and 0xff == 0xff &&
+                bytes[11].toInt() and 0xff == 0xff
+            if (isIpv4Mapped) {
+                return isPrivateIpv4Address(bytes.takeLast(4).map { it.toInt() and 0xff })
+            }
+            val first = bytes[0].toInt() and 0xff
+            return address.isAnyLocalAddress || address.isLoopbackAddress ||
+                address.isLinkLocalAddress || address.isSiteLocalAddress ||
+                address.isMulticastAddress || (first and 0xfe) == 0xfc
         }
+
         if (!isCanonicalIpv4(normalized)) return false
-        val octets = normalized.split('.').map { it.toInt() }
-        return octets[0] == 10 ||
-            octets[0] == 127 ||
-            octets[0] == 0 ||
-            (octets[0] == 169 && octets[1] == 254) ||
-            (octets[0] == 172 && octets[1] in 16..31) ||
-            (octets[0] == 192 && octets[1] == 168) ||
-            (octets[0] == 100 && octets[1] in 64..127)
+        return isPrivateIpv4Address(normalized.split('.').map { it.toInt() })
     }
 
     /** WHATWG-style URL parsing accepts one-to-four decimal or hexadecimal IPv4 labels. */
