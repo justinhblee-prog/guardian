@@ -17,6 +17,23 @@ class GuardianDevVersionTests(unittest.TestCase):
             "body": "Legacy release without source marker."
         }]
 
+    def test_empty_release_history_starts_above_last_verified_apk_floor(self):
+        result = resolve_next_version([], "0" * 40, "0.7.62-dev", 75)
+        self.assertEqual((result["version_name"], result["version_code"], result["tag"]),
+                         ("0.7.63-dev", 76, "guardian-dev-v76"))
+        self.assertFalse(result["reused"])
+
+    def test_older_published_releases_cannot_lower_verified_floor(self):
+        releases = [{
+            "tag_name": "guardian-dev-v63",
+            "name": "Guardian AdBlock 0.7.50-dev",
+            "draft": False, "prerelease": True,
+            "body": "Legacy published release."
+        }]
+        result = resolve_next_version(releases, "1" * 40, "0.7.62-dev", 75)
+        self.assertEqual((result["version_name"], result["version_code"]),
+                         ("0.7.63-dev", 76))
+
     def test_next_release_increments_patch_and_version_code(self):
         result = resolve_next_version(self.releases, "a" * 40, "0.7.42-dev", 55)
         self.assertEqual((result["version_name"], result["version_code"], result["tag"]),
