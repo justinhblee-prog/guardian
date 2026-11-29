@@ -63,6 +63,10 @@ class PremiumNavigationCompatibilityTests(unittest.TestCase):
         xml = '<hierarchy><node text="라이선스 및 프리미엄" /></hierarchy>'
         self.assertEqual(resolve_premium_category(xml), "라이선스 및 프리미엄")
 
+    def test_current_full_premium_category_wins_over_pro_feature_copy(self):
+        xml = '<hierarchy><node text="PRO 전용 기능 미리보기" /><node text="라이선스 및 프리미엄" /></hierarchy>'
+        self.assertEqual(resolve_premium_category(xml), "라이선스 및 프리미엄")
+
     def test_filtering_settings_category_is_supported(self):
         xml = '<hierarchy><node text="필터링" visible-to-user="true" /></hierarchy>'
         self.assertEqual(resolve_settings_item(xml, "필터링"), "필터링")
