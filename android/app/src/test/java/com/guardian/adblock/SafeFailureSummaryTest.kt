@@ -81,4 +81,12 @@ class SafeFailureSummaryTest {
         }
     }
 
+    @Test fun classifiesAdministratorAuthenticationFailuresWithoutLeakingServerBodies() {
+        assertEquals("ADMIN_AUTH_FAILED", SafeFailureSummary.codeFor(GuardianAdminApiException(401, "secret token rejected")))
+        assertEquals("관리자 인증 정보가 올바르지 않습니다", SafeFailureSummary.describe(GuardianAdminApiException(403, "private credential")))
+        assertEquals("ADMIN_RATE_LIMITED", SafeFailureSummary.codeFor(GuardianAdminApiException(429, "private details")))
+        assertEquals("ADMIN_SERVER_ERROR", SafeFailureSummary.codeFor(GuardianAdminApiException(503, "private details")))
+        assertFalse(SafeFailureSummary.describe(GuardianAdminApiException(401, "secret token rejected")).contains("secret"))
+    }
+
 }
