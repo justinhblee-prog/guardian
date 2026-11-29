@@ -41,14 +41,14 @@ test('Neon deployment guard reads the explicit Android-pinned license key and AP
   assert.ok(neonConfig.includes('GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: { value: process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON, required: false, onUndefined: \'skip\' }'));
   assert.ok(neonConfig.includes('GOOGLE_PLAY_RTDN_AUDIENCE: { value: process.env.GOOGLE_PLAY_RTDN_AUDIENCE, required: false, onUndefined: \'skip\' }'));
   assert.match(deployScript, /validateGooglePlayConfig/);
-  assert.match(deployScript, /ready\\/google-play-billing/);
+  assert.ok(deployScript.includes('ready/google-play-billing'));
   assert.match(deployScript, /GOOGLE_PLAY_SERVICE_ACCOUNT_JSON/);
-  assert.match(deployWorkflow, /GOOGLE_PLAY_PRODUCT_IDS: \\$\\{\\{ vars\\.GOOGLE_PLAY_PRODUCT_IDS \\}\\}/);
-  assert.match(deployWorkflow, /GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: \\$\\{\\{ secrets\\.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON \\}\\}/);
+  assert.ok(deployWorkflow.includes('GOOGLE_PLAY_PRODUCT_IDS: ${{ vars.GOOGLE_PLAY_PRODUCT_IDS }}'));
+  assert.ok(deployWorkflow.includes('GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}'));
   const androidBuildWorkflow = await readFile(new URL('../../../.github/workflows/android-apk.yml', import.meta.url), 'utf8');
   const productionBuildWorkflow = await readFile(new URL('../../../.github/workflows/android-production-release.yml', import.meta.url), 'utf8');
-  assert.match(androidBuildWorkflow, /GUARDIAN_PLAY_PRODUCT_IDS: \\$\\{\\{ vars\\.GUARDIAN_PLAY_PRODUCT_IDS \\}\\}/);
-  assert.match(productionBuildWorkflow, /GUARDIAN_PLAY_PRODUCT_IDS: \\$\\{\\{ vars\\.GUARDIAN_PLAY_PRODUCT_IDS \\}\\}/);
+  assert.ok(androidBuildWorkflow.includes('GUARDIAN_PLAY_PRODUCT_IDS: ${{ vars.GUARDIAN_PLAY_PRODUCT_IDS }}'));
+  assert.ok(productionBuildWorkflow.includes('GUARDIAN_PLAY_PRODUCT_IDS: ${{ vars.GUARDIAN_PLAY_PRODUCT_IDS }}'));
 });
 
 test('runtime rejects malformed or unsafe operational limit settings', () => {
