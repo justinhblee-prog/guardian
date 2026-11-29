@@ -163,6 +163,24 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertNotIn("KeyGenerator", update_manager)
 
 
+    def test_android_authentication_does_not_require_fingerprint_or_samsung_services(self):
+        gradle = (ROOT / "android/app/build.gradle.kts").read_text(encoding="utf-8")
+        activity = (ROOT / "android/app/src/main/java/com/guardian/adblock/MainActivity.kt").read_text(encoding="utf-8")
+        admin_store = (ROOT / "android/app/src/main/java/com/guardian/adblock/GuardianAdminSessionStore.kt").read_text(encoding="utf-8")
+        manifest = (ROOT / "android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+
+        # Guardian's admin session uses Android Keystore encryption, not a biometric gate.
+        # Therefore a fingerprint sensor, Samsung framework, or BiometricPrompt is not a prerequisite.
+        self.assertRegex(gradle, r"minSdk\\s*=\\s*26")
+        self.assertIn('KeyStore.getInstance("AndroidKeyStore")', admin_store)
+        self.assertIn("KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT", admin_store)
+        self.assertNotIn("setUserAuthenticationRequired(true)", admin_store)
+        self.assertNotIn("androidx.biometric", gradle)
+        self.assertNotIn("android.hardware.biometrics", activity)
+        self.assertNotIn("com.samsung.android", activity)
+        self.assertIn('android.permission.INTERNET', manifest)
+
+
 
 if __name__ == "__main__":
     unittest.main()
