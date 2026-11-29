@@ -12,3 +12,6 @@ The acceptance run must cover:
 - Filter editor draft and selected tab restoration after Activity rotation.
 
 This PR is test-only. Do not merge it into main or publish a release from it.
+
+
+Acceptance base refreshed to the latest integration branch after the production PRO signer and verification-key checks were added. This PR remains test-only; do not merge it into main.
