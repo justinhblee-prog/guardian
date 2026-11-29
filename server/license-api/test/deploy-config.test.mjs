@@ -24,7 +24,7 @@ test('Neon deployment guard reads the Android-pinned license key and API URL', a
   assert.ok(deployWorkflow.includes('GUARDIAN_LICENSE_PUBLIC_KEY: ${{ vars.GUARDIAN_LICENSE_PUBLIC_KEY }}'));
 
   const deployScript = await readFile(new URL('../scripts/deploy-neon-function.mjs', import.meta.url), 'utf8');
-  assert.match(deployScript, /process\.env\.GUARDIAN_LICENSE_PUBLIC_KEY \|\| defaultPinnedPublicKey/);
+  assert.match(deployScript, /process\.env\.GUARDIAN_LICENSE_PUBLIC_KEY \|\| ''/);
   assert.match(deployScript, /GUARDIAN_LICENSE_PUBLIC_KEY is required when license signing is enabled/);\n  assert.match(deployScript, /derivedPublicKey !== expectedPublicKey/);\n  assert.match(deployScript, /environment\\.GUARDIAN_LICENSE_PUBLIC_KEY = values\\.GUARDIAN_LICENSE_PUBLIC_KEY/);\n  assert.doesNotMatch(deployScript, /defaultPinnedPublicKey/);
   assert.match(deployScript, /GUARDIAN_LICENSE_PUBLIC_KEY must be a valid Base64 X\.509 RSA public key/);
   assert.match(deployScript, /GUARDIAN_LICENSE_API_BASE_URL !== invocationUrl/);
