@@ -145,7 +145,7 @@ class GuardianDevVersionTests(unittest.TestCase):
         android_workflow = (root / ".github/workflows/android-apk.yml").read_text(encoding="utf-8")
         orchestrator = (root / ".github/workflows/guardian-engineering-orchestrator.yml").read_text(encoding="utf-8")
         # Main-branch private Beta/Dev builds resolve from the authenticated server feed.
-        self.assertIn('--baseline-version "0.7.61-$GUARDIAN_UPDATE_CHANNEL"', android_workflow)
+        self.assertIn('--baseline-version "0.7.62-$GUARDIAN_UPDATE_CHANNEL"', android_workflow)
         self.assertIn("--baseline-code 75", android_workflow)
         # PR-only throwaway builds and the engineering orchestrator retain the known delivered floor.
         fallback = re.search(r'--baseline-version\s+"(0\.7\.61-dev)"', android_workflow)
