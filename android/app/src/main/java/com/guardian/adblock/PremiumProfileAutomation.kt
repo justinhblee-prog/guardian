@@ -23,6 +23,13 @@ internal object PremiumProfileAutomationPolicy {
             false -> PremiumProfileAutomationDecision(PremiumSecurityProfile.BALANCED)
             null -> null
         }
+
+    /** Replace pending refresh only when the selected target or mandatory filters actually change. */
+    fun shouldReplaceRefreshWork(
+        currentProfileKey: String,
+        targetProfileKey: String,
+        baselineEnabled: Boolean
+    ): Boolean = currentProfileKey != targetProfileKey || !baselineEnabled
 }
 
 internal object PremiumProfileAutomationManager {
@@ -54,10 +61,19 @@ internal object PremiumProfileAutomationManager {
                 FilterListManager.hasCachedSecurityList(appContext) &&
                 FilterListManager.hasCachedAndroidAdsList(appContext)
         }.getOrDefault(false)
-        if (current.key == decision.profile.filterProfileKey && baselineEnabled && cachesReady) {
+        val profileChanged = PremiumProfileAutomationPolicy.shouldReplaceRefreshWork(
+            current.key,
+            decision.profile.filterProfileKey,
+            baselineEnabled
+        )
+        if (!profileChanged) {
             if (prefs.getString(KEY_LAST_NETWORK_CLASS, null) != networkClass) {
                 prefs.edit().putString(KEY_LAST_NETWORK_CLASS, networkClass).apply()
             }
+            // NetworkCapabilities can be delivered repeatedly while Android
+            // validates or updates a connection. Keep an in-flight refresh for
+            // the same target instead of cancelling/restarting it on each event.
+            if (!cachesReady) enqueueProfileRefresh(appContext, replaceExisting = false)
             return false
         }
 
@@ -65,7 +81,7 @@ internal object PremiumProfileAutomationManager {
             .putString(FilterListManager.KEY_FILTER_PROFILE, decision.profile.filterProfileKey)
             .putBoolean(FilterListManager.KEY_SECURITY_ENABLED, decision.keepThreatProtectionEnabled)
             .putBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, decision.keepAndroidAppAdProtectionEnabled)
-            .putString(KEY_LAST_NETWORK_CLASS, if (isMetered == true) "metered" else "unmetered")
+            .putString(KEY_LAST_NETWORK_CLASS, networkClass)
             .commit()
         if (!saved) return false
 
@@ -77,7 +93,8 @@ internal object PremiumProfileAutomationManager {
                 )
             }
         } else {
-            enqueueProfileRefresh(appContext)
+            // A real target change must supersede a refresh for the previous profile.
+            enqueueProfileRefresh(appContext, replaceExisting = true)
         }
         appContext.sendBroadcast(
             Intent(ACTION_PROFILE_AUTOMATION_CHANGED).setPackage(appContext.packageName)
@@ -85,7 +102,7 @@ internal object PremiumProfileAutomationManager {
         return true
     }
 
-    private fun enqueueProfileRefresh(context: Context) {
+    private fun enqueueProfileRefresh(context: Context, replaceExisting: Boolean) {
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
@@ -95,7 +112,7 @@ internal object PremiumProfileAutomationManager {
             .build()
         WorkManager.getInstance(context).enqueueUniqueWork(
             PROFILE_REFRESH_WORK,
-            ExistingWorkPolicy.REPLACE,
+            if (replaceExisting) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
             request
         )
     }
