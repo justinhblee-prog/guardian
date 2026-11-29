@@ -704,8 +704,21 @@ open_license_premium_menu
 reset_premium_page_to_top
 scroll_until_text_visible "설치 앱 권한·서명 점검"
 tap_content_description "설치 앱 권한 서명 점검 열기"
-sleep 1
-app_scan_xml="$(dump_ui_hierarchy /sdcard/guardian-premium-app-scan.xml)"
+app_scan_xml=""
+app_scan_ready=0
+for attempt in $(seq 1 30); do
+  app_scan_xml="$(dump_ui_hierarchy /sdcard/guardian-premium-app-scan.xml)"
+  if grep -Fq "설치 앱 보안 점검 결과" <<<"$app_scan_xml"; then
+    app_scan_ready=1
+    break
+  fi
+  sleep 1
+done
+if [[ "$app_scan_ready" -ne 1 ]]; then
+  echo "Installed-app security scan did not finish within 30 seconds."
+  echo "$app_scan_xml"
+  exit 1
+fi
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 texts={n.attrib.get("text","") for n in root.iter("node")}
