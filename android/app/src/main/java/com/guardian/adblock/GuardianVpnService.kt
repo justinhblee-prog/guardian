@@ -787,7 +787,10 @@ class GuardianVpnService : VpnService() {
                 }.time)
             val expiredDailyKeys = prefs.all.keys.filter { key ->
                 key.startsWith(PremiumDailyStatsStore.KEY_PREFIX) &&
-                    key.removePrefix(PremiumDailyStatsStore.KEY_PREFIX).let { it.length == 8 && it < dailyCutoff }
+                    !PremiumDailyStatsStore.shouldRetainDateKey(
+                        key.removePrefix(PremiumDailyStatsStore.KEY_PREFIX),
+                        dailyCutoff
+                    )
             }
             val outcome = when {
                 blocked -> "차단"
