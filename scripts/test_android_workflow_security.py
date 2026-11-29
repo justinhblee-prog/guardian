@@ -124,6 +124,21 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("needs.build-apk.outputs.update_api_ready == 'true'", publish)
         self.assertIn("needs.build-apk.outputs.signer_ready == 'true'", publish)
 
+    def test_license_admin_and_private_updates_share_one_keystore_credential(self):
+        admin_store = (ROOT / "android/app/src/main/java/com/guardian/adblock/GuardianAdminSessionStore.kt").read_text(encoding="utf-8")
+        update_manager = (ROOT / "android/app/src/main/java/com/guardian/adblock/GuardianPrivateUpdateManager.kt").read_text(encoding="utf-8")
+        activity = (ROOT / "android/app/src/main/java/com/guardian/adblock/MainActivity.kt").read_text(encoding="utf-8")
+        self.assertIn("GuardianAdminSessionStore.save(context, token)", update_manager)
+        self.assertIn("GuardianAdminSessionStore.read(context)", update_manager)
+        self.assertIn("GuardianAdminSessionStore.clearAll(context)", update_manager)
+        self.assertIn('LEGACY_PREFS = "guardian_update_admin_credential_v1"', update_manager)
+        self.assertIn("GuardianAdminSessionStore.save(context, legacy)", update_manager)
+        self.assertIn("GuardianUpdateAdminCredential.clearLegacy(context)", admin_store)
+        self.assertIn("fun clearAll(context: Context)", admin_store)
+        self.assertIn("공통 관리자 API 토큰", activity)
+        self.assertIn("라이선스 관리자와 비공개 Beta/Dev 업데이트 채널", activity)
+        self.assertNotIn("KeyGenerator", update_manager)
+
 
 
 if __name__ == "__main__":
