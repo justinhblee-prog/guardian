@@ -102,7 +102,7 @@ class FilterUpdateSchedulePolicyTest {
         assertTrue(FilterUpdatePolicy.shouldRun(forceRefresh = false, automaticUpdatesEnabled = true))
     }
 
-    @Test fun forcedProfileRefreshStopsAfterFiveAttemptsButNormalRefreshCanRetry() {
+    @Test fun forcedProfileRefreshStopsAfterFiveTotalAttemptsButNormalRefreshCanRetry() {
         assertTrue(FilterUpdatePolicy.shouldRetry(forceRefresh = true, runAttemptCount = 0, maxAttempts = 5))
         assertTrue(FilterUpdatePolicy.shouldRetry(forceRefresh = true, runAttemptCount = 3, maxAttempts = 5))
         assertFalse(FilterUpdatePolicy.shouldRetry(forceRefresh = true, runAttemptCount = 4, maxAttempts = 5))
