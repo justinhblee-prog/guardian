@@ -9,7 +9,7 @@ permissions:
 
 jobs:
   deploy:
-    if: github.event.pull_request.number == 344
+    if: github.event.pull_request.number == 345
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
