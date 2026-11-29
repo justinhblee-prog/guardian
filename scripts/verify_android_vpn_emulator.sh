@@ -1402,6 +1402,24 @@ if [[ "$premium_candidate_visible" -ne 1 ]]; then
 fi
 echo "Candidate Premium 7-day DNS trend and non-entitlement debug preview passed."
 
+echo "Verifying selectable Premium protection presets and persisted filter policy."
+scroll_to_text "보안 프로필 강화 보호 적용"
+tap_content_description "보안 프로필 강화 보호 적용"
+sleep 1
+profile_prefs="$(read_prefs)"
+python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+values={node.get("name"): (node.text or "") for node in root.findall(".//string")}
+booleans={node.get("name"): node.get("value") for node in root.findall(".//boolean")}
+if values.get("filter_profile") != "hagezi_pro":
+    raise SystemExit("Strict Premium profile did not persist the hagezi_pro filter.")
+if booleans.get("security_filter_enabled") != "true":
+    raise SystemExit("Strict Premium profile disabled malware/phishing protection.")
+if booleans.get("android_ads_filter_enabled") != "true":
+    raise SystemExit("Strict Premium profile disabled Android app-ad protection.")
+print("Strict Premium profile persisted with both baseline protection lists enabled.")' <<<"$profile_prefs"
+
+
 # The predecessor APK cannot exercise candidate-only Settings and rule-editor UI.
 # Run Activity recreation and unsaved custom-rule persistence only after the
 # in-place upgrade has confirmed the candidate version is installed.
