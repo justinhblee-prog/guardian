@@ -120,8 +120,8 @@ internal object PremiumUrlRiskScanner {
             val bytes = address.address
             if (bytes.size != 16) return false
             val isIpv4Mapped = bytes.take(10).all { it.toInt() == 0 } &&
-                bytes[10].toInt() and 0xff == 0xff &&
-                bytes[11].toInt() and 0xff == 0xff
+                (bytes[10].toInt() and 0xff) == 0xff &&
+                (bytes[11].toInt() and 0xff) == 0xff
             if (isIpv4Mapped) {
                 return isPrivateIpv4Address(bytes.takeLast(4).map { it.toInt() and 0xff })
             }
