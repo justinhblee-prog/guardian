@@ -911,6 +911,12 @@ jobs:
       - name: Write final runtime verification result
         if: always()
         shell: bash
+        env:
+          UPDATE_API_OUTCOME: ${{ steps.update_api.outcome }}
+          UPDATE_API_READY: ${{ steps.update_api.outputs.ready || 'false' }}
+          LIVE_SIGNER_OUTCOME: ${{ steps.live_signer.outcome }}
+          LIVE_SIGNER_READY: ${{ steps.live_signer.outputs.ready || 'false' }}
+          PRIVATE_VERSION_READY: ${{ steps.dev_version.outputs.private_version_ready || 'false' }}
         run: |
           mkdir -p release
           APK='android/app/build/outputs/apk/debug/app-debug.apk'
@@ -921,6 +927,11 @@ jobs:
             APK_SHA256="미생성"
             APK_STATUS="빌드 단계 이전 실패 또는 APK 미생성"
           fi
+          if [[ "$UPDATE_API_READY" == "true" && "$LIVE_SIGNER_READY" == "true" && "$PRIVATE_VERSION_READY" == "true" ]]; then
+            PUBLISH_ELIGIBLE="예"
+          else
+            PUBLISH_ELIGIBLE="아니오"
+          fi
           cat > release/FINAL_VERIFICATION_KO.md <<EOF
           # Guardian AdBlock ${GUARDIAN_VERSION_NAME} — 최종 검증 상태
 
@@ -930,6 +941,10 @@ jobs:
           - 버전: ${GUARDIAN_VERSION_NAME} (${GUARDIAN_VERSION_CODE})
           - APK 생성 상태: ${APK_STATUS}
           - APK SHA-256: ${APK_SHA256}
+          - 업데이트 API 준비 상태: ${UPDATE_API_OUTCOME} (ready=${UPDATE_API_READY})
+          - 라이선스 서버 서명 증명: ${LIVE_SIGNER_OUTCOME} (ready=${LIVE_SIGNER_READY})
+          - 비공개 업데이트 버전/관리자 인증: ready=${PRIVATE_VERSION_READY}
+          - 비공개 개발 채널 자동 발행 가능 여부: ${PUBLISH_ELIGIBLE}
           - 테스트 및 빌드 단계의 실제 결과는 위 GitHub Actions 단계 결과를 기준으로 확인합니다.
           - 에뮬레이터 업그레이드 및 VPN DNS E2E: ${{ steps.android_emulator.outcome }}
           - VPN E2E가 실패한 경우 APK는 빌드 검증 산출물일 뿐, 차단 기능 검증 완료로 간주하지 않습니다.
