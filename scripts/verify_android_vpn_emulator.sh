@@ -550,9 +550,7 @@ visible={node.attrib.get("text","") for node in root.iter("node")
          if node.attrib.get("visible-to-user","true")=="true"}
 if all(item in visible for item in (
     "앱 코드 피싱 보호",
-    "검사 엔진 연동 필요",
-    "최근 7일 DNS 추이",
-    "개발 미리보기 · 실제 PRO 권한은 부여되지 않습니다."
+    "검사 엔진 연동 필요"
 )):
     raise SystemExit(0)
 raise SystemExit(1)' <<<"$premium_features_xml"; then
@@ -1361,19 +1359,48 @@ fi
 echo "Expanded offline ad-network DNS rule passed: PubMatic was blocked and counted as an ad."
 
 
-# The pre-update fixture is intentionally 0.7.25-dev and cannot contain this feature.
-# Run the compatibility UI/behavior check only after installing and verifying
-# the current 0.7.26-dev APK above.
+# The predecessor APK cannot contain candidate-only UI. Run the compatibility
+# UI/behavior check only after installing and verifying the current APK above.
 echo "Reopening the upgraded Guardian app for the foreground compatibility test."
 adb_cmd shell monkey -p "$PACKAGE" 1 >/dev/null
 sleep 2
 current_version="$(adb_cmd shell dumpsys package "$PACKAGE" | sed -n 's/.*versionName=//p' | head -1 | tr -d '\r')"
-expected_version="${GUARDIAN_CURRENT_VERSION_NAME:-0.7.26-dev}"
+expected_version="${GUARDIAN_CURRENT_VERSION_NAME:-0.7.64-dev}"
 if [[ "$current_version" != "$expected_version" ]]; then
   echo "Foreground-app compatibility test requires $expected_version but installed Guardian is $current_version."
   adb_cmd shell dumpsys package "$PACKAGE" | grep -E 'versionCode|versionName' || true
   exit 1
 fi
+
+echo "Verifying candidate-only Premium 7-day DNS trend after the in-place upgrade."
+open_license_premium_menu
+sleep 1
+premium_candidate_visible=0
+for attempt in $(seq 1 8); do
+  adb_cmd shell input swipe 540 1500 540 650 450
+  sleep 1
+  adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
+  premium_candidate_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
+  if python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+visible={node.attrib.get("text","") for node in root.iter("node")
+         if node.attrib.get("visible-to-user","true")=="true"}
+if all(item in visible for item in (
+    "최근 7일 DNS 추이",
+    "개발 미리보기 · 실제 PRO 권한은 부여되지 않습니다."
+)):
+    raise SystemExit(0)
+raise SystemExit(1)' <<<"$premium_candidate_xml"; then
+    premium_candidate_visible=1
+    break
+  fi
+done
+if [[ "$premium_candidate_visible" -ne 1 ]]; then
+  echo "The upgraded candidate did not expose the local 7-day Premium DNS preview."
+  echo "$premium_candidate_xml"
+  exit 1
+fi
+echo "Candidate Premium 7-day DNS trend and non-entitlement debug preview passed."
 
 # The predecessor APK cannot exercise candidate-only Settings and rule-editor UI.
 # Run Activity recreation and unsaved custom-rule persistence only after the
