@@ -131,6 +131,14 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("APK SHA-256", report)
         self.assertIn("에뮬레이터 앱 실행 및 VPN/DNS E2E", report)
 
+    def test_in_app_updater_accepts_current_published_app_debug_asset_compatibly(self):
+        source = (ROOT / "android/app/src/main/java/com/guardian/adblock/DevUpdateManager.kt").read_text(encoding="utf-8")
+        tests = (ROOT / "android/app/src/test/java/com/guardian/adblock/DevUpdateManagerTest.kt").read_text(encoding="utf-8")
+        self.assertIn('private const val LEGACY_APK_ASSET = "app-debug.apk"', source)
+        self.assertIn("LEGACY_APK_ASSET -> if (apkUrl == null)", source)
+        self.assertIn("candidate.apkAssetName", source)
+        self.assertIn("acceptsPreviouslyPublishedAppDebugAssetWithoutWeakeningRepositoryOrTagValidation", tests)
+
     def test_public_release_uses_canonical_apk_asset_name_for_in_app_updater(self):
         publish = job_block("publish-public-development-release")
         self.assertIn('cp "$APK" release/guardian-android-dev.apk', publish)
