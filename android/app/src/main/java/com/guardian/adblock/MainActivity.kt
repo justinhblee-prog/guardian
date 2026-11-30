@@ -1739,8 +1739,8 @@ class MainActivity : Activity() {
                 2 -> "dev"
                 else -> "stable"
             }
-            if (channel != "stable" && GuardianUpdateAdminCredential.load(this@MainActivity) == null) {
-                feedback.text = "베타·개발 채널은 관리자 인증이 필요합니다."
+            if (channel == "beta" && GuardianUpdateAdminCredential.load(this@MainActivity) == null) {
+                feedback.text = "Beta 채널은 관리자 인증이 필요합니다. Dev 채널은 공개 개발 릴리스로 확인할 수 있습니다."
                 return@setOnClickListener
             }
             checkButton.isEnabled = false
@@ -1763,6 +1763,30 @@ class MainActivity : Activity() {
                                 feedback.text = "새 정식 버전 ${update.versionName} 발견 · APK 다운로드 및 검증 중…"
                             }
                             val apk = GuardianStableUpdateManager.download(this@MainActivity, update)
+                            runOnUiThread {
+                                downloaded = apk
+                                feedback.text = "${update.versionName} 다운로드 완료 · SHA-256, 패키지 및 운영 서명 인증서 검증 통과."
+                                setUpdateInstallButtonReady(installButton, true)
+                                checkButton.isEnabled = false
+                            }
+                        }
+                    } else if (channel == "dev" && GuardianUpdateAdminCredential.load(this@MainActivity) == null) {
+                        updateStage = "공개 Dev 릴리스 확인"
+                        val update = DevUpdateManager.checkForUpdate { stage ->
+                            updateStage = stage
+                            runOnUiThread { feedback.text = stage }
+                        }
+                        if (update == null) {
+                            runOnUiThread {
+                                feedback.text = "공개 Dev 채널에 현재 설치 버전보다 새로운 업데이트가 없습니다."
+                                checkButton.isEnabled = true
+                            }
+                        } else {
+                            updateStage = "공개 Dev APK 다운로드 및 검증"
+                            runOnUiThread {
+                                feedback.text = "새 공개 Dev 버전 ${update.versionName} 발견 · APK 다운로드 및 검증 중…"
+                            }
+                            val apk = DevUpdateManager.download(this@MainActivity, update)
                             runOnUiThread {
                                 downloaded = apk
                                 feedback.text = "${update.versionName} 다운로드 완료 · SHA-256, 패키지 및 운영 서명 인증서 검증 통과."
@@ -1848,7 +1872,7 @@ class MainActivity : Activity() {
         }
         body.addView(installButton, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
         body.addView(text(
-            "안정 채널은 공식 정식 Release를 확인합니다. 베타·개발 채널은 관리자 인증을 통과한 기기에서만 표시되며, 비공개 APK의 SHA-256·패키지 ID·버전·설치 서명 인증서를 모두 검증한 뒤 Android 설치 화면을 엽니다.",
+            "Stable은 공식 정식 Release, Beta는 관리자 인증 기반 비공개 채널을 확인합니다. Dev는 관리자 인증이 있으면 비공개 채널을, 없으면 공개 개발 Release를 확인합니다. 모든 APK는 SHA-256·패키지 ID·버전·설치 서명 인증서를 검증한 뒤 설치 화면을 엽니다.",
             11f, muted, false
         ).withTop(14))
     }
