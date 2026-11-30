@@ -1583,12 +1583,12 @@ class MainActivity : Activity() {
                         runOnUiThread {
                             adminTokenInput.text?.clear()
                             adminAuthStatus.text = "관리자 인증 성공 · 이 기기에 암호화해 저장했습니다."
-                            setUpdateActionState(actionButton, true)
+                            isEnabled = true
                         }
                     } catch (error: Exception) {
                         runOnUiThread {
                             adminAuthStatus.text = "관리자 인증 실패: " + SafeFailureSummary.describe(error)
-                            setUpdateActionState(actionButton, true)
+                            isEnabled = true
                         }
                     }
                 }
