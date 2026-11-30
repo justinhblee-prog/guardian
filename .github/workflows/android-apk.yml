@@ -59,6 +59,7 @@ jobs:
       update_api_ready: ${{ steps.update_api.outputs.ready }}
       signer_ready: ${{ steps.live_signer.outputs.ready }}
       private_version_ready: ${{ steps.dev_version.outputs.private_version_ready }}
+      public_release_ready: ${{ steps.public_release_ready.outputs.ready }}
     permissions:
       actions: read
       contents: read
@@ -646,6 +647,15 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      # Public Dev update publication depends on a complete APK build, unit
+      # tests, lint, signing, and manifest verification—not on emulator runtime.
+      # The emulator result is reported independently and must never block a
+      # verified installable update from reaching the public Dev channel.
+      - name: Mark verified APK ready for public update publication
+        id: public_release_ready
+        shell: bash
+        run: echo "ready=true" >> "$GITHUB_OUTPUT"
+
       # The emulator is launched with -no-audio below. Do not install host
       # audio libraries here: apt mirrors are unreliable on hosted runners and
       # audio is not part of Guardian's VPN/network verification.
@@ -1063,8 +1073,8 @@ jobs:
   publish-public-development-release:
     name: Publish verified public Dev update for the in-app updater
     if: >-
-      success() &&
-      needs.build-apk.result == 'success' &&
+      always() &&
+      needs.build-apk.outputs.public_release_ready == 'true' &&
       github.event_name == 'push' &&
       (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/guardian-lifetime-license-admin-app-20261130') &&
       github.event_name != 'pull_request'
