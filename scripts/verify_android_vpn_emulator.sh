@@ -354,7 +354,7 @@ raise SystemExit(0 if found else 1)' <<<"$xml"; then
   echo "Resolved Settings rail item: $title -> $target"
   # The category label is inside the independently scrolling left rail.
   # Bring it into view by swiping that pane, then activate its clickable parent.
-  local rail_attempt rail_xml
+  local rail_attempt rail_xml rail_selected=0
   for rail_attempt in $(seq 1 10); do
     rail_xml="$(dump_ui_hierarchy /sdcard/guardian-settings-rail-target.xml)"
     if python3 -c 'import sys,xml.etree.ElementTree as ET
@@ -363,12 +363,13 @@ wanted=sys.argv[1]
 raise SystemExit(0 if any(n.attrib.get("text","").strip()==wanted
   and n.attrib.get("visible-to-user","true")=="true" for n in root.iter("node")) else 1)' "$target" <<<"$rail_xml"; then
       tap_text "$target"
+      rail_selected=1
       break
     fi
     adb_cmd shell input swipe "$rail_x" "$((display_height * 78 / 100))" "$rail_x" "$((display_height * 25 / 100))" 400
     sleep 0.35
   done
-  if [[ "$rail_attempt" -gt 10 ]]; then
+  if [[ "$rail_selected" -ne 1 ]]; then
     echo "Could not reveal Settings category in the left rail: $target"
     echo "$rail_xml"
     return 1
