@@ -36,6 +36,12 @@ export function sortLicenses(items, sort = "newest") {
   return copy.sort((a, b) => time(b.created_at) - time(a.created_at));
 }
 
+export function formatAdminDate(value, emptyLabel = "정보 없음") {
+  if (value === null || value === undefined || value === "") return emptyLabel;
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? date.toLocaleString() : "정보 없음";
+}
+
 export function validateIssueInput(validDays, maxDevices, planCode = "custom") {
   const days = Number(validDays);
   const devices = Number(maxDevices);
