@@ -77,6 +77,17 @@ class VerifyLiveGuardianSignerTests(unittest.TestCase):
             with self.assertRaisesRegex(SignerReadinessError, "does not match the pinned Android key"):
                 verify_live_signer(readiness, "0" * 64, root / "out")
 
+    def test_rejects_malformed_signer_proof_nonce(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = pathlib.Path(temp)
+            readiness, _, fingerprint = self._signed_readiness(root)
+            readiness["signerProof"]["payload"] = readiness["signerProof"]["payload"].replace(
+                readiness["signerProof"]["payload"].split("\\n")[2],
+                "nonce=short",
+            )
+            with self.assertRaisesRegex(SignerReadinessError, "nonce is invalid"):
+                verify_live_signer(readiness, fingerprint, root / "out")
+
     def test_rejects_stale_signer_proof(self):
         with tempfile.TemporaryDirectory() as temp:
             root = pathlib.Path(temp)
