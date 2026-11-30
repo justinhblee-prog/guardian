@@ -114,25 +114,39 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("signer_ready: ${{ steps.live_signer.outputs.ready }}", build)
         self.assertIn("private_version_ready: ${{ steps.dev_version.outputs.private_version_ready }}", build)
         update_start = build.index("- name: Verify public Neon update API readiness")
-        signer_start = build.index("- name: Verify live PRO license signer readiness", update_start)
+        signer_start = build.index("- name: Verify live PRO license signer readiness and pin Android key", update_start)
         update_check = build[update_start:signer_start]
-        signer_check = build[signer_start:build.index("- name: Verify shared DNS filter rules", signer_start)]
+        signer_check = build[signer_start:build.index("- name: Collect live RSA signer proof samples", signer_start)]
         self.assertIn("id: update_api", update_check)
-        self.assertIn("id: live_signer", signer_check)
         self.assertIn("continue-on-error: true", update_check)
-        self.assertIn("continue-on-error: true", signer_check)
-        self.assertIn('echo "ready=true" >> "$GITHUB_OUTPUT"', update_check)
-        self.assertIn('echo "ready=true" >> "$GITHUB_OUTPUT"', signer_check)
+        self.assertIn("id: live_signer", signer_check)
+        self.assertNotIn("continue-on-error: true", signer_check)
+        self.assertIn("scripts/verify_live_guardian_signer.py", signer_check)
+        self.assertIn("GUARDIAN_LICENSE_PUBLIC_KEY=${{ vars.GUARDIAN_LICENSE_PUBLIC_KEY }}", build) is False
         publish = job_block("publish-development-release")
+        self.assertIn("needs.build-apk.outputs.signer_ready == 'true'", publish)
         self.assertIn("needs.build-apk.outputs.update_api_ready == 'true'", publish)
         self.assertIn("needs.build-apk.outputs.private_version_ready == 'true'", publish)
-        self.assertNotIn("needs.build-apk.outputs.signer_ready", publish)
+        public_publish = job_block("publish-public-development-release")
+        self.assertIn("needs.build-apk.outputs.signer_ready == 'true'", public_publish)
         self.assertIn("signer_ready: ${{ steps.live_signer.outputs.ready }}", build)
         runtime = job_block("verify-android-runtime")
         report_start = runtime.index("- name: Write final runtime verification result")
         report = runtime[report_start:runtime.index("- name: Upload final verification report", report_start)]
         self.assertIn("APK SHA-256", report)
         self.assertIn("에뮬레이터 앱 실행 및 VPN/DNS E2E", report)
+
+    def test_release_workflows_use_the_pinned_live_license_signer_key(self):
+        android_apk = (ROOT / ".github/workflows/android-apk.yml").read_text(encoding="utf-8")
+        production_release = (ROOT / ".github/workflows/android-production-release.yml").read_text(encoding="utf-8")
+        verifier = (ROOT / "scripts/verify_live_guardian_signer.py").read_text(encoding="utf-8")
+        self.assertIn("scripts/verify_live_guardian_signer.py", android_apk)
+        self.assertIn("scripts/verify_live_guardian_signer.py", production_release)
+        self.assertNotIn("vars.GUARDIAN_LICENSE_PUBLIC_KEY", android_apk)
+        self.assertNotIn("vars.GUARDIAN_LICENSE_PUBLIC_KEY", production_release)
+        self.assertIn("EXPECTED_PUBLIC_KEY_SHA256", verifier)
+        self.assertIn("GITHUB_ENV", verifier)
+        self.assertIn("signerProof", verifier)
 
     def test_dev_channel_can_use_public_release_when_admin_token_is_unavailable(self):
         activity = (ROOT / "android/app/src/main/java/com/guardian/adblock/MainActivity.kt").read_text(encoding="utf-8")
@@ -395,7 +409,7 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         runtime = job_block("verify-android-runtime")
         self.assertIn("runtime_required: ${{ steps.runtime_scope.outputs.required }}", build)
         scope_start = build.index("- name: Detect whether this change requires VPN/DNS emulator regression")
-        scope_end = build.index("- name:", scope_start + 1)
+        scope_end = build.index("if [[ -n \\"$BASE_SHA\\"", scope_start)
         scope = build[scope_start:scope_end]
         self.assertIn("GuardianVpnService.kt", scope)
         self.assertIn("Filter*.kt", scope)
