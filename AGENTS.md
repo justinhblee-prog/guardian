@@ -4,7 +4,7 @@
 
 When `graphify-out/graph.json` exists, use Graphify before broad source-file searches for architecture, dependency, call-flow, and change-impact questions.
 
-- Build or refresh the local code graph with `graphify extract . --code-only --backend none`.
+- Build or refresh the local code graph with `GRAPHIFY_BACKEND=none graphify extract . --code-only`.
 - Ask focused questions with `graphify query "<question>"`.
 - Trace dependencies with `graphify path "<source>" "<target>"`.
 - Before changing a shared class, API handler, updater, signing or license component, inspect reverse dependencies with `graphify affected "<symbol-or-file>" --depth 3`.
