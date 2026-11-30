@@ -2038,7 +2038,8 @@ python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 visible={node.attrib.get("text","").strip() for node in root.iter("node")
          if node.attrib.get("visible-to-user","true")=="true"}
-required={"일반","프로그램 업데이트","업데이트 채널","안정 (Stable)"}
+expected_selected = "개발 (공개 Dev)" if __import__("os").environ.get("GUARDIAN_CURRENT_VERSION_NAME", "").endswith("-dev") else "안정 (Stable")
+required={"일반","프로그램 업데이트","업데이트 채널",expected_selected}
 missing=required-visible
 if missing:
     raise SystemExit("Inline Program Updates panel did not expand; missing: "+repr(sorted(missing)))' <<<"$updates_xml" || {
@@ -2046,11 +2047,29 @@ if missing:
   echo "$updates_xml"
   exit 1
 }
-if grep -Eq '베타 \(Beta\)|개발 \(비공개 Dev\)' <<<"$updates_xml"; then
-  echo "Private Beta/Dev channels were exposed before administrator authentication."
-  echo "$updates_xml"
+tap_content_description "Guardian 업데이트 채널 선택"
+sleep 0.5
+channel_options_xml="$(dump_ui_hierarchy /sdcard/guardian-update-channel-options.xml)"
+python3 -c 'import os,sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+visible={n.attrib.get("text","").strip() for n in root.iter("node")
+         if n.attrib.get("visible-to-user","true")=="true"}
+expected={"안정 (Stable)"}
+if os.environ.get("GUARDIAN_CURRENT_VERSION_NAME","").endswith("-dev"):
+    expected.add("개발 (공개 Dev)")
+missing=expected-visible
+if missing:
+    raise SystemExit("Update channel dropdown is missing public choices: "+repr(sorted(missing)))
+forbidden={"베타 (Beta)","개발 (비공개 Dev)"} & visible
+if forbidden:
+    raise SystemExit("Private update channels appeared before administrator authentication: "+repr(sorted(forbidden)))' <<<"$channel_options_xml" || {
+  echo "The public update channel dropdown did not expose the expected choices."
+  echo "$channel_options_xml"
   exit 1
-fi
+}
+adb_cmd shell input keyevent KEYCODE_BACK || true
+sleep 0.3
+updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates.xml)"
 
 # Exercise the public Stable updater and the public Dev updater independently.
 # Public Dev is selectable on development builds without admin authentication;
@@ -3071,7 +3090,8 @@ python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 visible={node.attrib.get("text","").strip() for node in root.iter("node")
          if node.attrib.get("visible-to-user","true")=="true"}
-required={"일반","프로그램 업데이트","업데이트 채널","안정 (Stable)"}
+expected_selected = "개발 (공개 Dev)" if __import__("os").environ.get("GUARDIAN_CURRENT_VERSION_NAME", "").endswith("-dev") else "안정 (Stable")
+required={"일반","프로그램 업데이트","업데이트 채널",expected_selected}
 missing=required-visible
 if missing:
     raise SystemExit("Inline Program Updates panel did not expand; missing: "+repr(sorted(missing)))' <<<"$updates_xml" || {
@@ -3079,11 +3099,29 @@ if missing:
   echo "$updates_xml"
   exit 1
 }
-if grep -Eq '베타 \(Beta\)|개발 \(비공개 Dev\)' <<<"$updates_xml"; then
-  echo "Private Beta/Dev channels were exposed before administrator authentication."
-  echo "$updates_xml"
+tap_content_description "Guardian 업데이트 채널 선택"
+sleep 0.5
+channel_options_xml="$(dump_ui_hierarchy /sdcard/guardian-update-channel-options.xml)"
+python3 -c 'import os,sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+visible={n.attrib.get("text","").strip() for n in root.iter("node")
+         if n.attrib.get("visible-to-user","true")=="true"}
+expected={"안정 (Stable)"}
+if os.environ.get("GUARDIAN_CURRENT_VERSION_NAME","").endswith("-dev"):
+    expected.add("개발 (공개 Dev)")
+missing=expected-visible
+if missing:
+    raise SystemExit("Update channel dropdown is missing public choices: "+repr(sorted(missing)))
+forbidden={"베타 (Beta)","개발 (비공개 Dev)"} & visible
+if forbidden:
+    raise SystemExit("Private update channels appeared before administrator authentication: "+repr(sorted(forbidden)))' <<<"$channel_options_xml" || {
+  echo "The public update channel dropdown did not expose the expected choices."
+  echo "$channel_options_xml"
   exit 1
-fi
+}
+adb_cmd shell input keyevent KEYCODE_BACK || true
+sleep 0.3
+updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates.xml)"
 
 # Exercise the public Stable updater and the public Dev updater independently.
 # Public Dev is selectable on development builds without admin authentication;
