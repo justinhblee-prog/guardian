@@ -148,13 +148,11 @@ jobs:
           print("Read-only Neon API, database, admin configuration, shared rate limit, manifest query and private storage checks passed.")
           PY
 
-      - name: Verify live PRO license signer readiness (read-only)
-        if: github.event_name == 'pull_request'
+      - name: Verify live PRO license signer readiness and pin Android key
+        id: live_signer
         shell: bash
         env:
           GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
-          # Same repository variable is deployed to Neon and pinned into the Android APK.
-          GUARDIAN_LICENSE_PUBLIC_KEY: ${{ vars.GUARDIAN_LICENSE_PUBLIC_KEY }}
         run: |
           set -euo pipefail
           status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
@@ -166,26 +164,9 @@ jobs:
             cat "$RUNNER_TEMP/guardian-license-readiness.json"
             exit 1
           fi
-          python3 - "$RUNNER_TEMP/guardian-license-readiness.json" <<'PY'
-          import base64, hashlib, json, os, pathlib, sys
-          ready = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
-          expected = {"ok": True, "service": "guardian-license-api", "database": "ready", "signer": "ready"}
-          for key, value in expected.items():
-              if ready.get(key) != value:
-                  raise SystemExit(f"Guardian PRO license readiness failed: {key} is not {value!r}.")
-          public_key = os.environ.get("GUARDIAN_LICENSE_PUBLIC_KEY", "")
-          if not public_key:
-              raise SystemExit("Guardian Android license verifier public key is missing.")
-          try:
-              public_key_der = base64.b64decode(public_key, validate=True)
-          except Exception as error:
-              raise SystemExit("Guardian Android license verifier public key is not valid base64.") from error
-          fingerprint = hashlib.sha256(public_key_der).hexdigest()
-          expected_fingerprint = "626af64e80f01b925122945c4cc2c1f401553c452b7d37f6fcf37fdbb4b3b9ba"
-          if fingerprint != expected_fingerprint:
-              raise SystemExit("Guardian Android verifier public key fingerprint does not match the deployed PRO signer key.")
-          print("Read-only Neon PRO license database and RSA signer readiness passed; Android-pinned public key fingerprint matches.")
-          PY
+          python3 scripts/verify_live_guardian_signer.py \
+            --readiness-file "$RUNNER_TEMP/guardian-license-readiness.json" \
+            --output-dir "$RUNNER_TEMP"
 
       - name: Verify shared DNS filter rules
         run: test -s shared/filter_rules.txt
@@ -197,7 +178,7 @@ jobs:
           bash -n scripts/verify_android_vpn_emulator.sh
           bash -n scripts/verify_android_responsive_emulator.sh
           python3 -m py_compile scripts/verify_guardian_crash_log.py scripts/resolve_android_dialog_row.py scripts/android_navigation_compat.py scripts/resolve_guardian_private_update_version.py
-          python3 -m unittest scripts/test_verify_guardian_crash_log.py scripts/test_resolve_android_dialog_row.py scripts/test_resolve_guardian_dev_version.py scripts/test_resolve_guardian_private_update_version.py scripts/test_android_navigation_compat.py scripts/test_android_workflow_security.py
+          python3 -m unittest scripts/test_verify_guardian_crash_log.py scripts/test_resolve_android_dialog_row.py scripts/test_resolve_guardian_dev_version.py scripts/test_resolve_guardian_private_update_version.py scripts/test_android_navigation_compat.py scripts/test_android_workflow_security.py scripts/test_verify_live_guardian_signer.py
 
       - name: Verify VPN manifest and branded launcher assets
         run: |
@@ -396,7 +377,6 @@ jobs:
           # Public verification keys and HTTPS service origins are safe to embed in the APK.
           # Never pass the license signing private key or Android release keystore here.
           GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
-          GUARDIAN_LICENSE_PUBLIC_KEY: ${{ vars.GUARDIAN_LICENSE_PUBLIC_KEY }}
           # The emulator acceptance run verifies the built-in public filter path.
           # Signed-manifest delivery is validated separately by release configuration and
           # signed-manifest tests; do not make this runtime test depend on a live endpoint.
