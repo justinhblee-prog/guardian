@@ -2004,6 +2004,15 @@ updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates-admin.xml)"
 if ! grep -Fq '관리자 채널 인증' <<<"$updates_xml"; then
   echo "Administrator channel control is not in the current viewport; re-entering Settings > General."
   open_settings_menu_item "일반"
+  # Re-entering a Settings category can preserve the previous deep scroll
+  # position (for example, the DNS/foreground-compatibility section). Reset
+  # the right-hand workspace to its top before looking for the updater
+  # accordion; otherwise the test can repeatedly swipe from the bottom and
+  # falsely report that the General updater is missing.
+  for reset_attempt in $(seq 1 8); do
+    adb_cmd shell input swipe 800 500 800 1500 350
+    sleep 0.25
+  done
   ensure_exact_text_visible "프로그램 업데이트 확인"
   updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates-admin-reentry.xml)"
   if grep -Fq 'content-desc="프로그램 업데이트 확인 내용 펼치기"' <<<"$updates_xml"; then
