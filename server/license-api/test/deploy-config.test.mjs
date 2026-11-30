@@ -21,7 +21,7 @@ test('Neon deployment guard reads the explicit Android-pinned license key and AP
   assert.ok(androidWorkflow.includes('python3 scripts/verify_live_guardian_signer.py'));
   assert.ok(androidWorkflow.includes('signer_ready: ${{ steps.live_signer.outputs.ready }}'));
   const signerVerifier = await readFile(new URL('../../../scripts/verify_live_guardian_signer.py', import.meta.url), 'utf8');
-  assert.ok(signerVerifier.includes('EXPECTED_PUBLIC_KEY_SHA256 = "626af64e80f01b925122945c4cc2c1f401553c452b7d37f6fcf37fdbb4b3b9ba"'));
+  assert.ok(signerVerifier.includes('EXPECTED_PUBLIC_KEY_SHA256 = "8333fed0b3edb0fb910d29c076bea13ca2f6f7c8fc3dd82de24ec7a00dfdb3c3"'));
   const runtimeSource = await readFile(new URL('../src/license-api-runtime.mjs', import.meta.url), 'utf8');
   assert.ok(runtimeSource.includes('signerPublicKey: signerPublicKey.publicKey'));
   assert.ok(runtimeSource.includes('signerFingerprint: signerPublicKey.fingerprint'));
