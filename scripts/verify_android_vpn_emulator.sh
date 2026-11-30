@@ -258,7 +258,7 @@ collapse_premium_activation_accordion() {
 
 open_settings_menu_item() {
   local title="$1"
-  local xml target
+  local xml target settings_rail=0
   xml="$(dump_ui_hierarchy /sdcard/guardian-settings-menu.xml)"
   # The predecessor APK used a dedicated "전체 메뉴" destination alongside
   # a separate Premium tab. Prefer that exact legacy route when it is present;
@@ -278,6 +278,7 @@ open_settings_menu_item() {
       sleep 1
     fi
   elif grep -Fq 'content-desc="설정"' <<<"$xml"; then
+    settings_rail=1
     tap_content_description "설정"
     # On current phones, tapping Settings while a detail page is open must
     # return to the six-category index. Wait for that semantic state, not an
@@ -328,51 +329,53 @@ raise SystemExit(0 if found else 1)' <<<"$xml"; then
     esac
   fi
 
-  # The redesigned Settings screen has two independently scrollable
-  # panes: a narrow category rail on the left and the selected category
-  # workspace on the right. Reset and scroll the rail itself; swiping at the
-  # display center/right only scrolls the workspace and leaves General hidden.
-  local display_size display_width display_height rail_x
-  display_size="$(adb_cmd shell wm size | awk -F': ' '/Physical size/ {print $2; exit}')"
-  display_width="${display_size%x*}"
-  display_height="${display_size#*x}"
-  if [[ -z "$display_width" || -z "$display_height" || "$display_width" == "$display_height" ]]; then
-    echo "Could not determine a usable emulator display size for Settings rail: $display_size"
-    return 1
-  fi
-  rail_x=$((display_width * 14 / 100))
-  for reset_attempt in $(seq 1 6); do
-    adb_cmd shell input swipe "$rail_x" "$((display_height * 22 / 100))" "$rail_x" "$((display_height * 82 / 100))" 350
-    sleep 0.25
-  done
-  xml="$(dump_ui_hierarchy /sdcard/guardian-settings-menu.xml)"
-  target="$(python3 scripts/android_navigation_compat.py settings-item "$title" <<<"$xml")" || {
-    echo "Could not resolve Settings menu item '$title' from the live UI."
-    echo "$xml"
-    return 1
-  }
-  echo "Resolved Settings rail item: $title -> $target"
-  # The category label is inside the independently scrolling left rail.
-  # Bring it into view by swiping that pane, then activate its clickable parent.
-  local rail_attempt rail_xml rail_selected=0
-  for rail_attempt in $(seq 1 10); do
-    rail_xml="$(dump_ui_hierarchy /sdcard/guardian-settings-rail-target.xml)"
-    if python3 -c 'import sys,xml.etree.ElementTree as ET
-root=ET.fromstring(sys.stdin.read())
-wanted=sys.argv[1]
-raise SystemExit(0 if any(n.attrib.get("text","").strip()==wanted
-  and n.attrib.get("visible-to-user","true")=="true" for n in root.iter("node")) else 1)' "$target" <<<"$rail_xml"; then
-      tap_text "$target"
-      rail_selected=1
-      break
+  if [[ "$settings_rail" -ne 1 ]]; then
+    # The legacy Full Menu list remains a single scrollable workspace.
+    scroll_to_text "$target"
+  else
+    local display_size display_width display_height rail_x
+    display_size="$(adb_cmd shell wm size | awk -F': ' '/Physical size/ {print $2; exit}')"
+    display_width="${display_size%x*}"
+    display_height="${display_size#*x}"
+    if [[ -z "$display_width" || -z "$display_height" || "$display_width" == "$display_height" ]]; then
+      echo "Could not determine a usable emulator display size for Settings rail: $display_size"
+      return 1
     fi
-    adb_cmd shell input swipe "$rail_x" "$((display_height * 78 / 100))" "$rail_x" "$((display_height * 25 / 100))" 400
-    sleep 0.35
-  done
-  if [[ "$rail_selected" -ne 1 ]]; then
-    echo "Could not reveal Settings category in the left rail: $target"
-    echo "$rail_xml"
-    return 1
+    rail_x=$((display_width * 14 / 100))
+    for reset_attempt in $(seq 1 6); do
+      adb_cmd shell input swipe "$rail_x" "$((display_height * 22 / 100))" "$rail_x" "$((display_height * 82 / 100))" 350
+      sleep 0.25
+    done
+    xml="$(dump_ui_hierarchy /sdcard/guardian-settings-menu.xml)"
+    target="$(python3 scripts/android_navigation_compat.py settings-item "$title" <<<"$xml")" || {
+      echo "Could not resolve Settings menu item '$title' from the live UI."
+      echo "$xml"
+      return 1
+    }
+    echo "Resolved Settings rail item: $title -> $target"
+    # The category label is inside the independently scrolling left rail.
+    # Bring it into view by swiping that pane, then activate its clickable parent.
+    local rail_attempt rail_xml rail_selected=0
+    for rail_attempt in $(seq 1 10); do
+      rail_xml="$(dump_ui_hierarchy /sdcard/guardian-settings-rail-target.xml)"
+      if python3 -c 'import sys,xml.etree.ElementTree as ET
+  root=ET.fromstring(sys.stdin.read())
+  wanted=sys.argv[1]
+  raise SystemExit(0 if any(n.attrib.get("text","").strip()==wanted
+    and n.attrib.get("visible-to-user","true")=="true" for n in root.iter("node")) else 1)' "$target" <<<"$rail_xml"; then
+        tap_text "$target"
+        rail_selected=1
+        break
+      fi
+      adb_cmd shell input swipe "$rail_x" "$((display_height * 78 / 100))" "$rail_x" "$((display_height * 25 / 100))" 400
+      sleep 0.35
+    done
+    if [[ "$rail_selected" -ne 1 ]]; then
+      echo "Could not reveal Settings category in the left rail: $target"
+      echo "$rail_xml"
+      return 1
+    fi
+  
   fi
   # scroll_to_text already activates the resolved clickable label when it
   # becomes visible. Do not tap it a second time: the first tap can open the
