@@ -76,6 +76,9 @@ jobs:
           guard = workflow.dig('jobs', 'deploy', 'steps').find { |item| item['name'] == 'Require main or the explicitly authorized licensing release branch' }
           abort 'Neon deployment must permit only main or the explicitly authorized licensing release branch.' unless guard && guard['if'].include?("github.ref != 'refs/heads/main'") && guard['if'].include?("github.ref != 'refs/heads/feat/guardian-lifetime-license-admin-app-20261130'")
           abort 'Neon deployment must upload the verified Function bundle for the authorized Neon connector deployment path.' unless workflow.dig('jobs', 'deploy', 'steps').any? { |item| item['name'] == 'Preserve verified production Function bundle for connector deployment' && item.dig('with', 'name') == 'guardian-neon-function-bundle' }
+          deploy_step = workflow.dig('jobs', 'deploy', 'steps').find { |item| item['name'] == 'Deploy to Neon and verify live readiness' }
+          abort 'Direct GitHub Actions deployment must run only when NEON_API_KEY is present.' unless deploy_step && deploy_step['if'] == "env.NEON_API_KEY != ''"
+          abort 'Missing Neon API credentials must produce an explicit connector-deployment notice, not a false build failure.' unless workflow.dig('jobs', 'deploy', 'steps').any? { |item| item['name'] == 'Report verified bundle awaiting authorized Neon connector deployment' && item['if'] == "env.NEON_API_KEY == ''" }
           abort 'Neon deployment must use serialized production concurrency.' unless workflow.dig('concurrency', 'cancel-in-progress') == false
           abort 'Neon deployment must never run on a pull request trigger.' if triggers.key?('pull_request')
           puts 'Guarded Neon production deployment workflow YAML and trigger policy passed.'
