@@ -55,54 +55,6 @@ permissions:
   contents: read
 
 jobs:
-  deploy-live-signer-function:
-    name: Safely redeploy live Guardian API with bundled signer readiness
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'fix/guardian-live-signer-key-pinning-20261130' && github.event.pull_request.base.ref == 'feat/guardian-lifetime-license-admin-app-20261130'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout reviewed PR merge source
-        uses: actions/checkout@v4
-      - name: Set up Node.js 22
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - name: Install existing API dependencies
-        working-directory: server/license-api
-        run: npm install --ignore-scripts --no-audit --no-fund
-      - name: Deploy bundled function without changing production environment
-        working-directory: server/license-api
-        env:
-          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
-        run: |
-          set -euo pipefail
-          test -n "$NEON_API_KEY"
-          npx --yes neon@latest functions deploy guardianapi \
-            --src functions/guardianapi/index.mjs \
-            --project-id wispy-surf-33052072 \
-            --branch br-shiny-mountain-bi4ia7g2 \
-            --wait
-      - name: Verify deployed live signer and preserve existing signing keys
-        shell: bash
-        env:
-          GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
-        run: |
-          set -euo pipefail
-          status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
-            -H "Accept: application/json" -H "Cache-Control: no-store" \
-            -o "$RUNNER_TEMP/guardian-license-readiness.json" -w '%{http_code}' \
-            "$GUARDIAN_LICENSE_API_BASE_URL/ready")"
-          if [[ "$status" != "200" ]]; then
-            echo "Guardian PRO license readiness returned HTTP $status"
-            cat "$RUNNER_TEMP/guardian-license-readiness.json"
-            exit 1
-          fi
-          python3 scripts/verify_live_guardian_signer.py \
-            --readiness-file "$RUNNER_TEMP/guardian-license-readiness.json" \
-            --output-dir "$RUNNER_TEMP"
-
   build-apk:
     outputs:
       update_api_ready: ${{ steps.update_api.outputs.ready }}
@@ -114,8 +66,7 @@ jobs:
       actions: read
       contents: read
     # Pull requests are build-and-runtime validation only. Publishing is main-only.
-    needs: [deploy-live-signer-function]
-    if: always() && (github.event_name != 'push' || github.ref == 'refs/heads/main') && (github.event_name != 'pull_request' || github.event.pull_request.number != 351) && (github.event_name != 'pull_request' || github.event.pull_request.head.ref != 'fix/guardian-live-signer-key-pinning-20261130' || needs.deploy-live-signer-function.result == 'success')
+    if: (github.event_name != 'push' || github.ref == 'refs/heads/main') && (github.event_name != 'pull_request' || github.event.pull_request.number != 351)
     name: Test and assemble debug APK
     # Pin the stable Ubuntu 24.04 image: ubuntu-latest moved to 26.04,
     # whose Android Emulator runtime is missing libpulse.so.0.
