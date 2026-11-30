@@ -133,11 +133,16 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
 
     def test_dev_channel_can_use_public_release_when_admin_token_is_unavailable(self):
         activity = (ROOT / "android/app/src/main/java/com/guardian/adblock/MainActivity.kt").read_text(encoding="utf-8")
-        self.assertIn('if (channel == "beta" && GuardianUpdateAdminCredential.load(this@MainActivity) == null)', activity)
-        self.assertIn('channel == "dev" && GuardianUpdateAdminCredential.load(this@MainActivity) == null', activity)
+        runtime_test = (ROOT / "scripts/verify_android_vpn_emulator.sh").read_text(encoding="utf-8")
+        self.assertIn('if (developmentBuild) channelNames += "개발 (공개 Dev)"', activity)
+        self.assertIn('if (adminUnlocked) channelNames += listOf("베타 (Beta)", "개발 (비공개 Dev)")', activity)
+        self.assertIn('"개발 (공개 Dev)" -> "public_dev"', activity)
+        self.assertIn('if ((channel == "beta" || channel == "private_dev") && !adminCredentialAvailable)', activity)
+        self.assertIn('else if (channel == "public_dev")', activity)
         self.assertIn("val update = DevUpdateManager.checkForUpdate", activity)
         self.assertIn("DevUpdateManager.download(this@MainActivity, update)", activity)
-        self.assertIn("공개 개발 Release를 확인합니다.", activity)
+        self.assertIn("개발 (공개 Dev)", runtime_test)
+        self.assertIn("Private Beta/Dev channels were exposed", runtime_test)
 
     def test_in_app_updater_accepts_current_published_app_debug_asset_compatibly(self):
         source = (ROOT / "android/app/src/main/java/com/guardian/adblock/DevUpdateManager.kt").read_text(encoding="utf-8")
