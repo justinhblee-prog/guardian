@@ -46,6 +46,23 @@ export function validateLicenseSignerKeyPair(privateKeyValue, publicKeyValue = '
   return privateKey;
 }
 
+export function createLicenseSignerPublicKeyMetadata(publicKeyValue) {
+  const encoded = typeof publicKeyValue === 'string' ? publicKeyValue.trim() : '';
+  if (!encoded || !/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)) {
+    throw new Error('license_verifier_key_missing_or_invalid');
+  }
+  const der = Buffer.from(encoded, 'base64');
+  const key = createPublicKey({ key: der, format: 'der', type: 'spki' });
+  const bits = key.asymmetricKeyDetails?.modulusLength ?? 0;
+  if (key.asymmetricKeyType !== 'rsa' || bits < 2048 || bits > 4096) {
+    throw new Error('license_verifier_key_invalid');
+  }
+  return {
+    publicKey: encoded,
+    fingerprint: createHash('sha256').update(der).digest('hex')
+  };
+}
+
 export function createLicenseSignerProof(privateKey, now = Date.now()) {
   const issuedAt = Math.floor(now / 1000);
   const nonce = randomBytes(32).toString('base64url');
@@ -231,6 +248,9 @@ async function deactivateActivation(licenseId, activationId, req) {
 }
 function requireSigner() {
   try {
+    if (typeof PUBLIC_KEY !== 'string' || !PUBLIC_KEY.trim()) {
+      throw new Error('license_verifier_key_missing');
+    }
     return validateLicenseSignerKeyPair(PRIVATE_KEY, PUBLIC_KEY);
   } catch {
     throw Object.assign(new Error('RSA 라이선스 서명 개인키와 Android 검증 공개키 구성이 올바르지 않습니다.'), { status: 503 });
@@ -1178,7 +1198,17 @@ async function listAdminUpdates(req) {
           throw new Error('license_database_schema_not_initialized');
         }
         await pool.query('SELECT 1');
-        return json(res, 200, { ok: true, service: 'guardian-license-api', database: 'ready', signer: 'ready', signerProof: createLicenseSignerProof(requireSigner()) });
+        const signer = requireSigner();
+        const signerPublicKey = createLicenseSignerPublicKeyMetadata(PUBLIC_KEY);
+        return json(res, 200, {
+          ok: true,
+          service: 'guardian-license-api',
+          database: 'ready',
+          signer: 'ready',
+          signerPublicKey: signerPublicKey.publicKey,
+          signerFingerprint: signerPublicKey.fingerprint,
+          signerProof: createLicenseSignerProof(signer)
+        });
       } catch {
         return json(res, 503, { ok: false, error: 'not_ready' });
       }
