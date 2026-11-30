@@ -94,7 +94,8 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("github.ref == 'refs/heads/main'", publish)
         self.assertNotIn("github.ref == 'refs/heads/feat/guardian-lifetime-license-admin-app-20261130'", publish)
         self.assertIn("github.event_name == 'push'", publish)
-        self.assertIn("inputs.channel == 'dev'", publish)
+        self.assertIn("inputs.channel || 'dev'", publish)
+        self.assertIn("options: [dev, beta]", WORKFLOW)
         self.assertIn("branches: [main]", WORKFLOW)
         self.assertNotIn("github.event.pull_request.number != 362", job_block("build-apk"))
         self.assertIn("contents: read", publish)
@@ -203,7 +204,7 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
 
     def test_neon_production_deploy_is_main_only(self):
         workflow = (ROOT / ".github/workflows/guardian-neon-production-deploy.yml").read_text(encoding="utf-8")
-        self.assertIn("branches:\\n      - main", workflow)
+        self.assertIn("branches:\n      - main", workflow)
         self.assertIn("if: github.ref == 'refs/heads/main'", workflow)
         self.assertNotIn("feat/guardian-lifetime-license-admin-app-20261130", workflow)
 
