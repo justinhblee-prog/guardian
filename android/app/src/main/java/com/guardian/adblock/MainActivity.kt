@@ -1511,9 +1511,9 @@ class MainActivity : Activity() {
         }
         body.addView(installButton, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
 
-        body.addView(text("관리자 채널 인증", 16f, white, true).withTop(24))
+        body.addView(text("비공개 업데이트 채널 인증", 16f, white, true).withTop(24))
         body.addView(text(
-            "운영자가 발급한 관리자 토큰을 서버에서 확인합니다. 인증 정보는 이 기기의 Android Keystore로 암호화해 보관합니다.",
+            "이 기능은 비공개 관리자 업데이트 채널 전용입니다. 라이선스 관리자 화면의 인증번호/PIN 및 Pro 라이선스 활성화와는 별개이며, 서버에서 발급한 32~512자 관리자 토큰이 필요합니다. 인증 정보는 이 기기의 Android Keystore로 암호화해 보관합니다.",
             12f, Color.WHITE, false
         ).withTop(5))
         val adminTokenInput = EditText(this).apply {
