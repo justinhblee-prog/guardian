@@ -124,6 +124,11 @@ jobs:
           NEON_DATABASE_NAME: guardian
           NEON_DATABASE_ROLE: guardian
           GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
+          GOOGLE_PLAY_PACKAGE_NAME: ${{ vars.GOOGLE_PLAY_PACKAGE_NAME || 'com.guardian.adblock' }}
+          GOOGLE_PLAY_PRODUCT_IDS: ${{ vars.GOOGLE_PLAY_PRODUCT_IDS }}
+          GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}
+          GOOGLE_PLAY_RTDN_AUDIENCE: ${{ vars.GOOGLE_PLAY_RTDN_AUDIENCE }}
+          GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT_EMAIL: ${{ vars.GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT_EMAIL }}
         run: node scripts/deploy-neon-function.mjs "$RUNNER_TEMP/guardianapi.zip"
 
       - name: Verify the newly deployed live signer public key
