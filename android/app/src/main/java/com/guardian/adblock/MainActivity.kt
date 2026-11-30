@@ -1982,6 +1982,14 @@ class MainActivity : Activity() {
         body.addView(infoRow("버전 코드", "Android 업데이트 식별 번호", BuildConfig.VERSION_CODE.toString(), accent))
         body.addView(infoRow("데이터 저장", "사용자 규칙은 기기 내부에 저장", "로컬", accent))
         body.addView(infoRow("개인정보", "외부 계정 및 분석 SDK 미사용", "로컬 우선", accent))
+
+        body.addView(card(panel, 14).apply {
+            setPadding(dp(15), dp(13), dp(15), dp(13))
+            addView(text("제작자 및 개발사", 13f, white, true))
+            addView(text("(주)유진컨설팅", 13f, accent, true).withTop(8))
+            addView(text("제작자: 이학범", 12f, white, false).withTop(4))
+            addView(text("연락처: 010-5201-3121", 12f, muted, false).withTop(3))
+        }.withTop(12))
     }
 
     private fun buildSettingsGeneral(body: LinearLayout) {
@@ -2128,13 +2136,6 @@ class MainActivity : Activity() {
                     filterServerFeedback.text = "빌드 기본 주소로 되돌렸습니다."
                 }
             }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(6) })
-        }.withTop(12))
-        body.addView(card(panel, 14).apply {
-            setPadding(dp(15), dp(13), dp(15), dp(13))
-            addView(text("제작자 및 개발사", 13f, white, true))
-            addView(text("(주)유진컨설팅", 13f, accent, true).withTop(8))
-            addView(text("제작자: 이학범", 12f, white, false).withTop(4))
-            addView(text("연락처: 010-5201-3121", 12f, muted, false).withTop(3))
         }.withTop(12))
         val verifiedLicense = LicenseEntitlementStore.current(this)
         // Keep an expired-but-valid signed token available for device-slot release.
