@@ -18,7 +18,7 @@ import tempfile
 import time
 from typing import Any
 
-EXPECTED_PUBLIC_KEY_SHA256 = "626af64e80f01b925122945c4cc2c1f401553c452b7d37f6fcf37fdbb4b3b9ba"
+EXPECTED_PUBLIC_KEY_SHA256 = "8333fed0b3edb0fb910d29c076bea13ca2f6f7c8fc3dd82de24ec7a00dfdb3c3"
 
 
 class SignerReadinessError(RuntimeError):
