@@ -421,6 +421,9 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         path_patterns = scope[:scope.index('if [[ -n "$BASE_SHA"')]
         self.assertNotIn("MainActivity.kt", path_patterns)
         self.assertIn("MainActivity.kt", scope)
+        self.assertIn("checkAppUpdateOnStartup", scope)
+        self.assertIn("buildUpdates", scope)
+        self.assertIn('GITHUB_HEAD_REF:-', scope)
         self.assertIn("needs.build-apk.outputs.runtime_required == 'true'", runtime)
 
 
