@@ -109,3 +109,15 @@ Android 1.0 출시 필수 조건이 닫힌 뒤 Windows 보호 엔진과 설치 �
 - 보호된 main 전용 수동 Neon 배포 workflow에 migration 002~008 적용 및 `is_nullable=YES` 검증을 추가했습니다. PR #362가 Draft인 동안에는 운영 migration/Function 배포/토큰 교체를 수행하지 않습니다.
 - Android APK `0.7.66-dev` (versionCode 79)는 build/unit tests/lint/package/signature/filter asset checks를 통과했고 artifact ZIP을 독립적으로 해시 검증했습니다. API 35 에뮬레이터 설치·실행, VPN/DNS E2E 및 responsive UI 결과는 Android APK workflow `46297183081`의 최종 완료 후 기록합니다. Debug APK는 Production release 또는 실기기 수용 완료가 아닙니다.
 - Production DB migration, live `/ready`/signer proof, 실기기 Samsung `Library file not found`, 운영 서명키 APK/AAB, 필터 재배포 권리 승인 및 결제 실거래는 별도 완료 조건입니다.
+
+
+## 2026-11-30 추가 검증 — PR #362 / Android runtime run 46391860357
+
+- 커밋 `3a8cb81d97b393ce15af37551890551fb62efc09`, PR #362 Draft 상태에서 Android workflow 전체가 success로 종료됐다. 빌드/unit/lint와 API 35 에뮬레이터 설치·업그레이드·실행·VPN/DNS E2E가 모두 통과했다.
+- 런타임 로그에서 확인: 기존 Dev APK versionCode 3976에서 후보 APK 4010으로 in-place 설치, VPN 자동 복구, 허용 DNS 응답, 광고 도메인 차단, PubMatic 차단 카운트, foreground 앱 진입/복귀 시 VPN 일시중지·재개, Home 보호 시작/중지, 기기 재부팅 후 VPN 복구, 필터 프로필 전환/캐시 갱신, 앱 제외 저장/적용, 화면 회전 후 규칙 보존, tablet rail 및 compact bottom navigation.
+- 이 결과는 API 35 에뮬레이터 기준이다. Samsung 실기기에서 보고된 `Library file not found`는 별도 실기기 로그가 없어 해결 완료로 판정하지 않는다.
+- 검증 APK: `0.7.67-dev`, versionCode `4010`, package `com.guardian.adblock`, APK SHA-256 `5efe22c66ed22cd9eebaf701f3e488a671bef12e8dddd1f23b3c72236a744600`, APK signing certificate SHA-256 `edaeecc9e4a27e64f07d92643fb85140725083abed553f912a0dee0387fbd82c`. Artifact ZIP SHA-256 `622c8ceef52f7587396c9f471219dfbb797c6d4c6341dc05b39e406a7a9b39bf`. APK는 Debug 서명본이며 Production 배포본이 아니다.
+- 이전 Dev APK에서 후보 APK로 업그레이드하는 에뮬레이터 테스트는 통과했다. 다만 현재 후보의 versionName이 이전 APK와 동일하게 `0.7.67-dev`이고 versionCode만 3976→4010으로 증가하므로, 다음 버전 작업에서는 사용자에게 보이는 버전 문자열도 올려야 한다.
+- 인앱 업데이트 게시 job 두 개는 PR 이벤트 및 main 전용 게시 조건 때문에 skipped였다. 운영 `guardian_update_manifests`는 0건이므로 운영 업데이트 피드 게시/앱 내 업데이트 검색은 여전히 미완료다. PR #362는 Draft/미병합 상태를 유지한다.
+- 운영 DB 읽기 전용 집계: licenses 1건, perpetual(`expires_at IS NULL`) 0건. 영구 라이선스 코드와 격리 PostgreSQL 테스트는 있으나 운영 영구 발급·활성화 E2E는 없다.
+- Production signer 공개키 불일치는 여전히 해결되지 않았다. 기존 운영키 회전이나 운영 비밀값 변경은 하지 않았다. 실제 Samsung 실기기, 운영 signer 검증, 인앱 업데이트 게시, 실제 PRO/Lifetime 발급·활성화, 운영 서명 Release APK/AAB는 Android 1.0 출시 차단 항목으로 유지한다.
