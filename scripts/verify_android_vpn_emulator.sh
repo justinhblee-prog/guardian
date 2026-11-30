@@ -2080,7 +2080,7 @@ fi
 # device-local administrator control; never mistake a stale DNS detail page
 # for the updater workspace.
 updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates-admin.xml)"
-if ! grep -Fq '관리자 채널 인증' <<<"$updates_xml"; then
+if ! grep -Fq '공통 관리자 인증' <<<"$updates_xml"; then
   echo "Administrator channel control is not in the current viewport; re-entering Settings > General."
   open_settings_menu_item "일반"
   # Re-entering a Settings category can preserve the previous deep scroll
@@ -2104,9 +2104,9 @@ if ! grep -Fq '관리자 채널 인증' <<<"$updates_xml"; then
     sleep 1
   fi
 fi
-ensure_exact_text_visible "관리자 채널 인증"
+ensure_exact_text_visible "공통 관리자 인증"
 updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates-admin.xml)"
-if ! grep -Fq '관리자 채널 인증' <<<"$updates_xml"; then
+if ! grep -Fq '공통 관리자 인증' <<<"$updates_xml"; then
   echo "The updater does not expose its device-local administrator channel authentication control after re-entering Settings > General."
   echo "$updates_xml"
   exit 1
@@ -2151,7 +2151,7 @@ root=ET.fromstring(sys.stdin.read())
 texts=[n.attrib.get("text","") for n in root.iter("node")]
 if not any(t.startswith("⌄") and "프로그램 업데이트 확인" in t and "접기" not in t for t in texts):
     raise SystemExit("Collapsed updater control must show the downward expand arrow.")
-if any(t in {"업데이트 확인","관리자 채널 인증","업데이트 설치"} for t in texts):
+if any(t in {"업데이트 확인","공통 관리자 인증","업데이트 설치"} for t in texts):
     raise SystemExit("Updater contents remained visible after collapse.")
 print("Program Updates inline collapse/expand arrow toggle passed.")' <<<"$updater_collapsed_xml"
 tap_text "프로그램 업데이트 확인"
@@ -3079,9 +3079,9 @@ if [[ "${GUARDIAN_CURRENT_VERSION_NAME:-}" == *-dev ]]; then
   fi
 fi
 
-ensure_exact_text_visible "관리자 채널 인증"
+ensure_exact_text_visible "공통 관리자 인증"
 updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates-admin.xml)"
-if ! grep -Fq '관리자 채널 인증' <<<"$updates_xml"; then
+if ! grep -Fq '공통 관리자 인증' <<<"$updates_xml"; then
   echo "The updater does not expose its device-local administrator channel authentication control."
   echo "$updates_xml"
   exit 1
@@ -3126,7 +3126,7 @@ root=ET.fromstring(sys.stdin.read())
 texts=[n.attrib.get("text","") for n in root.iter("node")]
 if not any(t.startswith("⌄") and "프로그램 업데이트 확인" in t and "접기" not in t for t in texts):
     raise SystemExit("Collapsed updater control must show the downward expand arrow.")
-if any(t in {"업데이트 확인","관리자 채널 인증","업데이트 설치"} for t in texts):
+if any(t in {"업데이트 확인","공통 관리자 인증","업데이트 설치"} for t in texts):
     raise SystemExit("Updater contents remained visible after collapse.")
 print("Program Updates inline collapse/expand arrow toggle passed.")' <<<"$updater_collapsed_xml"
 tap_text "프로그램 업데이트 확인"
