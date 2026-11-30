@@ -64,7 +64,7 @@ jobs:
           enable-cache: true
 
       - name: Install official Graphify CLI
-        run: uv tool install graphifyy
+        run: uv tool install 'graphifyy[sql]'
 
       - name: Build deterministic code-only graph
         env:
@@ -79,6 +79,7 @@ jobs:
             --exclude '^android/.gradle/' \
             --exclude '^windows/.*/(bin|obj)/' \
             --exclude '^release/'
+          graphify cluster-only . --no-viz --no-label
           test -s graphify-out/graph.json
           test -s graphify-out/GRAPH_REPORT.md
           python - <<'PY'
