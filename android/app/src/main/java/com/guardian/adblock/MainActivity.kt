@@ -313,6 +313,7 @@ class MainActivity : Activity() {
     }
 
     private fun settingsBackTarget(tab: String): String? = when (tab) {
+        "settings" -> "home"
         "settings-general", "settings-support", "settings-info", "rules", "premium" -> "settings"
         "updates" -> "settings-general"
         "app-exclusions" -> "home"
