@@ -177,6 +177,7 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("Install and launch APK on Android emulator", runtime)
         self.assertIn("needs: build-apk", private_publish)
         self.assertIn("needs: build-apk", public_publish)
+        self.assertIn("needs.build-apk.outputs.signer_ready == 'true'", public_publish)
         self.assertNotIn("needs: verify-android-runtime", private_publish + public_publish)
 
 
