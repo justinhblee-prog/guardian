@@ -2069,7 +2069,20 @@ if forbidden:
 }
 adb_cmd shell input keyevent KEYCODE_BACK || true
 sleep 0.3
-updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates.xml)"
+
+# Development builds default to the public Dev channel. Explicitly select
+# Stable before the first update check; otherwise this assertion accidentally
+# tests Dev and misclassifies its valid "no newer Dev build" response.
+tap_content_description "Guardian 업데이트 채널 선택"
+sleep 0.3
+tap_text "안정 (Stable)"
+sleep 0.5
+updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates-stable.xml)"
+grep -Fq '안정 (Stable)' <<<"$updates_xml" || {
+  echo "The public Stable update channel could not be selected."
+  echo "$updates_xml"
+  exit 1
+}
 
 # Exercise the public Stable updater and the public Dev updater independently.
 # Public Dev is selectable on development builds without admin authentication;
@@ -2111,7 +2124,8 @@ if [[ "${GUARDIAN_CURRENT_VERSION_NAME:-}" == *-dev ]]; then
     echo "Stable update check correctly reported that no Stable release has been published yet."
   fi
 
-  tap_text "안정 (Stable)"
+  tap_content_description "Guardian 업데이트 채널 선택"
+  sleep 0.3
   tap_text "개발 (공개 Dev)"
   updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates-public-dev.xml)"
   grep -Fq '개발 (공개 Dev)' <<<"$updates_xml" || {
