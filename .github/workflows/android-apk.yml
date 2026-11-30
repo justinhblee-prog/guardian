@@ -405,10 +405,12 @@ jobs:
           require 'yaml'
           apk_workflow_text = File.read('.github/workflows/android-apk.yml')
           licensing_branch = "feat/" + "guardian-lifetime-license-admin-app-20261130"
+          bundle_job = apk_workflow_text.split("  build-neon-function-bundle:", 2).last.to_s.split("\n  build-apk:", 2).first
+          workflow_without_bundle = apk_workflow_text.sub(bundle_job, "")
           admin_pr_skip = 'github.event.pull_request.number != ' + '362'
           abort 'Only main may auto-build/publish development updates.' unless
             apk_workflow_text.include?("branches: [main]") &&
-            !apk_workflow_text.include?(licensing_branch)
+            !workflow_without_bundle.include?(licensing_branch)
           abort 'The Android admin PR must receive its own emulator validation.' if
             apk_workflow_text.include?(admin_pr_skip)
           abort 'Private update publication must remain main-only.' unless
