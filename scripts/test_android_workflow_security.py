@@ -159,7 +159,7 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("val update = DevUpdateManager.checkForUpdate", activity)
         self.assertIn("DevUpdateManager.download(this@MainActivity, update)", activity)
         self.assertIn("개발 (공개 Dev)", runtime_test)
-        self.assertIn("Private Beta/Dev channels were exposed", runtime_test)
+        self.assertIn("Private update channels appeared before administrator authentication", runtime_test)
 
     def test_file_provider_exposes_every_app_update_cache_directory(self):
         paths = (ROOT / "android/app/src/main/res/xml/guardian_file_paths.xml").read_text(encoding="utf-8")
@@ -209,7 +209,7 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("Install and launch APK on Android emulator", runtime)
         self.assertIn("needs: build-apk", private_publish)
         self.assertIn("needs: build-apk", public_publish)
-        self.assertNotIn("needs.build-apk.outputs.signer_ready", public_publish)
+        self.assertIn("needs.build-apk.outputs.signer_ready == 'true'", public_publish)
         self.assertIn("needs.build-apk.outputs.public_release_ready == 'true'", public_publish)
         self.assertNotIn("needs: verify-android-runtime", private_publish + public_publish)
 
@@ -229,7 +229,10 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         private_publish = job_block("publish-development-release")
         self.assertIn("github.ref == 'refs/heads/main'", private_publish)
         self.assertNotIn("refs/heads/feat/guardian-lifetime-license-admin-app-20261130", private_publish)
-        self.assertNotIn("feat/guardian-lifetime-license-admin-app-20261130", WORKFLOW)
+        bundle_job = job_block("build-neon-function-bundle")
+        self.assertIn("head.ref == 'fix/guardian-live-signer-key-pinning-20261130'", bundle_job)
+        self.assertNotIn("publish-development-release", bundle_job)
+        self.assertNotIn("publish-public-development-release", bundle_job)
 
     def test_neon_production_deploy_is_main_only(self):
         workflow = (ROOT / ".github/workflows/guardian-neon-production-deploy.yml").read_text(encoding="utf-8")
@@ -395,6 +398,14 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("remained open after the consent action", consent)
 
 
+    def test_emulator_checks_update_channel_choices_in_the_open_spinner(self):
+        vpn_script = (ROOT / "scripts/verify_android_vpn_emulator.sh").read_text(encoding="utf-8")
+        self.assertIn('tap_content_description "Guardian 업데이트 채널 선택"', vpn_script)
+        self.assertIn('expected={"안정 (Stable)"}', vpn_script)
+        self.assertIn('expected.add("개발 (공개 Dev)")', vpn_script)
+        self.assertIn('Private update channels appeared before administrator authentication', vpn_script)
+        self.assertNotIn('required={"일반","프로그램 업데이트","업데이트 채널","안정 (Stable)"}', vpn_script)
+
     def test_development_updater_defaults_to_public_dev_and_checks_when_opened(self):
         activity = (ROOT / "android/app/src/main/java/com/guardian/adblock/MainActivity.kt").read_text(encoding="utf-8")
         policy = (ROOT / "android/app/src/main/java/com/guardian/adblock/GuardianUpdateChannelPolicy.kt").read_text(encoding="utf-8")
@@ -409,12 +420,18 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         runtime = job_block("verify-android-runtime")
         self.assertIn("runtime_required: ${{ steps.runtime_scope.outputs.required }}", build)
         scope_start = build.index("- name: Detect whether this change requires VPN/DNS emulator regression")
-        scope_end = build.index('if [[ -n "$BASE_SHA"', scope_start)
+        next_step = build.find("\n      - name:", scope_start + len("- name: Detect whether this change requires VPN/DNS emulator regression"))
+        scope_end = next_step if next_step >= 0 else len(build)
         scope = build[scope_start:scope_end]
         self.assertIn("GuardianVpnService.kt", scope)
         self.assertIn("Filter*.kt", scope)
         self.assertIn("shared/*", scope)
-        self.assertNotIn("MainActivity.kt", scope)
+        path_patterns = scope[:scope.index('if [[ -n "$BASE_SHA"')]
+        self.assertNotIn("MainActivity.kt", path_patterns)
+        self.assertIn("MainActivity.kt", scope)
+        self.assertIn("checkAppUpdateOnStartup", scope)
+        self.assertIn("buildUpdates", scope)
+        self.assertIn('GITHUB_HEAD_REF:-', scope)
         self.assertIn("needs.build-apk.outputs.runtime_required == 'true'", runtime)
 
 
