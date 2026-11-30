@@ -121,3 +121,16 @@ Android 1.0 출시 필수 조건이 닫힌 뒤 Windows 보호 엔진과 설치 �
 - 인앱 업데이트 게시 job 두 개는 PR 이벤트 및 main 전용 게시 조건 때문에 skipped였다. 운영 `guardian_update_manifests`는 0건이므로 운영 업데이트 피드 게시/앱 내 업데이트 검색은 여전히 미완료다. PR #362는 Draft/미병합 상태를 유지한다.
 - 운영 DB 읽기 전용 집계: licenses 1건, perpetual(`expires_at IS NULL`) 0건. 영구 라이선스 코드와 격리 PostgreSQL 테스트는 있으나 운영 영구 발급·활성화 E2E는 없다.
 - Production signer 공개키 불일치는 여전히 해결되지 않았다. 기존 운영키 회전이나 운영 비밀값 변경은 하지 않았다. 실제 Samsung 실기기, 운영 signer 검증, 인앱 업데이트 게시, 실제 PRO/Lifetime 발급·활성화, 운영 서명 Release APK/AAB는 Android 1.0 출시 차단 항목으로 유지한다.
+
+
+## 2026-11-30 추가 검증 — PR #362 / Dev 0.7.68 및 운영 차단 원인 재확인
+
+- PR #362 브랜치 최신 커밋은 `062b3e6376b0ee98c4c093782cdf89b0a86b338d`이며 Draft/open 상태, 미병합이다.
+- Android APK workflow [46404510820](https://github.com/justinhblee-prog/guardian/actions/runs/46404510820)에서 단위 테스트, lint, 공유 DNS 필터 파일, 패키지 식별, Dev 서명 인증서 검증 및 APK/source ZIP 패키징이 통과했다. 현재 APK는 `0.7.68-dev`, versionCode `4023`, package `com.guardian.adblock`, APK SHA-256 `6ac25796c99bc1b56edafda79aed2f0e55bc477d23b586f5f4f3cfde7b66ff49`, 서명 인증서 SHA-256 `edaeecc9e4a27e64f07d92643fb85140725083abed553f912a0dee0387fbd82c`. Source ZIP `Guardian-AdBlock-Source-0.7.68-dev.zip` SHA-256 `23aa81d9a4e851a945c965a661ac4953ba29cb913a833c71b860c2a6da074af6`; ZIP 무결성 검사도 통과했다.
+- 이전 후보 `0.7.67-dev` / versionCode `4013`의 Android API 35 emulator runtime job은 [46398994235](https://github.com/justinhblee-prog/guardian/actions/runs/46398994235)에서 success로 완료됐고, 최종 검증 보고서에 VPN/DNS E2E `success`가 기록됐다. 로그상 실제 UI에서 VPN 권한 승인 및 시작, 허용 DNS 전달, 광고/사용자 규칙 차단, PubMatic 차단 카운트, in-place APK 업그레이드 후 VPN 자동 복구, Premium 프로필 전환, 앱 제외 저장/적용, 화면 회전 상태 보존, foreground 앱 전환 시 VPN pause/resume, 기기 재부팅 후 VPN 자동 복구, FAQ/지원 UI 및 adaptive navigation이 통과했다. 이 결과는 API 35 에뮬레이터 기준이며 Samsung 실기기 수용 검증은 아니다.
+- 현재 `0.7.68-dev` APK의 후속 에뮬레이터 런타임 job은 같은 run의 별도 job `141801809386`에서 진행 중이며, 완료 전에는 이 버전의 VPN/DNS E2E 성공으로 기록하지 않는다.
+- License API run [46404509603](https://github.com/justinhblee-prog/guardian/actions/runs/46404509603)은 106/106 tests 통과, fail 0이다. 영구 라이선스 상품 검증, 만료일 없는 영구 라이선스의 발급/활성화/상태 조회/토큰 갱신, 관리자 목록에서 만료 예정 라이선스 뒤에 영구 라이선스를 정렬하는 회귀 테스트, 생성된 관리자 asset bundle 일치 검증이 포함된다.
+- Production Release validation run [46404509468](https://github.com/justinhblee-prog/guardian/actions/runs/46404509468)은 success다. 실제 운영 서명키가 없는 경우 Release APK 및 Direct APK 빌드가 `GUARDIAN_RELEASE_STORE_FILE` 등 서명 설정 누락으로 실패하는 것을 별도 임시 필터 키/URL로 검증했고, 임시 인증서로 만든 Direct APK·Play APK·AAB의 서명 및 공유 DNS 필터 자산 검증은 통과했다. 임시 인증서 산출물은 운영 배포본이 아니며 업로드하지 않았다. 실제 `production-release` job은 workflow_dispatch 전용이므로 이 PR 검증에서는 skipped다.
+- 업데이트 API의 읽기 전용 readiness는 통과하지만, 이 PR run에서 private/public 업데이트 게시 job은 main 전용 조건 때문에 skipped다. 운영 DB 읽기 전용 집계는 `guardian_update_manifests=0`, `licenses=1`, `expires_at IS NULL=0`이다. 따라서 앱 내에서 검색 가능한 운영 업데이트가 없고 운영 Lifetime 발급 건도 없다.
+- 라이선스 서명키 불일치는 아직 해결되지 않았다. 현재 운영 `/ready` 응답에는 `signerPublicKey`와 `signerFingerprint`가 없어, workflow가 명시적으로 `Live Neon readiness does not expose its public signer key for safe reconciliation`로 실패한다. 공개 RSA 서명 proof 6개는 artifact로 보존했으나 개인키 접근이나 운영 키 교체는 하지 않았다. 이 상태에서는 운영 PRO 토큰 서명 검증을 통과했다고 주장할 수 없다.
+- 삼성 실기기 `Library file not found`, 운영 signer 공개키 메타데이터 배포/대조, 운영 update manifest 게시, 실제 PRO/Lifetime 발급·활성화, 운영 서명 Release APK/AAB는 여전히 출시 차단 항목이다. PR #362는 사용자 지시대로 Draft/미병합 상태를 유지한다.
