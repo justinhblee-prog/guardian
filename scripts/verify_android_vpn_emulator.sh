@@ -415,7 +415,7 @@ ensure_exact_text_visible() {
     echo "Could not determine a usable emulator display size: $size"
     return 1
   fi
-  center_x=$((width * 3 / 4))
+  center_x=$((width * 19 / 20))
   start_y=$((height / 5))
   end_y=$((height * 4 / 5))
   viewport_bottom=$((height - 248))
@@ -2046,8 +2046,13 @@ if ! grep -Fq '관리자 채널 인증' <<<"$updates_xml"; then
   # the right-hand workspace to its top before looking for the updater
   # accordion; otherwise the test can repeatedly swipe from the bottom and
   # falsely report that the General updater is missing.
+  reset_size="$(adb_cmd shell wm size | awk -F': ' '/Physical size/ {print $2; exit}')"
+  reset_width="${reset_size%x*}"
+  reset_x=$((reset_width * 19 / 20))
   for reset_attempt in $(seq 1 8); do
-    adb_cmd shell input swipe 800 500 800 1500 350
+    # Keep the drag outside the wide DNS EditText; otherwise Android treats
+    # the gesture as field interaction instead of scrolling the parent pane.
+    adb_cmd shell input swipe "$reset_x" 500 "$reset_x" 1500 350
     sleep 0.25
   done
   ensure_exact_text_visible "프로그램 업데이트 확인"
