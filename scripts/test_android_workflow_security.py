@@ -290,15 +290,18 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
 
 
 
-    def test_emulator_dismisses_current_and_legacy_dev_update_prompts(self):
+    def test_emulator_installs_the_verified_dev_update_before_vpn_navigation(self):
+        workflow = (ROOT / ".github/workflows/android-apk.yml").read_text(encoding="utf-8")
         vpn_script = (ROOT / "scripts/verify_android_vpn_emulator.sh").read_text(encoding="utf-8")
-        start = vpn_script.index("dismiss_dev_update_prompt() {")
+        start = vpn_script.index("install_available_dev_update() {")
         end = vpn_script.index("\n}\n", start)
         helper = vpn_script[start:end]
-        self.assertIn('Guardian (개발 업데이트|새 버전)', helper)
-        self.assertIn('resource-id="android:id/button2"', helper)
-        self.assertIn('text="나중에"', helper)
-        self.assertIn('tap_text "나중에"', helper)
+        self.assertIn('"GUARDIAN_CURRENT_APK": "android/app/build/outputs/apk/debug/app-debug.apk"', workflow)
+        self.assertIn('text="업데이트 설치"', helper)
+        self.assertIn('appops set com.guardian.adblock REQUEST_INSTALL_PACKAGES allow', helper)
+        self.assertIn('adb_cmd install -r "$GUARDIAN_CURRENT_APK"', helper)
+        self.assertIn('versionCode=${GUARDIAN_CURRENT_VERSION_CODE}', helper)
+        self.assertIn('install_available_dev_update', vpn_script)
 
     def test_emulator_accepts_first_run_installed_app_inventory_disclosure(self):
         vpn_script = (ROOT / "scripts/verify_android_vpn_emulator.sh").read_text(encoding="utf-8")
