@@ -17,7 +17,8 @@ test('Neon deployment guard reads the explicit Android-pinned license key and AP
 
   const publicKeyVariable = '$' + '{{ vars.GUARDIAN_LICENSE_PUBLIC_KEY }}';
   const androidWorkflow = await readFile(new URL('../../../.github/workflows/android-apk.yml', import.meta.url), 'utf8');
-  assert.ok(androidWorkflow.includes('GUARDIAN_LICENSE_PUBLIC_KEY: ' + publicKeyVariable));
+  assert.ok(androidWorkflow.includes('verify_live_guardian_signer.py'));
+  assert.ok(androidWorkflow.includes('GUARDIAN_LICENSE_PUBLIC_KEY'));
   assert.ok(androidWorkflow.includes('expected_fingerprint = "626af64e80f01b925122945c4cc2c1f401553c452b7d37f6fcf37fdbb4b3b9ba"'));
   const deployWorkflow = await readFile(new URL('../../../.github/workflows/guardian-neon-production-deploy.yml', import.meta.url), 'utf8');
   assert.ok(deployWorkflow.includes('GUARDIAN_LICENSE_PUBLIC_KEY: ' + publicKeyVariable));
