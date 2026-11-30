@@ -75,6 +75,7 @@ jobs:
           abort 'Neon deployment push trigger must be limited to license source and its own workflow.' unless push['paths'].sort == ['.github/workflows/guardian-neon-production-deploy.yml', 'functions/guardianapi/**', 'server/license-api/**'].sort
           guard = workflow.dig('jobs', 'deploy', 'steps').find { |item| item['name'] == 'Require main or the explicitly authorized licensing release branch' }
           abort 'Neon deployment must permit only main or the explicitly authorized licensing release branch.' unless guard && guard['if'].include?("github.ref != 'refs/heads/main'") && guard['if'].include?("github.ref != 'refs/heads/feat/guardian-lifetime-license-admin-app-20261130'")
+          abort 'Neon deployment must upload the verified Function bundle for the authorized Neon connector deployment path.' unless workflow.dig('jobs', 'deploy', 'steps').any? { |item| item['name'] == 'Preserve verified production Function bundle for connector deployment' && item.dig('with', 'name') == 'guardian-neon-function-bundle' }
           abort 'Neon deployment must use serialized production concurrency.' unless workflow.dig('concurrency', 'cancel-in-progress') == false
           abort 'Neon deployment must never run on a pull request trigger.' if triggers.key?('pull_request')
           puts 'Guarded Neon production deployment workflow YAML and trigger policy passed.'
