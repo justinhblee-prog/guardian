@@ -10,9 +10,8 @@ on:
         options: [dev, beta]
         default: dev
   push:
-    # Verify development branches as well as main; their commit checks also
-    # surface on the associated PR, even if a PR webhook is missed.
-    branches: [main, feat/guardian-lifetime-license-admin-app-20261130]
+    # Only main may publish development updates. Feature branches use PR validation.
+    branches: [main]
     paths:
       - 'android/**'
       - 'shared/**'
@@ -46,7 +45,9 @@ on:
 # an older run for that same PR; unrelated PRs never cancel one another.
 # New commits supersede stale runs for both PRs and main.
 concurrency:
-  group: ${{ github.ref == 'refs/heads/main' && 'guardian-android-dev-release' || format('guardian-android-{0}', github.event.pull_request.number || github.ref) }}
+  # PR and push runs for the same feature branch share a group so PR validation
+  # supersedes a stale branch-push run rather than racing a private publisher.
+  group: ${{ github.ref == 'refs/heads/main' && 'guardian-android-dev-release' || format('guardian-android-{0}', github.head_ref || github.ref_name) }}
   # A new commit on this PR supersedes a stuck/stale validation run.
   cancel-in-progress: true
 
@@ -63,11 +64,8 @@ jobs:
     permissions:
       actions: read
       contents: read
-    # Pull requests provide the authoritative validation for feature branches.
-    # Avoid running the same expensive emulator suite twice on every PR commit.
-    # Run the dedicated Guardian licensing branch on push so its verified dev APK can be privately published.
-    # Skip the duplicate PR build for #362; the branch-push run is the authoritative emulator/build check.
-    if: (github.event_name != 'push' || contains(fromJSON('["refs/heads/main","refs/heads/feat/guardian-lifetime-license-admin-app-20261130"]'), github.ref)) && (github.event_name != 'pull_request' || (github.event.pull_request.number != 351 && github.event.pull_request.number != 362))
+    # Pull requests are build-and-runtime validation only. Publishing is main-only.
+    if: (github.event_name != 'push' || github.ref == 'refs/heads/main') && (github.event_name != 'pull_request' || github.event.pull_request.number != 351)
     name: Test and assemble debug APK
     # Pin the stable Ubuntu 24.04 image: ubuntu-latest moved to 26.04,
     # whose Android Emulator runtime is missing libpulse.so.0.
@@ -87,7 +85,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
-          GUARDIAN_ADMIN_TOKEN: ${{ ((github.ref == 'refs/heads/main' && github.event_name != 'pull_request') || (github.ref == 'refs/heads/feat/guardian-lifetime-license-admin-app-20261130' && github.event_name != 'pull_request' && (github.event_name == 'push' || inputs.channel == 'dev'))) && secrets.GUARDIAN_ADMIN_TOKEN || '' }}
+          GUARDIAN_ADMIN_TOKEN: ${{ (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') && secrets.GUARDIAN_ADMIN_TOKEN || '' }}
         run: |
           set -euo pipefail
           mkdir -p release
@@ -98,7 +96,7 @@ jobs:
             BASELINE_VERSION="0.7.65-beta"
             BASELINE_CODE=$((79 + GITHUB_RUN_NUMBER))
           fi
-          if [[ "$GITHUB_EVENT_NAME" != "pull_request" && ( "$GITHUB_REF" == "refs/heads/main" || ( "$GITHUB_REF" == "refs/heads/feat/guardian-lifetime-license-admin-app-20261130" && "$GUARDIAN_UPDATE_CHANNEL" == "dev" ) ) && -n "$GUARDIAN_ADMIN_TOKEN" ]]; then
+          if [[ "$GITHUB_EVENT_NAME" != "pull_request" && "$GITHUB_REF" == "refs/heads/main" && -n "$GUARDIAN_ADMIN_TOKEN" ]]; then
             API="${GUARDIAN_LICENSE_API_BASE_URL:-https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech}"
             API="${API%/}"
             if curl --fail-with-body --silent --show-error \
@@ -381,13 +379,13 @@ jobs:
           ruby - <<'RUBY'
           require 'yaml'
           apk_workflow_text = File.read('.github/workflows/android-apk.yml')
-          abort 'Only main and the dedicated Guardian licensing branch may auto-build/publish private APKs.' unless
-            apk_workflow_text.include?("branches: [main, feat/guardian-lifetime-license-admin-app-20261130]")
-          abort 'The dedicated licensing branch must use its push build, not a duplicate PR emulator build.' unless
-            apk_workflow_text.include?('github.event.pull_request.number != 362') &&
-            apk_workflow_text.include?('refs/heads/feat/guardian-lifetime-license-admin-app-20261130')
-          abort 'The dedicated licensing branch may publish only its private dev channel.' unless
-            apk_workflow_text.include?("inputs.channel == 'dev'") &&
+          abort 'Only main may auto-build/publish development updates.' unless
+            apk_workflow_text.include?("branches: [main]") &&
+            !apk_workflow_text.include?("feat/guardian-lifetime-license-admin-app-20261130")
+          abort 'The Android admin PR must receive its own emulator validation.' if
+            apk_workflow_text.include?('github.event.pull_request.number != 362')
+          abort 'Private update publication must remain main-only.' unless
+            apk_workflow_text.include?("github.ref == 'refs/heads/main'") &&
             apk_workflow_text.include?("name: Publish private development APK update")
           workflow = YAML.load_file('.github/workflows/android-production-release.yml', aliases: true)
           triggers = workflow.fetch('on')
@@ -1163,7 +1161,8 @@ jobs:
     name: Publish private development APK update
     if: >-
       always() &&
-      ((github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) || (github.ref == 'refs/heads/feat/guardian-lifetime-license-admin-app-20261130' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.channel == 'dev')))) &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
       needs.build-apk.outputs.update_api_ready == 'true' &&
       needs.build-apk.outputs.signer_ready == 'true' &&
       needs.build-apk.outputs.private_version_ready == 'true'
@@ -1264,7 +1263,7 @@ jobs:
       needs.build-apk.outputs.public_release_ready == 'true' &&
       needs.build-apk.outputs.signer_ready == 'true' &&
       github.event_name == 'push' &&
-      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feat/guardian-lifetime-license-admin-app-20261130') &&
+      github.ref == 'refs/heads/main' &&
       github.event_name != 'pull_request'
     needs: build-apk
     runs-on: ubuntu-24.04

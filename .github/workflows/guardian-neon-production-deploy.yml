@@ -4,7 +4,7 @@ name: Guardian Neon Production License API Deploy
   workflow_dispatch:
   push:
     branches:
-      - feat/guardian-lifetime-license-admin-app-20261130
+      - main
     paths:
       - 'server/license-api/**'
       - 'functions/guardianapi/**'
@@ -20,6 +20,7 @@ concurrency:
 jobs:
   deploy:
     name: Test, package and deploy Neon Function
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -43,10 +44,10 @@ jobs:
       run:
         working-directory: server/license-api
     steps:
-      - name: Require main or the explicitly authorized licensing release branch
-        if: github.ref != 'refs/heads/main' && github.ref != 'refs/heads/feat/guardian-lifetime-license-admin-app-20261130'
+      - name: Require the protected main branch
+        if: github.ref != 'refs/heads/main'
         run: |
-          echo "::error::Production deployment is allowed only from main or the dedicated Guardian licensing release branch."
+          echo "::error::Production deployment is allowed only from main after its normal review and merge gates."
           exit 1
 
       - name: Checkout

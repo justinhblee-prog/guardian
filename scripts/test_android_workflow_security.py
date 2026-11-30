@@ -50,7 +50,7 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("GUARDIAN_ADMIN_TOKEN: ${{", resolver)
         self.assertIn("secrets.GUARDIAN_ADMIN_TOKEN", resolver)
         self.assertIn("github.event_name != 'pull_request'", resolver)
-        self.assertIn("refs/heads/feat/guardian-lifetime-license-admin-app-20261130", resolver)
+        self.assertNotIn("refs/heads/feat/guardian-lifetime-license-admin-app-20261130", resolver)
         readiness_end = build.index("- name: Verify live PRO license signer readiness", readiness_start)
         readiness = build[readiness_start:readiness_end]
         self.assertNotIn("GUARDIAN_ADMIN_TOKEN", readiness)
@@ -92,11 +92,11 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("needs: build-apk", publish)
         self.assertIn("needs.build-apk.outputs.private_version_ready == 'true'", publish)
         self.assertIn("github.ref == 'refs/heads/main'", publish)
-        self.assertIn("github.ref == 'refs/heads/feat/guardian-lifetime-license-admin-app-20261130'", publish)
+        self.assertNotIn("github.ref == 'refs/heads/feat/guardian-lifetime-license-admin-app-20261130'", publish)
         self.assertIn("github.event_name == 'push'", publish)
         self.assertIn("inputs.channel == 'dev'", publish)
-        self.assertIn("branches: [main, feat/guardian-lifetime-license-admin-app-20261130]", WORKFLOW)
-        self.assertIn("github.event.pull_request.number != 362", job_block("build-apk"))
+        self.assertIn("branches: [main]", WORKFLOW)
+        self.assertNotIn("github.event.pull_request.number != 362", job_block("build-apk"))
         self.assertIn("contents: read", publish)
         self.assertNotIn("contents: write", publish)
         self.assertIn("actions/download-artifact@v4", publish)
@@ -184,19 +184,28 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertNotIn("needs: verify-android-runtime", private_publish + public_publish)
 
 
-    def test_feature_branch_private_version_uses_server_manifest_and_monotonic_baseline(self):
+    def test_feature_branch_builds_are_build_only_and_cannot_publish_updates(self):
         build = job_block("build-apk")
         resolver_start = build.index("- name: Resolve the next private update channel version")
         readiness_start = build.index("- name: Verify public Neon update API readiness", resolver_start)
         resolver = build[resolver_start:readiness_start]
-        self.assertIn("refs/heads/feat/guardian-lifetime-license-admin-app-20261130", resolver)
-        self.assertIn("secrets.GUARDIAN_ADMIN_TOKEN", resolver)
-        self.assertIn("/v1/admin/updates", resolver)
+        self.assertIn("github.ref == 'refs/heads/main'", resolver)
+        self.assertNotIn("refs/heads/feat/guardian-lifetime-license-admin-app-20261130", resolver)
+        self.assertNotIn("github.event_name == 'push' || inputs.channel == 'dev'", resolver)
         self.assertIn("resolve_guardian_private_update_version.py", resolver)
         self.assertIn('BASELINE_VERSION="0.7.66-dev"', resolver)
         self.assertIn("BASELINE_CODE=$((79 + GITHUB_RUN_NUMBER))", resolver)
-        self.assertIn('echo "private_version_ready=true" >> "$GITHUB_OUTPUT"', resolver)
         self.assertIn('echo "private_version_ready=false" >> "$GITHUB_OUTPUT"', resolver)
+        private_publish = job_block("publish-development-release")
+        self.assertIn("github.ref == 'refs/heads/main'", private_publish)
+        self.assertNotIn("refs/heads/feat/guardian-lifetime-license-admin-app-20261130", private_publish)
+        self.assertNotIn("feat/guardian-lifetime-license-admin-app-20261130", WORKFLOW)
+
+    def test_neon_production_deploy_is_main_only(self):
+        workflow = (ROOT / ".github/workflows/guardian-neon-production-deploy.yml").read_text(encoding="utf-8")
+        self.assertIn("branches:\\n      - main", workflow)
+        self.assertIn("if: github.ref == 'refs/heads/main'", workflow)
+        self.assertNotIn("feat/guardian-lifetime-license-admin-app-20261130", workflow)
 
     def test_license_admin_and_private_updates_share_one_keystore_credential(self):
         admin_store = (ROOT / "android/app/src/main/java/com/guardian/adblock/GuardianAdminSessionStore.kt").read_text(encoding="utf-8")
