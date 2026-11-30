@@ -1158,15 +1158,16 @@ jobs:
             echo "Release $TAG already exists; refusing to replace an immutable published development build."
             exit 1
           fi
+          mkdir -p release
+          cp "$APK" release/guardian-android-dev.apk
           gh release create "$TAG" \
+            "release/guardian-android-dev.apk#Guardian Android development APK" \
+            "$MANIFEST#Guardian update manifest" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "Guardian AdBlock $VERSION_NAME (개발 업데이트)" \
             --notes "Verified Android development update. APK SHA-256: $APK_SHA256. Signer SHA-256: $SIGNER_SHA256." \
             --prerelease
-          mkdir -p release
-          cp "$APK" release/guardian-android-dev.apk
-          gh release upload "$TAG" release/guardian-android-dev.apk "$MANIFEST" --repo "$GITHUB_REPOSITORY"
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json tagName,isPrerelease,assets
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fx 'guardian-android-dev.apk'
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fx 'guardian-android-dev.json'
