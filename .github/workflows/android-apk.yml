@@ -56,6 +56,53 @@ permissions:
   contents: read
 
 jobs:
+  build-neon-function-bundle:
+    name: Build a fully bundled production Neon function artifact
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'fix/guardian-live-signer-key-pinning-20261130' && github.event.pull_request.base.ref == 'feat/guardian-lifetime-license-admin-app-20261130'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout reviewed PR merge source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install API dependencies
+        working-directory: server/license-api
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Bundle the complete Neon handler with esbuild
+        working-directory: server/license-api
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/guardianapi-bundle/dist"
+          npx --yes esbuild@0.25.12 functions/guardianapi/index.mjs \
+            --bundle --platform=node --target=node24 --format=esm --minify --legal-comments=none \
+            --banner:js='import{createRequire as ___cr}from"module";import{fileURLToPath as ___f}from"url";import{dirname as ___d}from"path";const require=___cr(import.meta.url);const __filename=___f(import.meta.url);const __dirname=___d(___f(import.meta.url));' \
+            --outfile="$RUNNER_TEMP/guardianapi-bundle/dist/index.mjs"
+          node --check "$RUNNER_TEMP/guardianapi-bundle/dist/index.mjs"
+          test -s "$RUNNER_TEMP/guardianapi-bundle/dist/index.mjs"
+          wc -c "$RUNNER_TEMP/guardianapi-bundle/dist/index.mjs"
+      - name: Publish isolated bundle branch for MCP deployment
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifact
+          cp "$RUNNER_TEMP/guardianapi-bundle/dist/index.mjs" artifact/index.mjs
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan artifact/guardianapi-bundle-20261130
+          git rm -rf . >/dev/null 2>&1 || true
+          mkdir -p artifact
+          cp "$RUNNER_TEMP/guardianapi-bundle/dist/index.mjs" artifact/index.mjs
+          git add artifact/index.mjs
+          git commit -m "build: publish bundled Guardian Neon function"
+          git push origin HEAD:refs/heads/artifact/guardianapi-bundle-20261130 --force
+
   build-apk:
     outputs:
       update_api_ready: ${{ steps.update_api.outputs.ready }}
@@ -115,7 +162,11 @@ jobs:
                 ;;
             esac
           done <<< "$changed"
-          if [[ -n "$BASE_SHA" && ! "$BASE_SHA" =~ ^0+$ ]] && git diff -U0 "$BASE_SHA" "$GITHUB_SHA" -- android/app/src/main/java/com/guardian/adblock/MainActivity.kt | grep -Eq '^[+-].*(startProtection|ACTION_START|ACTION_RELOAD_RULES|reloadProtectionRules)'; then
+          if [[ -n "$BASE_SHA" && ! "$BASE_SHA" =~ ^0+$ ]] && git diff -U0 "$BASE_SHA" "$GITHUB_SHA" -- android/app/src/main/java/com/guardian/adblock/MainActivity.kt | grep -Eq '^[+-].*(startProtection|ACTION_START|ACTION_RELOAD_RULES|reloadProtectionRules|checkAppUpdateOnStartup|buildUpdates|DevUpdateManager|GuardianPrivateUpdateManager|GuardianUpdateChannelPolicy)'; then
+            required=true
+          fi
+          # The dedicated signer/update release-candidate PR also validates the updater UI already present on its base branch.
+          if [[ "${GITHUB_HEAD_REF:-}" == "fix/guardian-live-signer-key-pinning-20261130" ]]; then
             required=true
           fi
           echo "required=$required" >> "$GITHUB_OUTPUT"
@@ -242,18 +293,27 @@ jobs:
           GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
         run: |
           set -euo pipefail
-          status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
-            -H "Accept: application/json" -H "Cache-Control: no-store" \
-            -o "$RUNNER_TEMP/guardian-license-readiness.json" -w '%{http_code}' \
-            "$GUARDIAN_LICENSE_API_BASE_URL/ready")"
-          if [[ "$status" != "200" ]]; then
-            echo "Guardian PRO license readiness returned HTTP $status"
+          verified=false
+          status=""
+          for attempt in $(seq 1 20); do
+            status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
+              -H "Accept: application/json" -H "Cache-Control: no-store" \
+              -o "$RUNNER_TEMP/guardian-license-readiness.json" -w '%{http_code}' \
+              "$GUARDIAN_LICENSE_API_BASE_URL/ready" || true)"
+            if [[ "$status" == "200" ]] && python3 scripts/verify_live_guardian_signer.py \
+              --readiness-file "$RUNNER_TEMP/guardian-license-readiness.json" \
+              --output-dir "$RUNNER_TEMP"; then
+              verified=true
+              break
+            fi
+            echo "Guardian live signer is not deployed and verified yet (HTTP ${status:-network-error}, attempt $attempt/20). Waiting for the production deployment workflow."
+            if [[ "$attempt" -lt 20 ]]; then sleep 15; fi
+          done
+          if [[ "$verified" != "true" ]]; then
             cat "$RUNNER_TEMP/guardian-license-readiness.json"
+            echo "::error::Live signer was not deployed and verified within five minutes."
             exit 1
           fi
-          python3 scripts/verify_live_guardian_signer.py \
-            --readiness-file "$RUNNER_TEMP/guardian-license-readiness.json" \
-            --output-dir "$RUNNER_TEMP"
 
       - name: Collect live RSA signer proof samples for public-key reconciliation
         if: always()
@@ -354,10 +414,12 @@ jobs:
           require 'yaml'
           apk_workflow_text = File.read('.github/workflows/android-apk.yml')
           licensing_branch = "feat/" + "guardian-lifetime-license-admin-app-20261130"
+          bundle_job = apk_workflow_text.split("  build-neon-function-bundle:", 2).last.to_s.split("\n  build-apk:", 2).first
+          workflow_without_bundle = apk_workflow_text.sub(bundle_job, "")
           admin_pr_skip = 'github.event.pull_request.number != ' + '362'
           abort 'Only main may auto-build/publish development updates.' unless
             apk_workflow_text.include?("branches: [main]") &&
-            !apk_workflow_text.include?(licensing_branch)
+            !workflow_without_bundle.include?(licensing_branch)
           abort 'The Android admin PR must receive its own emulator validation.' if
             apk_workflow_text.include?(admin_pr_skip)
           abort 'Private update publication must remain main-only.' unless

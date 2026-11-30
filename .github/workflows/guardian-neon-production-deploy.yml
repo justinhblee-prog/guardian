@@ -123,9 +123,21 @@ jobs:
           NEON_BRANCH_ID: br-shiny-mountain-bi4ia7g2
           NEON_DATABASE_NAME: guardian
           NEON_DATABASE_ROLE: guardian
-          GUARDIAN_LICENSE_PUBLIC_KEY: ${{ vars.GUARDIAN_LICENSE_PUBLIC_KEY }}
           GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
         run: node scripts/deploy-neon-function.mjs "$RUNNER_TEMP/guardianapi.zip"
+
+      - name: Verify the newly deployed live signer public key
+        if: env.NEON_API_KEY != ''
+        env:
+          GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
+        run: |
+          set -euo pipefail
+          curl --fail-with-body --silent --show-error --connect-timeout 10 --max-time 30 \
+            -H "Accept: application/json" -H "Cache-Control: no-store" \
+            "$GUARDIAN_LICENSE_API_BASE_URL/ready" > "$RUNNER_TEMP/guardian-license-readiness.json"
+          python3 ../../scripts/verify_live_guardian_signer.py \
+            --readiness-file "$RUNNER_TEMP/guardian-license-readiness.json" \
+            --output-dir "$RUNNER_TEMP"
 
       - name: Report verified bundle awaiting authorized Neon connector deployment
         if: env.NEON_API_KEY == ''

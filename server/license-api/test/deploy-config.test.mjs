@@ -17,10 +17,24 @@ test('Neon deployment guard reads the explicit Android-pinned license key and AP
 
   const publicKeyVariable = '$' + '{{ vars.GUARDIAN_LICENSE_PUBLIC_KEY }}';
   const androidWorkflow = await readFile(new URL('../../../.github/workflows/android-apk.yml', import.meta.url), 'utf8');
-  assert.ok(androidWorkflow.includes('GUARDIAN_LICENSE_PUBLIC_KEY: ' + publicKeyVariable));
-  assert.ok(androidWorkflow.includes('expected_fingerprint = "626af64e80f01b925122945c4cc2c1f401553c452b7d37f6fcf37fdbb4b3b9ba"'));
+  assert.ok(androidWorkflow.includes('id: live_signer'));
+  assert.ok(androidWorkflow.includes('python3 scripts/verify_live_guardian_signer.py'));
+  assert.ok(androidWorkflow.includes('signer_ready: ${{ steps.live_signer.outputs.ready }}'));
+  const signerVerifier = await readFile(new URL('../../../scripts/verify_live_guardian_signer.py', import.meta.url), 'utf8');
+  assert.ok(signerVerifier.includes('EXPECTED_PUBLIC_KEY_SHA256 = "8333fed0b3edb0fb910d29c076bea13ca2f6f7c8fc3dd82de24ec7a00dfdb3c3"'));
+  const runtimeSource = await readFile(new URL('../src/license-api-runtime.mjs', import.meta.url), 'utf8');
+  assert.ok(runtimeSource.includes('signerPublicKey: signerPublicKey.publicKey'));
+  assert.ok(runtimeSource.includes('signerFingerprint: signerPublicKey.fingerprint'));
+  assert.ok(runtimeSource.includes('signerProof: createLicenseSignerProof(signer)'));
+  assert.doesNotMatch(androidWorkflow, /GUARDIAN_LICENSE_PUBLIC_KEY:.*vars\.GUARDIAN_LICENSE_PUBLIC_KEY/);
   const deployWorkflow = await readFile(new URL('../../../.github/workflows/guardian-neon-production-deploy.yml', import.meta.url), 'utf8');
-  assert.ok(deployWorkflow.includes('GUARDIAN_LICENSE_PUBLIC_KEY: ' + publicKeyVariable));
+  assert.ok(deployWorkflow.includes('python3 ../../scripts/verify_live_guardian_signer.py'));
+  const deployStep = deployWorkflow.indexOf('Deploy to Neon and verify live readiness');
+  const signerVerifyStep = deployWorkflow.indexOf('Verify the newly deployed live signer public key');
+  assert.ok(deployStep >= 0 && signerVerifyStep > deployStep,
+    'The live signer proof must be verified after the updated Neon function is deployed.');
+  assert.doesNotMatch(deployWorkflow, /Resolve and verify the existing live signer public key/);
+  assert.doesNotMatch(deployWorkflow, /GUARDIAN_LICENSE_PUBLIC_KEY:.*vars\.GUARDIAN_LICENSE_PUBLIC_KEY/);
 
   const deployScript = await readFile(new URL('../scripts/deploy-neon-function.mjs', import.meta.url), 'utf8');
   assert.match(deployScript, /process\.env\.GUARDIAN_LICENSE_PUBLIC_KEY \|\| ''/);
@@ -53,7 +67,6 @@ test('Neon deployment guard reads the explicit Android-pinned license key and AP
   assert.ok(deployWorkflow.includes('NEON_BRANCH_ID: br-shiny-mountain-bi4ia7g2'));
   assert.ok(deployWorkflow.includes('NEON_DATABASE_NAME: guardian'));
   assert.ok(deployWorkflow.includes('NEON_DATABASE_ROLE: guardian'));
-  assert.ok(deployWorkflow.includes('GUARDIAN_LICENSE_PUBLIC_KEY: ${{ vars.GUARDIAN_LICENSE_PUBLIC_KEY }}'));
   assert.doesNotMatch(deployWorkflow, /secrets\.(?:GUARDIAN_ADMIN_TOKEN|GUARDIAN_LICENSE_LOOKUP_SECRET|GUARDIAN_LICENSE_PRIVATE_KEY)/);
   assert.match(deployScript, /async function applyProductionMigrations\(values\)/);
   assert.match(deployScript, /connection_uri\?/);

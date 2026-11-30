@@ -2038,7 +2038,8 @@ python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 visible={node.attrib.get("text","").strip() for node in root.iter("node")
          if node.attrib.get("visible-to-user","true")=="true"}
-required={"일반","프로그램 업데이트","업데이트 채널","안정 (Stable)"}
+expected_selected = "개발 (공개 Dev)" if __import__("os").environ.get("GUARDIAN_CURRENT_VERSION_NAME", "").endswith("-dev") else "안정 (Stable)"
+required={"일반","프로그램 업데이트","업데이트 채널",expected_selected}
 missing=required-visible
 if missing:
     raise SystemExit("Inline Program Updates panel did not expand; missing: "+repr(sorted(missing)))' <<<"$updates_xml" || {
@@ -2046,11 +2047,42 @@ if missing:
   echo "$updates_xml"
   exit 1
 }
-if grep -Eq '베타 \(Beta\)|개발 \(비공개 Dev\)' <<<"$updates_xml"; then
-  echo "Private Beta/Dev channels were exposed before administrator authentication."
+tap_content_description "Guardian 업데이트 채널 선택"
+sleep 0.5
+channel_options_xml="$(dump_ui_hierarchy /sdcard/guardian-update-channel-options.xml)"
+python3 -c 'import os,sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+visible={n.attrib.get("text","").strip() for n in root.iter("node")
+         if n.attrib.get("visible-to-user","true")=="true"}
+expected={"안정 (Stable)"}
+if os.environ.get("GUARDIAN_CURRENT_VERSION_NAME","").endswith("-dev"):
+    expected.add("개발 (공개 Dev)")
+missing=expected-visible
+if missing:
+    raise SystemExit("Update channel dropdown is missing public choices: "+repr(sorted(missing)))
+forbidden={"베타 (Beta)","개발 (비공개 Dev)"} & visible
+if forbidden:
+    raise SystemExit("Private update channels appeared before administrator authentication: "+repr(sorted(forbidden)))' <<<"$channel_options_xml" || {
+  echo "The public update channel dropdown did not expose the expected choices."
+  echo "$channel_options_xml"
+  exit 1
+}
+adb_cmd shell input keyevent KEYCODE_BACK || true
+sleep 0.3
+
+# Development builds default to the public Dev channel. Explicitly select
+# Stable before the first update check; otherwise this assertion accidentally
+# tests Dev and misclassifies its valid "no newer Dev build" response.
+tap_content_description "Guardian 업데이트 채널 선택"
+sleep 0.3
+tap_text "안정 (Stable)"
+sleep 0.5
+updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates-stable.xml)"
+grep -Fq '안정 (Stable)' <<<"$updates_xml" || {
+  echo "The public Stable update channel could not be selected."
   echo "$updates_xml"
   exit 1
-fi
+}
 
 # Exercise the public Stable updater and the public Dev updater independently.
 # Public Dev is selectable on development builds without admin authentication;
@@ -2092,7 +2124,8 @@ if [[ "${GUARDIAN_CURRENT_VERSION_NAME:-}" == *-dev ]]; then
     echo "Stable update check correctly reported that no Stable release has been published yet."
   fi
 
-  tap_text "안정 (Stable)"
+  tap_content_description "Guardian 업데이트 채널 선택"
+  sleep 0.3
   tap_text "개발 (공개 Dev)"
   updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates-public-dev.xml)"
   grep -Fq '개발 (공개 Dev)' <<<"$updates_xml" || {
@@ -3071,7 +3104,8 @@ python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 visible={node.attrib.get("text","").strip() for node in root.iter("node")
          if node.attrib.get("visible-to-user","true")=="true"}
-required={"일반","프로그램 업데이트","업데이트 채널","안정 (Stable)"}
+expected_selected = "개발 (공개 Dev)" if __import__("os").environ.get("GUARDIAN_CURRENT_VERSION_NAME", "").endswith("-dev") else "안정 (Stable)"
+required={"일반","프로그램 업데이트","업데이트 채널",expected_selected}
 missing=required-visible
 if missing:
     raise SystemExit("Inline Program Updates panel did not expand; missing: "+repr(sorted(missing)))' <<<"$updates_xml" || {
@@ -3079,80 +3113,48 @@ if missing:
   echo "$updates_xml"
   exit 1
 }
-if grep -Eq '베타 \(Beta\)|개발 \(비공개 Dev\)' <<<"$updates_xml"; then
-  echo "Private Beta/Dev channels were exposed before administrator authentication."
-  echo "$updates_xml"
+tap_content_description "Guardian 업데이트 채널 선택"
+sleep 0.5
+channel_options_xml="$(dump_ui_hierarchy /sdcard/guardian-update-channel-options.xml)"
+python3 -c 'import os,sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+visible={n.attrib.get("text","").strip() for n in root.iter("node")
+         if n.attrib.get("visible-to-user","true")=="true"}
+expected={"안정 (Stable)"}
+if os.environ.get("GUARDIAN_CURRENT_VERSION_NAME","").endswith("-dev"):
+    expected.add("개발 (공개 Dev)")
+missing=expected-visible
+if missing:
+    raise SystemExit("Update channel dropdown is missing public choices: "+repr(sorted(missing)))
+forbidden={"베타 (Beta)","개발 (비공개 Dev)"} & visible
+if forbidden:
+    raise SystemExit("Private update channels appeared before administrator authentication: "+repr(sorted(forbidden)))' <<<"$channel_options_xml" || {
+  echo "The public update channel dropdown did not expose the expected choices."
+  echo "$channel_options_xml"
   exit 1
-fi
+}
+adb_cmd shell input keyevent KEYCODE_BACK || true
+sleep 0.3
+updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates.xml)"
 
-# Exercise the public Stable updater and the public Dev updater independently.
-# Public Dev is selectable on development builds without admin authentication;
-# private Beta/Dev remain hidden until the shared administrator token is verified.
+# Stable and public Dev network checks already ran before the reboot above.
+# After reboot, verify only that the selected Dev channel and updater action
+# survived Settings restoration. Do not repeat the same network requests: the
+# duplicate check ran while the persisted channel was Dev but asserted a Stable response.
 if [[ "${GUARDIAN_CURRENT_VERSION_NAME:-}" == *-dev ]]; then
   ensure_exact_text_visible "업데이트 확인"
-  updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates-check.xml)"
-  grep -Fq '업데이트 확인' <<<"$updates_xml" || {
-    echo "The expanded Program Updates panel does not expose its common update-check action."
-    echo "$updates_xml"
-    exit 1
-  }
-  tap_exact_text "업데이트 확인"
-  update_check_ready=0
-  for attempt in $(seq 1 20); do
-    sleep 1
-    updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates-result.xml)"
-    if grep -Fq '정식 업데이트가 아직 게시되지 않았습니다.' <<<"$updates_xml"; then
-      update_check_ready=1
-      break
-    fi
-    if grep -Eq '업데이트 실패|업데이트 확인에 실패|업데이트를 확인할 수 없습니다|오류' <<<"$updates_xml"; then
-      if grep -Eq '네트워크 연결 시간 초과|연결 시간 초과|NETWORK_TIMEOUT' <<<"$updates_xml"; then
-        echo "Stable updater surfaced its explicit recoverable network-timeout state; continuing independent VPN, DNS, and navigation acceptance checks."
-        update_check_ready=1
-        break
-      fi
-      echo "Stable update check returned a non-network error."
-      echo "$updates_xml"
-      exit 1
-    fi
-  done
-  if [[ "$update_check_ready" -ne 1 ]]; then
-    echo "Stable update check did not reach a valid latest-version or recoverable network-timeout state."
-    echo "$updates_xml"
-    exit 1
-  fi
-  if grep -Fq '정식 업데이트가 아직 게시되지 않았습니다.' <<<"$updates_xml"; then
-    echo "Stable update check correctly reported that no Stable release has been published yet."
-  fi
-
-  tap_text "안정 (Stable)"
-  tap_text "개발 (공개 Dev)"
-  updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates-public-dev.xml)"
+  updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates-post-reboot.xml)"
   grep -Fq '개발 (공개 Dev)' <<<"$updates_xml" || {
-    echo "The public Dev channel could not be selected without admin authentication."
+    echo "The selected public Dev update channel did not survive the reboot."
     echo "$updates_xml"
     exit 1
   }
-  tap_exact_text "업데이트 확인"
-  public_dev_ready=0
-  for attempt in $(seq 1 35); do
-    sleep 1
-    updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates-public-dev-result.xml)"
-    if grep -Eq '공개 Dev 채널에 현재 설치 버전보다 새로운 업데이트가 없습니다\.|다운로드 완료 · SHA-256, 패키지 및 운영 서명 인증서 검증 통과\.' <<<"$updates_xml"; then
-      public_dev_ready=1
-      break
-    fi
-    if grep -Eq '업데이트 실패' <<<"$updates_xml"; then
-      echo "Public Dev update check failed."
-      echo "$updates_xml"
-      exit 1
-    fi
-  done
-  if [[ "$public_dev_ready" -ne 1 ]]; then
-    echo "Public Dev updater did not return a valid current/no-update or verified-download result."
+  grep -Fq '업데이트 확인' <<<"$updates_xml" || {
+    echo "The updater check action did not survive the reboot."
     echo "$updates_xml"
     exit 1
-  fi
+  }
+  echo "Post-reboot updater state passed: public Dev channel and update-check action persisted; network checks were not repeated."
 fi
 
 ensure_exact_text_visible "공통 관리자 인증"
