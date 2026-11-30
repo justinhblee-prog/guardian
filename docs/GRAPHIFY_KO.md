@@ -16,7 +16,7 @@ Guardian 저장소의 Kotlin/Java Android 앱, 공통 모듈, Windows 코드, Li
 Python 3.11.5–3.14와 uv가 필요합니다.
 
 ```bash
-uv tool install graphifyy
+uv tool install 'graphifyy[sql]'
 GRAPHIFY_BACKEND=none graphify extract . --code-only
 ```
 
