@@ -87,6 +87,16 @@ class VerifyLiveGuardianSignerTests(unittest.TestCase):
             with self.assertRaisesRegex(SignerReadinessError, "is stale"):
                 verify_live_signer(readiness, fingerprint, root / "out")
 
+    def test_rejects_tampered_signer_proof_signature(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = pathlib.Path(temp)
+            readiness, _, fingerprint = self._signed_readiness(root)
+            signature = bytearray(base64.b64decode(readiness["signerProof"]["signature"]))
+            signature[0] ^= 1
+            readiness["signerProof"]["signature"] = base64.b64encode(signature).decode("ascii")
+            with self.assertRaisesRegex(SignerReadinessError, "proof did not verify"):
+                verify_live_signer(readiness, fingerprint, root / "out")
+
     def test_rejects_invalid_public_key_base64(self):
         with tempfile.TemporaryDirectory() as temp:
             root = pathlib.Path(temp)
