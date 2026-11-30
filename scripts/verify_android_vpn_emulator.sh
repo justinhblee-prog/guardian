@@ -167,6 +167,17 @@ for node in root.iter("node"):
                 print((x1+x2)//2,(y1+y2)//2)
                 raise SystemExit(0)
         target=parents.get(target)
+    # Android Spinner dropdown rows are CheckedTextViews inside a ListView.
+    # They are selectable by touch even though accessibility reports
+    # clickable=false and exposes no clickable ancestor. Tap the row itself.
+    if node.attrib.get("class")=="android.widget.CheckedTextView":
+        parent=parents.get(node)
+        if parent is not None and parent.attrib.get("class")=="android.widget.ListView":
+            parts=node.attrib.get("bounds","").strip("[]").split("][")
+            if len(parts)==2:
+                x1,y1=map(int,parts[0].split(",")); x2,y2=map(int,parts[1].split(","))
+                print((x1+x2)//2,(y1+y2)//2)
+                raise SystemExit(0)
 raise SystemExit(1)' "$wanted" <<<"$xml")" || {
     echo "Could not locate visible clickable UI control or clickable text parent: $wanted"
     echo "$xml"
