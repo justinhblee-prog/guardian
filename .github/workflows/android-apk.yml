@@ -55,6 +55,53 @@ permissions:
   contents: read
 
 jobs:
+  build-neon-function-bundle:
+    name: Build a fully bundled production Neon function artifact
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'fix/guardian-live-signer-key-pinning-20261130' && github.event.pull_request.base.ref == 'feat/guardian-lifetime-license-admin-app-20261130'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout reviewed PR merge source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install API dependencies
+        working-directory: server/license-api
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Bundle the complete Neon handler with esbuild
+        working-directory: server/license-api
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/guardianapi-bundle/dist"
+          npx --yes esbuild@0.25.12 functions/guardianapi/index.mjs \
+            --bundle --platform=node --target=node24 --format=esm \
+            --banner:js='import{createRequire as ___cr}from"module";import{fileURLToPath as ___f}from"url";import{dirname as ___d}from"path";const require=___cr(import.meta.url);const __filename=___f(import.meta.url);const __dirname=___d(___f(import.meta.url));' \
+            --outfile="$RUNNER_TEMP/guardianapi-bundle/dist/index.mjs"
+          node --check "$RUNNER_TEMP/guardianapi-bundle/dist/index.mjs"
+          test -s "$RUNNER_TEMP/guardianapi-bundle/dist/index.mjs"
+          wc -c "$RUNNER_TEMP/guardianapi-bundle/dist/index.mjs"
+      - name: Publish isolated bundle branch for MCP deployment
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifact
+          cp "$RUNNER_TEMP/guardianapi-bundle/dist/index.mjs" artifact/index.mjs
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan artifact/guardianapi-bundle-20261130
+          git rm -rf . >/dev/null 2>&1 || true
+          mkdir -p artifact
+          cp "$RUNNER_TEMP/guardianapi-bundle/dist/index.mjs" artifact/index.mjs
+          git add artifact/index.mjs
+          git commit -m "build: publish bundled Guardian Neon function"
+          git push origin HEAD:refs/heads/artifact/guardianapi-bundle-20261130 --force
+
   build-apk:
     outputs:
       update_api_ready: ${{ steps.update_api.outputs.ready }}
