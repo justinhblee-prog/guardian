@@ -6,7 +6,7 @@ Guardian 저장소의 Kotlin/Java Android 앱, 공통 모듈, Windows 코드, Li
 
 - 공식 PyPI 패키지: `graphifyy` (CLI 명령은 `graphify`)
 - GitHub Actions: `.github/workflows/graphify-code-graph.yml`
-- 결과물: `graphify-out/graph.json`, `graphify-out/GRAPH_REPORT.md`
+- 결과물: `graphify-out/graph.json`, `graphify-out/GRAPH_REPORT.md`, `graphify-out/graph.html` (대화형 그래프)
 - PR 및 코드 변경 push에서 자동 생성하며 수동 실행도 지원합니다.
 - 결과 artifact는 14일 보관합니다.
 - 코드 전용 AST 추출이므로 LLM API 키, Graphify Cloud, 유료 서비스가 필요하지 않습니다.
