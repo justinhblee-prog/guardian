@@ -259,7 +259,13 @@ jobs:
           modulus = re.search(r"Public-Key: \((\d+) bit\)", key_info)
           if not modulus or int(modulus.group(1)) < 2048:
               raise SystemExit("Live Guardian signer public key is not RSA-2048 or stronger.")
-          verified = subprocess.run(["openssl", "dgst", "-sha256", "-verify", str(public_pem_path), "-signature", str(signature_path), str(payload_path)], check=True, capture_output=True, text=True)
+          verified = subprocess.run(
+              ["openssl", "dgst", "-sha256", "-verify", str(public_pem_path),
+               "-signature", str(signature_path), str(payload_path)],
+              check=False, capture_output=True, text=True)
+          if verified.returncode != 0:
+              print(f"Live RSA-SHA256 proof verification failed; signature_bytes={len(signature_bytes)}, openssl_stderr={verified.stderr.strip()!r}")
+              raise SystemExit("Live Guardian signer proof does not verify against the Android-pinned public key.")
           print("Read-only Neon PRO signer readiness passed; Android-pinned public key fingerprint and fresh RSA-SHA256 signer proof both verified.")
           PY
           echo "ready=true" >> "$GITHUB_OUTPUT"
