@@ -29,6 +29,11 @@ test('Neon deployment guard reads the explicit Android-pinned license key and AP
   assert.doesNotMatch(androidWorkflow, /GUARDIAN_LICENSE_PUBLIC_KEY:.*vars\.GUARDIAN_LICENSE_PUBLIC_KEY/);
   const deployWorkflow = await readFile(new URL('../../../.github/workflows/guardian-neon-production-deploy.yml', import.meta.url), 'utf8');
   assert.ok(deployWorkflow.includes('python3 ../../scripts/verify_live_guardian_signer.py'));
+  const deployStep = deployWorkflow.indexOf('Deploy to Neon and verify live readiness');
+  const signerVerifyStep = deployWorkflow.indexOf('Verify the newly deployed live signer public key');
+  assert.ok(deployStep >= 0 && signerVerifyStep > deployStep,
+    'The live signer proof must be verified after the updated Neon function is deployed.');
+  assert.doesNotMatch(deployWorkflow, /Resolve and verify the existing live signer public key/);
   assert.doesNotMatch(deployWorkflow, /GUARDIAN_LICENSE_PUBLIC_KEY:.*vars\.GUARDIAN_LICENSE_PUBLIC_KEY/);
 
   const deployScript = await readFile(new URL('../scripts/deploy-neon-function.mjs', import.meta.url), 'utf8');
