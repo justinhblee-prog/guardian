@@ -187,6 +187,14 @@ open_license_premium_menu() {
       return 1
     }
     scroll_to_text "$category"
+    # Older published builds retained the outer ScrollView offset after a
+    # Settings category tap. Reset the detail pane to its top before checking
+    # the feature card so the test cannot start below the card and scroll past
+    # it without ever observing it.
+    for attempt in $(seq 1 6); do
+      adb_cmd shell input swipe 540 650 540 1500 350
+      sleep 0.2
+    done
   fi
   sleep 1
 }
@@ -475,7 +483,10 @@ for attempt in $(seq 1 8); do
 root=ET.fromstring(sys.stdin.read())
 visible={node.attrib.get("text","") for node in root.iter("node")
          if node.attrib.get("visible-to-user","true")=="true"}
-if "앱 코드 피싱 보호" in visible and "검사 엔진 연동 필요" in visible:
+current_card = "앱 코드 피싱 보호" in visible and "검사 엔진 연동 필요" in visible
+legacy_card = ("피싱 URL 위험 신호 검사" in visible
+               and "오프라인 URL 휴리스틱 검사 연결 완료 · 앱 코드 분석 미지원" in visible)
+if current_card or legacy_card:
     raise SystemExit(0)
 raise SystemExit(1)' <<<"$premium_features_xml"; then
     premium_features_visible=1
