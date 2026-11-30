@@ -2018,7 +2018,7 @@ python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 visible={node.attrib.get("text","").strip() for node in root.iter("node")
          if node.attrib.get("visible-to-user","true")=="true"}
-required={"일반","프로그램 업데이트","업데이트 채널","안정 (Stable)"}
+required={"일반","프로그램 업데이트","업데이트 채널","안정 (Stable)","개발 (공개 Dev)"}
 missing=required-visible
 if missing:
     raise SystemExit("Inline Program Updates panel did not expand; missing: "+repr(sorted(missing)))' <<<"$updates_xml" || {
@@ -2026,16 +2026,15 @@ if missing:
   echo "$updates_xml"
   exit 1
 }
-if grep -Eq '베타 \(Beta\)|개발 \(Dev\)' <<<"$updates_xml"; then
-  echo "Beta/Dev channels were exposed before administrator authentication."
+if grep -Eq '베타 \(Beta\)|개발 \(비공개 Dev\)' <<<"$updates_xml"; then
+  echo "Private Beta/Dev channels were exposed before administrator authentication."
   echo "$updates_xml"
   exit 1
 fi
 
-# The current private-channel design deliberately labels the common action
-# "업데이트 확인"; it is not a separate "개발 업데이트 확인" button. Admin
-# credentials unlock Beta/Dev choices and remain device-local. Exercise the
-# public Stable updater here, then verify the admin-auth entry is present.
+# Exercise the public Stable updater and the public Dev updater independently.
+# Public Dev is selectable on development builds without admin authentication;
+# private Beta/Dev remain hidden until the shared administrator token is verified.
 if [[ "${GUARDIAN_CURRENT_VERSION_NAME:-}" == *-dev ]]; then
   ensure_exact_text_visible "업데이트 확인"
   updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates-check.xml)"
@@ -2071,6 +2070,35 @@ if [[ "${GUARDIAN_CURRENT_VERSION_NAME:-}" == *-dev ]]; then
   fi
   if grep -Fq '정식 업데이트가 아직 게시되지 않았습니다.' <<<"$updates_xml"; then
     echo "Stable update check correctly reported that no Stable release has been published yet."
+  fi
+
+  tap_text "안정 (Stable)"
+  tap_text "개발 (공개 Dev)"
+  updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates-public-dev.xml)"
+  grep -Fq '개발 (공개 Dev)' <<<"$updates_xml" || {
+    echo "The public Dev channel could not be selected without admin authentication."
+    echo "$updates_xml"
+    exit 1
+  }
+  tap_exact_text "업데이트 확인"
+  public_dev_ready=0
+  for attempt in $(seq 1 35); do
+    sleep 1
+    updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates-public-dev-result.xml)"
+    if grep -Eq '공개 Dev 채널에 현재 설치 버전보다 새로운 업데이트가 없습니다\.|다운로드 완료 · SHA-256, 패키지 및 운영 서명 인증서 검증 통과\.' <<<"$updates_xml"; then
+      public_dev_ready=1
+      break
+    fi
+    if grep -Eq '업데이트 실패' <<<"$updates_xml"; then
+      echo "Public Dev update check failed."
+      echo "$updates_xml"
+      exit 1
+    fi
+  done
+  if [[ "$public_dev_ready" -ne 1 ]]; then
+    echo "Public Dev updater did not return a valid current/no-update or verified-download result."
+    echo "$updates_xml"
+    exit 1
   fi
 fi
 
@@ -3023,7 +3051,7 @@ python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 visible={node.attrib.get("text","").strip() for node in root.iter("node")
          if node.attrib.get("visible-to-user","true")=="true"}
-required={"일반","프로그램 업데이트","업데이트 채널","안정 (Stable)"}
+required={"일반","프로그램 업데이트","업데이트 채널","안정 (Stable)","개발 (공개 Dev)"}
 missing=required-visible
 if missing:
     raise SystemExit("Inline Program Updates panel did not expand; missing: "+repr(sorted(missing)))' <<<"$updates_xml" || {
@@ -3031,16 +3059,15 @@ if missing:
   echo "$updates_xml"
   exit 1
 }
-if grep -Eq '베타 \(Beta\)|개발 \(Dev\)' <<<"$updates_xml"; then
-  echo "Beta/Dev channels were exposed before administrator authentication."
+if grep -Eq '베타 \(Beta\)|개발 \(비공개 Dev\)' <<<"$updates_xml"; then
+  echo "Private Beta/Dev channels were exposed before administrator authentication."
   echo "$updates_xml"
   exit 1
 fi
 
-# The current private-channel design deliberately labels the common action
-# "업데이트 확인"; it is not a separate "개발 업데이트 확인" button. Admin
-# credentials unlock Beta/Dev choices and remain device-local. Exercise the
-# public Stable updater here, then verify the admin-auth entry is present.
+# Exercise the public Stable updater and the public Dev updater independently.
+# Public Dev is selectable on development builds without admin authentication;
+# private Beta/Dev remain hidden until the shared administrator token is verified.
 if [[ "${GUARDIAN_CURRENT_VERSION_NAME:-}" == *-dev ]]; then
   ensure_exact_text_visible "업데이트 확인"
   updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates-check.xml)"
@@ -3076,6 +3103,35 @@ if [[ "${GUARDIAN_CURRENT_VERSION_NAME:-}" == *-dev ]]; then
   fi
   if grep -Fq '정식 업데이트가 아직 게시되지 않았습니다.' <<<"$updates_xml"; then
     echo "Stable update check correctly reported that no Stable release has been published yet."
+  fi
+
+  tap_text "안정 (Stable)"
+  tap_text "개발 (공개 Dev)"
+  updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates-public-dev.xml)"
+  grep -Fq '개발 (공개 Dev)' <<<"$updates_xml" || {
+    echo "The public Dev channel could not be selected without admin authentication."
+    echo "$updates_xml"
+    exit 1
+  }
+  tap_exact_text "업데이트 확인"
+  public_dev_ready=0
+  for attempt in $(seq 1 35); do
+    sleep 1
+    updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates-public-dev-result.xml)"
+    if grep -Eq '공개 Dev 채널에 현재 설치 버전보다 새로운 업데이트가 없습니다\.|다운로드 완료 · SHA-256, 패키지 및 운영 서명 인증서 검증 통과\.' <<<"$updates_xml"; then
+      public_dev_ready=1
+      break
+    fi
+    if grep -Eq '업데이트 실패' <<<"$updates_xml"; then
+      echo "Public Dev update check failed."
+      echo "$updates_xml"
+      exit 1
+    fi
+  done
+  if [[ "$public_dev_ready" -ne 1 ]]; then
+    echo "Public Dev updater did not return a valid current/no-update or verified-download result."
+    echo "$updates_xml"
+    exit 1
   fi
 fi
 
