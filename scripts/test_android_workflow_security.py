@@ -311,6 +311,14 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertNotIn('앱 코드 피싱 보호', vpn_script)
         self.assertNotIn('검사 엔진 연동 필요', vpn_script)
 
+    def test_emulator_uses_the_current_shared_admin_auth_label(self):
+        vpn_script = (ROOT / "scripts/verify_android_vpn_emulator.sh").read_text(encoding="utf-8")
+        activity = (ROOT / "android/app/src/main/java/com/guardian/adblock/MainActivity.kt").read_text(encoding="utf-8")
+        self.assertIn('text = if (adminUnlocked) "공통 관리자 인증 해제" else "공통 관리자 인증"', activity)
+        self.assertIn('ensure_exact_text_visible "공통 관리자 인증"', vpn_script)
+        self.assertIn("공통 관리자 인증", vpn_script)
+        self.assertNotIn("관리자 채널 인증", vpn_script)
+
     def test_emulator_accepts_first_run_installed_app_inventory_disclosure(self):
         vpn_script = (ROOT / "scripts/verify_android_vpn_emulator.sh").read_text(encoding="utf-8")
         consent_start = vpn_script.index("accept_installed_app_inventory_disclosure()")
