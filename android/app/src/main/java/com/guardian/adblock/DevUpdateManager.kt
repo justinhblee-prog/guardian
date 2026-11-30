@@ -238,13 +238,18 @@ internal object DevUpdateManager {
         expectedTagVersion: Int? = null
     ): Boolean = runCatching {
         val uri = java.net.URI(address)
-        val assetNameAllowed = expectedAssetName == APK_ASSET || expectedAssetName == LEGACY_APK_ASSET || expectedAssetName == MANIFEST_ASSET
-        val tagPattern = Regex(
-            "^/justinhblee-prog/guardian/releases/download/guardian-dev-v([1-9][0-9]*)/" +
-                java.util.regex.Pattern.quote(expectedAssetName) + "$"
-        )
-        val tagVersion = tagPattern.matchEntire(uri.rawPath.orEmpty())
-            ?.groupValues?.getOrNull(1)?.toIntOrNull()
+        val allowedAssetNames = when (expectedAssetName) {
+            APK_ASSET -> setOf(APK_ASSET, LEGACY_APK_ASSET)
+            LEGACY_APK_ASSET -> setOf(LEGACY_APK_ASSET)
+            MANIFEST_ASSET -> setOf(MANIFEST_ASSET)
+            else -> emptySet()
+        }
+        val path = uri.rawPath.orEmpty()
+        val tagPath = path.substringBeforeLast('/')
+        val actualAssetName = path.substringAfterLast('/')
+        val tagPattern = Regex("^/justinhblee-prog/guardian/releases/download/guardian-dev-v([1-9][0-9]*)$")
+        val tagVersion = tagPattern.matchEntire(tagPath)?.groupValues?.getOrNull(1)?.toIntOrNull()
+        val assetNameAllowed = actualAssetName in allowedAssetNames
         assetNameAllowed &&
             uri.scheme.equals("https", true) &&
             uri.host.equals("github.com", true) &&
