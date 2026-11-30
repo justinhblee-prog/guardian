@@ -159,7 +159,7 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("val update = DevUpdateManager.checkForUpdate", activity)
         self.assertIn("DevUpdateManager.download(this@MainActivity, update)", activity)
         self.assertIn("개발 (공개 Dev)", runtime_test)
-        self.assertIn("Private Beta/Dev channels were exposed", runtime_test)
+        self.assertIn("Private update channels appeared before administrator authentication", runtime_test)
 
     def test_file_provider_exposes_every_app_update_cache_directory(self):
         paths = (ROOT / "android/app/src/main/res/xml/guardian_file_paths.xml").read_text(encoding="utf-8")
