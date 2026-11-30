@@ -43,3 +43,5 @@ graphify cycles
 
 
 Graphify PR 검증 워크플로 정의는 PR 대상 integration 브랜치에도 설치되어 있으며, 이 PR의 코드 변경을 동일한 로컬 전용 파이프라인으로 분석합니다.
+
+초기 분석 결과와 주요 변경 영향 경로는 [Graphify 초기 구조 분석](GRAPHIFY_BASELINE_2026-11-30_KO.md)에 기록했습니다.
