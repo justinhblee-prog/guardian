@@ -48,21 +48,45 @@ recover_emulator_framework() {
 wait_for_boot
 wait_for_package_service
 
+# Disable Android Private DNS before installing or launching Guardian. The first
+# app launch schedules HTTPS filter downloads immediately; changing this later
+# leaves the initial resolver/DoT attempts in flight and can poison the first-run
+# cache state on hosted emulators that refuse outbound TCP/853.
+adb_cmd shell settings put global private_dns_mode off
+adb_cmd shell settings delete global private_dns_specifier >/dev/null 2>&1 || true
+private_dns_mode="$(adb_cmd shell settings get global private_dns_mode | tr -d '\r')"
+if [[ "$private_dns_mode" != "off" ]]; then
+  echo "Android Private DNS did not switch off before the first Guardian launch: $private_dns_mode"
+  exit 1
+fi
+echo "Android Private DNS is disabled before the first filter download."
+
 wait_for_network() {
+  local host result
   for attempt in $(seq 1 30); do
-    local result
-    result="$(adb_cmd shell ping -c 1 -W 3 adguardteam.github.io 2>&1 || true)"
-    if grep -Eq 'PING adguardteam\.github\.io \([^)]*\)' <<<"$result"; then
-      echo "Emulator DNS/network ready: $result"
-      return 0
+    result="$(adb_cmd shell ping -c 1 -W 3 example.com 2>&1 || true)"
+    if grep -Eq 'PING example\.com \([^)]*\)' <<<"$result"; then
+      echo "Emulator DNS resolves the allowed E2E probe: $result"
+      break
     fi
     sleep 2
   done
-  echo "Emulator has no working DNS/network connection to the filter host."
-  adb_cmd shell dumpsys connectivity || true
-  adb_cmd shell ip addr show || true
-  adb_cmd shell getprop | grep -E 'net\.dns|dhcp' || true
-  return 1
+  if ! grep -Eq 'PING example\.com \([^)]*\)' <<<"$result"; then
+    echo "Emulator DNS cannot resolve the allowed E2E probe required for live VPN forwarding."
+    echo "$result"
+    adb_cmd shell dumpsys connectivity || true
+    adb_cmd shell getprop | grep -E 'net\.dns|dhcp' || true
+    return 1
+  fi
+  # Remote feed/CDN hosts are optional for the bundled-baseline VPN test.
+  for host in adguardteam.github.io raw.githubusercontent.com cdn.jsdelivr.net; do
+    result="$(adb_cmd shell ping -c 1 -W 3 "$host" 2>&1 || true)"
+    if grep -Fq "PING $host (" <<<"$result"; then
+      echo "Optional filter feed DNS resolved: $host"
+    else
+      echo "Optional filter feed DNS unavailable: $host; bundled baseline tests remain enabled."
+    fi
+  done
 }
 wait_for_network
 adb_cmd logcat -c
@@ -110,7 +134,7 @@ adb_cmd shell run-as com.guardian.adblock mkdir -p shared_prefs
 # must still run because a missing first-run cache is setup, not a scheduled
 # refresh. Mark the migration as complete so the explicit OFF choice survives
 # the in-place update verification.
-printf '%s' '<map><boolean name="security_filter_enabled" value="true" /><boolean name="filter_auto_update" value="false" /><boolean name="filter_auto_update_default_off_v1" value="true" /></map>' |
+printf '%s' '<map><boolean name="security_filter_enabled" value="true" /><boolean name="filter_auto_update" value="false" /><boolean name="filter_auto_update_default_off_v1" value="true" /><string name="upstream_dns">10.0.2.3</string><string name="upstream_transport">udp</string></map>' |
   adb_cmd shell run-as com.guardian.adblock tee shared_prefs/guardian_settings.xml >/dev/null
 
 adb_cmd shell am start -n com.guardian.adblock/.MainActivity

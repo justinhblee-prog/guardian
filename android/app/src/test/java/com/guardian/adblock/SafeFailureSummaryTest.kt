@@ -65,4 +65,47 @@ class SafeFailureSummaryTest {
     @Test fun unknownLegacyOrArbitraryCodeIsGeneric() {
         assertEquals("원인을 안전하게 분류할 수 없는 오류", SafeFailureSummary.describeCode("https://token.invalid/key"))
     }
+    @Test fun classifiesLicenseTokenFailuresWithoutExposingInternalMessages() {
+        val cases = mapOf(
+            "LICENSE_TOKEN_SIGNATURE_INVALID" to "라이선스 서버 서명 검증 실패",
+            "LICENSE_TOKEN_DEVICE_MISMATCH" to "이 기기에 발급된 라이선스가 아닙니다",
+            "LICENSE_TOKEN_TIME_INVALID" to "기기 시간 또는 라이선스 유효 기간 확인 필요",
+            "LICENSE_TOKEN_KEY_INVALID" to "앱에 포함된 라이선스 검증 키 오류",
+            "LICENSE_TOKEN_PAYLOAD_INVALID" to "라이선스 서버 응답의 필수 정보가 올바르지 않습니다"
+        )
+        cases.forEach { (code, description) ->
+            val error = LicenseTokenVerificationException(code, IllegalArgumentException("private token and key"))
+            assertEquals(code, SafeFailureSummary.codeFor(error))
+            assertEquals(description, SafeFailureSummary.describe(error))
+            assertFalse(SafeFailureSummary.describe(error).contains("private"))
+        }
+    }
+
+    @Test fun classifiesAdministratorAuthenticationFailuresWithoutLeakingServerBodies() {
+        assertEquals("ADMIN_AUTH_FAILED", SafeFailureSummary.codeFor(GuardianAdminApiException(401, "secret token rejected")))
+        assertEquals("관리자 인증 정보가 올바르지 않습니다", SafeFailureSummary.describe(GuardianAdminApiException(403, "private credential")))
+        assertEquals("ADMIN_RATE_LIMITED", SafeFailureSummary.codeFor(GuardianAdminApiException(429, "private details")))
+        assertEquals("ADMIN_SERVER_ERROR", SafeFailureSummary.codeFor(GuardianAdminApiException(503, "private details")))
+        assertFalse(SafeFailureSummary.describe(GuardianAdminApiException(401, "secret token rejected")).contains("secret"))
+    }
+
+@Test fun licenseActivationFailuresExposeSpecificSafeCauses() {
+    assertEquals(
+        "운영 서버에 라이선스 서명 증명 설정이 없습니다",
+        SafeFailureSummary.describe(LicenseActivationFailure(
+            "LICENSE_SIGNER_PROOF_MISSING", "private details"
+        ))
+    )
+    assertEquals(
+        "운영 서버 서명이 앱의 검증 공개키와 일치하지 않습니다",
+        SafeFailureSummary.describe(LicenseActivationFailure(
+            "LICENSE_SIGNER_PROOF_INVALID", "private details"
+        ))
+    )
+    assertEquals(
+        "운영 라이선스 서버 내부 오류(HTTP 5xx)",
+        SafeFailureSummary.describe(LicenseApiException(503, "private details"))
+    )
+}
+
 }

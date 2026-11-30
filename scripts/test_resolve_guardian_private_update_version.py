@@ -38,6 +38,16 @@ class PrivateUpdateVersionTests(unittest.TestCase):
         self.assertEqual(result["version_name"], "0.7.62-beta")
         self.assertEqual(result["version_code"], 75)
 
+    def test_old_private_channel_update_cannot_lower_explicit_baseline(self):
+        result = resolve_next_version(
+            [{"channel": "dev", "version_code": 64, "version_name": "0.7.51-dev"}],
+            "dev",
+            "0.7.66-dev",
+            3766,
+        )
+        self.assertEqual(result["version_name"], "0.7.67-dev")
+        self.assertEqual(result["version_code"], 3767)
+
     def test_rejects_invalid_channel_and_channel_version_mismatch(self):
         with self.assertRaises(ValueError):
             resolve_next_version([], "stable", "1.0.0", 1)

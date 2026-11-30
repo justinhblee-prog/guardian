@@ -15,6 +15,7 @@ if (!databaseUrl) {
   process.env.GUARDIAN_LICENSE_LOOKUP_SECRET = 'integration-lookup-secret-at-least-32-characters';
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   process.env.GUARDIAN_LICENSE_PRIVATE_KEY = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+  process.env.GUARDIAN_LICENSE_PUBLIC_KEY = publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
   process.env.GOOGLE_PLAY_PACKAGE_NAME = 'com.guardian.adblock';
   process.env.GOOGLE_PLAY_PRODUCT_IDS = 'guardian_pro_monthly';
   process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON = JSON.stringify({
@@ -137,6 +138,40 @@ if (!databaseUrl) {
       );
       return lookup.rowCount;
     })(), 1);
+  });
+
+  test('perpetual license can activate, refresh, and report active without an expiry date', async () => {
+    const issuedResponse = await post('/v1/admin/licenses', {
+      planCode: 'lifetime', validDays: 0, maxDevices: 1
+    }, adminHeaders);
+    assert.equal(issuedResponse.status, 200);
+    const issued = await issuedResponse.json();
+    assert.equal(issued.license.expires_at, null);
+    const stored = await pool.query('SELECT expires_at FROM licenses WHERE id=$1', [issued.license.id]);
+    assert.equal(stored.rows[0].expires_at, null);
+
+    const deviceBinding = 'a'.repeat(64);
+    const activation = await post('/v1/licenses/activate', {
+      licenseKey: issued.licenseKey, deviceBinding, appVersion: 'integration'
+    });
+    assert.equal(activation.status, 200);
+    const token = await activation.json();
+    assertSignedToken(token);
+    assert.equal(token.licenseStatus, 'pro');
+
+    const status = await post('/v1/licenses/status', {
+      deviceBinding, licenseRef: issued.license.license_ref
+    });
+    assert.equal(status.status, 200);
+    const statusBody = await status.json();
+    assert.equal(statusBody.status, 'active');
+    assert.equal(statusBody.expiresAt, null);
+
+    const refreshed = await post('/v1/licenses/refresh', {
+      deviceBinding, licenseRef: issued.license.license_ref
+    });
+    assert.equal(refreshed.status, 200);
+    assertSignedToken(await refreshed.json());
   });
 
   test('database pool applies bounded connection, statement and transaction timeouts', () => {
@@ -275,7 +310,18 @@ if (!databaseUrl) {
   test('readiness endpoint requires a reachable database and valid RSA signer', async () => {
     const response = await fetch(`${baseUrl}/ready`);
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { ok: true, service: 'guardian-license-api', database: 'ready', signer: 'ready' });
+    const readiness = await response.json();
+    assert.equal(readiness.ok, true);
+    assert.equal(readiness.service, 'guardian-license-api');
+    assert.equal(readiness.database, 'ready');
+    assert.equal(readiness.signer, 'ready');
+    assert.equal(typeof readiness.signerProof?.payload, 'string');
+    assert.equal(typeof readiness.signerProof?.signature, 'string');
+    assert.equal(
+      verify('RSA-SHA256', Buffer.from(readiness.signerProof.payload, 'utf8'),
+        publicKey, Buffer.from(readiness.signerProof.signature, 'base64')),
+      true
+    );
   });
 
   after(async () => {
@@ -614,7 +660,9 @@ if (!databaseUrl) {
   });
 
 
-  test('existing license databases can apply migrations 002 through 007 repeatedly', async () => {
+  test('existing license databases can apply migrations 002 through 008 repeatedly', async () => {
+    await pool.query('UPDATE licenses SET expires_at = now() WHERE expires_at IS NULL');
+    await pool.query('ALTER TABLE licenses ALTER COLUMN expires_at SET NOT NULL');
     await pool.query('DROP TABLE IF EXISTS google_play_rtdn_events; DROP TABLE IF EXISTS google_play_purchases; DROP TABLE IF EXISTS guardian_update_manifests; DROP TABLE IF EXISTS support_tickets; DROP TABLE IF EXISTS api_rate_limit_buckets;');
     for (const migrationPath of [
       new URL('../migrations/002_shared_rate_limit_buckets.sql', import.meta.url),
@@ -622,7 +670,8 @@ if (!databaseUrl) {
       new URL('../migrations/004_customers.sql', import.meta.url),
       new URL('../migrations/005_shared_guardian_product.sql', import.meta.url),
       new URL('../migrations/006_private_update_channels.sql', import.meta.url),
-      new URL('../migrations/007_google_play_billing.sql', import.meta.url)
+      new URL('../migrations/007_google_play_billing.sql', import.meta.url),
+      new URL('../migrations/008_perpetual_licenses.sql', import.meta.url)
     ]) {
       const sql = readFileSync(migrationPath, 'utf8');
       await pool.query(sql);
@@ -638,6 +687,10 @@ if (!databaseUrl) {
     assert.equal(tables.rows[0].play_purchases, 'google_play_purchases');
     assert.equal(tables.rows[0].play_rtdn, 'google_play_rtdn_events');
     assert.equal(tables.rows[0].shared_product, 'guardian-pro');
+    const expiryColumn = await pool.query(
+      "SELECT is_nullable FROM information_schema.columns WHERE table_schema='public' AND table_name='licenses' AND column_name='expires_at'"
+    );
+    assert.equal(expiryColumn.rows[0].is_nullable, 'YES');
   });
 
   test('Google Play verification issues one device-bound Pro entitlement and is idempotent for duplicate tokens', async () => {

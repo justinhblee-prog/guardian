@@ -68,10 +68,20 @@ jobs:
           ruby - <<'RUBY'
           require 'yaml'
           workflow = YAML.load_file('../../.github/workflows/guardian-neon-production-deploy.yml', aliases: true)
-          abort 'Neon deployment must be workflow_dispatch only.' unless workflow.fetch('on').keys == ['workflow_dispatch']
-          abort 'Neon deployment must be restricted to main.' unless workflow.dig('jobs', 'deploy', 'steps').any? { |item| item['name'] == 'Require the protected main branch' }
+          triggers = workflow.fetch('on')
+          abort 'Neon deployment must retain manual dispatch and a main-only push trigger.' unless triggers.keys.sort == ['push', 'workflow_dispatch']
+          push = triggers.fetch('push')
+          abort 'Neon deployment push trigger must be limited to main.' unless push['branches'] == ['main']
+          abort 'Neon deployment push trigger must be limited to license source and its own workflow.' unless push['paths'].sort == ['.github/workflows/guardian-neon-production-deploy.yml', 'functions/guardianapi/**', 'server/license-api/**'].sort
+          abort 'Neon deployment job must be main-only.' unless workflow.dig('jobs', 'deploy', 'if') == "github.ref == 'refs/heads/main'"
+          guard = workflow.dig('jobs', 'deploy', 'steps').find { |item| item['name'] == 'Require the protected main branch' }
+          abort 'Neon deployment must reject every non-main ref.' unless guard && guard['if'] == "github.ref != 'refs/heads/main'"
+          abort 'Neon deployment must upload the verified Function bundle for the authorized Neon connector deployment path.' unless workflow.dig('jobs', 'deploy', 'steps').any? { |item| item['name'] == 'Preserve verified production Function bundle for connector deployment' && item.dig('with', 'name') == 'guardian-neon-function-bundle' }
+          deploy_step = workflow.dig('jobs', 'deploy', 'steps').find { |item| item['name'] == 'Deploy to Neon and verify live readiness' }
+          abort 'Direct GitHub Actions deployment must run only when NEON_API_KEY is present.' unless deploy_step && deploy_step['if'] == "env.NEON_API_KEY != ''"
+          abort 'Missing Neon API credentials must produce an explicit connector-deployment notice, not a false build failure.' unless workflow.dig('jobs', 'deploy', 'steps').any? { |item| item['name'] == 'Report verified bundle awaiting authorized Neon connector deployment' && item['if'] == "env.NEON_API_KEY == ''" }
           abort 'Neon deployment must use serialized production concurrency.' unless workflow.dig('concurrency', 'cancel-in-progress') == false
-          abort 'Neon deployment must not run on a PR or push trigger.' if workflow.fetch('on').key?('pull_request') || workflow.fetch('on').key?('push')
+          abort 'Neon deployment must never run on a pull request trigger.' if triggers.key?('pull_request')
           puts 'Guarded Neon production deployment workflow YAML and trigger policy passed.'
           RUBY
       - name: Validate Docker Compose deployment configuration
@@ -93,7 +103,7 @@ jobs:
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f schema.sql
       - name: Apply additive API migrations
         run: |
-          for migration in migrations/002_shared_rate_limit_buckets.sql migrations/003_support_tickets.sql migrations/004_customers.sql migrations/005_shared_guardian_product.sql migrations/006_private_update_channels.sql; do
+          for migration in migrations/002_shared_rate_limit_buckets.sql migrations/003_support_tickets.sql migrations/004_customers.sql migrations/005_shared_guardian_product.sql migrations/006_private_update_channels.sql migrations/007_google_play_billing.sql migrations/008_perpetual_licenses.sql; do
             psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
           done
       - name: Run cryptographic, HTTP, PostgreSQL and Neon Function tests

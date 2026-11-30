@@ -13,12 +13,12 @@
 
 `.github/workflows/guardian-neon-production-deploy.yml`은 수동 실행 전용입니다. main 브랜치에서만 배포하며 다음 순서로 동작합니다.
 
-1. 격리된 PostgreSQL에 스키마와 migration 002~005를 적용합니다.
-2. 라이선스 API·암호화·Neon 어댑터 테스트를 실행합니다.
-3. Neon이 요구하는 실행 번들을 esbuild로 Node.js 24 ESM 단일 파일로 묶고, ZIP 최상위에 `index.mjs` 하나만 포함하는지 검사합니다. `pg` 등 CommonJS 의존성의 런타임 호환 배너를 적용하고, 번들 자체의 `/health` 및 fail-closed `/ready` 스모크 테스트를 통과해야 다음 단계로 진행합니다.
+1. 격리된 PostgreSQL에 신규 설치 스키마와 migration 002~008을 적용하고 전체 API/PostgreSQL 통합 테스트를 실행합니다.
+2. Neon이 요구하는 실행 번들을 esbuild로 Node.js 24 ESM 단일 파일로 묶고, ZIP 최상위에 `index.mjs` 하나만 포함하는지 검사합니다. `pg` 등 CommonJS 의존성의 런타임 호환 배너를 적용하고, 번들 자체의 `/health` 및 fail-closed `/ready` 스모크 테스트를 통과해야 다음 단계로 진행합니다.
+3. 운영 배포 직전에 Neon API에서 직접 연결 URI를 받아 기존 `guardian` 데이터베이스에 migration 002~008을 멱등 적용합니다. 기존 `licenses` 테이블이 없거나 기반 스키마가 맞지 않으면 중단하며, `expires_at`의 `is_nullable=YES`, 고객/업데이트/Google Play 테이블과 `guardian-pro` 제품을 확인합니다. 연결 문자열과 비밀값은 로그에 출력하지 않습니다.
 4. Neon API로 Function `guardianapi`를 배포합니다.
 5. Function 배포 상태가 `completed`인지 확인합니다.
-6. 실제 `/ready` 응답에서 `ok=true`를 확인해야만 성공으로 종료합니다.
+6. 실제 `/ready` 응답에서 `ok=true` 및 라이선스 signer proof를 확인해야만 성공으로 종료합니다.
 
 이 워크플로는 PR 검증이나 일반 push에서 운영 Neon에 자동 배포하지 않습니다. 배포는 의도적으로 수동 실행이며 동시 배포는 직렬화됩니다.
 
@@ -35,10 +35,11 @@ Repository → Settings → Secrets and variables → Actions에서 아래 항�
 **Repository Variables**
 - `NEON_PROJECT_ID`: 대상 Neon 프로젝트 ID
 - `NEON_BRANCH_ID`: 대상 Neon 브랜치 ID
+- `NEON_DATABASE_NAME` / `NEON_DATABASE_ROLE` (선택): 운영 DB/역할 이름. 현재 기본값은 `guardian` / `guardian`입니다.
 - `GUARDIAN_LICENSE_PUBLIC_KEY` (선택): Android Gradle 기본 공개키와 동일해야 합니다.
 - `GUARDIAN_LICENSE_API_BASE_URL` (선택): 실제 배포될 Neon Function URL과 동일해야 합니다. 미설정 시 Android Gradle 기본값을 사용합니다.
 
-비밀값은 채팅, Git, 로그, APK, 공개 필터 브랜치에 입력하지 않습니다. 이 워크플로는 누락된 값이나 잘못된 RSA 키를 감지하면 배포 전에 중단합니다. Neon API 키는 배포 요청 인증에만 사용하며 함수 환경변수로 전달하지 않습니다. Neon이 제공하는 `DATABASE_URL`은 함수 런타임에 자동 주입됩니다.
+비밀값은 채팅, Git, 로그, APK, 공개 필터 브랜치에 입력하지 않습니다. 이 워크플로는 main에서 수동 실행할 때만 동작하며, 누락된 값이나 잘못된 RSA 키, 기존 DB 기반 스키마 불일치, migration 검증 실패를 감지하면 Function 배포 전에 중단합니다. Neon API 키는 배포 요청 인증에만 사용하며 함수 환경변수로 전달하지 않습니다. Neon이 제공하는 `DATABASE_URL`은 함수 런타임에 자동 주입됩니다.
 
 Neon 프로젝트/브랜치 ID는 코드에 고정하지 않아 잘못된 프로젝트로 배포하는 것을 막고 환경별로 지정할 수 있게 했습니다. 운영 프로젝트와 브랜치를 별도로 확인한 후 등록해야 합니다.
 
@@ -78,6 +79,7 @@ Neon Free와 GitHub Actions 무료 사용 범위 내에서 시작할 수 있지�
 
 - GitHub Secret/Variable의 필수 항목이 설정되어 있음
 - 기존 라이선스 개인키와 앱 공개키의 쌍이 일치함
+- 운영 DB migration 002~008 적용 및 `licenses.expires_at`의 `is_nullable=YES` 검증
 - Neon Function의 배포 상태가 `completed`
 - `/health` 및 `/ready` 실제 HTTP 확인 성공
 - 실제 라이선스 발급, 활성화, 갱신, 비활성화 E2E

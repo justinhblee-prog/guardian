@@ -29,6 +29,16 @@ test("search and status filters compose", () => {
   assert.deepEqual(filterLicenses(licenses, "gdn", "active", now), [licenses[0]]);
 });
 
+test("perpetual licenses sort after dated expirations without being treated as expired", () => {
+  const items = [
+    { id: "perpetual", status: "active", expires_at: null },
+    { id: "later", status: "active", expires_at: "2027-01-01T00:00:00Z" },
+    { id: "earlier", status: "active", expires_at: "2026-12-01T00:00:00Z" }
+  ];
+  assert.deepEqual(sortLicenses(items, "expiry").map(item => item.id), ["earlier", "later", "perpetual"]);
+  assert.equal(effectiveLicenseStatus(items[0], now), "active");
+});
+
 test("license sorting supports expiry, device count and newest", () => {
   assert.deepEqual(sortLicenses(licenses, "expiry").map(item => item.id), ["b", "a", "c"]);
   assert.deepEqual(sortLicenses(licenses, "devices").map(item => item.id), ["a", "b", "c"]);
@@ -39,7 +49,8 @@ test("license issue form accepts only bounded integer values", () => {
   assert.deepEqual(validateIssueInput("365", "2"), { validDays: 365, maxDevices: 2, planCode: "custom" });
   assert.deepEqual(validateIssueInput("30", "2", "monthly_30d"), { validDays: 30, maxDevices: 2, planCode: "monthly_30d" });
   assert.throws(() => validateIssueInput("31", "2", "monthly_30d"), /상품과 유효 기간/);
-  assert.throws(() => validateIssueInput("30", "2", "lifetime"), /상품 유형/);
+  assert.deepEqual(validateIssueInput("0", "2", "lifetime"), { validDays: 0, maxDevices: 2, planCode: "lifetime" });
+  assert.throws(() => validateIssueInput("30", "2", "unknown"), /상품 유형/);
   for (const [days, devices] of [["0", "1"], ["36501", "1"], ["1.5", "1"], ["365", "0"], ["365", "21"], ["365", "1.5"]]) {
     assert.throws(() => validateIssueInput(days, devices), RangeError);
   }

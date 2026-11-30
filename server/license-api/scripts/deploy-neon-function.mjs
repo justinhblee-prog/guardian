@@ -1,14 +1,16 @@
-import { createPrivateKey, createPublicKey } from 'node:crypto';
+import { createPrivateKey, createPublicKey, verify as rsaVerify } from 'node:crypto';
 import { validateGooglePlayConfig } from '../src/google-play-config.mjs';
 import { readFile, stat } from 'node:fs/promises';
+import pg from 'pg';
 import { basename, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+
+const { Pool } = pg;
 
 const required = [
   'NEON_API_KEY',
   'NEON_PROJECT_ID',
-  'NEON_BRANCH_ID',
-  'GUARDIAN_ADMIN_TOKEN'
+  'NEON_BRANCH_ID'
 ];
 
 function requiredValue(name) {
@@ -21,13 +23,16 @@ function requiredValue(name) {
 
 async function validateSecrets() {
   const values = Object.fromEntries(required.map(name => [name, requiredValue(name)]));
-  if (values.GUARDIAN_ADMIN_TOKEN.length < 32) {
-    throw new Error('GUARDIAN_ADMIN_TOKEN must contain at least 32 characters.');
+  // Existing Neon Function secrets are preserved when the deployment omits
+  // the environment field. This lets CI deploy code without copying long-lived
+  // production secrets into GitHub Actions.
+  const adminToken = process.env.GUARDIAN_ADMIN_TOKEN?.trim() || '';
+  if (adminToken && adminToken.length < 32) {
+    throw new Error('GUARDIAN_ADMIN_TOKEN must contain at least 32 characters when supplied.');
   }
+  if (adminToken) values.GUARDIAN_ADMIN_TOKEN = adminToken;
 
-  // APK update publication only needs the admin token, Postgres and Neon
-  // Object Storage. License issuance is enabled only when both license
-  // secrets are provisioned together and the private key matches Android.
+  // License secrets are only replaced as a complete, matching set.
   const lookupSecret = process.env.GUARDIAN_LICENSE_LOOKUP_SECRET?.trim() || '';
   const rawPrivateKey = process.env.GUARDIAN_LICENSE_PRIVATE_KEY?.trim() || '';
   if (Boolean(lookupSecret) !== Boolean(rawPrivateKey)) {
@@ -39,7 +44,11 @@ async function validateSecrets() {
   const apiUrlMatch = /val guardianLicenseApiBaseUrl\s*=\s*[\s\S]*?\.getOrElse\("([^"]+)"\)/.exec(gradleSource);
   if (!apiUrlMatch) throw new Error('Could not read the default license API URL pinned in Android build configuration.');
   values.GUARDIAN_LICENSE_API_BASE_URL = (process.env.GUARDIAN_LICENSE_API_BASE_URL || apiUrlMatch[1]).trim().replace(/\/+$/, '');
+  values.NEON_DATABASE_NAME = process.env.NEON_DATABASE_NAME?.trim() || 'guardian';
+  values.NEON_DATABASE_ROLE = process.env.NEON_DATABASE_ROLE?.trim() || 'guardian';
 
+  const expectedPublicKey = (process.env.GUARDIAN_LICENSE_PUBLIC_KEY || '').trim();
+  if (expectedPublicKey) values.GUARDIAN_LICENSE_PUBLIC_KEY = expectedPublicKey;
   if (lookupSecret && rawPrivateKey) {
     if (lookupSecret.length < 32) {
       throw new Error('GUARDIAN_LICENSE_LOOKUP_SECRET must contain at least 32 characters.');
@@ -56,7 +65,6 @@ async function validateSecrets() {
     // verification on already-installed clients.
     // Never fall back to an unrelated key embedded in Gradle. The same explicit
     // repository variable is supplied to the Android build and the Neon deployment.
-    const expectedPublicKey = (process.env.GUARDIAN_LICENSE_PUBLIC_KEY || '').trim();
     if (!expectedPublicKey) {
       throw new Error('GUARDIAN_LICENSE_PUBLIC_KEY is required when license signing is enabled.');
     }
@@ -113,6 +121,87 @@ async function neonRequest(url, apiKey, init = {}) {
   return response.json();
 }
 
+async function applyProductionMigrations(values) {
+  const query = new URLSearchParams({
+    branch_id: values.NEON_BRANCH_ID,
+    database_name: values.NEON_DATABASE_NAME,
+    role_name: values.NEON_DATABASE_ROLE,
+    pooled: 'false'
+  });
+  const connectionInfo = await neonRequest(
+    `https://console.neon.tech/api/v2/projects/${encodeURIComponent(values.NEON_PROJECT_ID)}/connection_uri?${query}`,
+    values.NEON_API_KEY
+  );
+  const connectionString = connectionInfo?.uri;
+  if (typeof connectionString !== 'string' || !/^postgres(?:ql)?:\/\//.test(connectionString) || /-pooler\./i.test(new URL(connectionString).hostname)) {
+    throw new Error('Neon did not return a valid direct PostgreSQL connection URI.');
+  }
+
+  const pool = new Pool({
+    connectionString,
+    max: 1,
+    connectionTimeoutMillis: 10_000,
+    idleTimeoutMillis: 10_000,
+    statement_timeout: 30_000,
+    query_timeout: 35_000
+  });
+  try {
+    const baseSchema = await pool.query(`
+      SELECT
+        to_regclass('public.licenses') AS licenses,
+        to_regclass('public.products') AS products,
+        (SELECT is_nullable FROM information_schema.columns
+         WHERE table_schema='public' AND table_name='licenses' AND column_name='expires_at') AS expiry_nullable
+    `);
+    const before = baseSchema.rows[0];
+    if (!before?.licenses || !before?.products || !before?.expiry_nullable) {
+      throw new Error('Existing Guardian license base schema is incomplete; refusing automatic migration.');
+    }
+
+    const migrations = [
+      '002_shared_rate_limit_buckets.sql',
+      '003_support_tickets.sql',
+      '004_customers.sql',
+      '005_shared_guardian_product.sql',
+      '006_private_update_channels.sql',
+      '007_google_play_billing.sql',
+      '008_perpetual_licenses.sql'
+    ];
+    for (const filename of migrations) {
+      const sql = await readFile(new URL(`../migrations/${filename}`, import.meta.url), 'utf8');
+      await pool.query(sql);
+      console.log(`Applied idempotent Neon migration ${filename}.`);
+    }
+
+    const verification = await pool.query(`
+      SELECT
+        (SELECT is_nullable FROM information_schema.columns
+         WHERE table_schema='public' AND table_name='licenses' AND column_name='expires_at') AS expiry_nullable,
+        to_regclass('public.api_rate_limit_buckets') AS rate_limits,
+        to_regclass('public.support_tickets') AS support_tickets,
+        to_regclass('public.customers') AS customers,
+        to_regclass('public.guardian_update_manifests') AS update_manifests,
+        to_regclass('public.google_play_purchases') AS play_purchases,
+        to_regclass('public.google_play_rtdn_events') AS play_rtdn,
+        (SELECT code FROM products WHERE code='guardian-pro' AND active=true LIMIT 1) AS shared_product
+    `);
+    const row = verification.rows[0];
+    if (row.expiry_nullable !== 'YES' ||
+        row.rate_limits !== 'api_rate_limit_buckets' ||
+        row.support_tickets !== 'support_tickets' ||
+        row.customers !== 'customers' ||
+        row.update_manifests !== 'guardian_update_manifests' ||
+        row.play_purchases !== 'google_play_purchases' ||
+        row.play_rtdn !== 'google_play_rtdn_events' ||
+        row.shared_product !== 'guardian-pro') {
+      throw new Error('Neon production schema verification failed after migrations.');
+    }
+    console.log('Neon production schema verified, including perpetual-license expiry support.');
+  } finally {
+    await pool.end();
+  }
+}
+
 async function main() {
   const values = await validateSecrets();
   const zipPath = resolve(process.argv[2] || '');
@@ -121,32 +210,45 @@ async function main() {
   if (!zipInfo.isFile() || zipInfo.size < 100) throw new Error('Function bundle ZIP is missing or unexpectedly small.');
   const zipBytes = await readFile(zipPath);
 
+  // Only migrate after deployment secrets and the release bundle pass preflight.
+  // Migrations are idempotent and additive; a schema mismatch stops Function deployment.
+  await applyProductionMigrations(values);
+
   const base = `https://console.neon.tech/api/v2/projects/${encodeURIComponent(values.NEON_PROJECT_ID)}/branches/${encodeURIComponent(values.NEON_BRANCH_ID)}/functions/guardianapi`;
-  const environment = {
-    GUARDIAN_ADMIN_TOKEN: values.GUARDIAN_ADMIN_TOKEN,
-    PG_POOL_MAX: '5',
-    GUARDIAN_RATE_LIMIT_WINDOW_MS: '60000',
-    GUARDIAN_RATE_LIMIT_MAX: '30',
-    GOOGLE_PLAY_PACKAGE_NAME: values.GOOGLE_PLAY_PACKAGE_NAME || 'com.guardian.adblock'
-  };
-  if (values.GUARDIAN_LICENSE_LOOKUP_SECRET && values.GUARDIAN_LICENSE_PRIVATE_KEY) {
-    environment.GUARDIAN_LICENSE_LOOKUP_SECRET = values.GUARDIAN_LICENSE_LOOKUP_SECRET;
-    environment.GUARDIAN_LICENSE_PRIVATE_KEY = values.GUARDIAN_LICENSE_PRIVATE_KEY;
-    environment.GUARDIAN_LICENSE_PUBLIC_KEY = values.GUARDIAN_LICENSE_PUBLIC_KEY;
-  }
-  for (const name of [
-    'GOOGLE_PLAY_PRODUCT_IDS',
-    'GOOGLE_PLAY_SERVICE_ACCOUNT_JSON',
-    'GOOGLE_PLAY_RTDN_AUDIENCE',
-    'GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT_EMAIL'
-  ]) {
-    if (values[name]) environment[name] = values[name];
+  const environment = {};
+  const hasCompleteManagedSecrets = Boolean(
+    values.GUARDIAN_ADMIN_TOKEN &&
+    values.GUARDIAN_LICENSE_LOOKUP_SECRET &&
+    values.GUARDIAN_LICENSE_PRIVATE_KEY &&
+    values.GUARDIAN_LICENSE_PUBLIC_KEY
+  );
+  if (hasCompleteManagedSecrets) {
+    Object.assign(environment, {
+      GUARDIAN_ADMIN_TOKEN: values.GUARDIAN_ADMIN_TOKEN,
+      GUARDIAN_LICENSE_LOOKUP_SECRET: values.GUARDIAN_LICENSE_LOOKUP_SECRET,
+      GUARDIAN_LICENSE_PRIVATE_KEY: values.GUARDIAN_LICENSE_PRIVATE_KEY,
+      GUARDIAN_LICENSE_PUBLIC_KEY: values.GUARDIAN_LICENSE_PUBLIC_KEY,
+      PG_POOL_MAX: '5',
+      GUARDIAN_RATE_LIMIT_WINDOW_MS: '60000',
+      GUARDIAN_RATE_LIMIT_MAX: '30',
+      GOOGLE_PLAY_PACKAGE_NAME: values.GOOGLE_PLAY_PACKAGE_NAME || 'com.guardian.adblock'
+    });
+    for (const name of [
+      'GOOGLE_PLAY_PRODUCT_IDS',
+      'GOOGLE_PLAY_SERVICE_ACCOUNT_JSON',
+      'GOOGLE_PLAY_RTDN_AUDIENCE',
+      'GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT_EMAIL'
+    ]) {
+      if (values[name]) environment[name] = values[name];
+    }
   }
 
   const form = new FormData();
   form.append('zip', new Blob([zipBytes], { type: 'application/zip' }), basename(zipPath));
   form.append('runtime', 'nodejs24');
-  form.append('environment', JSON.stringify(environment));
+  // Omit environment entirely unless a complete secret set was supplied.
+  // Neon then preserves the current production function environment verbatim.
+  if (Object.keys(environment).length) form.append('environment', JSON.stringify(environment));
   const requested = await neonRequest(`${base}/deployments`, values.NEON_API_KEY, {
     method: 'POST',
     body: form
@@ -186,7 +288,7 @@ async function main() {
   }
 
   const functionOrigin = invocationUrl.endsWith('/') ? invocationUrl : `${invocationUrl}/`;
-  const readinessPaths = values.GUARDIAN_LICENSE_PRIVATE_KEY
+  const readinessPaths = values.GUARDIAN_LICENSE_PUBLIC_KEY
     ? ['health', 'ready/updates', 'ready']
     : ['health', 'ready/updates'];
   if (values.GOOGLE_PLAY_PRODUCT_IDS) readinessPaths.push('ready/google-play-billing');
@@ -204,6 +306,34 @@ async function main() {
           } else {
             const payload = await response.json();
             verified = payload?.ok === true;
+            if (verified && path === 'ready' && values.GUARDIAN_LICENSE_PUBLIC_KEY) {
+              const proof = payload.signerProof;
+              const lines = typeof proof?.payload === 'string' ? proof.payload.split('\n') : [];
+              const issuedAt = Number(lines[1]?.startsWith('issuedAt=') ? lines[1].slice(9) : NaN);
+              const nonce = lines[2]?.startsWith('nonce=') ? lines[2].slice(6) : '';
+              const nowSeconds = Math.floor(Date.now() / 1000);
+              const proofShapeValid = lines.length === 3 &&
+                lines[0] === 'guardian-license-signer-proof-v1' &&
+                Number.isSafeInteger(issuedAt) && issuedAt > 0 &&
+                Math.abs(nowSeconds - issuedAt) <= 300 &&
+                /^[A-Za-z0-9_-]{43}$/.test(nonce) &&
+                typeof proof.signature === 'string';
+              if (!proofShapeValid) {
+                verified = false;
+              } else {
+                const verifierKey = createPublicKey({
+                  key: Buffer.from(values.GUARDIAN_LICENSE_PUBLIC_KEY, 'base64'),
+                  format: 'der',
+                  type: 'spki'
+                });
+                verified = rsaVerify(
+                  'RSA-SHA256',
+                  Buffer.from(proof.payload, 'utf8'),
+                  verifierKey,
+                  Buffer.from(proof.signature, 'base64')
+                );
+              }
+            }
           }
           if (verified) break;
         }
@@ -217,9 +347,9 @@ async function main() {
     }
   }
 
-  console.log(values.GUARDIAN_LICENSE_PRIVATE_KEY
-    ? 'Guardian License API and private updater deployment passed /health, /ready/updates and /ready.'
-    : 'Guardian private updater deployment passed /health and /ready/updates. License issuance remains disabled until signer secrets are provisioned.');
+  console.log(values.GUARDIAN_LICENSE_PUBLIC_KEY
+    ? 'Guardian License API deployment passed /health, /ready/updates and live RSA-SHA256 signer proof verification.'
+    : 'Guardian API deployment passed /health and /ready/updates; live license signer proof was not checked because the public key is unavailable.');
   if (values.GOOGLE_PLAY_PRODUCT_IDS) console.log('Google Play Publisher API and RTDN configuration passed /ready/google-play-billing.');
   console.log(`Invocation URL: ${invocationUrl}`);
 }

@@ -12,61 +12,61 @@ import java.net.URL
 import java.security.KeyStore
 import java.security.MessageDigest
 import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 internal object GuardianUpdateAdminCredential {
-    private const val PREFS = "guardian_update_admin_credential_v1"
-    private const val KEY_ALIAS = "guardian_update_admin_aes_v1"
+    private const val LEGACY_PREFS = "guardian_update_admin_credential_v1"
+    private const val LEGACY_KEY_ALIAS = "guardian_update_admin_aes_v1"
     private const val CIPHER = "AES/GCM/NoPadding"
 
+    /** The license admin and private updater share the same server bearer credential. */
     fun save(context: Context, token: String) {
         require(token.length in 32..512 && token.none { it.isWhitespace() }) {
             "관리자 인증 토큰 형식이 올바르지 않습니다."
         }
-        val cipher = Cipher.getInstance(CIPHER)
-        cipher.init(Cipher.ENCRYPT_MODE, secretKey())
-        val encrypted = cipher.doFinal(token.toByteArray(Charsets.UTF_8))
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString("iv", Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
-            .putString("value", Base64.encodeToString(encrypted, Base64.NO_WRAP))
-            .apply()
+        GuardianAdminSessionStore.save(context, token)
     }
 
-    fun load(context: Context): String? = runCatching {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val iv = Base64.decode(prefs.getString("iv", null) ?: return null, Base64.NO_WRAP)
-        val encrypted = Base64.decode(prefs.getString("value", null) ?: return null, Base64.NO_WRAP)
-        val cipher = Cipher.getInstance(CIPHER)
-        cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, iv))
-        String(cipher.doFinal(encrypted), Charsets.UTF_8)
-    }.getOrNull()
+    fun load(context: Context): String? {
+        GuardianAdminSessionStore.read(context)?.let {
+            clearLegacy(context)
+            return it
+        }
+        val legacy = loadLegacy(context) ?: return null
+        return runCatching {
+            GuardianAdminSessionStore.save(context, legacy)
+            legacy
+        }.getOrDefault(legacy)
+    }
 
     fun clear(context: Context) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+        GuardianAdminSessionStore.clearAll(context)
+    }
+
+    internal fun clearLegacy(context: Context) {
+        context.getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE).edit().clear().commit()
         runCatching {
             val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-            if (store.containsAlias(KEY_ALIAS)) store.deleteEntry(KEY_ALIAS)
+            if (store.containsAlias(LEGACY_KEY_ALIAS)) store.deleteEntry(LEGACY_KEY_ALIAS)
         }
     }
 
-    private fun secretKey(): SecretKey {
+    private fun loadLegacy(context: Context): String? = runCatching {
+        val prefs = context.getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE)
+        val iv = Base64.decode(prefs.getString("iv", null) ?: return null, Base64.NO_WRAP)
+        val encrypted = Base64.decode(prefs.getString("value", null) ?: return null, Base64.NO_WRAP)
+        val cipher = Cipher.getInstance(CIPHER)
+        cipher.init(Cipher.DECRYPT_MODE, legacySecretKey(), GCMParameterSpec(128, iv))
+        String(cipher.doFinal(encrypted), Charsets.UTF_8).takeIf {
+            it.length in 32..512 && it.none(Char::isWhitespace)
+        }
+    }.getOrNull()
+
+    private fun legacySecretKey(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
-        val generator = KeyGenerator.getInstance("AES", "AndroidKeyStore")
-        generator.init(
-            android.security.keystore.KeyGenParameterSpec.Builder(
-                KEY_ALIAS,
-                android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or
-                    android.security.keystore.KeyProperties.PURPOSE_DECRYPT
-            )
-                .setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setRandomizedEncryptionRequired(true)
-                .build()
-        )
-        return generator.generateKey()
+        (store.getKey(LEGACY_KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        error("기존 관리자 인증 키를 복구할 수 없습니다.")
     }
 }
 
