@@ -1959,7 +1959,7 @@ class MainActivity : Activity() {
         val detailScroll = ScrollView(this).apply {
             isFillViewport = true
             clipToPadding = false
-            addView(content, ScrollView.LayoutParams(-1, -2))
+            addView(content, FrameLayout.LayoutParams(-1, -2))
         }
         workspace.addView(detailScroll, LinearLayout.LayoutParams(0, -1, 1f).apply {
             leftMargin = dp(8)
