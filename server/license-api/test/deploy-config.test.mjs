@@ -24,6 +24,12 @@ test('Neon deployment guard reads the explicit Android-pinned license key and AP
 
   const deployScript = await readFile(new URL('../scripts/deploy-neon-function.mjs', import.meta.url), 'utf8');
   assert.match(deployScript, /process\.env\.GUARDIAN_LICENSE_PUBLIC_KEY \|\| ''/);
+  assert.match(deployScript, /'NEON_API_KEY',[\s\S]*'NEON_PROJECT_ID',[\s\S]*'NEON_BRANCH_ID'/);
+  assert.doesNotMatch(deployScript.slice(deployScript.indexOf('const required = ['), deployScript.indexOf('];', deployScript.indexOf('const required = ['))), /GUARDIAN_ADMIN_TOKEN/);
+  assert.match(deployScript, /const adminToken = process\.env\.GUARDIAN_ADMIN_TOKEN/);
+  assert.match(deployScript, /hasCompleteManagedSecrets/);
+  assert.match(deployScript, /if \(Object\.keys\(environment\)\.length\) form\.append\('environment'/);
+  assert.match(deployScript, /const readinessPaths = values\.GUARDIAN_LICENSE_PUBLIC_KEY/);
   assert.match(deployScript, /GUARDIAN_LICENSE_PUBLIC_KEY is required when license signing is enabled/);
   assert.match(deployScript, /derivedPublicKey !== expectedPublicKey/);
   assert.match(deployScript, /environment\.GUARDIAN_LICENSE_PUBLIC_KEY = values\.GUARDIAN_LICENSE_PUBLIC_KEY/);
@@ -43,8 +49,12 @@ test('Neon deployment guard reads the explicit Android-pinned license key and AP
   assert.match(deployScript, /validateGooglePlayConfig/);
   assert.ok(deployScript.includes('ready/google-play-billing'));
   assert.match(deployScript, /GOOGLE_PLAY_SERVICE_ACCOUNT_JSON/);
-  assert.ok(deployWorkflow.includes('GOOGLE_PLAY_PRODUCT_IDS: ${{ vars.GOOGLE_PLAY_PRODUCT_IDS }}'));
-  assert.ok(deployWorkflow.includes('GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON }}'));
+  assert.ok(deployWorkflow.includes('NEON_PROJECT_ID: wispy-surf-33052072'));
+  assert.ok(deployWorkflow.includes('NEON_BRANCH_ID: br-shiny-mountain-bi4ia7g2'));
+  assert.ok(deployWorkflow.includes('NEON_DATABASE_NAME: guardian'));
+  assert.ok(deployWorkflow.includes('NEON_DATABASE_ROLE: guardian'));
+  assert.ok(deployWorkflow.includes('GUARDIAN_LICENSE_PUBLIC_KEY: ${{ vars.GUARDIAN_LICENSE_PUBLIC_KEY }}'));
+  assert.doesNotMatch(deployWorkflow, /secrets\.(?:GUARDIAN_ADMIN_TOKEN|GUARDIAN_LICENSE_LOOKUP_SECRET|GUARDIAN_LICENSE_PRIVATE_KEY)/);
   assert.match(deployScript, /async function applyProductionMigrations\(values\)/);
   assert.match(deployScript, /connection_uri\?/);
   assert.match(deployScript, /pooled: 'false'/);
