@@ -131,6 +131,13 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("APK SHA-256", report)
         self.assertIn("에뮬레이터 앱 실행 및 VPN/DNS E2E", report)
 
+    def test_public_release_uses_canonical_apk_asset_name_for_in_app_updater(self):
+        publish = job_block("publish-public-development-release")
+        self.assertIn('cp "$APK" release/guardian-android-dev.apk', publish)
+        self.assertIn('gh release upload "$TAG" release/guardian-android-dev.apk "$MANIFEST"', publish)
+        self.assertIn("grep -Fx 'guardian-android-dev.apk'", publish)
+        self.assertIn("grep -Fx 'guardian-android-dev.json'", publish)
+
     def test_android_emulator_runtime_does_not_block_private_or_public_update_publication(self):
         build = job_block("build-apk")
         runtime = job_block("verify-android-runtime")
