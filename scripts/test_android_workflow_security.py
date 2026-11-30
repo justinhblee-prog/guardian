@@ -409,7 +409,7 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         runtime = job_block("verify-android-runtime")
         self.assertIn("runtime_required: ${{ steps.runtime_scope.outputs.required }}", build)
         scope_start = build.index("- name: Detect whether this change requires VPN/DNS emulator regression")
-        scope_end = build.index("if [[ -n \\"$BASE_SHA\\"", scope_start)
+        scope_end = build.index('if [[ -n "$BASE_SHA"', scope_start)
         scope = build[scope_start:scope_end]
         self.assertIn("GuardianVpnService.kt", scope)
         self.assertIn("Filter*.kt", scope)
