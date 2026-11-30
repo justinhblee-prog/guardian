@@ -665,8 +665,12 @@ jobs:
 
   verify-android-runtime:
     name: Verify Android app launch, VPN and DNS runtime independently
-    needs: build-apk
-    if: needs.build-apk.result == 'success'
+    needs: [build-apk, publish-public-development-release]
+    if: >-
+      always() &&
+      needs.build-apk.result == 'success' &&
+      (needs.publish-public-development-release.result == 'success' ||
+       needs.publish-public-development-release.result == 'skipped')
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     permissions:
@@ -848,6 +852,8 @@ jobs:
 
       - name: Install and launch APK on Android emulator
         id: android_emulator
+        env:
+          GUARDIAN_EXPECT_PUBLIC_DEV_UPDATE: ${{ needs.publish-public-development-release.result == 'success' && 'true' || 'false' }}
         # Keep the APK artifact even if emulator infrastructure or VPN E2E fails.
         continue-on-error: true
         # Bound a wedged ADB/emulator boot so the job reaches its diagnostic
