@@ -61,6 +61,7 @@ jobs:
       signer_ready: ${{ steps.live_signer.outputs.ready }}
       private_version_ready: ${{ steps.dev_version.outputs.private_version_ready }}
       public_release_ready: ${{ steps.public_release_ready.outputs.ready }}
+      runtime_required: ${{ steps.runtime_scope.outputs.required }}
     permissions:
       actions: read
       contents: read
@@ -78,6 +79,40 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Detect whether this change requires VPN/DNS emulator regression
+        id: runtime_scope
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
+            changed="$(git ls-files)"
+          else
+            changed="$(git diff --name-only "$BASE_SHA" "$GITHUB_SHA")"
+          fi
+          required=false
+          while IFS= read -r path; do
+            case "$path" in
+              android/app/src/main/java/com/guardian/adblock/GuardianVpnService.kt|\
+              android/app/src/main/java/com/guardian/adblock/FilterListManager.kt|\
+              android/app/src/main/java/com/guardian/adblock/DomainFilter.kt|\
+              android/app/src/main/java/com/guardian/adblock/FilterManifestVerifier.kt|\
+              android/app/src/main/java/com/guardian/adblock/SignedManifestHttpClient.kt|\
+              android/app/src/main/java/com/guardian/adblock/FilterCacheStore.kt|\
+              android/app/src/main/java/com/guardian/adblock/FilterStartupPolicy.kt|\
+              android/app/src/main/java/com/guardian/adblock/FilterUpdateScheduler.kt|\
+              android/app/src/main/assets/*|shared/*|\
+              android/app/src/main/AndroidManifest.xml|android/app/build.gradle.kts|\
+              android/core-checks/*|scripts/verify_android_emulator.sh|\
+              scripts/verify_android_vpn_emulator.sh|scripts/verify_android_responsive_emulator.sh)
+                required=true
+                ;;
+            esac
+          done <<< "$changed"
+          echo "required=$required" >> "$GITHUB_OUTPUT"
+          echo "Runtime emulator regression required: $required"
+          printf '%s\\n' "$changed"
 
       - name: Resolve the next private update channel version
         id: dev_version
@@ -735,6 +770,7 @@ jobs:
     if: >-
       always() &&
       needs.build-apk.result == 'success' &&
+      needs.build-apk.outputs.runtime_required == 'true' &&
       (needs.publish-public-development-release.result == 'success' ||
        needs.publish-public-development-release.result == 'skipped')
     runs-on: ubuntu-24.04
