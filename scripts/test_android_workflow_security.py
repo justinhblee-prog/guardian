@@ -290,6 +290,16 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
 
 
 
+    def test_emulator_dismisses_current_and_legacy_dev_update_prompts(self):
+        vpn_script = (ROOT / "scripts/verify_android_vpn_emulator.sh").read_text(encoding="utf-8")
+        start = vpn_script.index("dismiss_dev_update_prompt() {")
+        end = vpn_script.index("\n}\n", start)
+        helper = vpn_script[start:end]
+        self.assertIn('Guardian 개발 업데이트|새 버전', helper)
+        self.assertIn('resource-id="android:id/button2"', helper)
+        self.assertIn('text="나중에"', helper)
+        self.assertIn('tap_text "나중에"', helper)
+
     def test_emulator_accepts_first_run_installed_app_inventory_disclosure(self):
         vpn_script = (ROOT / "scripts/verify_android_vpn_emulator.sh").read_text(encoding="utf-8")
         consent_start = vpn_script.index("accept_installed_app_inventory_disclosure()")
