@@ -29,6 +29,16 @@ test("search and status filters compose", () => {
   assert.deepEqual(filterLicenses(licenses, "gdn", "active", now), [licenses[0]]);
 });
 
+test("perpetual licenses sort after dated expirations without being treated as expired", () => {
+  const items = [
+    { id: "perpetual", status: "active", expires_at: null },
+    { id: "later", status: "active", expires_at: "2027-01-01T00:00:00Z" },
+    { id: "earlier", status: "active", expires_at: "2026-12-01T00:00:00Z" }
+  ];
+  assert.deepEqual(sortLicenses(items, "expiry").map(item => item.id), ["earlier", "later", "perpetual"]);
+  assert.equal(effectiveLicenseStatus(items[0], now), "active");
+});
+
 test("license sorting supports expiry, device count and newest", () => {
   assert.deepEqual(sortLicenses(licenses, "expiry").map(item => item.id), ["b", "a", "c"]);
   assert.deepEqual(sortLicenses(licenses, "devices").map(item => item.id), ["a", "b", "c"]);
