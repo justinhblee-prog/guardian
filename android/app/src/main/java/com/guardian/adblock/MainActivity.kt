@@ -1843,6 +1843,7 @@ class MainActivity : Activity() {
             if (proActive) accent else muted
         ))
 
+        body.addView(text("기기 서명 토큰은 24시간 유효하며 앱이 네트워크 연결 시 12시간 주기로 갱신을 시도합니다. 실제 라이선스 만료·영구 여부는 서버에서 관리됩니다.", 11f, muted, false).withTop(8))
         body.addView(text("PRO 기능 미리보기", 18f, white, true).withTop(24))
         body.addView(text(
             if (developmentPreview) "개발 미리보기 모드 · 라이선스 권한을 부여하지 않으며, 실제 엔진 연결 상태를 각 항목에 표시합니다."
@@ -1886,6 +1887,77 @@ class MainActivity : Activity() {
                 addView(text(description, 11f, muted, false).withTop(5))
                 addView(text(status, 10f, Color.rgb(238, 176, 82), true).withTop(8))
             }.withTop(8))
+        }
+
+        // Manual protection presets remain available in development preview and
+        // for active PRO entitlements. Every preset keeps the security and Android
+        // app-ad lists enabled while changing only the primary community list.
+        if (proActive || developmentPreview) {
+            val filterPrefs = getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE)
+            val activeProfile = PremiumSecurityProfile.fromFilterProfileKey(
+                filterPrefs.getString(FilterListManager.KEY_FILTER_PROFILE, "adguard")
+            )
+            body.addView(text("보안 프로필", 18f, white, true).withTop(22))
+            body.addView(text(
+                "균형·강화·가벼운 보호 중 하나를 직접 선택합니다. 악성코드·피싱 및 Android 앱 광고 SDK 보호는 계속 유지됩니다.",
+                11f, muted, false
+            ).withTop(5))
+            val profileRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.TOP
+                weightSum = PremiumSecurityProfile.entries.size.toFloat()
+            }
+            PremiumSecurityProfile.entries.forEachIndexed { index, profile ->
+                val profileCard = card(panel, 13).apply {
+                    setPadding(dp(9), dp(12), dp(9), dp(11))
+                    addView(text(profile.title, 13f, white, true))
+                    addView(text(profile.description, 10f, muted, false).withTop(6))
+                    addView(text(
+                        if (activeProfile == profile) "적용 중" else "선택 가능",
+                        9f, if (activeProfile == profile) accent else muted, true
+                    ).withTop(8))
+                    addView(Button(this@MainActivity).apply {
+                        text = if (activeProfile == profile) "선택됨" else "선택"
+                        contentDescription = if (activeProfile == profile) {
+                            "현재 보안 프로필 ${profile.title}"
+                        } else {
+                            "보안 프로필 ${profile.title} 선택"
+                        }
+                        isAllCaps = false
+                        textSize = 11f
+                        isEnabled = activeProfile != profile
+                        setTextColor(if (isEnabled) bg else muted)
+                        background = shape(if (isEnabled) accent else panel2, 10)
+                        setOnClickListener {
+                            val saved = filterPrefs.edit()
+                                .putString(FilterListManager.KEY_FILTER_PROFILE, profile.filterProfileKey)
+                                .putBoolean(FilterListManager.KEY_SECURITY_ENABLED, true)
+                                .putBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, true)
+                                .commit()
+                            if (!saved) {
+                                Toast.makeText(this@MainActivity, "보안 프로필을 저장하지 못했습니다.", Toast.LENGTH_LONG).show()
+                                return@setOnClickListener
+                            }
+                            val cachesReady = FilterListManager.hasCachedList(this@MainActivity) &&
+                                FilterListManager.hasCachedSecurityList(this@MainActivity) &&
+                                FilterListManager.hasCachedAndroidAdsList(this@MainActivity)
+                            if (!cachesReady) {
+                                startFilterUpdate()
+                                Toast.makeText(this@MainActivity, "${profile.title}을 선택했습니다. 필요한 필터를 다운로드합니다.", Toast.LENGTH_LONG).show()
+                            } else {
+                                reloadProtectionRulesIfActive(filterPrefs)
+                                Toast.makeText(this@MainActivity, "${profile.title}을 적용했습니다.", Toast.LENGTH_SHORT).show()
+                            }
+                            showTab("settings")
+                        }
+                    }, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(9) })
+                }
+                val params = LinearLayout.LayoutParams(0, -2, 1f).apply {
+                    if (index > 0) leftMargin = dp(6)
+                }
+                profileRow.addView(profileCard, params)
+            }
+            body.addView(profileRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(9) })
         }
 
         // Production access is granted only by a currently verified signed
@@ -2228,7 +2300,7 @@ class MainActivity : Activity() {
     private fun buildAdmin(body: LinearLayout) {
         body.addView(text("관리자 인증", 25f, white, true))
         body.addView(text(
-            "관리자 API 비밀키는 앱에서 만들 수 없습니다. 서버 운영자가 안전한 경로로 전달한 GUARDIAN_ADMIN_TOKEN을 입력하세요. 이 토큰은 라이선스 발급·정지와 비공개 Beta/Dev 업데이트 채널에서 공통으로 사용합니다. 어느 화면에서 한 번 인증하면 Android Keystore로 암호화해 이 기기에 저장되어 다른 관리자 기능에서도 재사용됩니다. 고객용 라이선스 키와는 다릅니다.",
+            "공통 관리자 API 토큰은 서버 운영자가 안전한 경로로 전달합니다. 라이선스 관리자와 비공개 Beta/Dev 업데이트 채널에서 함께 사용하며, 한 번 인증하면 Android Keystore로 암호화해 이 기기에 저장됩니다. 고객용 PRO 라이선스 키와는 별개입니다.",
             12f, muted, false
         ).withTop(6))
 
@@ -3079,7 +3151,8 @@ class MainActivity : Activity() {
             "Samsung Wallet에서 VPN 경고가 나와요",
             "필터 업데이트는 어떻게 하나요?",
             "Pro 라이선스는 어떻게 활성화하나요?",
-            "기기 변경 또는 라이선스 만료"
+            "기기 변경 또는 라이선스 만료",
+            "지문 센서가 없거나 Samsung 휴대폰이 아니어도 되나요?"
         )
         val answers = arrayOf(
             "Guardian은 DNS 기반 광고·추적 도메인을 차단합니다. 앱 내부 광고, 자체 DNS 암호화(DoH/DoT), 이미 내려받은 콘텐츠 광고는 차단되지 않을 수 있습니다. 먼저 홈에서 보호 상태가 '보호 중'인지 확인하고, 필터링에서 선택한 목록의 다운로드 완료 여부와 마지막 업데이트 시각을 확인하세요. 특정 도메인이 계속 표시되면 사용자 차단 규칙에 도메인을 추가한 뒤 보호 규칙을 다시 적용하세요.",
@@ -3088,7 +3161,8 @@ class MainActivity : Activity() {
             "앱별 트래픽 제외와 기기 전체 VPN 연결 해제는 다릅니다. 금융 앱이 VPN 연결 자체를 감지하면 호환성 설정의 자동 일시중지를 사용할 수 있습니다. 이 기능이 동작하는 동안에는 다른 앱도 DNS 보호를 받지 못합니다.",
             "설정의 필터링에서 필터 업데이트를 실행할 수 있습니다. 자동 업데이트를 켜면 선택한 주기에 따라 네트워크 연결 시 갱신합니다. 업데이트 실패 시에는 마지막으로 정상 적용된 캐시가 유지됩니다.",
             "설정의 '라이선스 및 프리미엄'에서 발급받은 라이선스 키를 입력하고 활성화하세요. 활성화와 기기 등록에는 운영 라이선스 서버 연결이 필요합니다.",
-            "라이선스 관리자에게 기존 기기 등록 해제 또는 키 상태 확인을 요청하세요. 만료·정지된 키는 서버 정책에 따라 갱신 또는 재발급이 필요할 수 있습니다."
+            "라이선스 관리자에게 기존 기기 등록 해제 또는 키 상태 확인을 요청하세요. 만료·정지된 키는 서버 정책에 따라 갱신 또는 재발급이 필요할 수 있습니다.",
+            "네. Guardian은 Samsung 전용 지문 API를 사용하지 않습니다. 관리자 인증은 Android Keystore AES-GCM 암호화로 저장되며 생체인증이나 지문 센서가 필요하지 않습니다. Google Play 구독은 Google Play 서비스가 제공되는 기기에서 사용할 수 있고, 일반 라이선스 키 활성화는 지원되는 Android 기기에서 사용할 수 있습니다."
         )
 
         val scroll = ScrollView(this).apply {
