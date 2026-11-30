@@ -1885,7 +1885,7 @@ class MainActivity : Activity() {
         val sections = listOf(
             Triple("general", "⚙", "일반"),
             Triple("filtering", "⛨", "필터링"),
-            Triple("premium", "◇", "라이선스 및\n프리미엄"),
+            Triple("premium", "◇", "라이선스 및 프리미엄"),
             Triple("support", "?", "고객 지원"),
             Triple("info", "ⓘ", "정보")
         )
@@ -1916,7 +1916,7 @@ class MainActivity : Activity() {
                 minimumHeight = dp(64)
                 addView(text(glyph, 20f, if (active) accent else white, true).apply {
                     gravity = Gravity.CENTER
-                    contentDescription = label.replace("\\n", " ")
+                    contentDescription = label
                 })
                 addView(text(label, 9f, if (active) accent else muted, active).apply {
                     gravity = Gravity.CENTER
