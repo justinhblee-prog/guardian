@@ -125,7 +125,9 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn('echo "ready=true" >> "$GITHUB_OUTPUT"', signer_check)
         publish = job_block("publish-development-release")
         self.assertIn("needs.build-apk.outputs.update_api_ready == 'true'", publish)
-        self.assertIn("needs.build-apk.outputs.signer_ready == 'true'", publish)
+        self.assertIn("needs.build-apk.outputs.private_version_ready == 'true'", publish)
+        self.assertNotIn("needs.build-apk.outputs.signer_ready", publish)
+        self.assertIn("signer_ready: ${{ steps.live_signer.outputs.ready }}", build)
         runtime = job_block("verify-android-runtime")
         report_start = runtime.index("- name: Write final runtime verification result")
         report = runtime[report_start:runtime.index("- name: Upload final verification report", report_start)]
@@ -181,7 +183,8 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("Install and launch APK on Android emulator", runtime)
         self.assertIn("needs: build-apk", private_publish)
         self.assertIn("needs: build-apk", public_publish)
-        self.assertIn("needs.build-apk.outputs.signer_ready == 'true'", public_publish)
+        self.assertNotIn("needs.build-apk.outputs.signer_ready", public_publish)
+        self.assertIn("needs.build-apk.outputs.public_release_ready == 'true'", public_publish)
         self.assertNotIn("needs: verify-android-runtime", private_publish + public_publish)
 
 
