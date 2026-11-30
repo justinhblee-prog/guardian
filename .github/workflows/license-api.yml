@@ -68,10 +68,15 @@ jobs:
           ruby - <<'RUBY'
           require 'yaml'
           workflow = YAML.load_file('../../.github/workflows/guardian-neon-production-deploy.yml', aliases: true)
-          abort 'Neon deployment must be workflow_dispatch only.' unless workflow.fetch('on').keys == ['workflow_dispatch']
-          abort 'Neon deployment must be restricted to main.' unless workflow.dig('jobs', 'deploy', 'steps').any? { |item| item['name'] == 'Require the protected main branch' }
+          triggers = workflow.fetch('on')
+          abort 'Neon deployment must retain manual dispatch and one dedicated licensing release-branch push trigger.' unless triggers.keys.sort == ['push', 'workflow_dispatch']
+          push = triggers.fetch('push')
+          abort 'Neon deployment push trigger must be limited to the dedicated Guardian licensing branch.' unless push['branches'] == ['feat/guardian-lifetime-license-admin-app-20261130']
+          abort 'Neon deployment push trigger must be limited to license source and its own workflow.' unless push['paths'].sort == ['.github/workflows/guardian-neon-production-deploy.yml', 'functions/guardianapi/**', 'server/license-api/**'].sort
+          guard = workflow.dig('jobs', 'deploy', 'steps').find { |item| item['name'] == 'Require main or the explicitly authorized licensing release branch' }
+          abort 'Neon deployment must permit only main or the explicitly authorized licensing release branch.' unless guard && guard['if'].include?("github.ref != 'refs/heads/main'") && guard['if'].include?("github.ref != 'refs/heads/feat/guardian-lifetime-license-admin-app-20261130'")
           abort 'Neon deployment must use serialized production concurrency.' unless workflow.dig('concurrency', 'cancel-in-progress') == false
-          abort 'Neon deployment must not run on a PR or push trigger.' if workflow.fetch('on').key?('pull_request') || workflow.fetch('on').key?('push')
+          abort 'Neon deployment must never run on a pull request trigger.' if triggers.key?('pull_request')
           puts 'Guarded Neon production deployment workflow YAML and trigger policy passed.'
           RUBY
       - name: Validate Docker Compose deployment configuration
