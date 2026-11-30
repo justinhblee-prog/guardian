@@ -236,7 +236,7 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
 
     def test_neon_production_deploy_is_main_only(self):
         workflow = (ROOT / ".github/workflows/guardian-neon-production-deploy.yml").read_text(encoding="utf-8")
-        self.assertIn("branches:\n      - main", workflow)
+        self.assertIn('"on":\n  workflow_dispatch:', workflow)
         self.assertIn("if: github.ref == 'refs/heads/main'", workflow)
         self.assertNotIn("feat/guardian-lifetime-license-admin-app-20261130", workflow)
 
