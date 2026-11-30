@@ -363,7 +363,7 @@ raise SystemExit(0 if found else 1)' <<<"$xml"; then
   wanted=sys.argv[1]
   raise SystemExit(0 if any(n.attrib.get("text","").strip()==wanted
     and n.attrib.get("visible-to-user","true")=="true" for n in root.iter("node")) else 1)' "$target" <<<"$rail_xml"; then
-        tap_text "$target"
+        tap_clickable_parent_of_text "$target"
         rail_selected=1
         break
       fi
