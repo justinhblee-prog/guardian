@@ -224,6 +224,19 @@ jobs:
           public_key = os.environ.get("GUARDIAN_LICENSE_PUBLIC_KEY", "")
           if not public_key:
               raise SystemExit("Guardian Android license verifier public key is missing.")
+          live_public_key = ready.get("signerPublicKey")
+          live_fingerprint = ready.get("signerFingerprint")
+          if isinstance(live_public_key, str) and live_public_key:
+              live_der = base64.b64decode(live_public_key, validate=True)
+              actual_live_fingerprint = hashlib.sha256(live_der).hexdigest()
+              if actual_live_fingerprint != live_fingerprint:
+                  raise SystemExit("Neon signer public-key fingerprint metadata is inconsistent.")
+              pathlib.Path(sys.argv[1]).with_name("guardian-live-signer-public-key.txt").write_text(live_public_key, encoding="ascii")
+              pathlib.Path(sys.argv[1]).with_name("guardian-live-signer-fingerprint.txt").write_text(actual_live_fingerprint, encoding="ascii")
+              if live_public_key != public_key:
+                  raise SystemExit(f"Neon signer key differs from the Android build key; Neon fingerprint={actual_live_fingerprint}.")
+          else:
+              raise SystemExit("Live Neon readiness does not expose its public signer key for safe reconciliation.")
           try:
               public_key_der = base64.b64decode(public_key, validate=True)
           except Exception as error:
@@ -269,6 +282,17 @@ jobs:
           print("Read-only Neon PRO signer readiness passed; Android-pinned public key fingerprint and fresh RSA-SHA256 signer proof both verified.")
           PY
           echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - name: Preserve public Neon signer key metadata for reconciliation
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: guardian-live-signer-public-key
+          path: |
+            ${{ runner.temp }}/guardian-license-live-signer-public-key.txt
+            ${{ runner.temp }}/guardian-license-live-signer-fingerprint.txt
+          if-no-files-found: warn
+          retention-days: 1
 
       - name: Verify shared DNS filter rules
         run: test -s shared/filter_rules.txt
