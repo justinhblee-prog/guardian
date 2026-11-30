@@ -108,7 +108,7 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertNotIn("gh release create", publish)
         self.assertNotIn("gh release upload", publish)
 
-    def test_live_server_readiness_gates_publication_without_blocking_debug_build(self):
+    def test_live_server_readiness_gates_publication_and_blocks_invalid_signer_build(self):
         build = job_block("build-apk")
         self.assertIn("update_api_ready: ${{ steps.update_api.outputs.ready }}", build)
         self.assertIn("signer_ready: ${{ steps.live_signer.outputs.ready }}", build)
