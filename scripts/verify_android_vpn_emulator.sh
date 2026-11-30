@@ -542,8 +542,12 @@ tap_text_row() {
 }
 
 install_available_dev_update() {
-  local xml title_visible install_visible activity package_state
-  for attempt in $(seq 1 8); do
+  local xml title_visible install_visible activity package_state attempts=8
+  if [[ "${GUARDIAN_EXPECT_PUBLIC_DEV_UPDATE:-false}" == "true" ]]; then
+    attempts=30
+    echo "A public Dev release was published before this emulator run; requiring the in-app update prompt."
+  fi
+  for attempt in $(seq 1 "$attempts"); do
     adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1 || true
     xml="$(adb_cmd shell cat /sdcard/guardian-window.xml 2>/dev/null | tr -d '\r' || true)"
     title_visible=0
@@ -556,6 +560,11 @@ install_available_dev_update() {
       install_visible=1
     fi
     if [[ "$title_visible" -eq 0 ]]; then
+      if [[ "${GUARDIAN_EXPECT_PUBLIC_DEV_UPDATE:-false}" == "true" ]]; then
+        echo "The published public Dev release did not produce an in-app update prompt."
+        echo "$xml"
+        return 1
+      fi
       return 0
     fi
     if [[ "$install_visible" -eq 1 ]]; then
