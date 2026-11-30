@@ -1,5 +1,5 @@
 import {
-  effectiveLicenseStatus, filterLicenses, sortLicenses, summarizeLicenses, validateIssueInput
+  effectiveLicenseStatus, filterLicenses, formatAdminDate, sortLicenses, summarizeLicenses, validateIssueInput
 } from "./admin-model.mjs";
 
 let adminToken = "";
@@ -16,8 +16,7 @@ function setStatus(message, kind = "neutral") {
 }
 
 function dateLabel(value) {
-  const date = new Date(value);
-  return value ? (Number.isFinite(date.getTime()) ? date.toLocaleString() : "정보 없음") : "영구";
+  return formatAdminDate(value);
 }
 
 async function api(path, options = {}) {
