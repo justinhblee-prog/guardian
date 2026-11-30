@@ -296,6 +296,18 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("accept_installed_app_inventory_disclosure", settings_helper)
 
 
+    def test_android_license_admin_can_issue_perpetual_pro_and_reuses_shared_admin_session(self):
+        activity = (ROOT / "android/app/src/main/java/com/guardian/adblock/MainActivity.kt").read_text(encoding="utf-8")
+        client = (ROOT / "android/app/src/main/java/com/guardian/adblock/GuardianAdminApiClient.kt").read_text(encoding="utf-8")
+        self.assertIn('listOf("7일", "30일", "90일", "365일", "영구", "직접 입력")', activity)
+        self.assertIn("val lifetime = planSpinner.selectedItemPosition == 4", activity)
+        self.assertIn("lifetime && days != 0", activity)
+        self.assertIn('4 -> "lifetime"', activity)
+        self.assertIn('.put("validDays", validDays)', client)
+        self.assertIn('.put("planCode", planCode)', client)
+        self.assertIn("GuardianAdminSessionStore.save(this@MainActivity, token)", activity)
+        self.assertIn("GuardianAdminSessionStore.read(this)", activity)
+
     def test_android_authentication_does_not_require_fingerprint_or_samsung_services(self):
         gradle = (ROOT / "android/app/build.gradle.kts").read_text(encoding="utf-8")
         admin_store = (ROOT / "android/app/src/main/java/com/guardian/adblock/GuardianAdminSessionStore.kt").read_text(encoding="utf-8")
