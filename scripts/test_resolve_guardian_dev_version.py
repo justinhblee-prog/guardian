@@ -134,7 +134,7 @@ class GuardianDevVersionTests(unittest.TestCase):
 
 
     def test_installed_067_floor_forces_next_build_above_latest_verified_apk(self):
-        # 0.7.67-dev / versionCode 3976 is the latest published development APK.
+        # 0.7.67-dev / versionCode 4013 is the latest verified development APK.
         # The explicit baseline prevents a local or CI fallback build from rolling back.
         result = resolve_next_version([], "7" * 40, "0.7.67-dev", 4013)
         self.assertEqual((result["version_name"], result["version_code"], result["tag"]),
@@ -165,8 +165,8 @@ class GuardianDevVersionTests(unittest.TestCase):
         self.assertIsNotNone(default_code)
         self.assertEqual((default_version.group(1), int(default_code.group(1))), ("0.7.67-dev", 4013))
         gradle = (root / "android/app/build.gradle.kts").read_text(encoding="utf-8")
-        self.assertIn('.getOrElse("0.7.66-dev")', gradle)
-        self.assertIn("}.getOrElse(79)", gradle)
+        self.assertIn('.getOrElse("0.7.67-dev")', gradle)
+        self.assertIn("}.getOrElse(4013)", gradle)
         production = (root / ".github/workflows/android-production-release.yml").read_text(encoding="utf-8")
         production_floors = re.findall(r"DEVELOPMENT_VERSION_CODE=([0-9]+)", production)
         self.assertGreaterEqual(len(production_floors), 2)
@@ -186,7 +186,7 @@ class GuardianDevVersionTests(unittest.TestCase):
             "prerelease": True,
             "body": "Legacy release."
         }]
-        result = resolve_next_version(old_releases, "2" * 40, "0.7.66-dev", 79)
+        result = resolve_next_version(old_releases, "2" * 40, "0.7.67-dev", 4013)
         self.assertEqual((result["version_name"], result["version_code"]),
                          ("0.7.68-dev", 4014))
 
