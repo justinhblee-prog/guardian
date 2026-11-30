@@ -329,6 +329,12 @@ raise SystemExit(0 if found else 1)' <<<"$xml"; then
     esac
   fi
 
+  xml="$(dump_ui_hierarchy /sdcard/guardian-settings-menu.xml)"
+  target="$(python3 scripts/android_navigation_compat.py settings-item "$title" <<<"$xml")" || {
+    echo "Could not resolve Settings menu item '$title' from the live UI."
+    echo "$xml"
+    return 1
+  }
   if [[ "$settings_rail" -ne 1 ]]; then
     # The legacy Full Menu list remains a single scrollable workspace.
     scroll_to_text "$target"
@@ -346,12 +352,6 @@ raise SystemExit(0 if found else 1)' <<<"$xml"; then
       adb_cmd shell input swipe "$rail_x" "$((display_height * 22 / 100))" "$rail_x" "$((display_height * 82 / 100))" 350
       sleep 0.25
     done
-    xml="$(dump_ui_hierarchy /sdcard/guardian-settings-menu.xml)"
-    target="$(python3 scripts/android_navigation_compat.py settings-item "$title" <<<"$xml")" || {
-      echo "Could not resolve Settings menu item '$title' from the live UI."
-      echo "$xml"
-      return 1
-    }
     echo "Resolved Settings rail item: $title -> $target"
     # The category label is inside the independently scrolling left rail.
     # Bring it into view by swiping that pane, then activate its clickable parent.
