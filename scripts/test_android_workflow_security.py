@@ -381,5 +381,28 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("remained open after the consent action", consent)
 
 
+    def test_development_updater_defaults_to_public_dev_and_checks_when_opened(self):
+        activity = (ROOT / "android/app/src/main/java/com/guardian/adblock/MainActivity.kt").read_text(encoding="utf-8")
+        policy = (ROOT / "android/app/src/main/java/com/guardian/adblock/GuardianUpdateChannelPolicy.kt").read_text(encoding="utf-8")
+        self.assertIn("GuardianUpdateChannelPolicy.defaultIndex(channelNames, developmentBuild)", activity)
+        self.assertIn("checkButton.post {", activity)
+        self.assertIn("checkButton.performClick()", activity)
+        self.assertIn('"개발 (공개 Dev)"', policy)
+        self.assertIn('"안정 (Stable)"', policy)
+
+    def test_vpn_emulator_regression_runs_only_for_runtime_critical_changes(self):
+        build = job_block("build-apk")
+        runtime = job_block("verify-android-runtime")
+        self.assertIn("runtime_required: ${{ steps.runtime_scope.outputs.required }}", build)
+        scope_start = build.index("- name: Detect whether this change requires VPN/DNS emulator regression")
+        scope_end = build.index("- name:", scope_start + 1)
+        scope = build[scope_start:scope_end]
+        self.assertIn("GuardianVpnService.kt", scope)
+        self.assertIn("Filter*.kt", scope)
+        self.assertIn("shared/*", scope)
+        self.assertNotIn("MainActivity.kt", scope)
+        self.assertIn("needs.build-apk.outputs.runtime_required == 'true'", runtime)
+
+
 if __name__ == "__main__":
     unittest.main()
