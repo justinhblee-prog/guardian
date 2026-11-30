@@ -275,6 +275,7 @@ class MainActivity : Activity() {
         }
         val prefs = getSharedPreferences(UPDATE_CHECK_THROTTLE_PREFS, MODE_PRIVATE)
         val key = "last_startup_check_$channel"
+        val dismissedVersionKey = "dismissed_startup_version_$channel"
         val now = System.currentTimeMillis()
         if (!GuardianAutoUpdateCheckPolicy.shouldCheck(prefs.getLong(key, 0L), now, interval)) return
         prefs.edit().putLong(key, now).apply()
@@ -282,14 +283,23 @@ class MainActivity : Activity() {
         thread(name = "guardian-startup-app-update") {
             try {
                 val updateVersion: String
+                val updateVersionCode: Int
                 val apk: File
                 if (channel == "dev") {
                     val update = DevUpdateManager.checkForUpdate() ?: return@thread
                     updateVersion = update.versionName
+                    updateVersionCode = update.versionCode
+                    if (!GuardianAutoUpdateCheckPolicy.shouldPromptForAvailableVersion(
+                            prefs.getInt(dismissedVersionKey, 0), updateVersionCode
+                        )) return@thread
                     apk = DevUpdateManager.download(this@MainActivity, update)
                 } else {
                     val update = GuardianStableUpdateManager.checkForUpdate() ?: return@thread
                     updateVersion = update.versionName
+                    updateVersionCode = update.versionCode
+                    if (!GuardianAutoUpdateCheckPolicy.shouldPromptForAvailableVersion(
+                            prefs.getInt(dismissedVersionKey, 0), updateVersionCode
+                        )) return@thread
                     apk = GuardianStableUpdateManager.download(this@MainActivity, update)
                 }
                 runOnUiThread {
@@ -300,7 +310,9 @@ class MainActivity : Activity() {
                             "새 버전 $updateVersion 을(를) 사용할 수 있습니다.\\n" +
                                 "APK 다운로드와 SHA-256·패키지·서명 인증서 검증을 완료했습니다. 지금 설치하시겠습니까?"
                         )
-                        .setNegativeButton("나중에", null)
+                        .setNegativeButton("나중에") { _, _ ->
+                            prefs.edit().putInt(dismissedVersionKey, updateVersionCode).apply()
+                        }
                         .setPositiveButton("업데이트 설치", null)
                         .create()
                     dialog.setOnShowListener {
