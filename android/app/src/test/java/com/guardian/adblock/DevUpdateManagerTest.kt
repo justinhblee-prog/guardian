@@ -25,6 +25,21 @@ class DevUpdateManagerTest {
         assertFalse(DevUpdateManager.isNewerMatchingRelease(47, 49, 48))
         assertFalse(DevUpdateManager.isNewerMatchingRelease(47, 48, 49))
     }
+    @Test fun genericApkDownloadValidationAcceptsCanonicalAndPublishedLegacyAssetNames() {
+        assertTrue(DevUpdateManager.isGuardianDevReleaseAssetUrl(
+            "https://github.com/justinhblee-prog/guardian/releases/download/guardian-dev-v3903/app-debug.apk",
+            "guardian-android-dev.apk", 3903
+        ))
+        assertTrue(DevUpdateManager.isGuardianDevReleaseAssetUrl(
+            "https://github.com/justinhblee-prog/guardian/releases/download/guardian-dev-v3903/guardian-android-dev.apk",
+            "guardian-android-dev.apk", 3903
+        ))
+        assertFalse(DevUpdateManager.isGuardianDevReleaseAssetUrl(
+            "https://github.com/justinhblee-prog/guardian/releases/download/guardian-dev-v3903/other.apk",
+            "guardian-android-dev.apk", 3903
+        ))
+    }
+
     @Test fun acceptsPreviouslyPublishedAppDebugAssetWithoutWeakeningRepositoryOrTagValidation() {
         val url = "https://github.com/justinhblee-prog/guardian/releases/download/guardian-dev-v3903/app-debug.apk"
         assertTrue(DevUpdateManager.isGuardianDevReleaseAssetUrl(url, "app-debug.apk", 3903))
