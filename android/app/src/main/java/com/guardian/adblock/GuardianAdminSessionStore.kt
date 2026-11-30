@@ -1,0 +1,75 @@
+package com.guardian.adblock
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/** Encrypts the administrator session credential with a non-exportable Android Keystore key. */
+internal object GuardianAdminSessionStore {
+    private const val PREFS = "guardian_admin_session_v1"
+    private const val KEY_TOKEN = "encrypted_admin_token"
+    private const val KEY_ALIAS = "guardian_admin_session_aes_v1"
+    private const val TRANSFORMATION = "AES/GCM/NoPadding"
+
+    @Synchronized
+    fun save(context: Context, token: String) {
+        require(token.length >= 32 && token.length <= 512) { "관리자 인증 정보를 확인하세요." }
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, secretKey())
+        val encrypted = cipher.doFinal(token.toByteArray(Charsets.UTF_8))
+        val packed = cipher.iv + encrypted
+        check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(KEY_TOKEN, Base64.encodeToString(packed, Base64.NO_WRAP))
+            .commit()) { "관리자 인증 정보를 저장하지 못했습니다." }
+        GuardianUpdateAdminCredential.clearLegacy(context)
+    }
+
+    @Synchronized
+    fun read(context: Context): String? {
+        val packed = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_TOKEN, null) ?: return null
+        return try {
+            val bytes = Base64.decode(packed, Base64.NO_WRAP)
+            require(bytes.size > 12)
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, bytes.copyOfRange(0, 12)))
+            String(cipher.doFinal(bytes.copyOfRange(12, bytes.size)), Charsets.UTF_8)
+        } catch (_: Exception) {
+            clear(context)
+            null
+        }
+    }
+
+    @Synchronized
+    fun clear(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_TOKEN).commit()
+
+    @Synchronized
+    fun clearAll(context: Context): Boolean {
+        val cleared = clear(context)
+        GuardianUpdateAdminCredential.clearLegacy(context)
+        return cleared
+    }
+
+    private fun secretKey(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(KeyGenParameterSpec.Builder(
+            KEY_ALIAS,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+        ).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            // Administrator sessions must work on devices without biometrics.
+            .setUserAuthenticationRequired(false)
+            .setRandomizedEncryptionRequired(true)
+            .build())
+        return generator.generateKey()
+    }
+}

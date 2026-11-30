@@ -10,6 +10,27 @@ import java.security.interfaces.RSAPublicKey
 import java.security.spec.X509EncodedKeySpec
 import java.util.Base64
 
+/** A token rejection with a non-sensitive, stable diagnostic category. */
+internal class LicenseTokenVerificationException(
+    val safeCode: String,
+    cause: Throwable
+) : IllegalArgumentException("라이선스 토큰 검증에 실패했습니다.", cause) {
+    companion object {
+        fun wrap(error: IllegalArgumentException): LicenseTokenVerificationException {
+            if (error is LicenseTokenVerificationException) return error
+            val message = error.message.orEmpty()
+            val code = when {
+                "서명" in message -> "LICENSE_TOKEN_SIGNATURE_INVALID"
+                "기기" in message || "바인딩" in message -> "LICENSE_TOKEN_DEVICE_MISMATCH"
+                "발급 시각" in message || "유효 기간" in message || "만료" in message -> "LICENSE_TOKEN_TIME_INVALID"
+                "공개키" in message -> "LICENSE_TOKEN_KEY_INVALID"
+                else -> "LICENSE_TOKEN_PAYLOAD_INVALID"
+            }
+            return LicenseTokenVerificationException(code, error)
+        }
+    }
+}
+
 /**
  * Verifies server-issued Pro entitlement tokens. The exact UTF-8 payload bytes are signed;
  * the app contains only the server public key. This class does not issue or persist licenses.
