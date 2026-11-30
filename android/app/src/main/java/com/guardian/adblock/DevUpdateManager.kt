@@ -32,6 +32,7 @@ internal object DevUpdateManager {
     private const val RELEASES_ATOM_URL =
         "https://github.com/justinhblee-prog/guardian/releases.atom"
     private const val APK_ASSET = "guardian-android-dev.apk"
+    private const val LEGACY_APK_ASSET = "app-debug.apk"
     private const val MANIFEST_ASSET = "guardian-android-dev.json"
     private const val PACKAGE_NAME = "com.guardian.adblock"
     private const val MAX_APK_BYTES = 100L * 1024L * 1024L
@@ -40,6 +41,7 @@ internal object DevUpdateManager {
         val tagVersion: Int,
         val manifestUrl: String,
         val apkUrl: String,
+        val apkAssetName: String,
         val notes: String
     )
 
@@ -72,18 +74,27 @@ internal object DevUpdateManager {
             val assets = release.optJSONArray("assets") ?: continue
             var manifestUrl: String? = null
             var apkUrl: String? = null
+            var apkAssetName: String? = null
             for (assetIndex in 0 until assets.length()) {
                 val asset = assets.optJSONObject(assetIndex) ?: continue
                 when (asset.optString("name")) {
                     MANIFEST_ASSET -> manifestUrl = asset.optString("browser_download_url")
-                    APK_ASSET -> apkUrl = asset.optString("browser_download_url")
+                    APK_ASSET -> {
+                        apkUrl = asset.optString("browser_download_url")
+                        apkAssetName = APK_ASSET
+                    }
+                    LEGACY_APK_ASSET -> if (apkUrl == null) {
+                        apkUrl = asset.optString("browser_download_url")
+                        apkAssetName = LEGACY_APK_ASSET
+                    }
                 }
             }
-            if (manifestUrl.isNullOrBlank() || apkUrl.isNullOrBlank()) continue
+            if (manifestUrl.isNullOrBlank() || apkUrl.isNullOrBlank() || apkAssetName.isNullOrBlank()) continue
             candidates += ReleaseCandidate(
                 tagVersion = tagVersion,
                 manifestUrl = manifestUrl,
                 apkUrl = apkUrl,
+                apkAssetName = apkAssetName,
                 notes = release.optString("body").take(2000)
             )
         }
@@ -97,7 +108,7 @@ internal object DevUpdateManager {
             require(isGuardianDevReleaseAssetUrl(candidate.manifestUrl, MANIFEST_ASSET, candidate.tagVersion)) {
                 "개발 업데이트 manifest 주소가 공식 Guardian Release asset이 아닙니다."
             }
-            require(isGuardianDevReleaseAssetUrl(candidate.apkUrl, APK_ASSET, candidate.tagVersion)) {
+            require(isGuardianDevReleaseAssetUrl(candidate.apkUrl, candidate.apkAssetName, candidate.tagVersion)) {
                 "개발 APK 주소가 공식 Guardian Release asset이 아닙니다."
             }
             onProgress?.invoke("새 버전 ${candidate.tagVersion} 배포 정보 확인 중…")
@@ -227,7 +238,7 @@ internal object DevUpdateManager {
         expectedTagVersion: Int? = null
     ): Boolean = runCatching {
         val uri = java.net.URI(address)
-        val assetNameAllowed = expectedAssetName == APK_ASSET || expectedAssetName == MANIFEST_ASSET
+        val assetNameAllowed = expectedAssetName == APK_ASSET || expectedAssetName == LEGACY_APK_ASSET || expectedAssetName == MANIFEST_ASSET
         val tagPattern = Regex(
             "^/justinhblee-prog/guardian/releases/download/guardian-dev-v([1-9][0-9]*)/" +
                 java.util.regex.Pattern.quote(expectedAssetName) + "$"
