@@ -28,6 +28,7 @@ internal object GuardianAdminSessionStore {
             .putString(KEY_TOKEN, Base64.encodeToString(packed, Base64.NO_WRAP))
             .commit()) { "관리자 인증 정보를 저장하지 못했습니다." }
         GuardianUpdateAdminCredential.clearLegacy(context)
+        AdminChannelAuthClient.clearLegacy(context)
     }
 
     @Synchronized
@@ -54,6 +55,7 @@ internal object GuardianAdminSessionStore {
     fun clearAll(context: Context): Boolean {
         val cleared = clear(context)
         GuardianUpdateAdminCredential.clearLegacy(context)
+        AdminChannelAuthClient.clearLegacy(context)
         return cleared
     }
 
