@@ -305,7 +305,7 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
 
     def test_emulator_checks_current_premium_phishing_url_feature_labels(self):
         vpn_script = (ROOT / "scripts/verify_android_vpn_emulator.sh").read_text(encoding="utf-8")
-        self.assertIn('input swipe 540 650 540 1500 450', vpn_script)
+        self.assertIn('input swipe 540 1500 540 650 450', vpn_script)
         self.assertIn('피싱 URL 위험 신호 검사', vpn_script)
         self.assertIn('오프라인 URL 휴리스틱 검사 연결 완료 · 앱 코드 분석 미지원', vpn_script)
         self.assertNotIn('앱 코드 피싱 보호', vpn_script)
