@@ -187,6 +187,14 @@ open_license_premium_menu() {
       return 1
     }
     scroll_to_text "$category"
+    # Older published builds retained the outer ScrollView offset after a
+    # Settings category tap. Reset the detail pane to its top before checking
+    # the feature card so the test cannot start below the card and scroll past
+    # it without ever observing it.
+    for attempt in $(seq 1 6); do
+      adb_cmd shell input swipe 540 650 540 1500 350
+      sleep 0.2
+    done
   fi
   sleep 1
 }
