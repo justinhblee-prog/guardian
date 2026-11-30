@@ -10,6 +10,9 @@ import java.util.UUID
  * Expired but correctly signed tokens are retained only as renewal credentials;
  * they never grant Pro access.
  */
+internal fun shouldClearEntitlementForLicenseRef(currentLicenseRef: String?, revokedLicenseRef: String): Boolean =
+    !currentLicenseRef.isNullOrBlank() && revokedLicenseRef.isNotBlank() && currentLicenseRef == revokedLicenseRef
+
 internal object LicenseEntitlementStore {
     private const val PREFS = "guardian_license_v1"
     private const val KEY_INSTALL_ID = "install_id"
@@ -37,13 +40,18 @@ internal object LicenseEntitlementStore {
     ): LicenseEntitlementVerifier.Entitlement {
         val publicKey = BuildConfig.LICENSE_PUBLIC_KEY
         require(publicKey.isNotBlank()) { "라이선스 검증 공개키가 앱에 설정되지 않았습니다." }
-        val entitlement = LicenseEntitlementVerifier.verify(
-            payload = payload,
-            signatureBase64 = signatureBase64,
-            publicKeyX509Base64 = publicKey,
-            expectedDeviceBinding = deviceBinding(context),
-            nowEpochSeconds = nowEpochSeconds
-        )
+        val entitlement = try {
+            LicenseEntitlementVerifier.verify(
+                payload = payload,
+                signatureBase64 = signatureBase64,
+                publicKeyX509Base64 = publicKey,
+                expectedDeviceBinding = deviceBinding(context),
+                nowEpochSeconds = nowEpochSeconds
+            )
+        } catch (error: IllegalArgumentException) {
+            // Keep the cause private while exposing a stable diagnostic category to the UI.
+            throw LicenseTokenVerificationException.wrap(error)
+        }
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         check(prefs.edit()
             .putString(KEY_PAYLOAD, Base64.encodeToString(payload, Base64.NO_WRAP))
@@ -98,6 +106,14 @@ internal object LicenseEntitlementStore {
             prefs.edit().remove(KEY_PAYLOAD).remove(KEY_SIGNATURE).commit()
             null
         }
+    }
+
+    @Synchronized
+    fun clearIfLicenseRef(context: Context, expectedLicenseRef: String): Boolean {
+        if (expectedLicenseRef.isBlank()) return false
+        val current = currentForRefresh(context) ?: return false
+        if (!shouldClearEntitlementForLicenseRef(current.licenseRef, expectedLicenseRef)) return false
+        return clear(context)
     }
 
     @Synchronized
