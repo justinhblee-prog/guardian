@@ -695,14 +695,15 @@ if not any(node.attrib.get("class")=="android.widget.EditText"
     raise SystemExit("Premium CTA did not focus the PRO license activation input.")' <<<"$premium_license_xml"
 adb_cmd shell input keyevent KEYCODE_BACK || true
 
-# The PRO feature cards are below the membership details on a phone-sized
-# viewport. Return to Premium, scroll the actual page, and verify the feature
-# card only after it enters the visible UI hierarchy.
+# The current Premium section places the phishing URL card above the
+# daily DNS report. The previous test swiped further down and asserted labels
+# that no longer exist; move toward the earlier feature cards and assert the
+# current, explicitly limited on-device heuristic status.
 open_license_premium_menu
 sleep 1
 premium_features_visible=0
 for attempt in $(seq 1 8); do
-  adb_cmd shell input swipe 540 1500 540 650 450
+  adb_cmd shell input swipe 540 650 540 1500 450
   sleep 1
   adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
   premium_features_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
@@ -711,8 +712,8 @@ root=ET.fromstring(sys.stdin.read())
 visible={node.attrib.get("text","") for node in root.iter("node")
          if node.attrib.get("visible-to-user","true")=="true"}
 if all(item in visible for item in (
-    "앱 코드 피싱 보호",
-    "검사 엔진 연동 필요"
+    "피싱 URL 위험 신호 검사",
+    "오프라인 URL 휴리스틱 검사 연결 완료 · 앱 코드 분석 미지원"
 )):
     raise SystemExit(0)
 raise SystemExit(1)' <<<"$premium_features_xml"; then
@@ -721,11 +722,11 @@ raise SystemExit(1)' <<<"$premium_features_xml"; then
   fi
 done
 if [[ "$premium_features_visible" -ne 1 ]]; then
-  echo "Premium phishing-protection status card did not become visible after scrolling."
+  echo "Current Premium phishing URL heuristic card/status did not become visible after scrolling toward the top."
   echo "$premium_features_xml"
   exit 1
 fi
-echo "Premium menu, entitlement status, activation-field focus, and feature status passed."
+echo "Premium menu, entitlement status, activation-field focus, and current phishing URL heuristic status passed."
 
 echo "Waiting for all enabled filter lists to be downloaded and cached."
 # This CI scenario explicitly enables the optional security filter before
