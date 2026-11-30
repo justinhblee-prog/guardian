@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPrivateKey, createPublicKey, generateKeyPairSync, verify as rsaVerify } from 'node:crypto';
-import { createLicenseSignerProof, validateLicenseSignerKeyPair } from '../src/license-api-runtime.mjs';
+import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, verify as rsaVerify } from 'node:crypto';
+import {
+  createLicenseSignerProof,
+  createLicenseSignerPublicKeyMetadata,
+  validateLicenseSignerKeyPair
+} from '../src/license-api-runtime.mjs';
 
 function createSignerPair() {
   const pair = generateKeyPairSync('rsa', {
@@ -55,4 +59,14 @@ test('live signer proof is an RSA-SHA256 challenge signed by the configured priv
       createPublicKey({ key: Buffer.from(pair.publicBase64, 'base64'), format: 'der', type: 'spki' }), Buffer.from(proof.signature, 'base64')),
     true
   );
+});
+
+test('public signer metadata exposes only the matching X.509 public key and stable fingerprint', () => {
+  const pair = createSignerPair();
+  const metadata = createLicenseSignerPublicKeyMetadata(pair.publicBase64);
+  assert.equal(metadata.publicKey, pair.publicBase64);
+  assert.equal(metadata.fingerprint, createHash('sha256')
+    .update(Buffer.from(pair.publicBase64, 'base64'))
+    .digest('hex'));
+  assert.match(metadata.fingerprint, /^[a-f0-9]{64}$/);
 });
