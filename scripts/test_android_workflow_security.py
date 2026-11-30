@@ -147,6 +147,18 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("개발 (공개 Dev)", runtime_test)
         self.assertIn("Private Beta/Dev channels were exposed", runtime_test)
 
+    def test_file_provider_exposes_every_app_update_cache_directory(self):
+        paths = (ROOT / "android/app/src/main/res/xml/guardian_file_paths.xml").read_text(encoding="utf-8")
+        self.assertIn('name="guardian_updates" path="updates/"', paths)
+        self.assertIn('name="guardian_stable_updates" path="stable-updates/"', paths)
+        self.assertIn('name="guardian_private_updates" path="private-updates/"', paths)
+        dev = (ROOT / "android/app/src/main/java/com/guardian/adblock/DevUpdateManager.kt").read_text(encoding="utf-8")
+        stable = (ROOT / "android/app/src/main/java/com/guardian/adblock/GuardianStableUpdateManager.kt").read_text(encoding="utf-8")
+        private = (ROOT / "android/app/src/main/java/com/guardian/adblock/GuardianPrivateUpdateManager.kt").read_text(encoding="utf-8")
+        self.assertIn('File(context.cacheDir, "updates")', dev)
+        self.assertIn('File(context.cacheDir, "stable-updates")', stable)
+        self.assertIn('File(File(context.cacheDir, "private-updates")', private)
+
     def test_in_app_updater_accepts_current_published_app_debug_asset_compatibly(self):
         source = (ROOT / "android/app/src/main/java/com/guardian/adblock/DevUpdateManager.kt").read_text(encoding="utf-8")
         tests = (ROOT / "android/app/src/test/java/com/guardian/adblock/DevUpdateManagerTest.kt").read_text(encoding="utf-8")
