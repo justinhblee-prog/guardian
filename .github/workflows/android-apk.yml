@@ -951,7 +951,7 @@ jobs:
             echo "/dev/kvm is absent; emulator will select software acceleration"
           fi
           AVDMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
-          "$AVDMANAGER" create avd --force --name "$AVD_NAME" --package 'system-images;android-35;google_apis;x86_64' --device 'pixel_2' <<< 'no'
+          timeout --signal=TERM --kill-after=10s 120s "$AVDMANAGER" create avd --force --name "$AVD_NAME" --package 'system-images;android-35;google_apis;x86_64' --device 'pixel_2' <<< 'no'
           # Preserve the 1080x1920 physical display expected by coordinate-based
           # regression gestures; improve memory/CPU headroom without shrinking it.
           AVD_CONFIG="$ANDROID_AVD_HOME/$AVD_NAME.avd/config.ini"
@@ -966,12 +966,12 @@ jobs:
           echo "=== AVD resource profile ==="
           grep -E '^(hw.lcd.width|hw.lcd.height|hw.lcd.density|hw.ramSize|hw.cpu.ncore)=' "$AVD_CONFIG"
           echo "=== AVD manager inventory ==="
-          "$AVDMANAGER" list avd
+          timeout --signal=TERM --kill-after=5s 30s "$AVDMANAGER" list avd
           echo "=== AVD files ==="
           find "$ANDROID_AVD_HOME" -maxdepth 3 -type f -printf '%p (%s bytes)\n' || true
           test -s "$ANDROID_AVD_HOME/$AVD_NAME.ini"
           test -s "$ANDROID_AVD_HOME/$AVD_NAME.avd/config.ini"
-          "$EMULATOR_BIN" -list-avds | grep -Fx "$AVD_NAME"
+          timeout --signal=TERM --kill-after=5s 15s "$EMULATOR_BIN" -list-avds | grep -Fx "$AVD_NAME"
           # Use the runner's actual upstream resolver. Public DNS is not
           # guaranteed to be reachable from hosted-runner networks; the
           # emulator's 10.0.2.3 proxy otherwise returns ECONNREFUSED.
@@ -988,8 +988,8 @@ jobs:
             HOST_DNS_SERVERS="8.8.8.8,1.1.1.1"
           fi
           echo "Android emulator upstream DNS servers: $HOST_DNS_SERVERS"
-          getent ahostsv4 adguardteam.github.io | head -n 3
-          adb start-server
+          timeout --signal=TERM --kill-after=2s 10s getent ahostsv4 adguardteam.github.io | head -n 3
+          timeout --signal=TERM --kill-after=5s 15s adb start-server
           nohup "$EMULATOR_BIN" -avd "$AVD_NAME" -port 5554 -accel auto -memory 3072 -cores 4 -no-window -gpu swiftshader_indirect -no-snapshot-load -no-snapshot-save -no-audio -no-boot-anim -camera-back none -camera-front none -dns-server "$HOST_DNS_SERVERS" -netfast > "$AVD_LOG" 2>&1 &
           EMULATOR_PID=$!
           echo "Started emulator PID=$EMULATOR_PID, log=$AVD_LOG"
@@ -1046,9 +1046,9 @@ jobs:
           echo "Android emulator boot completed on emulator-5554."
           # Disable non-functional system animations to reduce SwiftShader CPU
           # pressure and avoid System UI ANRs during long accessibility flows.
-          adb -s emulator-5554 shell settings put global window_animation_scale 0
-          adb -s emulator-5554 shell settings put global transition_animation_scale 0
-          adb -s emulator-5554 shell settings put global animator_duration_scale 0
+          timeout --signal=TERM --kill-after=3s 15s adb -s emulator-5554 shell settings put global window_animation_scale 0
+          timeout --signal=TERM --kill-after=3s 15s adb -s emulator-5554 shell settings put global transition_animation_scale 0
+          timeout --signal=TERM --kill-after=3s 15s adb -s emulator-5554 shell settings put global animator_duration_scale 0
           # Bound each UI suite independently. The emulator/ADB stack can
           # wedge without returning control to the workflow; preserve enough
           # time for diagnostics and APK/report uploads instead of leaving the
