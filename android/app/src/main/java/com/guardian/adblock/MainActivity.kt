@@ -12,6 +12,10 @@ import android.graphics.BitmapFactory
 import android.util.Base64
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.drawable.shapes.PathShape
+import android.graphics.drawable.ShapeDrawable
+import android.graphics.drawable.LayerDrawable
+import android.graphics.Path
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.VpnService
@@ -1445,103 +1449,302 @@ class MainActivity : Activity() {
 
         val developmentBuild = BuildConfig.DEBUG
         val stableUpdaterEnabled = BuildConfig.GUARDIAN_STABLE_UPDATER_ENABLED
-        val feedback = text(
-            when {
-                developmentBuild -> "개발 버전 업데이트 확인 전"
-                stableUpdaterEnabled -> "정식 업데이트 확인 전"
-                else -> "이 배포 유형에서는 인앱 업데이트가 비활성화되어 있습니다."
-            },
-            12f, Color.WHITE, false
-        ).withTop(12) as TextView
+        val adminUnlocked = GuardianUpdateAdminCredential.load(this) != null
+        // The platform's default Spinner text can inherit a dark theme color
+        // on Guardian's dark settings surface. Render both selected and
+        // dropdown channel labels explicitly in high-contrast white.
+        fun channelAdapter(channels: List<String>) =
+            object : ArrayAdapter<String>(this@MainActivity, android.R.layout.simple_spinner_item, channels) {
+                init {
+                    setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+                }
+
+                override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
+                    (super.getView(position, convertView, parent) as TextView).apply {
+                        setTextColor(Color.WHITE)
+                        textSize = 14f
+                        // Reserve space for the explicit white dropdown chevron.
+                        setPadding(dp(14), 0, dp(40), 0)
+                    }
+
+                override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View =
+                    (super.getDropDownView(position, convertView, parent) as TextView).apply {
+                        setTextColor(Color.WHITE)
+                        textSize = 14f
+                        setPadding(dp(14), dp(10), dp(14), dp(10))
+                        setBackgroundColor(panel2)
+                    }
+            }
+        body.addView(text(
+            if (adminUnlocked) "안정 및 공개 개발 채널은 모든 사용자에게 제공됩니다. Beta와 비공개 Dev는 공통 관리자 토큰으로 인증한 이 기기에서만 표시됩니다."
+            else "안정 채널은 모든 사용자에게 제공됩니다. 개발 빌드에서는 공개 Dev도 사용할 수 있으며, 관리자 인증 후 Beta와 비공개 Dev가 추가됩니다.",
+            12f, accent, false
+        ).withTop(9))
+
+        val channelNames = mutableListOf("안정 (Stable)")
+        if (developmentBuild) channelNames += "개발 (공개 Dev)"
+        if (adminUnlocked) channelNames += listOf("베타 (Beta)", "개발 (비공개 Dev)")
+        val channelSpinner = Spinner(this).apply {
+            adapter = channelAdapter(channelNames)
+            isEnabled = true
+            contentDescription = "Guardian 업데이트 채널 선택"
+            // Draw the dropdown chevron explicitly: tinting the platform Spinner
+            // background does not reliably recolor its native indicator across OEMs.
+            val arrowPath = Path().apply {
+                moveTo(0f, 0f)
+                lineTo(16f, 0f)
+                lineTo(8f, 8f)
+                close()
+            }
+            val whiteArrow = ShapeDrawable(PathShape(arrowPath, 16f, 8f)).apply {
+                paint.color = Color.WHITE
+                paint.style = Paint.Style.FILL
+            }
+            background = LayerDrawable(arrayOf(shape(panel2, 12), whiteArrow)).apply {
+                setLayerGravity(1, Gravity.END or Gravity.CENTER_VERTICAL)
+                setLayerSize(1, dp(16), dp(8))
+                setLayerInsetEnd(1, dp(14))
+            }
+        }
+        body.addView(text("업데이트 채널", 13f, white, true).withTop(14))
+        body.addView(channelSpinner, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(5) })
+        channelSpinner.setSelection(
+            GuardianUpdateChannelPolicy.defaultIndex(channelNames, developmentBuild)
+        )
+
+        // Keep the status line below the channel selector readable on the dark settings surface.
+        val feedback = text("업데이트 확인 전", 12f, Color.WHITE, false).withTop(12) as TextView
         body.addView(feedback)
         var downloaded: File? = null
-        fun setUpdateActionState(button: Button, enabled: Boolean) {
-            button.isEnabled = enabled
-            button.alpha = if (enabled) 1f else 0.48f
-            button.setTextColor(if (enabled) bg else muted)
-            button.background = shape(if (enabled) accent else panel2, 12)
-        }
         val installButton = Button(this).apply {
             text = "업데이트 설치"
             isAllCaps = false
             isEnabled = false
             setTextColor(muted)
             background = shape(panel2, 12)
-            alpha = 0.48f
+            alpha = 0.78f
+            contentDescription = "검증된 업데이트 파일이 준비되면 활성화되는 업데이트 설치"
         }
+        setUpdateInstallButtonReady(installButton, false)
+
         val checkButton = Button(this).apply {
-            text = if (developmentBuild) "개발 업데이트 확인" else "정식 업데이트 확인"
+            text = "업데이트 확인"
             isAllCaps = false
-            val actionButton = this
+            isEnabled = developmentBuild || stableUpdaterEnabled || adminUnlocked
             setTextColor(bg)
             background = shape(accent, 12)
-            setUpdateActionState(actionButton, developmentBuild || stableUpdaterEnabled)
+        }
+        val adminButton = Button(this).apply {
+            text = if (adminUnlocked) "공통 관리자 인증 해제" else "공통 관리자 인증"
+            isAllCaps = false
+            setTextColor(white)
+            background = shape(panel2, 12)
             setOnClickListener {
-                setUpdateActionState(actionButton, false)
-                setUpdateActionState(installButton, false)
-                downloaded = null
-                feedback.text = if (developmentBuild) "공식 개발 릴리스 확인 중…" else "공식 정식 릴리스 확인 중…"
-                thread(name = "guardian-app-update-menu") {
-                    try {
-                        if (developmentBuild) {
-                            val update = DevUpdateManager.checkForUpdate()
-                            if (update == null) {
-                                runOnUiThread {
-                                    feedback.text = "현재 설치된 개발 버전이 최신입니다."
-                                    setUpdateActionState(actionButton, true)
-                                }
+                if (GuardianUpdateAdminCredential.load(this@MainActivity) != null) {
+                    GuardianUpdateAdminCredential.clear(this@MainActivity)
+                    channelSpinner.adapter = channelAdapter(
+                        listOf("안정 (Stable)") +
+                            (if (developmentBuild) listOf("개발 (공개 Dev)") else emptyList())
+                    )
+                    text = "공통 관리자 인증"
+                    checkButton.isEnabled = developmentBuild || stableUpdaterEnabled
+                    feedback.text = "공통 관리자 인증이 해제되었습니다. 라이선스 관리자와 Beta/Dev 업데이트 인증도 함께 해제되었습니다."
+                } else {
+                    val tokenInput = EditText(this@MainActivity).apply {
+                        hint = "공통 관리자 API 토큰"
+                        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                        maxLines = 1
+                    }
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("공통 관리자 인증")
+                        .setMessage(
+                            "라이선스 관리자와 비공개 Beta/Dev 업데이트 채널이 같은 GUARDIAN_ADMIN_TOKEN을 사용합니다. 서버 운영자가 안전한 경로로 전달한 공통 관리자 API 토큰을 입력하세요. " +
+                                "한 번 인증하면 Android Keystore로 암호화해 이 기기에 저장되고 두 기능에서 함께 사용됩니다. 토큰을 채팅이나 공개 메시지로 보내지 마세요."
+                        )
+                        .setView(tokenInput)
+                        .setNegativeButton("취소", null)
+                        .setPositiveButton("인증") { _, _ ->
+                            val token = tokenInput.text?.toString().orEmpty().trim()
+                            if (token.isBlank()) {
+                                feedback.text = "관리자 인증 토큰을 입력하세요."
                             } else {
-                                runOnUiThread {
-                                    feedback.text = "새 개발 버전 ${update.versionName} 발견 · APK 다운로드 및 검증 중…"
+                                isEnabled = false
+                                feedback.text = "관리자 인증 확인 중…"
+                                thread(name = "guardian-update-admin-auth") {
+                                    try {
+                                        GuardianPrivateUpdateManager.authorize(this@MainActivity, token)
+                                        runOnUiThread {
+                                            channelSpinner.adapter = channelAdapter(
+                                                listOf("안정 (Stable)") +
+                                                    (if (developmentBuild) listOf("개발 (공개 Dev)") else emptyList()) +
+                                                    listOf("베타 (Beta)", "개발 (비공개 Dev)")
+                                            )
+                                            text = "관리자 채널 인증 해제"
+                                            checkButton.isEnabled = true
+                                            feedback.text = "공통 관리자 인증 완료 · 라이선스 관리와 비공개 Beta/Dev 업데이트를 모두 사용할 수 있습니다."
+                                            isEnabled = true
+                                        }
+                                    } catch (error: Exception) {
+                                        GuardianUpdateAdminCredential.clear(this@MainActivity)
+                                        runOnUiThread {
+                                            feedback.text = "관리자 인증 실패: " + SafeFailureSummary.describe(error)
+                                            isEnabled = true
+                                        }
+                                    }
                                 }
-                                val apk = DevUpdateManager.download(this@MainActivity, update)
-                                runOnUiThread {
-                                    downloaded = apk
-                                    feedback.text = "${update.versionName} 다운로드 완료 · SHA-256, 패키지 및 개발 서명 인증서 검증 통과."
-                                    setUpdateActionState(installButton, true)
-                                    setUpdateActionState(actionButton, true)
-                                }
+                            }
+                        }
+                        .show()
+                }
+            }
+        }
+        body.addView(adminButton, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+
+        checkButton.setOnClickListener {
+            val selectedChannel = channelSpinner.selectedItem?.toString().orEmpty()
+            val channel = when (selectedChannel) {
+                "개발 (공개 Dev)" -> "public_dev"
+                "베타 (Beta)" -> "beta"
+                "개발 (비공개 Dev)" -> "private_dev"
+                else -> "stable"
+            }
+            val adminCredentialAvailable = GuardianUpdateAdminCredential.load(this@MainActivity) != null
+            if ((channel == "beta" || channel == "private_dev") && !adminCredentialAvailable) {
+                feedback.text = "Beta 및 비공개 Dev 채널은 관리자 인증이 필요합니다. 공개 Dev 채널은 인증 없이 사용할 수 있습니다."
+                return@setOnClickListener
+            }
+            val channelLabel = when (channel) {
+                "public_dev" -> "공개 Dev"
+                "private_dev" -> "비공개 Dev"
+                "beta" -> "Beta"
+                else -> "정식"
+            }
+            checkButton.isEnabled = false
+            setUpdateInstallButtonReady(installButton, false)
+            downloaded = null
+            feedback.text = "$channelLabel 업데이트 확인 중…"
+            thread(name = "guardian-app-update-menu") {
+                var updateStage = "업데이트 확인 준비"
+                try {
+                    if (channel == "stable") {
+                        updateStage = "정식 릴리스 확인"
+                        val update = GuardianStableUpdateManager.checkForUpdate()
+                        if (update == null) {
+                            runOnUiThread {
+                                feedback.text = "현재 설치된 정식 버전이 최신입니다."
+                                checkButton.isEnabled = true
                             }
                         } else {
-                            val update = GuardianStableUpdateManager.checkForUpdate()
-                            if (update == null) {
-                                runOnUiThread {
-                                    feedback.text = "현재 설치된 정식 버전이 최신입니다."
-                                    setUpdateActionState(actionButton, true)
-                                }
-                            } else {
-                                runOnUiThread {
-                                    feedback.text = "새 정식 버전 ${update.versionName} 발견 · APK 다운로드 및 검증 중…"
-                                }
-                                val apk = GuardianStableUpdateManager.download(this@MainActivity, update)
-                                runOnUiThread {
-                                    downloaded = apk
-                                    feedback.text = "${update.versionName} 다운로드 완료 · SHA-256, 패키지 및 운영 서명 인증서 검증 통과."
-                                    setUpdateActionState(installButton, true)
-                                    setUpdateActionState(actionButton, true)
-                                }
+                            runOnUiThread {
+                                feedback.text = "새 정식 버전 ${update.versionName} 발견 · APK 다운로드 및 검증 중…"
+                            }
+                            val apk = GuardianStableUpdateManager.download(this@MainActivity, update)
+                            runOnUiThread {
+                                downloaded = apk
+                                feedback.text = "${update.versionName} 다운로드 완료 · SHA-256, 패키지 및 운영 서명 인증서 검증 통과."
+                                setUpdateInstallButtonReady(installButton, true)
+                                checkButton.isEnabled = false
                             }
                         }
-                    } catch (error: Exception) {
-                        runOnUiThread {
-                            downloaded = null
-                            setUpdateActionState(installButton, false)
-                            feedback.text = "업데이트 확인 또는 다운로드 실패: " + SafeFailureSummary.describe(error)
-                            setUpdateActionState(actionButton, true)
+                    } else if (channel == "public_dev") {
+                        updateStage = "공개 Dev 릴리스 확인"
+                        val update = DevUpdateManager.checkForUpdate { stage ->
+                            updateStage = stage
+                            runOnUiThread { feedback.text = stage }
                         }
+                        if (update == null) {
+                            runOnUiThread {
+                                feedback.text = "공개 Dev 채널에 현재 설치 버전보다 새로운 업데이트가 없습니다."
+                                checkButton.isEnabled = true
+                            }
+                        } else {
+                            updateStage = "공개 Dev APK 다운로드 및 검증"
+                            runOnUiThread {
+                                feedback.text = "새 공개 Dev 버전 ${update.versionName} 발견 · APK 다운로드 및 검증 중…"
+                            }
+                            val apk = DevUpdateManager.download(this@MainActivity, update)
+                            runOnUiThread {
+                                downloaded = apk
+                                feedback.text = "${update.versionName} 다운로드 완료 · SHA-256, 패키지 및 운영 서명 인증서 검증 통과."
+                                setUpdateInstallButtonReady(installButton, true)
+                                checkButton.isEnabled = false
+                            }
+                        }
+                    } else {
+                        val privateChannel = if (channel == "private_dev") "dev" else channel
+                        val update = GuardianPrivateUpdateManager.checkForUpdate(this@MainActivity, privateChannel) { stage ->
+                            updateStage = stage
+                            runOnUiThread { feedback.text = stage }
+                        }
+                        if (update == null) {
+                            runOnUiThread {
+                                feedback.text = "${privateChannel.uppercase()} 채널에 현재 설치 버전보다 새로운 업데이트가 없습니다."
+                                checkButton.isEnabled = true
+                            }
+                        } else {
+                            updateStage = "비공개 APK 다운로드 및 검증"
+                            runOnUiThread {
+                                feedback.text = "새 ${privateChannel.uppercase()} 버전 ${update.versionName} 발견 · 비공개 APK 검증 중…"
+                            }
+                            val apk = GuardianPrivateUpdateManager.download(this@MainActivity, update) { stage ->
+                                runOnUiThread { feedback.text = stage }
+                            }
+                            runOnUiThread {
+                                downloaded = apk
+                                feedback.text = "${update.versionName} 다운로드 완료 · SHA-256, 패키지, 버전 및 서명 인증서 검증 통과."
+                                setUpdateInstallButtonReady(installButton, true)
+                                checkButton.isEnabled = false
+                            }
+                        }
+                    }
+                } catch (error: GuardianNoStableReleaseAvailableException) {
+                    runOnUiThread {
+                        downloaded = null
+                        setUpdateInstallButtonReady(installButton, false)
+                        feedback.text = error.message ?: "정식 업데이트가 아직 게시되지 않았습니다."
+                        checkButton.isEnabled = true
+                    }
+                } catch (error: GuardianStableUpdateHttpException) {
+                    android.util.Log.w(
+                        "GuardianUpdater",
+                        "Stable update endpoint returned HTTP ${error.statusCode}."
+                    )
+                    runOnUiThread {
+                        downloaded = null
+                        setUpdateInstallButtonReady(installButton, false)
+                        feedback.text = "정식 업데이트 서버 응답 오류 (HTTP ${error.statusCode}). 잠시 후 다시 시도하세요."
+                        checkButton.isEnabled = true
+                    }
+                } catch (error: Exception) {
+                    android.util.Log.e(
+                        "GuardianUpdater",
+                        "Update flow failed at stage='$updateStage'; code=${SafeFailureSummary.codeFor(error)}; causes=${SafeFailureSummary.diagnosticTypeChain(error)}"
+                    )
+                    runOnUiThread {
+                        downloaded = null
+                        setUpdateInstallButtonReady(installButton, false)
+                        feedback.text = if (channel == "stable") {
+                            "정식 업데이트 확인에 실패했습니다. 네트워크 연결을 확인하고 다시 시도하세요."
+                        } else {
+                            "업데이트 실패 [$updateStage]: " + SafeFailureSummary.describe(error)
+                        }
+                        checkButton.isEnabled = true
                     }
                 }
             }
         }
         body.addView(checkButton, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(14) })
+        // Opening the in-app updater checks the appropriate channel immediately.
+        // Development builds prefer the public Dev feed; production builds prefer Stable.
+        if (checkButton.isEnabled) {
+            checkButton.post {
+                if (checkButton.isEnabled) checkButton.performClick()
+            }
+        }
         installButton.setOnClickListener {
             val apk = downloaded ?: return@setOnClickListener
             try {
-                val launched = if (developmentBuild) {
-                    DevUpdateManager.install(this@MainActivity, apk)
-                } else {
-                    GuardianStableUpdateManager.install(this@MainActivity, apk)
-                }
+                val launched = GuardianStableUpdateManager.install(this@MainActivity, apk)
                 feedback.text = if (launched) {
                     "Android 시스템 설치 확인 화면을 열었습니다."
                 } else {
@@ -1552,75 +1755,8 @@ class MainActivity : Activity() {
             }
         }
         body.addView(installButton, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
-
-        body.addView(text("비공개 업데이트 채널 인증", 16f, white, true).withTop(24))
         body.addView(text(
-            "이 기능은 비공개 관리자 업데이트 채널 전용입니다. 라이선스 관리자 화면의 인증번호/PIN 및 Pro 라이선스 활성화와는 별개이며, 서버에서 발급한 32~512자 관리자 토큰이 필요합니다. 인증 정보는 이 기기의 Android Keystore로 암호화해 보관합니다.",
-            12f, Color.WHITE, false
-        ).withTop(5))
-        val adminTokenInput = EditText(this).apply {
-            hint = "관리자 인증 토큰"
-            setHintTextColor(Color.LTGRAY)
-            setTextColor(Color.WHITE)
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-            isSingleLine = true
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = shape(panel, 10)
-        }
-        body.addView(adminTokenInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
-        val adminAuthStatus = text(
-            if (AdminChannelAuthClient.hasStoredToken(this)) "저장된 관리자 인증 정보가 있습니다." else "관리자 인증 전 · 일반 업데이트만 사용 가능",
-            12f, Color.WHITE, false
-        ).withTop(8) as TextView
-        body.addView(adminAuthStatus)
-        val adminAuthButton = Button(this).apply {
-            text = "관리자 채널 인증"
-            isAllCaps = false
-            setTextColor(bg)
-            background = shape(accent, 12)
-            setOnClickListener {
-                val token = adminTokenInput.text?.toString()?.trim().orEmpty()
-                if (!AdminChannelAuthClient.isValidTokenFormat(token)) {
-                    adminAuthStatus.text = "관리자 토큰 형식을 확인하세요. (32~512자, 공백 없음)"
-                    return@setOnClickListener
-                }
-                isEnabled = false
-                adminAuthStatus.text = "관리자 인증 서버에 확인 중…"
-                thread(name = "guardian-admin-channel-auth") {
-                    try {
-                        AdminChannelAuthClient.verifyAndStore(this@MainActivity, token)
-                        runOnUiThread {
-                            adminTokenInput.text?.clear()
-                            adminAuthStatus.text = "관리자 인증 성공 · 이 기기에 암호화해 저장했습니다."
-                            isEnabled = true
-                        }
-                    } catch (error: Exception) {
-                        runOnUiThread {
-                            adminAuthStatus.text = "관리자 인증 실패: " + SafeFailureSummary.describe(error)
-                            isEnabled = true
-                        }
-                    }
-                }
-            }
-        }
-        body.addView(adminAuthButton, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
-        body.addView(Button(this).apply {
-            text = "관리자 인증 해제"
-            isAllCaps = false
-            setTextColor(Color.WHITE)
-            background = shape(panel, 12)
-            setOnClickListener {
-                AdminChannelAuthClient.clear(this@MainActivity)
-                adminAuthStatus.text = "관리자 인증이 해제되었습니다."
-            }
-        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(6) })
-
-        body.addView(text(
-            if (developmentBuild) {
-                "개발판은 공식 개발 릴리스의 APK SHA-256, 패키지 ID, 버전 및 개발 서명 인증서를 검증합니다. 업데이트는 사용자가 직접 확인하고 설치합니다."
-            } else {
-                "정식판은 공식 HTTPS Release manifest, APK SHA-256, 패키지 ID, 버전 및 운영 서명 인증서를 검증한 뒤 Android 설치 화면을 엽니다."
-            },
+            "Stable은 공식 정식 Release, Beta는 관리자 인증 기반 비공개 채널을 확인합니다. Dev는 관리자 인증이 있으면 비공개 채널을, 없으면 공개 개발 Release를 확인합니다. 모든 APK는 SHA-256·패키지 ID·버전·설치 서명 인증서를 검증한 뒤 설치 화면을 엽니다.",
             11f, muted, false
         ).withTop(14))
     }
