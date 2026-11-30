@@ -424,10 +424,18 @@ text=" ".join(node.attrib.get("text","") for node in root.iter("node"))
 for expected in ("Guardian Premium", "GUARDIAN  /  PRO MEMBERSHIP"):
     if expected not in text:
         raise SystemExit("Premium screen is missing expected content: "+expected)' <<<"$premium_xml"
-if grep -Fq 'text="PRO 라이선스 활성화"' <<<"$premium_xml"; then
+# The CTA text can be prefixed by the disclosure chevron in the live
+# accessibility node (for example, "⌄  PRO 라이선스 활성화"). Match the
+# semantic label as a substring so the test accepts both activation and
+# management states without depending on the decorative prefix.
+if grep -Fq 'PRO 라이선스 활성화' <<<"$premium_xml"; then
   tap_text "PRO 라이선스 활성화"
-else
+elif grep -Fq 'PRO 라이선스 관리' <<<"$premium_xml"; then
   tap_text "PRO 라이선스 관리"
+else
+  echo "Premium screen did not expose an activation or management CTA."
+  echo "$premium_xml"
+  exit 1
 fi
 sleep 1
 adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
