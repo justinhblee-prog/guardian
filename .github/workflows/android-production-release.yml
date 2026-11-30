@@ -40,6 +40,25 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Verify live PRO license signer and pin Android public key
+        shell: bash
+        env:
+          GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
+        run: |
+          set -euo pipefail
+          status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
+            -H "Accept: application/json" -H "Cache-Control: no-store" \
+            -o "$RUNNER_TEMP/guardian-license-readiness.json" -w '%{http_code}' \
+            "$GUARDIAN_LICENSE_API_BASE_URL/ready")"
+          if [[ "$status" != "200" ]]; then
+            echo "Guardian PRO license readiness returned HTTP $status"
+            cat "$RUNNER_TEMP/guardian-license-readiness.json"
+            exit 1
+          fi
+          python3 scripts/verify_live_guardian_signer.py \
+            --readiness-file "$RUNNER_TEMP/guardian-license-readiness.json" \
+            --output-dir "$RUNNER_TEMP"
+
       - name: Validate workflow YAML
         run: |
           ruby - <<'RUBY'
@@ -68,7 +87,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          DEVELOPMENT_VERSION_CODE=75
+          DEVELOPMENT_VERSION_CODE=78
           DEFAULT_PRODUCTION_VERSION_CODE="$(grep -oE '\$VersionCode=[0-9]+' server/license-api/windows/Prepare-GuardianProductionRelease.ps1 | grep -oE '[0-9]+')"
           test -n "$DEVELOPMENT_VERSION_CODE"
           test "$DEFAULT_PRODUCTION_VERSION_CODE" = "0"
@@ -76,7 +95,7 @@ jobs:
           grep -F 'GUARDIAN_VERSION_CODE <= DEVELOPMENT_VERSION_CODE' .github/workflows/android-production-release.yml
           grep -F 'scripts/resolve_guardian_dev_version.py' .github/workflows/android-apk.yml
           grep -F 'if (( GUARDIAN_VERSION_CODE < 2000000 )); then' .github/workflows/android-production-release.yml
-          grep -F '}.getOrElse(75)' android/app/build.gradle.kts
+          grep -F '.getOrElse(78)' android/app/build.gradle.kts
           grep -F '$minimumProductionVersionCode = 2000000' server/license-api/windows/Prepare-GuardianProductionRelease.ps1
           grep -F '$VersionCode -lt $minimumProductionVersionCode' server/license-api/windows/Prepare-GuardianProductionRelease.ps1
       - name: Guard production signing secrets from process arguments
@@ -186,7 +205,7 @@ jobs:
             -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 2 \
             -dname "CN=Guardian CI Distribution Validation, OU=Temporary, O=Guardian, C=US"
 
-          DEVELOPMENT_VERSION_CODE=75
+          DEVELOPMENT_VERSION_CODE=78
           test -n "$DEVELOPMENT_VERSION_CODE"
           RELEASE_VERSION_CODE=2000000
           echo "Validating the actual Guardian 1.0.0 release metadata: versionCode=$RELEASE_VERSION_CODE (development=$DEVELOPMENT_VERSION_CODE)."
@@ -287,8 +306,7 @@ jobs:
       GUARDIAN_RELEASE_KEY_PASSWORD: ${{ secrets.GUARDIAN_RELEASE_KEY_PASSWORD }}
       GUARDIAN_MANIFEST_BASE_URL: ${{ vars.GUARDIAN_MANIFEST_BASE_URL }}
       GUARDIAN_MANIFEST_PUBLIC_KEY: ${{ vars.GUARDIAN_MANIFEST_PUBLIC_KEY }}
-      GUARDIAN_LICENSE_PUBLIC_KEY: ${{ vars.GUARDIAN_LICENSE_PUBLIC_KEY }}
-      GUARDIAN_LICENSE_API_BASE_URL: ${{ vars.GUARDIAN_LICENSE_API_BASE_URL }}
+      GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
       GUARDIAN_VERSION_NAME: ${{ vars.GUARDIAN_VERSION_NAME }}
       GUARDIAN_VERSION_CODE: ${{ vars.GUARDIAN_VERSION_CODE }}
     steps:
@@ -296,6 +314,25 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Verify live PRO license signer and pin Android public key
+        shell: bash
+        env:
+          GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
+        run: |
+          set -euo pipefail
+          status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
+            -H "Accept: application/json" -H "Cache-Control: no-store" \
+            -o "$RUNNER_TEMP/guardian-license-readiness.json" -w '%{http_code}' \
+            "$GUARDIAN_LICENSE_API_BASE_URL/ready")"
+          if [[ "$status" != "200" ]]; then
+            echo "Guardian PRO license readiness returned HTTP $status"
+            cat "$RUNNER_TEMP/guardian-license-readiness.json"
+            exit 1
+          fi
+          python3 scripts/verify_live_guardian_signer.py \
+            --readiness-file "$RUNNER_TEMP/guardian-license-readiness.json" \
+            --output-dir "$RUNNER_TEMP"
+
       - name: Enforce production filter redistribution approvals
         shell: bash
         env:
@@ -347,7 +384,7 @@ jobs:
             echo "Production versionCode must be at least 2000000 to remain above all development builds."
             exit 1
           fi
-          DEVELOPMENT_VERSION_CODE=75
+          DEVELOPMENT_VERSION_CODE=78
           test -n "$DEVELOPMENT_VERSION_CODE"
           if (( GUARDIAN_VERSION_CODE <= DEVELOPMENT_VERSION_CODE )); then
             echo "Production versionCode must exceed the current development versionCode ($DEVELOPMENT_VERSION_CODE)."

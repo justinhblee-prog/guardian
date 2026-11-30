@@ -13,7 +13,8 @@ class FilterUpdateWorker(
 
     override fun doWork(): Result {
         val prefs = applicationContext.getSharedPreferences(GuardianVpnService.PREFS, Context.MODE_PRIVATE)
-        if (!prefs.getBoolean(FilterListManager.KEY_AUTO_UPDATE, true)) return Result.success()
+        val forceRefresh = inputData.getBoolean(KEY_FORCE_REFRESH, false)
+        if (!FilterUpdatePolicy.shouldRun(forceRefresh, prefs.getBoolean(FilterListManager.KEY_AUTO_UPDATE, true))) return Result.success()
 
         return try {
             val now = System.currentTimeMillis()
@@ -51,12 +52,12 @@ class FilterUpdateWorker(
                     FilterListManager.updateSecurity(applicationContext)
                     prefs.edit().remove(FilterListManager.KEY_SECURITY_LAST_ERROR).apply()
                 } catch (e: Exception) {
-                    optionalFailure = securityCacheReady
+                    optionalFailure = forceRefresh || securityCacheReady
                     val editor = prefs.edit().putString(
                         FilterListManager.KEY_SECURITY_LAST_ERROR,
                         SafeFailureSummary.codeFor(e)
                     )
-                    if (FilterUpdatePolicy.shouldDisableOptionalFilter(securityEnabled, securityCacheReady)) {
+                    if (FilterUpdatePolicy.shouldDisableOptionalFilter(securityEnabled, securityCacheReady, forceRefresh)) {
                         editor.putBoolean(FilterListManager.KEY_SECURITY_ENABLED, false)
                     }
                     editor.apply()
@@ -73,12 +74,12 @@ class FilterUpdateWorker(
                     FilterListManager.updateAndroidAds(applicationContext)
                     prefs.edit().remove(FilterListManager.KEY_ANDROID_ADS_LAST_ERROR).apply()
                 } catch (e: Exception) {
-                    optionalFailure = optionalFailure || androidAdsCacheReady
+                    optionalFailure = optionalFailure || forceRefresh || androidAdsCacheReady
                     val editor = prefs.edit().putString(
                         FilterListManager.KEY_ANDROID_ADS_LAST_ERROR,
                         SafeFailureSummary.codeFor(e)
                     )
-                    if (FilterUpdatePolicy.shouldDisableOptionalFilter(androidAdsEnabled, androidAdsCacheReady)) {
+                    if (FilterUpdatePolicy.shouldDisableOptionalFilter(androidAdsEnabled, androidAdsCacheReady, forceRefresh)) {
                         editor.putBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false)
                     }
                     editor.apply()
@@ -98,7 +99,9 @@ class FilterUpdateWorker(
             applicationContext.sendBroadcast(
                 Intent(ACTION_FILTERS_CHANGED).setPackage(applicationContext.packageName)
             )
-            if (optionalFailure) Result.retry() else Result.success()
+            if (optionalFailure && FilterUpdatePolicy.shouldRetry(forceRefresh, runAttemptCount, MAX_PROFILE_REFRESH_ATTEMPTS)) Result.retry()
+            else if (optionalFailure) Result.failure()
+            else Result.success()
         } catch (e: Exception) {
             android.util.Log.e("Guardian", "Scheduled filter update failed: ${SafeFailureSummary.codeFor(e)}; causeTypes=${SafeFailureSummary.diagnosticTypeChain(e)}")
             prefs.edit().putString(
@@ -108,20 +111,32 @@ class FilterUpdateWorker(
             applicationContext.sendBroadcast(
                 Intent(ACTION_FILTERS_CHANGED).setPackage(applicationContext.packageName)
             )
-            Result.retry()
+            if (FilterUpdatePolicy.shouldRetry(forceRefresh, runAttemptCount, MAX_PROFILE_REFRESH_ATTEMPTS)) Result.retry()
+            else Result.failure()
         }
     }
 
     companion object {
         const val ACTION_FILTERS_CHANGED = "com.guardian.adblock.FILTERS_CHANGED"
+        const val KEY_FORCE_REFRESH = "force_profile_refresh"
+        private const val MAX_PROFILE_REFRESH_ATTEMPTS = 5
     }
 }
 
 /** Pure per-source refresh policy, also used to verify retry behavior. */
 internal object FilterUpdatePolicy {
+    fun shouldRun(forceRefresh: Boolean, automaticUpdatesEnabled: Boolean): Boolean =
+        forceRefresh || automaticUpdatesEnabled
+
+    fun shouldRetry(forceRefresh: Boolean, runAttemptCount: Int, maxAttempts: Int): Boolean =
+        !forceRefresh || runAttemptCount < (maxAttempts - 1).coerceAtLeast(0)
+
     /** Disable an optional source only when its first download failed and no trusted cache exists. */
-    fun shouldDisableOptionalFilter(wasEnabled: Boolean, hadValidCache: Boolean): Boolean =
-        wasEnabled && !hadValidCache
+    fun shouldDisableOptionalFilter(
+        wasEnabled: Boolean,
+        hadValidCache: Boolean,
+        forceRefresh: Boolean = false
+    ): Boolean = !forceRefresh && wasEnabled && !hadValidCache
 
     /** Preserve the last failure until a due refresh actually succeeds. */
     fun shouldClearBaseError(updateWasDue: Boolean, updateSucceeded: Boolean): Boolean =

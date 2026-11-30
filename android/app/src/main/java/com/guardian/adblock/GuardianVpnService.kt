@@ -6,6 +6,9 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.net.VpnService
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import java.io.FileInputStream
@@ -23,6 +26,7 @@ import java.io.DataOutputStream
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
 class GuardianVpnService : VpnService() {
@@ -50,10 +54,15 @@ class GuardianVpnService : VpnService() {
         const val KEY_DNS_IGNORED = "dns_ignored"
         const val KEY_DNS_AD_BLOCKED = "dns_ad_blocked"
         const val KEY_DNS_TRACKER_BLOCKED = "dns_tracker_blocked"
+        const val KEY_DNS_ANALYTICS_BLOCKED = "dns_analytics_blocked"
+        const val KEY_DNS_TELEMETRY_BLOCKED = "dns_telemetry_blocked"
+        const val KEY_DNS_FINGERPRINTING_BLOCKED = "dns_fingerprinting_blocked"
+        const val KEY_DNS_SOCIAL_BLOCKED = "dns_social_blocked"
         const val KEY_DNS_OTHER_BLOCKED = "dns_other_blocked"
         const val KEY_DNS_DIAGNOSTIC = "dns_diagnostic"
         const val KEY_FILTER_READINESS = "filter_readiness_diagnostic"
         const val KEY_DNS_RECENT = "dns_recent"
+        const val KEY_DNS_DAILY_STATS = "dns_daily_stats_v1"
         private const val CHANNEL = "guardian_protection"
         private const val VIRTUAL_DNS = "10.13.37.2"
         private const val VIRTUAL_DNS_V6 = "fd13:37::2"
@@ -105,20 +114,31 @@ class GuardianVpnService : VpnService() {
     @Volatile private var foregroundAppMonitor: ForegroundAppMonitor? = null
     private val compatibilityResumeInProgress = AtomicBoolean(false)
     private val compatibilityMonitorGeneration = AtomicLong(0L)
+    @Volatile private var premiumProfileNetworkCallback: ConnectivityManager.NetworkCallback? = null
+    @Volatile private var premiumProfileUnderlyingNetworkCallback: ConnectivityManager.NetworkCallback? = null
+    // Network capability callbacks can arrive in bursts. A single worker re-reads the
+    // current default network for each queued event, preventing stale callbacks from
+    // racing and leaving the profile selected for an older network.
+    private val premiumProfileAutomationExecutor = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "guardian-profile-automation").apply { isDaemon = true }
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         lastStartId = startId
         when (intent?.action) {
             AppForegroundPauseSettings.ACTION_SETTINGS_CHANGED -> {
+                syncPremiumProfileAutomationCallback()
                 handleCompatibilitySettingsChanged(startId)
             }
             ACTION_STOP -> {
+                stopPremiumProfileAutomationCallback()
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                     .putBoolean(KEY_RESTORE_REQUESTED, false).commit()
                 stopForegroundAppMonitor()
                 stopProtection(explicitStop = true)
             }
             ACTION_START -> {
+                syncPremiumProfileAutomationCallback()
                 // Commit before starting asynchronously so an in-place package update or
                 // process death cannot lose the user's explicit request to keep protection on.
                 getSharedPreferences(PREFS, MODE_PRIVATE).edit()
@@ -135,9 +155,15 @@ class GuardianVpnService : VpnService() {
                     thread(name = "guardian-vpn-start") { startProtection(generation, startId) }
                 }
             }
-            ACTION_RELOAD_RULES -> thread(name = "guardian-vpn-rule-reload") { reloadUserRules() }
-            ACTION_RECONFIGURE_EXCLUDED_APPS -> thread(name = "guardian-vpn-exclusion-reconfigure") {
-                reconfigureExcludedApplications(startId)
+            ACTION_RELOAD_RULES -> {
+                syncPremiumProfileAutomationCallback()
+                thread(name = "guardian-vpn-rule-reload") { reloadUserRules() }
+            }
+            ACTION_RECONFIGURE_EXCLUDED_APPS -> {
+                if (running.get()) syncPremiumProfileAutomationCallback()
+                thread(name = "guardian-vpn-exclusion-reconfigure") {
+                    reconfigureExcludedApplications(startId)
+                }
             }
             ACTION_TEST_UPSTREAM -> thread(name = "guardian-upstream-test") {
                 runUpstreamConnectivityTest(startId)
@@ -153,6 +179,7 @@ class GuardianVpnService : VpnService() {
                     restoreRequested = restoreRequested
                 )
                 if (shouldRestore) {
+                    syncPremiumProfileAutomationCallback()
                     ensureForegroundServiceNotification()
                     val foregroundTarget = startForegroundAppMonitor()
                     if (foregroundTarget != null) {
@@ -164,6 +191,7 @@ class GuardianVpnService : VpnService() {
                         thread(name = "guardian-vpn-restore") { startProtection(generation, startId) }
                     }
                 } else {
+                    stopPremiumProfileAutomationCallback()
                     stopSelf(startId)
                 }
             }
@@ -797,10 +825,25 @@ class GuardianVpnService : VpnService() {
             val forwardedCount = prefs.getLong(KEY_DNS_FORWARDED, 0L) + if (forwarded) 1L else 0L
             val failedCount = prefs.getLong(KEY_DNS_FAILED, 0L) + if (!blocked && !forwarded) 1L else 0L
             val category = if (blocked) DomainFilter.classifyBlockedDomain(domain) else null
+            val dailyStats = PremiumDailyStatsStore.record(
+                prefs.getString(KEY_DNS_DAILY_STATS, null),
+                java.time.LocalDate.now(java.time.ZoneOffset.UTC),
+                blocked,
+                forwarded,
+                category
+            )
             val adBlocked = prefs.getLong(KEY_DNS_AD_BLOCKED, 0L) +
                 if (category == DomainFilter.BlockCategory.AD) 1L else 0L
             val trackerBlocked = prefs.getLong(KEY_DNS_TRACKER_BLOCKED, 0L) +
                 if (category == DomainFilter.BlockCategory.TRACKER) 1L else 0L
+            val analyticsBlocked = prefs.getLong(KEY_DNS_ANALYTICS_BLOCKED, 0L) +
+                if (category == DomainFilter.BlockCategory.ANALYTICS) 1L else 0L
+            val telemetryBlocked = prefs.getLong(KEY_DNS_TELEMETRY_BLOCKED, 0L) +
+                if (category == DomainFilter.BlockCategory.TELEMETRY) 1L else 0L
+            val fingerprintingBlocked = prefs.getLong(KEY_DNS_FINGERPRINTING_BLOCKED, 0L) +
+                if (category == DomainFilter.BlockCategory.FINGERPRINTING) 1L else 0L
+            val socialBlocked = prefs.getLong(KEY_DNS_SOCIAL_BLOCKED, 0L) +
+                if (category == DomainFilter.BlockCategory.SOCIAL) 1L else 0L
             val otherBlocked = prefs.getLong(KEY_DNS_OTHER_BLOCKED, 0L) +
                 if (category == DomainFilter.BlockCategory.OTHER) 1L else 0L
             val outcome = when {
@@ -817,8 +860,13 @@ class GuardianVpnService : VpnService() {
                 .putLong(KEY_DNS_FAILED, failedCount)
                 .putLong(KEY_DNS_AD_BLOCKED, adBlocked)
                 .putLong(KEY_DNS_TRACKER_BLOCKED, trackerBlocked)
+                .putLong(KEY_DNS_ANALYTICS_BLOCKED, analyticsBlocked)
+                .putLong(KEY_DNS_TELEMETRY_BLOCKED, telemetryBlocked)
+                .putLong(KEY_DNS_FINGERPRINTING_BLOCKED, fingerprintingBlocked)
+                .putLong(KEY_DNS_SOCIAL_BLOCKED, socialBlocked)
                 .putLong(KEY_DNS_OTHER_BLOCKED, otherBlocked)
                 .putString(KEY_DNS_RECENT, lines.joinToString("\n"))
+                .putString(KEY_DNS_DAILY_STATS, dailyStats)
                 .apply()
             if (!blocked && !forwarded) {
                 prefs.edit().putString(
@@ -835,6 +883,147 @@ class GuardianVpnService : VpnService() {
             lastStatsBroadcastAt.compareAndSet(previousBroadcast, now)) {
             sendBroadcast(Intent(ACTION_STATUS_CHANGED).setPackage(packageName))
         }
+    }
+
+    private fun syncPremiumProfileAutomationCallback() {
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val enabled = prefs.getBoolean(PremiumProfileAutomationManager.KEY_ENABLED, false)
+        if (!enabled || !PremiumProfileAutomationManager.isEntitled(this)) {
+            stopPremiumProfileAutomationCallback()
+            return
+        }
+        if (premiumProfileNetworkCallback != null) return
+
+        val connectivity = getSystemService(ConnectivityManager::class.java) ?: return
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
+                    !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return
+                applyPremiumProfileForActiveNetwork(connectivity, capabilities)
+            }
+        }
+        val underlyingCallback = object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ||
+                    !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
+                    !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return
+                applyPremiumProfileForActiveNetwork(connectivity, capabilities)
+            }
+        }
+        try {
+            connectivity.registerDefaultNetworkCallback(callback)
+            premiumProfileNetworkCallback = callback
+            val physicalRequest = android.net.NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                .build()
+            connectivity.registerNetworkCallback(physicalRequest, underlyingCallback)
+            premiumProfileUnderlyingNetworkCallback = underlyingCallback
+            applyPremiumProfileForActiveNetwork(connectivity)
+        } catch (error: Exception) {
+            android.util.Log.w(
+                "Guardian",
+                "Premium profile automation network monitor unavailable: ${SafeFailureSummary.codeFor(error)}"
+            )
+            stopPremiumProfileAutomationCallback()
+        }
+    }
+
+    private fun resolveUnderlyingNetworkMetered(
+        connectivity: ConnectivityManager,
+        vpnCapabilities: NetworkCapabilities
+    ): Boolean? {
+        // Android reports the VPN TUN as the active default network. Its own
+        // isActiveNetworkMetered value can be true even when the physical Wi-Fi
+        // underneath is explicitly unmetered. Prefer the VPN's underlying
+        // Network list, then fall back to validated non-VPN networks on older APIs.
+        // Android exposes the underlying transport types on the VPN
+        // NetworkCapabilities (for example WIFI|VPN), while the actual
+        // underlying Network list is not part of the public SDK surface.
+        val preferredTransport = preferredUnderlyingTransport(vpnCapabilities)
+        val candidates = connectivity.allNetworks.mapNotNull { network ->
+            val capabilities = connectivity.getNetworkCapabilities(network) ?: return@mapNotNull null
+            if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ||
+                !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
+                !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+                return@mapNotNull null
+            }
+            capabilities
+        }
+        val selected = preferredTransport?.let { transport ->
+            candidates.firstOrNull { it.hasTransport(transport) }
+        } ?: candidates.firstOrNull()
+            ?: return null
+        return PremiumProfileAutomationPolicy.meteredFromNetworkCapabilities(
+            hasInternet = selected.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET),
+            isValidated = selected.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
+            hasNotMeteredCapability = selected.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+        )
+    }
+
+    private fun preferredUnderlyingTransport(vpnCapabilities: NetworkCapabilities): Int? =
+        listOf(
+            NetworkCapabilities.TRANSPORT_WIFI,
+            NetworkCapabilities.TRANSPORT_ETHERNET,
+            NetworkCapabilities.TRANSPORT_CELLULAR,
+            NetworkCapabilities.TRANSPORT_BLUETOOTH
+        ).firstOrNull(vpnCapabilities::hasTransport)
+
+    private fun applyPremiumProfileForActiveNetwork(
+        connectivity: ConnectivityManager,
+        observedCapabilities: NetworkCapabilities? = null
+    ) {
+        // A callback can race service teardown; ignore a rejected enqueue after shutdown.
+        runCatching {
+            premiumProfileAutomationExecutor.execute {
+                // Read the active network inside the serialized task, not before enqueueing.
+                // If Android delivered several stale capability callbacks during a handoff,
+                // each task observes the current validated default network at execution time.
+                val activeNetwork = connectivity.activeNetwork ?: return@execute
+                val activeCapabilities = connectivity.getNetworkCapabilities(activeNetwork) ?: return@execute
+                if (!activeCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
+                    !activeCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return@execute
+                val metered = if (activeCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
+                    val preferredTransport = preferredUnderlyingTransport(activeCapabilities)
+                    val observedIsUnderlying = observedCapabilities != null &&
+                        !observedCapabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+                        (preferredTransport == null || observedCapabilities.hasTransport(preferredTransport)) &&
+                        observedCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                        observedCapabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                    val physicalCapabilities = if (observedIsUnderlying) {
+                        observedCapabilities
+                    } else {
+                        null
+                    }
+                    physicalCapabilities?.let {
+                        PremiumProfileAutomationPolicy.meteredFromNetworkCapabilities(
+                            hasInternet = it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET),
+                            isValidated = it.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
+                            hasNotMeteredCapability = it.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+                        )
+                    } ?: resolveUnderlyingNetworkMetered(connectivity, activeCapabilities)
+                } else {
+                    val capabilities = observedCapabilities ?: activeCapabilities
+                    PremiumProfileAutomationPolicy.meteredFromNetworkCapabilities(
+                        hasInternet = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET),
+                        isValidated = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED),
+                        hasNotMeteredCapability = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+                    )
+                } ?: return@execute
+                android.util.Log.i("Guardian", "Premium profile automation classified underlying network as ${if (metered) "metered" else "unmetered"}")
+                PremiumProfileAutomationManager.applyForNetwork(this@GuardianVpnService, metered)
+            }
+        }
+    }
+
+    private fun stopPremiumProfileAutomationCallback() {
+        val connectivity = getSystemService(ConnectivityManager::class.java)
+        val defaultCallback = premiumProfileNetworkCallback
+        val underlyingCallback = premiumProfileUnderlyingNetworkCallback
+        premiumProfileNetworkCallback = null
+        premiumProfileUnderlyingNetworkCallback = null
+        if (defaultCallback != null) runCatching { connectivity?.unregisterNetworkCallback(defaultCallback) }
+        if (underlyingCallback != null) runCatching { connectivity?.unregisterNetworkCallback(underlyingCallback) }
     }
 
     private fun loadConfiguredRules() {
@@ -1284,6 +1473,8 @@ class GuardianVpnService : VpnService() {
     }
 
     override fun onDestroy() {
+        stopPremiumProfileAutomationCallback()
+        premiumProfileAutomationExecutor.shutdownNow()
         // Process/service teardown is not an explicit user stop. Preserve the durable
         // restore request so MY_PACKAGE_REPLACED and START_STICKY can rebuild the tunnel.
         stopProtection(preserveRestoreIntent = true)

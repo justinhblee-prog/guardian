@@ -1,4 +1,5 @@
 import { createPrivateKey, createPublicKey } from 'node:crypto';
+import { validateGooglePlayConfig } from '../src/google-play-config.mjs';
 import { readFile, stat } from 'node:fs/promises';
 import { basename, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -7,9 +8,7 @@ const required = [
   'NEON_API_KEY',
   'NEON_PROJECT_ID',
   'NEON_BRANCH_ID',
-  'GUARDIAN_ADMIN_TOKEN',
-  'GUARDIAN_LICENSE_LOOKUP_SECRET',
-  'GUARDIAN_LICENSE_PRIVATE_KEY'
+  'GUARDIAN_ADMIN_TOKEN'
 ];
 
 function requiredValue(name) {
@@ -25,54 +24,75 @@ async function validateSecrets() {
   if (values.GUARDIAN_ADMIN_TOKEN.length < 32) {
     throw new Error('GUARDIAN_ADMIN_TOKEN must contain at least 32 characters.');
   }
-  if (values.GUARDIAN_LICENSE_LOOKUP_SECRET.length < 32) {
-    throw new Error('GUARDIAN_LICENSE_LOOKUP_SECRET must contain at least 32 characters.');
+
+  // APK update publication only needs the admin token, Postgres and Neon
+  // Object Storage. License issuance is enabled only when both license
+  // secrets are provisioned together and the private key matches Android.
+  const lookupSecret = process.env.GUARDIAN_LICENSE_LOOKUP_SECRET?.trim() || '';
+  const rawPrivateKey = process.env.GUARDIAN_LICENSE_PRIVATE_KEY?.trim() || '';
+  if (Boolean(lookupSecret) !== Boolean(rawPrivateKey)) {
+    throw new Error('GUARDIAN_LICENSE_LOOKUP_SECRET and GUARDIAN_LICENSE_PRIVATE_KEY must be configured together.');
   }
 
-  const pem = values.GUARDIAN_LICENSE_PRIVATE_KEY.replace(/\\n/g, '\n');
-  const key = createPrivateKey(pem);
-  const bits = key.asymmetricKeyDetails?.modulusLength ?? 0;
-  if (key.asymmetricKeyType !== 'rsa' || bits < 2048 || bits > 4096) {
-    throw new Error('GUARDIAN_LICENSE_PRIVATE_KEY must be an RSA key between 2048 and 4096 bits.');
-  }
-
-  // Bind the deployed signer to the key actually pinned by the Android source.
-  // A syntactically valid but unrelated RSA key would make every license fail
-  // verification on already-installed clients.
   const gradlePath = new URL('../../../android/app/build.gradle.kts', import.meta.url);
   const gradleSource = await readFile(gradlePath, 'utf8');
-  const pinnedMatch = /val guardianLicensePublicKey\s*=\s*[\s\S]*?\.getOrElse\("([A-Za-z0-9+/=]+)"\)/.exec(gradleSource);
-  if (!pinnedMatch) throw new Error('Could not read the default license public key pinned in Android build configuration.');
-  const defaultPinnedPublicKey = pinnedMatch[1];
-  // A coordinated production keypair may replace the development fallback.
-  // The same repository variable is injected into the production Android
-  // build, so validate the private key against that exact public key instead
-  // of rejecting every safely provisioned non-default keypair.
-  const expectedPublicKey = (process.env.GUARDIAN_LICENSE_PUBLIC_KEY || defaultPinnedPublicKey).trim();
-  let expectedKey;
-  try {
-    expectedKey = createPublicKey({
-      key: Buffer.from(expectedPublicKey, 'base64'),
-      format: 'der',
-      type: 'spki'
-    });
-  } catch {
-    throw new Error('GUARDIAN_LICENSE_PUBLIC_KEY must be a valid Base64 X.509 RSA public key.');
-  }
-  const expectedBits = expectedKey.asymmetricKeyDetails?.modulusLength ?? 0;
-  if (expectedKey.asymmetricKeyType !== 'rsa' || expectedBits < 2048 || expectedBits > 4096) {
-    throw new Error('GUARDIAN_LICENSE_PUBLIC_KEY must be an RSA key between 2048 and 4096 bits.');
-  }
-  const derivedPublicKey = createPublicKey(key).export({ type: 'spki', format: 'der' }).toString('base64');
-  if (derivedPublicKey !== expectedPublicKey) {
-    throw new Error('License private key does not match GUARDIAN_LICENSE_PUBLIC_KEY (or the Android default when no override is configured). Refusing deployment.');
-  }
   const apiUrlMatch = /val guardianLicenseApiBaseUrl\s*=\s*[\s\S]*?\.getOrElse\("([^"]+)"\)/.exec(gradleSource);
   if (!apiUrlMatch) throw new Error('Could not read the default license API URL pinned in Android build configuration.');
   values.GUARDIAN_LICENSE_API_BASE_URL = (process.env.GUARDIAN_LICENSE_API_BASE_URL || apiUrlMatch[1]).trim().replace(/\/+$/, '');
 
-  values.GUARDIAN_LICENSE_PRIVATE_KEY = pem;
-  values.GUARDIAN_LICENSE_PUBLIC_KEY = expectedPublicKey;
+  if (lookupSecret && rawPrivateKey) {
+    if (lookupSecret.length < 32) {
+      throw new Error('GUARDIAN_LICENSE_LOOKUP_SECRET must contain at least 32 characters.');
+    }
+  const pem = rawPrivateKey.replace(/\\n/g, '\n');
+    const key = createPrivateKey(pem);
+    const bits = key.asymmetricKeyDetails?.modulusLength ?? 0;
+    if (key.asymmetricKeyType !== 'rsa' || bits < 2048 || bits > 4096) {
+      throw new Error('GUARDIAN_LICENSE_PRIVATE_KEY must be an RSA key between 2048 and 4096 bits.');
+    }
+
+    // Bind the deployed signer to the key actually pinned by the Android source.
+    // A syntactically valid but unrelated RSA key would make every license fail
+    // verification on already-installed clients.
+    // Never fall back to an unrelated key embedded in Gradle. The same explicit
+    // repository variable is supplied to the Android build and the Neon deployment.
+    const expectedPublicKey = (process.env.GUARDIAN_LICENSE_PUBLIC_KEY || '').trim();
+    if (!expectedPublicKey) {
+      throw new Error('GUARDIAN_LICENSE_PUBLIC_KEY is required when license signing is enabled.');
+    }
+    let expectedKey;
+    try {
+      expectedKey = createPublicKey({
+        key: Buffer.from(expectedPublicKey, 'base64'),
+        format: 'der',
+        type: 'spki'
+      });
+    } catch {
+      throw new Error('GUARDIAN_LICENSE_PUBLIC_KEY must be a valid Base64 X.509 RSA public key.');
+    }
+    const expectedBits = expectedKey.asymmetricKeyDetails?.modulusLength ?? 0;
+    if (expectedKey.asymmetricKeyType !== 'rsa' || expectedBits < 2048 || expectedBits > 4096) {
+      throw new Error('GUARDIAN_LICENSE_PUBLIC_KEY must be an RSA key between 2048 and 4096 bits.');
+    }
+    const derivedPublicKey = createPublicKey(key).export({ type: 'spki', format: 'der' }).toString('base64');
+    if (derivedPublicKey !== expectedPublicKey) {
+      throw new Error('License private key does not match GUARDIAN_LICENSE_PUBLIC_KEY. Refusing deployment.');
+    }
+    values.GUARDIAN_LICENSE_LOOKUP_SECRET = lookupSecret;
+    values.GUARDIAN_LICENSE_PRIVATE_KEY = pem;
+    values.GUARDIAN_LICENSE_PUBLIC_KEY = expectedPublicKey;
+  }
+  const googlePlay = validateGooglePlayConfig(process.env);
+  if (googlePlay) {
+    if (!lookupSecret || !rawPrivateKey) {
+      throw new Error('Google Play subscriptions require the Guardian license signer and lookup secret to be configured first.');
+    }
+    values.GOOGLE_PLAY_PACKAGE_NAME = googlePlay.packageName;
+    values.GOOGLE_PLAY_PRODUCT_IDS = googlePlay.productIds;
+    values.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON = googlePlay.serviceAccountJson;
+    values.GOOGLE_PLAY_RTDN_AUDIENCE = googlePlay.rtdnAudience;
+    values.GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT_EMAIL = googlePlay.rtdnServiceAccountEmail;
+  }
   return values;
 }
 
@@ -104,12 +124,24 @@ async function main() {
   const base = `https://console.neon.tech/api/v2/projects/${encodeURIComponent(values.NEON_PROJECT_ID)}/branches/${encodeURIComponent(values.NEON_BRANCH_ID)}/functions/guardianapi`;
   const environment = {
     GUARDIAN_ADMIN_TOKEN: values.GUARDIAN_ADMIN_TOKEN,
-    GUARDIAN_LICENSE_LOOKUP_SECRET: values.GUARDIAN_LICENSE_LOOKUP_SECRET,
-    GUARDIAN_LICENSE_PRIVATE_KEY: values.GUARDIAN_LICENSE_PRIVATE_KEY,
     PG_POOL_MAX: '5',
     GUARDIAN_RATE_LIMIT_WINDOW_MS: '60000',
-    GUARDIAN_RATE_LIMIT_MAX: '30'
+    GUARDIAN_RATE_LIMIT_MAX: '30',
+    GOOGLE_PLAY_PACKAGE_NAME: values.GOOGLE_PLAY_PACKAGE_NAME || 'com.guardian.adblock'
   };
+  if (values.GUARDIAN_LICENSE_LOOKUP_SECRET && values.GUARDIAN_LICENSE_PRIVATE_KEY) {
+    environment.GUARDIAN_LICENSE_LOOKUP_SECRET = values.GUARDIAN_LICENSE_LOOKUP_SECRET;
+    environment.GUARDIAN_LICENSE_PRIVATE_KEY = values.GUARDIAN_LICENSE_PRIVATE_KEY;
+    environment.GUARDIAN_LICENSE_PUBLIC_KEY = values.GUARDIAN_LICENSE_PUBLIC_KEY;
+  }
+  for (const name of [
+    'GOOGLE_PLAY_PRODUCT_IDS',
+    'GOOGLE_PLAY_SERVICE_ACCOUNT_JSON',
+    'GOOGLE_PLAY_RTDN_AUDIENCE',
+    'GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT_EMAIL'
+  ]) {
+    if (values[name]) environment[name] = values[name];
+  }
 
   const form = new FormData();
   form.append('zip', new Blob([zipBytes], { type: 'application/zip' }), basename(zipPath));
@@ -154,7 +186,11 @@ async function main() {
   }
 
   const functionOrigin = invocationUrl.endsWith('/') ? invocationUrl : `${invocationUrl}/`;
-  for (const path of ['health', 'ready']) {
+  const readinessPaths = values.GUARDIAN_LICENSE_PRIVATE_KEY
+    ? ['health', 'ready/updates', 'ready']
+    : ['health', 'ready/updates'];
+  if (values.GOOGLE_PLAY_PRODUCT_IDS) readinessPaths.push('ready/google-play-billing');
+  for (const path of readinessPaths) {
     let verified = false;
     for (let attempt = 1; attempt <= 6; attempt += 1) {
       try {
@@ -181,7 +217,10 @@ async function main() {
     }
   }
 
-  console.log('Guardian License API deployment completed; /health and /ready returned successful responses.');
+  console.log(values.GUARDIAN_LICENSE_PRIVATE_KEY
+    ? 'Guardian License API and private updater deployment passed /health, /ready/updates and /ready.'
+    : 'Guardian private updater deployment passed /health and /ready/updates. License issuance remains disabled until signer secrets are provisioned.');
+  if (values.GOOGLE_PLAY_PRODUCT_IDS) console.log('Google Play Publisher API and RTDN configuration passed /ready/google-play-billing.');
   console.log(`Invocation URL: ${invocationUrl}`);
 }
 

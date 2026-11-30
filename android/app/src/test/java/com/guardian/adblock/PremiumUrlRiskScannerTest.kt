@@ -104,6 +104,39 @@ class PremiumUrlRiskScannerTest {
         }
     }
 
+    @Test fun flagsLocalhostAndPrivateNetworkDestinationsForReview() {
+        val candidates = listOf(
+            "https://127.0.0.1/admin",
+            "https://192.168.0.1/",
+            "https://10.0.0.5/",
+            "https://localhost/",
+            "https://printer.local/",
+            "https://[::1]/"
+        )
+        candidates.forEach { candidate ->
+            val result = PremiumUrlRiskScanner.scan(candidate)
+            assertTrue("Expected local/private address indicator for $candidate: ${result.indicators}",
+                result.indicators.any { it.contains("로컬·사설") })
+            assertEquals(UrlRiskLevel.REVIEW, result.level)
+        }
+    }
+
+    @Test fun detectsIpv6UniqueLocalLinkLocalAndMappedPrivateAddresses() {
+        val privateCandidates = listOf(
+            "https://[fd12:3456::1]/",
+            "https://[fe80::1]/",
+            "https://[::ffff:127.0.0.1]/",
+            "https://[::ffff:192.168.1.10]/"
+        )
+        privateCandidates.forEach { candidate ->
+            val result = PremiumUrlRiskScanner.scan(candidate)
+            assertTrue("Expected private IPv6 indicator for $candidate: ${result.indicators}",
+                result.indicators.any { it.contains("로컬·사설") })
+        }
+        val publicIpv6 = PremiumUrlRiskScanner.scan("https://[2001:4860:4860::8888]/")
+        assertFalse(publicIpv6.indicators.any { it.contains("로컬·사설") })
+    }
+
     @Test fun ordinaryHttpsUrlHasNoHeuristicIndicators() {
         val result = PremiumUrlRiskScanner.scan("https://www.example.org/about")
         assertTrue(result.valid)

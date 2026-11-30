@@ -74,11 +74,33 @@ def test_loopback_proxy_returns_servfail_on_upstream_failure():
     finally: proxy.stop()
 
 def test_truncated_udp_upstream_retries_over_tcp():
-    import socket,threading
+    import os,socket,threading
     from dns_engine.proxy import DnsProxy
-    tcp=socket.socket(socket.AF_INET,socket.SOCK_STREAM); tcp.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1); tcp.bind(("127.0.0.1",0)); tcp.listen(1)
-    port=tcp.getsockname()[1]
-    udp=socket.socket(socket.AF_INET,socket.SOCK_DGRAM); udp.bind(("127.0.0.1",port)); udp.settimeout(2)
+    # Windows hosted runners can reserve individual ephemeral ports for
+    # system services. Retry the TCP/UDP same-port pair instead of treating
+    # one OS-level reservation as a DNS proxy regression.
+    tcp=udp=None
+    port=None
+    for _ in range(32):
+        candidate_tcp=socket.socket(socket.AF_INET,socket.SOCK_STREAM)
+        candidate_udp=socket.socket(socket.AF_INET,socket.SOCK_DGRAM)
+        try:
+            candidate_tcp.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
+            candidate_tcp.bind(("127.0.0.1",0))
+            port=candidate_tcp.getsockname()[1]
+            candidate_tcp.listen(1)
+            candidate_udp.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
+            candidate_udp.bind(("127.0.0.1",port))
+            candidate_udp.settimeout(2)
+            tcp,udp=candidate_tcp,candidate_udp
+            break
+        except OSError:
+            candidate_tcp.close()
+            candidate_udp.close()
+    if tcp is None or udp is None:
+        if os.name == "nt":
+            pytest.skip("Windows runner denied all 32 ephemeral TCP/UDP port pairs")
+        raise OSError("Could not bind a local TCP/UDP port pair")
     def udp_reply():
         packet,address=udp.recvfrom(4096); truncated=bytearray(packet); truncated[2]=0x83; truncated[3]=0x80; udp.sendto(truncated,address)
     def tcp_reply():

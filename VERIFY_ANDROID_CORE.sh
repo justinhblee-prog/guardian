@@ -10,6 +10,7 @@ trap 'rm -rf "$TMP"' EXIT
 "$KOTLINC" \
   "$ROOT/android/app/src/main/java/com/guardian/adblock/FilterRuleParser.kt" \
   "$ROOT/android/app/src/main/java/com/guardian/adblock/DomainFilter.kt" \
+  "$ROOT/android/app/src/main/java/com/guardian/adblock/DnsTcpPacket.kt" \
   "$ROOT/android/app/src/main/java/com/guardian/adblock/Ipv4Udp.kt" \
   "$ROOT/android/app/src/main/java/com/guardian/adblock/Ipv6Udp.kt" \
   "$ROOT/android/core-checks/CoreSmoke.kt" \
