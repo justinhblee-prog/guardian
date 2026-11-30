@@ -1446,22 +1446,30 @@ class MainActivity : Activity() {
         ).withTop(12) as TextView
         body.addView(feedback)
         var downloaded: File? = null
+        fun setUpdateActionState(button: Button, enabled: Boolean) {
+            button.isEnabled = enabled
+            button.alpha = if (enabled) 1f else 0.48f
+            button.setTextColor(if (enabled) bg else muted)
+            button.background = shape(if (enabled) accent else panel2, 12)
+        }
         val installButton = Button(this).apply {
             text = "업데이트 설치"
             isAllCaps = false
             isEnabled = false
-            setTextColor(bg)
-            background = shape(accent, 12)
+            setTextColor(muted)
+            background = shape(panel2, 12)
+            alpha = 0.48f
         }
         val checkButton = Button(this).apply {
             text = if (developmentBuild) "개발 업데이트 확인" else "정식 업데이트 확인"
             isAllCaps = false
-            isEnabled = developmentBuild || stableUpdaterEnabled
+            val actionButton = this
             setTextColor(bg)
             background = shape(accent, 12)
+            setUpdateActionState(actionButton, developmentBuild || stableUpdaterEnabled)
             setOnClickListener {
-                isEnabled = false
-                installButton.isEnabled = false
+                setUpdateActionState(actionButton, false)
+                setUpdateActionState(installButton, false)
                 downloaded = null
                 feedback.text = if (developmentBuild) "공식 개발 릴리스 확인 중…" else "공식 정식 릴리스 확인 중…"
                 thread(name = "guardian-app-update-menu") {
@@ -1471,7 +1479,7 @@ class MainActivity : Activity() {
                             if (update == null) {
                                 runOnUiThread {
                                     feedback.text = "현재 설치된 개발 버전이 최신입니다."
-                                    isEnabled = true
+                                    setUpdateActionState(actionButton, true)
                                 }
                             } else {
                                 runOnUiThread {
@@ -1481,8 +1489,8 @@ class MainActivity : Activity() {
                                 runOnUiThread {
                                     downloaded = apk
                                     feedback.text = "${update.versionName} 다운로드 완료 · SHA-256, 패키지 및 개발 서명 인증서 검증 통과."
-                                    installButton.isEnabled = true
-                                    isEnabled = true
+                                    installButton.setUpdateActionState(actionButton, true)
+                                    setUpdateActionState(actionButton, true)
                                 }
                             }
                         } else {
@@ -1490,7 +1498,7 @@ class MainActivity : Activity() {
                             if (update == null) {
                                 runOnUiThread {
                                     feedback.text = "현재 설치된 정식 버전이 최신입니다."
-                                    isEnabled = true
+                                    setUpdateActionState(actionButton, true)
                                 }
                             } else {
                                 runOnUiThread {
@@ -1500,17 +1508,17 @@ class MainActivity : Activity() {
                                 runOnUiThread {
                                     downloaded = apk
                                     feedback.text = "${update.versionName} 다운로드 완료 · SHA-256, 패키지 및 운영 서명 인증서 검증 통과."
-                                    installButton.isEnabled = true
-                                    isEnabled = true
+                                    installButton.setUpdateActionState(actionButton, true)
+                                    setUpdateActionState(actionButton, true)
                                 }
                             }
                         }
                     } catch (error: Exception) {
                         runOnUiThread {
                             downloaded = null
-                            installButton.isEnabled = false
+                            setUpdateActionState(installButton, false)
                             feedback.text = "업데이트 확인 또는 다운로드 실패: " + SafeFailureSummary.describe(error)
-                            isEnabled = true
+                            setUpdateActionState(actionButton, true)
                         }
                     }
                 }
@@ -1575,12 +1583,12 @@ class MainActivity : Activity() {
                         runOnUiThread {
                             adminTokenInput.text?.clear()
                             adminAuthStatus.text = "관리자 인증 성공 · 이 기기에 암호화해 저장했습니다."
-                            isEnabled = true
+                            setUpdateActionState(actionButton, true)
                         }
                     } catch (error: Exception) {
                         runOnUiThread {
                             adminAuthStatus.text = "관리자 인증 실패: " + SafeFailureSummary.describe(error)
-                            isEnabled = true
+                            setUpdateActionState(actionButton, true)
                         }
                     }
                 }
