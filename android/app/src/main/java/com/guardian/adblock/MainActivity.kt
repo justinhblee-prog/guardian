@@ -1631,7 +1631,7 @@ class MainActivity : Activity() {
             if (proActive && entitlement != null) {
                 val expiry = SimpleDateFormat("yyyy.MM.dd HH:mm", Locale.getDefault())
                     .format(Date(entitlement.expiresAt * 1000L))
-                addView(text("라이선스 유효 기간 · $expiry 까지", 11f, muted, false).withTop(6))
+                addView(text("라이선스 유효 기간 · $expiry 까지", 11f, white, false).withTop(6))
             }
             addView(Button(this@MainActivity).apply {
                 text = if (proActive || retainedLicense != null) "PRO 라이선스 관리" else "PRO 라이선스 활성화"
