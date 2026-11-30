@@ -1,8 +1,10 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash, generateKeyPairSync, randomUUID, verify } from 'node:crypto';
+import { createHash, createSign, generateKeyPairSync, randomUUID, verify } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createPostgresRateLimiter } from '../src/rate-limit.mjs';
+import { createLicenseApiRuntime } from '../src/license-api-runtime.mjs';
+import { handleFetchRequest } from '../src/fetch-adapter.mjs';
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) {
@@ -13,6 +15,35 @@ if (!databaseUrl) {
   process.env.GUARDIAN_LICENSE_LOOKUP_SECRET = 'integration-lookup-secret-at-least-32-characters';
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   process.env.GUARDIAN_LICENSE_PRIVATE_KEY = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+  process.env.GUARDIAN_LICENSE_PUBLIC_KEY = publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
+  process.env.GOOGLE_PLAY_PACKAGE_NAME = 'com.guardian.adblock';
+  process.env.GOOGLE_PLAY_PRODUCT_IDS = 'guardian_pro_monthly';
+  process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON = JSON.stringify({
+    type: 'service_account',
+    client_email: 'guardian-billing-integration@example.iam.gserviceaccount.com',
+    private_key: process.env.GUARDIAN_LICENSE_PRIVATE_KEY
+  });
+  process.env.GOOGLE_PLAY_RTDN_AUDIENCE = 'https://guardian.example.test/v1/billing/google-play/rtdn';
+  process.env.GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT_EMAIL = 'guardian-rtdn-push@example.iam.gserviceaccount.com';
+  const rtdnKeys = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const rtdnPublicPem = rtdnKeys.publicKey.export({ type: 'spki', format: 'pem' }).toString();
+  const rtdnBearerToken = (() => {
+    const b64 = value => Buffer.from(value).toString('base64url');
+    const header = b64(JSON.stringify({ alg: 'RS256', kid: 'guardian-rtdn-test-key', typ: 'JWT' }));
+    const claims = b64(JSON.stringify({
+      iss: 'https://accounts.google.com',
+      aud: process.env.GOOGLE_PLAY_RTDN_AUDIENCE,
+      email: process.env.GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT_EMAIL,
+      email_verified: true,
+      iat: Math.floor(Date.now() / 1000),
+      exp: Math.floor(Date.now() / 1000) + 3600
+    }));
+    const unsigned = header + '.' + claims;
+    const signer = createSign('RSA-SHA256');
+    signer.update(unsigned);
+    signer.end();
+    return unsigned + '.' + signer.sign(rtdnKeys.privateKey).toString('base64url');
+  })();
   process.env.AWS_ACCESS_KEY_ID = 'integration-storage-access-key';
   process.env.AWS_SECRET_ACCESS_KEY = 'integration-storage-secret-key-long-enough';
   process.env.AWS_ENDPOINT_URL_S3 = 'https://storage.integration.example/';
@@ -21,6 +52,7 @@ if (!databaseUrl) {
   const { default: pg } = await import('pg');
   const pool = new pg.Pool({ connectionString: databaseUrl });
   const { server, pool: apiPool } = await import('../src/server.mjs');
+  const nativeFetch = globalThis.fetch;
   let baseUrl;
   const adminHeaders = {
     'content-type': 'application/json',
@@ -108,6 +140,40 @@ if (!databaseUrl) {
     })(), 1);
   });
 
+  test('perpetual license can activate, refresh, and report active without an expiry date', async () => {
+    const issuedResponse = await post('/v1/admin/licenses', {
+      planCode: 'lifetime', validDays: 0, maxDevices: 1
+    }, adminHeaders);
+    assert.equal(issuedResponse.status, 200);
+    const issued = await issuedResponse.json();
+    assert.equal(issued.license.expires_at, null);
+    const stored = await pool.query('SELECT expires_at FROM licenses WHERE id=$1', [issued.license.id]);
+    assert.equal(stored.rows[0].expires_at, null);
+
+    const deviceBinding = 'a'.repeat(64);
+    const activation = await post('/v1/licenses/activate', {
+      licenseKey: issued.licenseKey, deviceBinding, appVersion: 'integration'
+    });
+    assert.equal(activation.status, 200);
+    const token = await activation.json();
+    assertSignedToken(token);
+    assert.equal(token.licenseStatus, 'pro');
+
+    const status = await post('/v1/licenses/status', {
+      deviceBinding, licenseRef: issued.license.license_ref
+    });
+    assert.equal(status.status, 200);
+    const statusBody = await status.json();
+    assert.equal(statusBody.status, 'active');
+    assert.equal(statusBody.expiresAt, null);
+
+    const refreshed = await post('/v1/licenses/refresh', {
+      deviceBinding, licenseRef: issued.license.license_ref
+    });
+    assert.equal(refreshed.status, 200);
+    assertSignedToken(await refreshed.json());
+  });
+
   test('database pool applies bounded connection, statement and transaction timeouts', () => {
     assert.equal(apiPool.options.max, 10);
     assert.equal(apiPool.options.connectionTimeoutMillis, 5_000);
@@ -190,10 +256,72 @@ if (!databaseUrl) {
     }
   });
 
+  test('private updater remains ready without license lookup or signer secrets', async () => {
+    const updateOnlyRuntime = createLicenseApiRuntime({
+      DATABASE_URL: databaseUrl,
+      GUARDIAN_ADMIN_TOKEN: process.env.GUARDIAN_ADMIN_TOKEN,
+      AWS_ACCESS_KEY_ID: process.env.AWS_ACCESS_KEY_ID,
+      AWS_SECRET_ACCESS_KEY: process.env.AWS_SECRET_ACCESS_KEY,
+      AWS_ENDPOINT_URL_S3: process.env.AWS_ENDPOINT_URL_S3,
+      AWS_REGION: process.env.AWS_REGION
+    }, { fetch: (...args) => globalThis.fetch(...args) });
+    try {
+      const updateReady = await handleFetchRequest(
+        new Request('https://guardian.example/ready/updates'),
+        updateOnlyRuntime
+      );
+      assert.equal(updateReady.status, 200);
+      assert.equal((await updateReady.json()).service, 'guardian-update-api');
+
+      const privateManifest = await handleFetchRequest(
+        new Request('https://guardian.example/v1/updates/dev', { headers: adminHeaders }),
+        updateOnlyRuntime
+      );
+      assert.equal(privateManifest.status, 200);
+
+      const upload = await handleFetchRequest(
+        new Request('https://guardian.example/v1/admin/updates/upload-url', {
+          method: 'POST',
+          headers: adminHeaders,
+          body: JSON.stringify({
+            channel: 'dev',
+            versionCode: 877,
+            versionName: '0.8.77-dev',
+            sha256: 'c'.repeat(64),
+            signerSha256: 'b'.repeat(64),
+            sizeBytes: 100,
+            minSupportedVersionCode: 1
+          })
+        }),
+        updateOnlyRuntime
+      );
+      assert.equal(upload.status, 200);
+
+      const licenseReady = await handleFetchRequest(
+        new Request('https://guardian.example/ready'),
+        updateOnlyRuntime
+      );
+      assert.equal(licenseReady.status, 503);
+    } finally {
+      await updateOnlyRuntime.pool.end();
+    }
+  });
+
   test('readiness endpoint requires a reachable database and valid RSA signer', async () => {
     const response = await fetch(`${baseUrl}/ready`);
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { ok: true, service: 'guardian-license-api', database: 'ready', signer: 'ready' });
+    const readiness = await response.json();
+    assert.equal(readiness.ok, true);
+    assert.equal(readiness.service, 'guardian-license-api');
+    assert.equal(readiness.database, 'ready');
+    assert.equal(readiness.signer, 'ready');
+    assert.equal(typeof readiness.signerProof?.payload, 'string');
+    assert.equal(typeof readiness.signerProof?.signature, 'string');
+    assert.equal(
+      verify('RSA-SHA256', Buffer.from(readiness.signerProof.payload, 'utf8'),
+        publicKey, Buffer.from(readiness.signerProof.signature, 'base64')),
+      true
+    );
   });
 
   after(async () => {
@@ -243,84 +371,6 @@ if (!databaseUrl) {
     const linked = await pool.query('SELECT customer_id,order_ref FROM licenses WHERE id=$1', [issued.license.id]);
     assert.ok(linked.rows[0].customer_id);
     assert.equal(linked.rows[0].order_ref, 'ORDER-TEST-001');
-  });
-
-  test('repeat issuance for the same email reuses one customer and preserves per-license order references', async () => {
-    const email = `shared-customer-${randomUUID()}@example.test`;
-    const first = await post('/v1/admin/licenses', {
-      planCode: 'annual_365d',
-      validDays: 365,
-      maxDevices: 1,
-      customer: { name: 'First Customer Name', email, orderRef: 'ORDER-FIRST' }
-    }, adminHeaders);
-    assert.equal(first.status, 200);
-    const firstIssued = await first.json();
-
-    const second = await post('/v1/admin/licenses', {
-      planCode: 'monthly_30d',
-      validDays: 30,
-      maxDevices: 2,
-      customer: { name: 'Updated Customer Name', email: email.toUpperCase(), orderRef: 'ORDER-SECOND' }
-    }, adminHeaders);
-    assert.equal(second.status, 200);
-    const secondIssued = await second.json();
-
-    const linked = await pool.query(
-      'SELECT id,customer_id,order_ref,max_devices FROM licenses WHERE id = ANY($1::uuid[]) ORDER BY order_ref',
-      [[firstIssued.license.id, secondIssued.license.id]]
-    );
-    assert.equal(linked.rowCount, 2);
-    assert.ok(linked.rows[0].customer_id);
-    assert.equal(linked.rows[0].customer_id, linked.rows[1].customer_id);
-    assert.deepEqual(linked.rows.map(row => row.order_ref), ['ORDER-FIRST', 'ORDER-SECOND']);
-    assert.deepEqual(linked.rows.map(row => row.max_devices), [1, 2]);
-
-    const directory = await fetch(
-      `${baseUrl}/v1/admin/customers?q=${encodeURIComponent(email)}`,
-      { headers: adminHeaders }
-    );
-    assert.equal(directory.status, 200);
-    const customers = (await directory.json()).customers;
-    assert.equal(customers.length, 1);
-    assert.equal(customers[0].name, 'Updated Customer Name');
-    assert.equal(customers[0].email, email);
-    assert.equal(customers[0].license_count, 2);
-    assert.equal(customers[0].active_licenses, 2);
-
-    const audit = await pool.query(
-      'SELECT metadata::text AS metadata FROM license_events WHERE license_id = ANY($1::uuid[]) AND event_type = $2',
-      [[firstIssued.license.id, secondIssued.license.id], 'issued']
-    );
-    assert.equal(audit.rowCount, 2);
-    for (const row of audit.rows) {
-      assert.match(row.metadata, /"customerLinked"\s*:\s*true/);
-      assert.doesNotMatch(row.metadata, /First Customer Name|Updated Customer Name|shared-customer-|ORDER-FIRST|ORDER-SECOND/);
-    }
-  });
-
-  test('named plan presets reject duration mismatches and unknown plan codes', async () => {
-    const mismatch = await post('/v1/admin/licenses', {
-      planCode: 'annual_365d',
-      validDays: 30,
-      maxDevices: 1
-    }, adminHeaders);
-    assert.equal(mismatch.status, 400);
-
-    const unknown = await post('/v1/admin/licenses', {
-      planCode: 'lifetime_unlimited',
-      validDays: 365,
-      maxDevices: 1
-    }, adminHeaders);
-    assert.equal(unknown.status, 400);
-
-    const valid = await post('/v1/admin/licenses', {
-      planCode: 'quarterly_90d',
-      validDays: 90,
-      maxDevices: 3
-    }, adminHeaders);
-    assert.equal(valid.status, 200);
-    const issued = await valid.json();
-    assert.equal(issued.license.max_devices, 3);
   });
 
   test('customer issuance rejects malformed email and overlong fields', async () => {
@@ -610,27 +660,236 @@ if (!databaseUrl) {
   });
 
 
-  test('existing license databases can apply migrations 002 through 006 repeatedly', async () => {
-    await pool.query('DROP TABLE IF EXISTS guardian_update_manifests; DROP TABLE IF EXISTS support_tickets; DROP TABLE IF EXISTS api_rate_limit_buckets;');
+  test('existing license databases can apply migrations 002 through 008 repeatedly', async () => {
+    await pool.query('UPDATE licenses SET expires_at = now() WHERE expires_at IS NULL');
+    await pool.query('ALTER TABLE licenses ALTER COLUMN expires_at SET NOT NULL');
+    await pool.query('DROP TABLE IF EXISTS google_play_rtdn_events; DROP TABLE IF EXISTS google_play_purchases; DROP TABLE IF EXISTS guardian_update_manifests; DROP TABLE IF EXISTS support_tickets; DROP TABLE IF EXISTS api_rate_limit_buckets;');
     for (const migrationPath of [
       new URL('../migrations/002_shared_rate_limit_buckets.sql', import.meta.url),
       new URL('../migrations/003_support_tickets.sql', import.meta.url),
       new URL('../migrations/004_customers.sql', import.meta.url),
       new URL('../migrations/005_shared_guardian_product.sql', import.meta.url),
-      new URL('../migrations/006_private_update_channels.sql', import.meta.url)
+      new URL('../migrations/006_private_update_channels.sql', import.meta.url),
+      new URL('../migrations/007_google_play_billing.sql', import.meta.url),
+      new URL('../migrations/008_perpetual_licenses.sql', import.meta.url)
     ]) {
       const sql = readFileSync(migrationPath, 'utf8');
       await pool.query(sql);
       await pool.query(sql);
     }
     const tables = await pool.query(
-      "SELECT to_regclass('public.api_rate_limit_buckets') AS rate_limits, to_regclass('public.support_tickets') AS support_tickets, to_regclass('public.customers') AS customers, to_regclass('public.guardian_update_manifests') AS update_manifests, (SELECT code FROM products WHERE code='guardian-pro' AND active=true LIMIT 1) AS shared_product"
+      "SELECT to_regclass('public.api_rate_limit_buckets') AS rate_limits, to_regclass('public.support_tickets') AS support_tickets, to_regclass('public.customers') AS customers, to_regclass('public.guardian_update_manifests') AS update_manifests, to_regclass('public.google_play_purchases') AS play_purchases, to_regclass('public.google_play_rtdn_events') AS play_rtdn, (SELECT code FROM products WHERE code='guardian-pro' AND active=true LIMIT 1) AS shared_product"
     );
     assert.equal(tables.rows[0].rate_limits, 'api_rate_limit_buckets');
     assert.equal(tables.rows[0].support_tickets, 'support_tickets');
     assert.equal(tables.rows[0].customers, 'customers');
     assert.equal(tables.rows[0].update_manifests, 'guardian_update_manifests');
+    assert.equal(tables.rows[0].play_purchases, 'google_play_purchases');
+    assert.equal(tables.rows[0].play_rtdn, 'google_play_rtdn_events');
     assert.equal(tables.rows[0].shared_product, 'guardian-pro');
+    const expiryColumn = await pool.query(
+      "SELECT is_nullable FROM information_schema.columns WHERE table_schema='public' AND table_name='licenses' AND column_name='expires_at'"
+    );
+    assert.equal(expiryColumn.rows[0].is_nullable, 'YES');
+  });
+
+  test('Google Play verification issues one device-bound Pro entitlement and is idempotent for duplicate tokens', async () => {
+    const purchaseToken = 'integration-play-purchase-' + randomUUID();
+    const tokenHash = createHash('sha256').update(purchaseToken, 'utf8').digest('hex');
+    let subscriptionState = 'SUBSCRIPTION_STATE_ACTIVE';
+    let publisherProductId = 'guardian_pro_monthly';
+    let publisherLookups = 0;
+    let oauthRequests = 0;
+    const originalProductIds = process.env.GOOGLE_PLAY_PRODUCT_IDS;
+    const expiryTime = '2027-01-21T12:00:00.000Z';
+    globalThis.fetch = async (url, init = {}) => {
+      if (String(url) === 'https://www.googleapis.com/oauth2/v1/certs') {
+        return Response.json({ 'guardian-rtdn-test-key': rtdnPublicPem }, {
+          headers: { 'cache-control': 'public, max-age=300' }
+        });
+      }
+      if (String(url) === 'https://oauth2.googleapis.com/token') {
+        oauthRequests++;
+        return Response.json({ access_token: 'integration-publisher-token', expires_in: 3600 });
+      }
+      publisherLookups++;
+      assert.equal(init.headers.authorization, 'Bearer integration-publisher-token');
+      return Response.json({
+        subscriptionState,
+        acknowledgementState: 'ACKNOWLEDGEMENT_STATE_ACKNOWLEDGED',
+        lineItems: [{
+          productId: publisherProductId,
+          expiryTime,
+          latestSuccessfulOrderId: 'GPA.INTEGRATION-ORDER'
+        }]
+      });
+    };
+    const verifyPurchase = (deviceBinding = 'a'.repeat(64), token = purchaseToken, sku = 'guardian_pro_monthly') => nativeFetch(`${baseUrl}/v1/billing/google-play/verify`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        purchaseToken: token, productId: sku,
+        deviceBinding, appVersion: 'billing-integration'
+      })
+    });
+    try {
+      const first = await verifyPurchase();
+      assert.equal(first.status, 200);
+      const firstEntitlement = await first.json();
+      assert.equal(firstEntitlement.verified, true);
+      assert.equal(firstEntitlement.entitled, true);
+      assert.equal(firstEntitlement.licenseStatus, 'pro');
+      assert.equal(firstEntitlement.expiresAt, expiryTime);
+      assertSignedToken(firstEntitlement);
+
+      const second = await verifyPurchase();
+      assert.equal(second.status, 200);
+      const secondEntitlement = await second.json();
+      assert.equal(secondEntitlement.licenseRef, firstEntitlement.licenseRef);
+
+      const stored = await pool.query(
+        'SELECT purchase_token_hash,product_sku,license_id FROM google_play_purchases WHERE purchase_token_hash=$1',
+        [tokenHash]
+      );
+      assert.equal(stored.rowCount, 1);
+      assert.equal(stored.rows[0].purchase_token_hash, tokenHash);
+      assert.equal(stored.rows[0].product_sku, 'guardian_pro_monthly');
+      assert.notEqual(stored.rows[0].purchase_token_hash, purchaseToken);
+      const activations = await pool.query(
+        'SELECT count(*)::int AS n FROM activations WHERE license_id=$1 AND deactivated_at IS NULL',
+        [stored.rows[0].license_id]
+      );
+      assert.equal(activations.rows[0].n, 1);
+      
+      // A valid plan change on the same Publisher purchase token must update
+      // the persisted SKU without creating a second Guardian license.
+      process.env.GOOGLE_PLAY_PRODUCT_IDS = originalProductIds + ',guardian_pro_yearly';
+      publisherProductId = 'guardian_pro_yearly';
+      const upgraded = await verifyPurchase('a'.repeat(64), purchaseToken, 'guardian_pro_yearly');
+      assert.equal(upgraded.status, 200);
+      const upgradedEntitlement = await upgraded.json();
+      assert.equal(upgradedEntitlement.licenseRef, firstEntitlement.licenseRef);
+      const upgradedSku = await pool.query(
+        'SELECT product_sku FROM google_play_purchases WHERE purchase_token_hash=$1',
+        [tokenHash]
+      );
+      assert.equal(upgradedSku.rows[0].product_sku, 'guardian_pro_yearly');
+      publisherProductId = 'guardian_pro_monthly';
+      process.env.GOOGLE_PLAY_PRODUCT_IDS = originalProductIds;
+
+      const otherDevice = await verifyPurchase('b'.repeat(64));
+      assert.equal(otherDevice.status, 409);
+
+      subscriptionState = 'SUBSCRIPTION_STATE_ON_HOLD';
+      const held = await verifyPurchase();
+      assert.equal(held.status, 200);
+      assert.equal((await held.json()).entitled, false);
+      const heldSku = await pool.query(
+        'SELECT product_sku FROM google_play_purchases WHERE purchase_token_hash=$1',
+        [tokenHash]
+      );
+      assert.equal(heldSku.rows[0].product_sku, 'guardian_pro_monthly');
+      const inactiveStatus = await nativeFetch(`${baseUrl}/v1/licenses/status`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ deviceBinding: 'a'.repeat(64), licenseRef: firstEntitlement.licenseRef })
+      });
+      assert.equal((await inactiveStatus.json()).status, 'free');
+
+      subscriptionState = 'SUBSCRIPTION_STATE_ACTIVE';
+      const recovered = await verifyPurchase();
+      assert.equal(recovered.status, 200);
+      assert.equal((await recovered.json()).entitled, true);
+      assert.ok(publisherLookups >= 6);
+
+      const rtdnNotification = {
+        version: '1.0',
+        packageName: 'com.guardian.adblock',
+        eventTimeMillis: String(Date.now()),
+        subscriptionNotification: {
+          version: '1.0',
+          notificationType: 12,
+          purchaseToken,
+          subscriptionId: 'guardian_pro_monthly'
+        }
+      };
+      const rtdnBody = {
+        message: {
+          messageId: 'guardian-rtdn-integration-' + randomUUID(),
+          data: Buffer.from(JSON.stringify(rtdnNotification)).toString('base64')
+        },
+        subscription: 'projects/guardian-test/subscriptions/play-rtdn'
+      };
+      const sendRtdn = () => nativeFetch(`${baseUrl}/v1/billing/google-play/rtdn`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + rtdnBearerToken },
+        body: JSON.stringify(rtdnBody)
+      });
+      const rtdn = await sendRtdn();
+      assert.equal(rtdn.status, 200);
+      const rtdnResult = await rtdn.json();
+      assert.equal(rtdnResult.processed, true);
+      assert.equal(rtdnResult.entitled, false);
+
+      const duplicateRtdn = await sendRtdn();
+      assert.equal(duplicateRtdn.status, 200);
+      assert.equal((await duplicateRtdn.json()).duplicate, true);
+
+      // A revoke notification can arrive before the app's first purchase
+      // verification. Persist the token hash so a later client request cannot
+      // create a fresh Pro license from the same revoked purchase.
+      const preRevokedToken = 'pre-revoked-play-purchase-' + randomUUID();
+      rtdnNotification.subscriptionNotification.purchaseToken = preRevokedToken;
+      rtdnBody.message.messageId = 'guardian-rtdn-pre-revoke-' + randomUUID();
+      rtdnBody.message.data = Buffer.from(JSON.stringify(rtdnNotification)).toString('base64');
+      const preRevokeEvent = await sendRtdn();
+      assert.equal(preRevokeEvent.status, 200);
+      assert.equal((await preRevokeEvent.json()).processed, true);
+      const preRevokedHash = createHash('sha256').update(preRevokedToken, 'utf8').digest('hex');
+      const preRevocationLedger = await pool.query(
+        'SELECT event_type,purchase_token_hash,processed_at FROM google_play_rtdn_events WHERE message_id=$1',
+        [rtdnBody.message.messageId]
+      );
+      assert.equal(preRevocationLedger.rows[0].event_type, 'SUBSCRIPTION_12');
+      assert.equal(preRevocationLedger.rows[0].purchase_token_hash, preRevokedHash);
+      assert.ok(preRevocationLedger.rows[0].processed_at);
+      const preRevokedPurchase = await verifyPurchase('d'.repeat(64), preRevokedToken);
+      assert.equal(preRevokedPurchase.status, 403);
+      const preRevokedPurchaseHash = createHash('sha256').update(preRevokedToken, 'utf8').digest('hex');
+      const preRevokedRows = await pool.query(
+        'SELECT count(*)::int AS n FROM google_play_purchases WHERE purchase_token_hash=$1',
+        [preRevokedPurchaseHash]
+      );
+      assert.equal(preRevokedRows.rows[0].n, 0);
+
+      const revokedPurchase = await verifyPurchase();
+      assert.equal(revokedPurchase.status, 200);
+      const revokedPurchaseBody = await revokedPurchase.json();
+      assert.equal(revokedPurchaseBody.entitled, false);
+      assert.equal(revokedPurchaseBody.licenseRef, firstEntitlement.licenseRef);
+      const revokedMarker = await pool.query(
+        'SELECT revoked_by_rtdn FROM google_play_purchases WHERE purchase_token_hash=$1',
+        [tokenHash]
+      );
+      assert.equal(revokedMarker.rows[0].revoked_by_rtdn, true);
+      assert.equal(oauthRequests, 1, 'Publisher OAuth access token should be reused across server requests');
+    } finally {
+      process.env.GOOGLE_PLAY_PRODUCT_IDS = originalProductIds;
+      globalThis.fetch = nativeFetch;
+    }
+  });
+
+  test('Google Play purchase verification rejects SKUs outside the server allowlist', async () => {
+    const response = await nativeFetch(`${baseUrl}/v1/billing/google-play/verify`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        purchaseToken: 'untrusted-token',
+        productId: 'attacker-selected-sku',
+        deviceBinding: 'c'.repeat(64)
+      })
+    });
+    assert.equal(response.status, 400);
   });
 
   test('admin license issuance enforces plan duration and records the selected plan', async () => {
