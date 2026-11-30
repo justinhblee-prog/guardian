@@ -418,7 +418,9 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("GuardianVpnService.kt", scope)
         self.assertIn("Filter*.kt", scope)
         self.assertIn("shared/*", scope)
-        self.assertNotIn("MainActivity.kt", scope)
+        path_patterns = scope[:scope.index('if [[ -n "$BASE_SHA"')]
+        self.assertNotIn("MainActivity.kt", path_patterns)
+        self.assertIn("MainActivity.kt", scope)
         self.assertIn("needs.build-apk.outputs.runtime_required == 'true'", runtime)
 
 
