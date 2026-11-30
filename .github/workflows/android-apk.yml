@@ -232,7 +232,7 @@ jobs:
               if actual_live_fingerprint != live_fingerprint:
                   raise SystemExit("Neon signer public-key fingerprint metadata is inconsistent.")
               pathlib.Path(sys.argv[1]).with_name("guardian-license-live-signer-public-key.txt").write_text(live_public_key, encoding="ascii")
-              pathlib.Path(sys.argv[1]).with_name("guardian-live-signer-fingerprint.txt").write_text(actual_live_fingerprint, encoding="ascii")
+              pathlib.Path(sys.argv[1]).with_name("guardian-license-live-signer-fingerprint.txt").write_text(actual_live_fingerprint, encoding="ascii")
               if live_public_key != public_key:
                   raise SystemExit(f"Neon signer key differs from the Android build key; Neon fingerprint={actual_live_fingerprint}.")
           else:
