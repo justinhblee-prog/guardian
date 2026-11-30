@@ -134,7 +134,9 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
     def test_public_release_uses_canonical_apk_asset_name_for_in_app_updater(self):
         publish = job_block("publish-public-development-release")
         self.assertIn('cp "$APK" release/guardian-android-dev.apk', publish)
-        self.assertIn('gh release upload "$TAG" release/guardian-android-dev.apk "$MANIFEST"', publish)
+        self.assertIn('"release/guardian-android-dev.apk#Guardian Android development APK"', publish)
+        self.assertIn('gh release create "$TAG"', publish)
+        self.assertNotIn('gh release upload "$TAG"', publish)
         self.assertIn("grep -Fx 'guardian-android-dev.apk'", publish)
         self.assertIn("grep -Fx 'guardian-android-dev.json'", publish)
 
