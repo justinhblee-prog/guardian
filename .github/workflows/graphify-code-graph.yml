@@ -18,6 +18,7 @@ on:
       - "scripts/**/*.sh"
       - ".github/workflows/graphify-code-graph.yml"
       - "AGENTS.md"
+      - "docs/GRAPHIFY_KO.md"
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
