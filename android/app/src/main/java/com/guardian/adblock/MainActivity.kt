@@ -592,7 +592,7 @@ class MainActivity : Activity() {
             body,
             FrameLayout.LayoutParams(
                 contentWidth,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
+                if (tab == "settings") ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP or Gravity.CENTER_HORIZONTAL
             )
         )
@@ -1939,11 +1939,11 @@ class MainActivity : Activity() {
                 }
             }.withTop(5), LinearLayout.LayoutParams(-1, dp(66)))
         }
-        workspace.addView(rail, LinearLayout.LayoutParams(dp(104), -2))
+        workspace.addView(rail, LinearLayout.LayoutParams(dp(104), -1))
 
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(12), dp(12), dp(14))
+            setPadding(dp(12), dp(12), dp(12), dp(18))
             background = shape(panel, 14)
         }
         when (selected) {
@@ -1953,10 +1953,18 @@ class MainActivity : Activity() {
             "info" -> buildSettingsInfo(content)
             else -> buildSettingsGeneral(content)
         }
-        workspace.addView(content, LinearLayout.LayoutParams(0, -2, 1f).apply {
+        // Keep the category rail fixed while only the selected detail pane scrolls.
+        // The previous single outer ScrollView scrolled the rail off-screen and
+        // left an empty strip, making the remaining categories unreachable.
+        val detailScroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            addView(content, ScrollView.LayoutParams(-1, -2))
+        }
+        workspace.addView(detailScroll, LinearLayout.LayoutParams(0, -1, 1f).apply {
             leftMargin = dp(8)
         })
-        body.addView(workspace, LinearLayout.LayoutParams(-1, -2).apply {
+        body.addView(workspace, LinearLayout.LayoutParams(-1, 0, 1f).apply {
             topMargin = dp(12)
         })
     }
