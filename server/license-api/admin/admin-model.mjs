@@ -29,7 +29,12 @@ export function sortLicenses(items, sort = "newest") {
     const parsed = Date.parse(value || "");
     return Number.isFinite(parsed) ? parsed : 0;
   };
-  if (sort === "expiry") return copy.sort((a, b) => time(a.expires_at) - time(b.expires_at));
+  if (sort === "expiry") return copy.sort((a, b) => {
+    const aPerpetual = a.expires_at === null || a.expires_at === undefined || a.expires_at === "";
+    const bPerpetual = b.expires_at === null || b.expires_at === undefined || b.expires_at === "";
+    if (aPerpetual !== bPerpetual) return aPerpetual ? 1 : -1;
+    return time(a.expires_at) - time(b.expires_at);
+  });
   if (sort === "devices") return copy.sort((a, b) =>
     (Number(b.active_devices) || 0) - (Number(a.active_devices) || 0)
   );
