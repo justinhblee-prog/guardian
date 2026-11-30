@@ -58,16 +58,8 @@ internal object AdminChannelAuthClient {
         }
         try {
             val status = connection.responseCode
-            if (status != 200) {
-                val message = when (status) {
-                    401, 403 -> "관리자 토큰이 유효하지 않거나 권한이 없습니다."
-                    429 -> "인증 요청이 많습니다. 잠시 후 다시 시도하세요."
-                    in 500..599 -> "관리자 인증 서버를 사용할 수 없습니다. 잠시 후 다시 시도하세요."
-                    else -> "관리자 인증 실패: HTTP $status"
-                }
-                throw IllegalStateException(message)
-            }
-            val bytes = connection.inputStream.use { input ->
+            val responseStream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val bytes = responseStream?.use { input ->
                 val output = java.io.ByteArrayOutputStream()
                 val buffer = ByteArray(1024)
                 var total = 0
@@ -79,6 +71,18 @@ internal object AdminChannelAuthClient {
                     output.write(buffer, 0, count)
                 }
                 output.toByteArray()
+            } ?: ByteArray(0)
+            if (status != 200) {
+                val serverMessage = runCatching {
+                    JSONObject(decodeLicenseApiResponseUtf8(bytes)).optString("error")
+                }.getOrDefault("").takeIf { it.isNotBlank() }
+                val message = when (status) {
+                    401, 403 -> "입력한 관리자 토큰이 현재 서버의 관리자 토큰과 일치하지 않습니다. (HTTP $status)"
+                    429 -> "관리자 인증 요청이 제한되었습니다. 잠시 후 다시 시도하세요. (HTTP 429)"
+                    in 500..599 -> serverMessage ?: "관리자 인증 서버 오류입니다. (HTTP $status)"
+                    else -> serverMessage ?: "관리자 인증 실패: HTTP $status"
+                }
+                throw IllegalStateException(message)
             }
             val response = JSONObject(decodeLicenseApiResponseUtf8(bytes))
             require(response.optBoolean("authenticated", false) &&
