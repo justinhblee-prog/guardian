@@ -131,6 +131,14 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("APK SHA-256", report)
         self.assertIn("에뮬레이터 앱 실행 및 VPN/DNS E2E", report)
 
+    def test_dev_channel_can_use_public_release_when_admin_token_is_unavailable(self):
+        activity = (ROOT / "android/app/src/main/java/com/guardian/adblock/MainActivity.kt").read_text(encoding="utf-8")
+        self.assertIn('if (channel == "beta" && GuardianUpdateAdminCredential.load(this@MainActivity) == null)', activity)
+        self.assertIn('channel == "dev" && GuardianUpdateAdminCredential.load(this@MainActivity) == null', activity)
+        self.assertIn("val update = DevUpdateManager.checkForUpdate", activity)
+        self.assertIn("DevUpdateManager.download(this@MainActivity, update)", activity)
+        self.assertIn("공개 개발 Release를 확인합니다.", activity)
+
     def test_in_app_updater_accepts_current_published_app_debug_asset_compatibly(self):
         source = (ROOT / "android/app/src/main/java/com/guardian/adblock/DevUpdateManager.kt").read_text(encoding="utf-8")
         tests = (ROOT / "android/app/src/test/java/com/guardian/adblock/DevUpdateManagerTest.kt").read_text(encoding="utf-8")
