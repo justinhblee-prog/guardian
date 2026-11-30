@@ -106,6 +106,14 @@ jobs:
           test "$(unzip -Z1 "$RUNNER_TEMP/guardianapi.zip" | tr -d '\\r')" = 'index.mjs'
           echo "Neon ZIP contains exactly one bundled root entrypoint: index.mjs"
 
+      - name: Preserve verified production Function bundle for connector deployment
+        uses: actions/upload-artifact@v4
+        with:
+          name: guardian-neon-function-bundle
+          path: ${{ runner.temp }}/guardianapi.zip
+          if-no-files-found: error
+          retention-days: 7
+
       - name: Deploy to Neon and verify live readiness
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
