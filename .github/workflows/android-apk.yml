@@ -288,12 +288,17 @@ jobs:
           GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
         run: |
           set -euo pipefail
-          status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
-            -H "Accept: application/json" -H "Cache-Control: no-store" \
-            -o "$RUNNER_TEMP/guardian-license-readiness.json" -w '%{http_code}' \
-            "$GUARDIAN_LICENSE_API_BASE_URL/ready")"
+          status=""
+          for attempt in 1 2 3 4 5 6; do
+            status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
+              -H "Accept: application/json" -H "Cache-Control: no-store" \
+              -o "$RUNNER_TEMP/guardian-license-readiness.json" -w '%{http_code}' \
+              "$GUARDIAN_LICENSE_API_BASE_URL/ready" || true)"
+            if [[ "$status" == "200" ]]; then break; fi
+            echo "Guardian PRO license readiness returned HTTP ${status:-network-error} (attempt $attempt/6)"
+            if [[ "$attempt" -lt 6 ]]; then sleep 5; fi
+          done
           if [[ "$status" != "200" ]]; then
-            echo "Guardian PRO license readiness returned HTTP $status"
             cat "$RUNNER_TEMP/guardian-license-readiness.json"
             exit 1
           fi
