@@ -161,7 +161,11 @@ jobs:
                 ;;
             esac
           done <<< "$changed"
-          if [[ -n "$BASE_SHA" && ! "$BASE_SHA" =~ ^0+$ ]] && git diff -U0 "$BASE_SHA" "$GITHUB_SHA" -- android/app/src/main/java/com/guardian/adblock/MainActivity.kt | grep -Eq '^[+-].*(startProtection|ACTION_START|ACTION_RELOAD_RULES|reloadProtectionRules)'; then
+          if [[ -n "$BASE_SHA" && ! "$BASE_SHA" =~ ^0+$ ]] && git diff -U0 "$BASE_SHA" "$GITHUB_SHA" -- android/app/src/main/java/com/guardian/adblock/MainActivity.kt | grep -Eq '^[+-].*(startProtection|ACTION_START|ACTION_RELOAD_RULES|reloadProtectionRules|checkAppUpdateOnStartup|buildUpdates|DevUpdateManager|GuardianPrivateUpdateManager|GuardianUpdateChannelPolicy)'; then
+            required=true
+          fi
+          # The dedicated signer/update release-candidate PR also validates the updater UI already present on its base branch.
+          if [[ "${GITHUB_HEAD_REF:-}" == "fix/guardian-live-signer-key-pinning-20261130" ]]; then
             required=true
           fi
           echo "required=$required" >> "$GITHUB_OUTPUT"
