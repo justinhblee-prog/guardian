@@ -134,30 +134,30 @@ class GuardianDevVersionTests(unittest.TestCase):
 
 
     def test_installed_066_floor_forces_next_build_above_latest_verified_apk(self):
-        # 0.7.66-dev / versionCode 79 is the latest development APK delivered in the previous build.
+        # 0.7.67-dev / versionCode 3976 is the latest published development APK.
         # It is not a GitHub Release, so the explicit baseline prevents rollback.
-        result = resolve_next_version([], "7" * 40, "0.7.66-dev", 79)
+        result = resolve_next_version([], "7" * 40, "0.7.67-dev", 3976)
         self.assertEqual((result["version_name"], result["version_code"], result["tag"]),
-                         ("0.7.67-dev", 80, "guardian-dev-v80"))
+                         ("0.7.68-dev", 3977, "guardian-dev-v3977"))
 
     def test_android_build_workflows_share_the_latest_delivered_version_floor(self):
         root = Path(__file__).resolve().parents[1]
         android_workflow = (root / ".github/workflows/android-apk.yml").read_text(encoding="utf-8")
         orchestrator = (root / ".github/workflows/guardian-engineering-orchestrator.yml").read_text(encoding="utf-8")
         # Main-branch private Beta/Dev builds resolve from the authenticated server feed.
-        self.assertIn('BASELINE_VERSION="0.7.66-dev"', android_workflow)
+        self.assertIn('BASELINE_VERSION="0.7.67-dev"', android_workflow)
         self.assertIn("BASELINE_CODE=$((79 + GITHUB_RUN_NUMBER))", android_workflow)
         self.assertIn('BASELINE_VERSION="0.7.65-beta"', android_workflow)
         self.assertIn("BASELINE_CODE=$((79 + GITHUB_RUN_NUMBER))", android_workflow)
         # PR-only throwaway builds and the engineering orchestrator retain the known delivered floor.
-        fallback = re.search(r'BASELINE_VERSION="(0\.7\.66-dev)"', android_workflow)
+        fallback = re.search(r'BASELINE_VERSION="(0\.7\.67-dev)"', android_workflow)
         orchestrator_version = re.search(r'--baseline-version\s+"([^"]+)"', orchestrator)
         orchestrator_code = re.search(r"--baseline-code\s+([0-9]+)", orchestrator)
         self.assertIsNotNone(fallback)
         self.assertIsNotNone(orchestrator_version)
         self.assertIsNotNone(orchestrator_code)
-        self.assertEqual(fallback.group(1), "0.7.66-dev")
-        self.assertEqual((orchestrator_version.group(1), int(orchestrator_code.group(1))), ("0.7.66-dev", 79))
+        self.assertEqual(fallback.group(1), "0.7.67-dev")
+        self.assertEqual((orchestrator_version.group(1), int(orchestrator_code.group(1))), ("0.7.67-dev", 3976))
         resolver = (root / "scripts/resolve_guardian_dev_version.py").read_text(encoding="utf-8")
         default_version = re.search(r'--baseline-version", default="([^"]+)"', resolver)
         default_code = re.search(r'--baseline-code", type=int, default=([0-9]+)', resolver)
