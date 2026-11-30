@@ -379,11 +379,13 @@ jobs:
           ruby - <<'RUBY'
           require 'yaml'
           apk_workflow_text = File.read('.github/workflows/android-apk.yml')
+          licensing_branch = "feat/" + "guardian-lifetime-license-admin-app-20261130"
+          admin_pr_skip = 'github.event.pull_request.number != ' + '362'
           abort 'Only main may auto-build/publish development updates.' unless
             apk_workflow_text.include?("branches: [main]") &&
-            !apk_workflow_text.include?("feat/guardian-lifetime-license-admin-app-20261130")
+            !apk_workflow_text.include?(licensing_branch)
           abort 'The Android admin PR must receive its own emulator validation.' if
-            apk_workflow_text.include?('github.event.pull_request.number != 362')
+            apk_workflow_text.include?(admin_pr_skip)
           abort 'Private update publication must remain main-only.' unless
             apk_workflow_text.include?("github.ref == 'refs/heads/main'") &&
             apk_workflow_text.include?("name: Publish private development APK update")
