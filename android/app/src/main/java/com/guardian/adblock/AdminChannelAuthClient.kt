@@ -47,7 +47,7 @@ internal object AdminChannelAuthClient {
         clearLegacy(context)
     }
 
-    private fun clearLegacy(context: Context) {
+    internal fun clearLegacy(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(TOKEN).commit()
         runCatching {
             val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
