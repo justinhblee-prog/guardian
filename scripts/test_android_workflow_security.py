@@ -172,6 +172,8 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("needs: [build-apk, publish-public-development-release]", runtime)
         self.assertIn("always()", runtime)
         self.assertIn("GUARDIAN_EXPECT_PUBLIC_DEV_UPDATE", runtime)
+        self.assertIn("GITHUB_TOKEN: ${{ github.token }}", runtime)
+        self.assertIn('Authorization": f"Bearer {token}"', runtime)
         self.assertIn("Install and launch APK on Android emulator", runtime)
         self.assertIn("needs: build-apk", private_publish)
         self.assertIn("needs: build-apk", public_publish)
