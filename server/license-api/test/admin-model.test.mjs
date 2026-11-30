@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validateIssueInput } from "../admin/admin-model.mjs";
+import { formatAdminDate, validateIssueInput } from "../admin/admin-model.mjs";
 
 test("fixed license plans preserve their explicit commercial duration", () => {
   assert.deepEqual(validateIssueInput("30", "2", "monthly_30d"), {
@@ -42,4 +42,16 @@ test("unknown plan codes are rejected", () => {
 test("device and duration bounds remain enforced", () => {
   assert.throws(() => validateIssueInput("0", "2", "custom"), /기간제 라이선스/);
   assert.throws(() => validateIssueInput("30", "21", "custom"), /최대 기기/);
+});
+
+test("missing admin timestamps are not mislabeled as perpetual licenses", () => {
+  assert.equal(formatAdminDate(null), "정보 없음");
+  assert.equal(formatAdminDate(undefined), "정보 없음");
+  assert.equal(formatAdminDate(""), "정보 없음");
+  assert.equal(formatAdminDate("not-a-date"), "정보 없음");
+});
+
+test("admin timestamp formatter preserves an explicit perpetual label only when requested", () => {
+  assert.equal(formatAdminDate(null, "영구"), "영구");
+  assert.notEqual(formatAdminDate("2026-11-30T00:00:00.000Z"), "정보 없음");
 });
