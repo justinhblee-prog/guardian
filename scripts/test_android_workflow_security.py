@@ -398,6 +398,14 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("remained open after the consent action", consent)
 
 
+    def test_emulator_checks_update_channel_choices_in_the_open_spinner(self):
+        vpn_script = (ROOT / "scripts/verify_android_vpn_emulator.sh").read_text(encoding="utf-8")
+        self.assertIn('tap_content_description "Guardian 업데이트 채널 선택"', vpn_script)
+        self.assertIn('expected={"안정 (Stable)"}', vpn_script)
+        self.assertIn('expected.add("개발 (공개 Dev)")', vpn_script)
+        self.assertIn('Private update channels appeared before administrator authentication', vpn_script)
+        self.assertNotIn('required={"일반","프로그램 업데이트","업데이트 채널","안정 (Stable)"}', vpn_script)
+
     def test_development_updater_defaults_to_public_dev_and_checks_when_opened(self):
         activity = (ROOT / "android/app/src/main/java/com/guardian/adblock/MainActivity.kt").read_text(encoding="utf-8")
         policy = (ROOT / "android/app/src/main/java/com/guardian/adblock/GuardianUpdateChannelPolicy.kt").read_text(encoding="utf-8")
