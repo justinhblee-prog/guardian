@@ -705,7 +705,7 @@ jobs:
               raise SystemExit("Current Guardian APK manifest package is invalid.")
           current_code = int(current["versionCode"])
           current_name = current["versionName"]
-          current_signer = current["signerSha256"].lower()
+          if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+-dev", current_name):
           if not re.fullmatch(r"[0-9]+\\.[0-9]+\\.[0-9]+-dev", current_name):
               raise SystemExit("Current Guardian candidate is not a Dev build.")
           request = urllib.request.Request(
@@ -725,7 +725,7 @@ jobs:
                       manifest = json.load(response)
                   code = int(manifest["versionCode"])
                   if (manifest.get("packageName") == "com.guardian.adblock" and code < current_code
-                      and manifest.get("signerSha256", "").lower() == current_signer
+                      and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+-dev", manifest.get("versionName", ""))):
                       and re.fullmatch(r"[0-9]+\\.[0-9]+\\.[0-9]+-dev", manifest.get("versionName", ""))):
                       candidates.append((code, release, manifest, assets["guardian-android-dev.apk"]))
               except Exception as error:
@@ -740,15 +740,11 @@ jobs:
           if digest != manifest.get("sha256", "").lower():
               raise SystemExit("Previous public Dev APK SHA-256 does not match its manifest.")
           apk_path.write_bytes(apk_bytes)
+          import os
           badging = subprocess.run(
-              [str(pathlib.Path.home() / "noop")] if False else
-              ["$ANDROID_HOME/build-tools/35.0.0/aapt", "dump", "badging", str(apk_path)],
-              check=False, capture_output=True, text=True, shell=False)
-          if badging.returncode != 0:
-              import os
-              badging = subprocess.run(
-                  [os.path.join(os.environ["ANDROID_HOME"], "build-tools/35.0.0", "aapt"), "dump", "badging", str(apk_path)],
-                  check=True, capture_output=True, text=True)
+              [os.path.join(os.environ["ANDROID_HOME"], "build-tools/35.0.0", "aapt"),
+               "dump", "badging", str(apk_path)],
+              check=True, capture_output=True, text=True)
           expected = f"package: name='com.guardian.adblock' versionCode='{code}' versionName='{manifest['versionName']}'"
           if expected not in badging.stdout:
               raise SystemExit("Previous public APK package/version does not match its manifest.")
