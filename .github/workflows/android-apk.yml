@@ -979,7 +979,12 @@ jobs:
 
   publish-development-release:
     name: Publish private development APK update
-    if: ((github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) || (github.ref == 'refs/heads/feat/guardian-lifetime-license-admin-app-20261130' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.channel == 'dev')))) && needs.build-apk.outputs.update_api_ready == 'true' && needs.build-apk.outputs.signer_ready == 'true' && needs.build-apk.outputs.private_version_ready == 'true'
+    if: >-
+      always() &&
+      ((github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')) || (github.ref == 'refs/heads/feat/guardian-lifetime-license-admin-app-20261130' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.channel == 'dev')))) &&
+      needs.build-apk.outputs.update_api_ready == 'true' &&
+      needs.build-apk.outputs.signer_ready == 'true' &&
+      needs.build-apk.outputs.private_version_ready == 'true'
     needs: build-apk
     runs-on: ubuntu-24.04
     permissions:
