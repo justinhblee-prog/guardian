@@ -95,13 +95,12 @@ jobs:
           while IFS= read -r path; do
             case "$path" in
               android/app/src/main/java/com/guardian/adblock/GuardianVpnService.kt|\
-              android/app/src/main/java/com/guardian/adblock/FilterListManager.kt|\
+              android/app/src/main/java/com/guardian/adblock/Filter*.kt|\
+              android/app/src/main/java/com/guardian/adblock/Dns*.kt|\
               android/app/src/main/java/com/guardian/adblock/DomainFilter.kt|\
-              android/app/src/main/java/com/guardian/adblock/FilterManifestVerifier.kt|\
-              android/app/src/main/java/com/guardian/adblock/SignedManifestHttpClient.kt|\
-              android/app/src/main/java/com/guardian/adblock/FilterCacheStore.kt|\
-              android/app/src/main/java/com/guardian/adblock/FilterStartupPolicy.kt|\
-              android/app/src/main/java/com/guardian/adblock/FilterUpdateScheduler.kt|\
+              android/app/src/main/java/com/guardian/adblock/BundledFilterRules.kt|\
+              android/app/src/main/java/com/guardian/adblock/PremiumSecurityProfile.kt|\
+              android/app/src/main/java/com/guardian/adblock/PremiumProfileAutomationManager.kt|\
               android/app/src/main/assets/*|shared/*|\
               android/app/src/main/AndroidManifest.xml|android/app/build.gradle.kts|\
               android/core-checks/*|scripts/verify_android_emulator.sh|\
@@ -112,7 +111,7 @@ jobs:
           done <<< "$changed"
           echo "required=$required" >> "$GITHUB_OUTPUT"
           echo "Runtime emulator regression required: $required"
-          printf '%s\\n' "$changed"
+          printf '%s\n' "$changed"
 
       - name: Resolve the next private update channel version
         id: dev_version
