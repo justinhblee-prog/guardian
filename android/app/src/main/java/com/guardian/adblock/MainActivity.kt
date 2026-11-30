@@ -312,8 +312,30 @@ class MainActivity : Activity() {
         return draft
     }
 
+    private fun settingsBackTarget(tab: String): String? = when (tab) {
+        "settings-general", "settings-support", "settings-info", "rules", "premium" -> "settings"
+        "updates" -> "settings-general"
+        "app-exclusions" -> "home"
+        else -> null
+    }
+
+    private fun settingsBackButton(target: String): View = Button(this).apply {
+        text = "←  뒤로"
+        isAllCaps = false
+        textSize = 13f
+        gravity = Gravity.CENTER_VERTICAL
+        setTextColor(accent)
+        background = shape(panel2, 10)
+        contentDescription = "이전 화면으로 돌아가기"
+        setOnClickListener { showTab(target) }
+    }.also { it.layoutParams = LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(12) } }
+
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        settingsBackTarget(currentTab)?.let { target ->
+            showTab(target)
+            return
+        }
         if (currentTab != "home") {
             showTab("home")
             return
@@ -541,6 +563,9 @@ class MainActivity : Activity() {
             setPadding(horizontalPadding, dp(20), horizontalPadding, dp(24))
         }
         body.addView(header())
+        settingsBackTarget(tab)?.let { target ->
+            body.addView(settingsBackButton(target))
+        }
         when (tab) {
             "home" -> buildHome(body)
             "protection" -> buildProtection(body)
