@@ -209,7 +209,7 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertNotIn("refs/heads/feat/guardian-lifetime-license-admin-app-20261130", resolver)
         self.assertNotIn("github.event_name == 'push' || inputs.channel == 'dev'", resolver)
         self.assertIn("resolve_guardian_private_update_version.py", resolver)
-        self.assertIn('BASELINE_VERSION="0.7.66-dev"', resolver)
+        self.assertIn('BASELINE_VERSION="0.7.67-dev"', resolver)
         self.assertIn("BASELINE_CODE=$((79 + GITHUB_RUN_NUMBER))", resolver)
         self.assertIn('echo "private_version_ready=false" >> "$GITHUB_OUTPUT"', resolver)
         private_publish = job_block("publish-development-release")
