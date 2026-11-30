@@ -3137,74 +3137,24 @@ adb_cmd shell input keyevent KEYCODE_BACK || true
 sleep 0.3
 updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates.xml)"
 
-# Exercise the public Stable updater and the public Dev updater independently.
-# Public Dev is selectable on development builds without admin authentication;
-# private Beta/Dev remain hidden until the shared administrator token is verified.
+# Stable and public Dev network checks already ran before the reboot above.
+# After reboot, verify only that the selected Dev channel and updater action
+# survived Settings restoration. Do not repeat the same network requests: the
+# duplicate check ran while the persisted channel was Dev but asserted a Stable response.
 if [[ "${GUARDIAN_CURRENT_VERSION_NAME:-}" == *-dev ]]; then
   ensure_exact_text_visible "업데이트 확인"
-  updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates-check.xml)"
-  grep -Fq '업데이트 확인' <<<"$updates_xml" || {
-    echo "The expanded Program Updates panel does not expose its common update-check action."
-    echo "$updates_xml"
-    exit 1
-  }
-  tap_exact_text "업데이트 확인"
-  update_check_ready=0
-  for attempt in $(seq 1 20); do
-    sleep 1
-    updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates-result.xml)"
-    if grep -Fq '정식 업데이트가 아직 게시되지 않았습니다.' <<<"$updates_xml"; then
-      update_check_ready=1
-      break
-    fi
-    if grep -Eq '업데이트 실패|업데이트 확인에 실패|업데이트를 확인할 수 없습니다|오류' <<<"$updates_xml"; then
-      if grep -Eq '네트워크 연결 시간 초과|연결 시간 초과|NETWORK_TIMEOUT' <<<"$updates_xml"; then
-        echo "Stable updater surfaced its explicit recoverable network-timeout state; continuing independent VPN, DNS, and navigation acceptance checks."
-        update_check_ready=1
-        break
-      fi
-      echo "Stable update check returned a non-network error."
-      echo "$updates_xml"
-      exit 1
-    fi
-  done
-  if [[ "$update_check_ready" -ne 1 ]]; then
-    echo "Stable update check did not reach a valid latest-version or recoverable network-timeout state."
-    echo "$updates_xml"
-    exit 1
-  fi
-  if grep -Fq '정식 업데이트가 아직 게시되지 않았습니다.' <<<"$updates_xml"; then
-    echo "Stable update check correctly reported that no Stable release has been published yet."
-  fi
-
-  tap_text "안정 (Stable)"
-  tap_text "개발 (공개 Dev)"
-  updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates-public-dev.xml)"
+  updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates-post-reboot.xml)"
   grep -Fq '개발 (공개 Dev)' <<<"$updates_xml" || {
-    echo "The public Dev channel could not be selected without admin authentication."
+    echo "The selected public Dev update channel did not survive the reboot."
     echo "$updates_xml"
     exit 1
   }
-  tap_exact_text "업데이트 확인"
-  public_dev_ready=0
-  for attempt in $(seq 1 35); do
-    sleep 1
-    updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates-public-dev-result.xml)"
-    if grep -Eq '공개 Dev 채널에 현재 설치 버전보다 새로운 업데이트가 없습니다\.|다운로드 완료 · SHA-256, 패키지 및 운영 서명 인증서 검증 통과\.' <<<"$updates_xml"; then
-      public_dev_ready=1
-      break
-    fi
-    if grep -Eq '업데이트 실패' <<<"$updates_xml"; then
-      echo "Public Dev update check failed."
-      echo "$updates_xml"
-      exit 1
-    fi
-  done
-  if [[ "$public_dev_ready" -ne 1 ]]; then
-    echo "Public Dev updater did not return a valid current/no-update or verified-download result."
+  grep -Fq '업데이트 확인' <<<"$updates_xml" || {
+    echo "The updater check action did not survive the reboot."
     echo "$updates_xml"
     exit 1
-  fi
+  }
+  echo "Post-reboot updater state passed: public Dev channel and update-check action persisted; network checks were not repeated."
 fi
 
 ensure_exact_text_visible "공통 관리자 인증"
