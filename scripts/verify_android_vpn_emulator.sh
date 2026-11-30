@@ -475,7 +475,10 @@ for attempt in $(seq 1 8); do
 root=ET.fromstring(sys.stdin.read())
 visible={node.attrib.get("text","") for node in root.iter("node")
          if node.attrib.get("visible-to-user","true")=="true"}
-if "앱 코드 피싱 보호" in visible and "검사 엔진 연동 필요" in visible:
+current_card = "앱 코드 피싱 보호" in visible and "검사 엔진 연동 필요" in visible
+legacy_card = ("피싱 URL 위험 신호 검사" in visible
+               and "오프라인 URL 휴리스틱 검사 연결 완료 · 앱 코드 분석 미지원" in visible)
+if current_card or legacy_card:
     raise SystemExit(0)
 raise SystemExit(1)' <<<"$premium_features_xml"; then
     premium_features_visible=1
