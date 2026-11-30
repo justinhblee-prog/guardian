@@ -406,7 +406,7 @@ scroll_to_text() {
 # Find an exact visible text node rather than a substring. This matters for
 # "업데이트 확인", which is also contained in the accordion header label.
 ensure_exact_text_visible() {
-  local wanted="$1" attempt size width height center_x start_y end_y xml
+  local wanted="$1" attempt size width height center_x start_y end_y xml direction target_y
   size="$(adb_cmd shell wm size | awk -F': ' '/Physical size/ {print $2; exit}')"
   width="${size%x*}"
   height="${size#*x}"
@@ -414,10 +414,14 @@ ensure_exact_text_visible() {
     echo "Could not determine a usable emulator display size: $size"
     return 1
   fi
-  center_x=$((width / 2))
-  start_y=$((height * 4 / 5))
-  end_y=$((height / 5))
-  for attempt in $(seq 1 10); do
+  # Keep gestures inside the right-hand settings workspace. The old helper
+  # always swiped upward, which can only reveal content below the viewport;
+  # after a previous deep scroll the requested header is above the viewport,
+  # so repeated attempts moved in exactly the wrong direction.
+  center_x=$((width * 3 / 4))
+  start_y=$((height / 5))
+  end_y=$((height * 4 / 5))
+  for attempt in $(seq 1 16); do
     xml="$(dump_ui_hierarchy /sdcard/guardian-exact-scroll-target.xml)"
     if python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
@@ -426,8 +430,24 @@ raise SystemExit(0 if any(n.attrib.get("text","").strip()==sys.argv[1]
       echo "Exact text visible without activation: $wanted"
       return 0
     fi
-    echo "Scrolling to exact text '$wanted' (attempt $attempt/10)."
-    adb_cmd shell input swipe "$center_x" "$start_y" "$center_x" "$end_y" 450
+    target_y="$(python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read()); wanted=sys.argv[1]
+for n in root.iter("node"):
+ if n.attrib.get("text","").strip()==wanted:
+  b=n.attrib.get("bounds","")
+  try:
+   a,c=b.split("]["); y1=int(a.rsplit(",",1)[1]); y2=int(c.rsplit(",",1)[1])
+   print((y1+y2)//2); break
+  except Exception: pass' "$wanted" <<<"$xml")"
+    if [[ -n "$target_y" && "$target_y" -lt 63 ]]; then
+      direction="down"
+      echo "Target '$wanted' is above the viewport (center y=$target_y); scrolling toward the top (attempt $attempt/16)."
+      adb_cmd shell input swipe "$center_x" "$start_y" "$center_x" "$end_y" 450
+    else
+      direction="up"
+      echo "Target '$wanted' is below the viewport or not yet laid out; scrolling toward lower content (attempt $attempt/16)."
+      adb_cmd shell input swipe "$center_x" "$end_y" "$center_x" "$start_y" 450
+    fi
     sleep 0.4
   done
   echo "Could not bring exact text into the visible viewport: $wanted"
