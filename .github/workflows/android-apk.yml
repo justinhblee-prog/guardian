@@ -704,6 +704,8 @@ jobs:
       # workspace is isolated, so resolve and verify that predecessor here.
       - name: Prepare verified previous Dev APK for upgrade testing
         shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           test -s android/app/build/outputs/apk/debug/app-debug.apk
@@ -718,9 +720,13 @@ jobs:
           current_signer = current["signerSha256"].lower()
           if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+-dev", current_name):
               raise SystemExit("Current Guardian candidate is not a Dev build.")
+          token = os.environ.get("GITHUB_TOKEN", "").strip()
+          if not token:
+              raise SystemExit("GITHUB_TOKEN is required for authenticated public Dev release lookup.")
           request = urllib.request.Request(
               "https://api.github.com/repos/justinhblee-prog/guardian/releases?per_page=100",
-              headers={"Accept": "application/vnd.github+json", "User-Agent": "Guardian-Android-CI"})
+              headers={"Accept": "application/vnd.github+json", "User-Agent": "Guardian-Android-CI",
+                       "Authorization": f"Bearer {token}"})
           with urllib.request.urlopen(request, timeout=30) as response:
               releases = json.load(response)
           candidates = []
