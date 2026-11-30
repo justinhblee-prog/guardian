@@ -12,6 +12,8 @@
 
 이 결과는 정적 코드 구조 분석입니다. 런타임 동작, 실제 기기 보호, 운영 서버 상태 또는 정식 서명을 증명하지 않습니다.
 
+현재 브랜치의 `shared/filter_rules.txt`는 972 bytes / 37 lines이며, Gradle main assets source set이 `../../shared`를 포함합니다. Android APK workflow는 APK 내부 `assets/filter_rules.txt`가 존재하고 `shared/filter_rules.txt`와 byte-for-byte 동일한지 검사합니다. 따라서 현재 CI 빌드의 내장 DNS 규칙 누락은 이 검사로 차단됩니다. 다만 이는 2026-11-13에 보고된 삼성 실기기의 `Library file not found` 원인을 확정하거나 해당 기기에서 해결됐음을 뜻하지 않습니다. PR #137의 진단 기능은 네이티브 라이브러리 디렉터리/파일명/ABI와 예외 호출 스택을 수집하지만, 실제 삼성 기기 진단 보고서 내용은 아직 확보되지 않았습니다.
+
 ## 핵심 허브와 구조적 관찰
 
 | 노드 | 연결 수 | 의미 |
