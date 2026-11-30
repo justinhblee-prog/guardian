@@ -295,7 +295,7 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         start = vpn_script.index("dismiss_dev_update_prompt() {")
         end = vpn_script.index("\n}\n", start)
         helper = vpn_script[start:end]
-        self.assertIn('Guardian 개발 업데이트|새 버전', helper)
+        self.assertIn('Guardian (개발 업데이트|새 버전)', helper)
         self.assertIn('resource-id="android:id/button2"', helper)
         self.assertIn('text="나중에"', helper)
         self.assertIn('tap_text "나중에"', helper)
