@@ -78,8 +78,8 @@ test('Neon deployment guard reads the explicit Android-pinned license key and AP
   assert.ok(apiWorkflow.includes('migrations/008_perpetual_licenses.sql'));
   assert.ok(deployWorkflow.includes('migrations/007_google_play_billing.sql'));
   assert.ok(deployWorkflow.includes('migrations/008_perpetual_licenses.sql'));
-  assert.ok(deployWorkflow.includes("NEON_DATABASE_NAME: ${{ vars.NEON_DATABASE_NAME || 'guardian' }}"));
-  assert.ok(deployWorkflow.includes("NEON_DATABASE_ROLE: ${{ vars.NEON_DATABASE_ROLE || 'guardian' }}"));
+  assert.ok(deployWorkflow.includes('NEON_DATABASE_NAME: guardian'));
+  assert.ok(deployWorkflow.includes('NEON_DATABASE_ROLE: guardian'));
   // Android purchase-product build wiring is validated by the client integration PR.
   // Keep this server-only deployment contract independent of that parallel PR.
 });
