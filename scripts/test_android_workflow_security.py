@@ -125,12 +125,25 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         publish = job_block("publish-development-release")
         self.assertIn("needs.build-apk.outputs.update_api_ready == 'true'", publish)
         self.assertIn("needs.build-apk.outputs.signer_ready == 'true'", publish)
-        report_start = build.index("- name: Write final runtime verification result")
-        report = build[report_start:build.index("- name: Upload final verification report", report_start)]
-        self.assertIn("UPDATE_API_OUTCOME", report)
-        self.assertIn("LIVE_SIGNER_OUTCOME", report)
-        self.assertIn("PRIVATE_VERSION_READY", report)
-        self.assertIn("비공개 개발 채널 자동 발행 가능 여부", report)
+        runtime = job_block("verify-android-runtime")
+        report_start = runtime.index("- name: Write final runtime verification result")
+        report = runtime[report_start:runtime.index("- name: Upload final verification report", report_start)]
+        self.assertIn("APK SHA-256", report)
+        self.assertIn("에뮬레이터 앱 실행 및 VPN/DNS E2E", report)
+
+    def test_android_emulator_runtime_does_not_block_private_or_public_update_publication(self):
+        build = job_block("build-apk")
+        runtime = job_block("verify-android-runtime")
+        private_publish = job_block("publish-development-release")
+        public_publish = job_block("publish-public-development-release")
+        self.assertIn("Upload verified Android debug and source package", build)
+        self.assertIn("Mark verified APK ready for public update publication", build)
+        self.assertNotIn("Install and launch APK on Android emulator", build)
+        self.assertIn("needs: build-apk", runtime)
+        self.assertIn("Install and launch APK on Android emulator", runtime)
+        self.assertIn("needs: build-apk", private_publish)
+        self.assertIn("needs: build-apk", public_publish)
+        self.assertNotIn("needs: verify-android-runtime", private_publish + public_publish)
 
 
     def test_feature_branch_private_version_uses_server_manifest_and_monotonic_baseline(self):
