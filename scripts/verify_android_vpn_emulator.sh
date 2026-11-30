@@ -542,22 +542,31 @@ tap_text_row() {
 }
 
 dismiss_dev_update_prompt() {
-  local xml
+  local xml title_visible button_visible
   for attempt in $(seq 1 8); do
     adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1 || true
     xml="$(adb_cmd shell cat /sdcard/guardian-window.xml 2>/dev/null | tr -d '\r' || true)"
-    if ! grep -Fq 'text="Guardian 개발 업데이트"' <<<"$xml"; then
-      return 0
+    title_visible=0
+    if grep -Eq 'text="Guardian (개발 업데이트|새 버전)"' <<<"$xml"; then
+      title_visible=1
     fi
-    if grep -Fq 'text="나중에"' <<<"$xml"; then
+    button_visible=0
+    if grep -Fq 'resource-id="android:id/button2"' <<<"$xml" &&
+       grep -Fq 'text="나중에"' <<<"$xml"; then
+      button_visible=1
+    fi
+    if [[ "$title_visible" -eq 1 && "$button_visible" -eq 1 ]]; then
       tap_text "나중에"
       sleep 1
-      echo "Dismissed the optional development update prompt for emulator navigation."
+      echo "Dismissed the optional Guardian Dev update prompt for emulator navigation."
+      return 0
+    fi
+    if [[ "$title_visible" -eq 0 ]]; then
       return 0
     fi
     sleep 1
   done
-  echo "Development update prompt remained visible and could not be dismissed safely."
+  echo "Guardian Dev update prompt remained visible and could not be dismissed safely."
   echo "$xml"
   return 1
 }
