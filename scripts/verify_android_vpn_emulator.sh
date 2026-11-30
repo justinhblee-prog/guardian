@@ -406,7 +406,7 @@ scroll_to_text() {
 # Find an exact visible text node rather than a substring. This matters for
 # "업데이트 확인", which is also contained in the accordion header label.
 ensure_exact_text_visible() {
-  local wanted="$1" attempt size width height center_x start_y end_y xml direction target_y
+  local wanted="$1" attempt size width height center_x start_y end_y xml direction="down" target_y viewport_top=63 viewport_bottom
   size="$(adb_cmd shell wm size | awk -F': ' '/Physical size/ {print $2; exit}')"
   width="${size%x*}"
   height="${size#*x}"
@@ -414,13 +414,16 @@ ensure_exact_text_visible() {
     echo "Could not determine a usable emulator display size: $size"
     return 1
   fi
-  # Keep gestures inside the right-hand settings workspace. The old helper
-  # always swiped upward, which can only reveal content below the viewport;
-  # after a previous deep scroll the requested header is above the viewport,
-  # so repeated attempts moved in exactly the wrong direction.
+  # Keep gestures inside the right-hand settings workspace. A missing
+  # UIAutomator node does not tell us whether the item is above or below:
+  # retain the last known direction until a real off-screen bounds value
+  # proves otherwise. Previously only the first missing-node attempt moved
+  # toward the top; subsequent missing snapshots reversed direction and
+  # drove the scroll view back to the bottom, reproducing the same failure.
   center_x=$((width * 3 / 4))
   start_y=$((height / 5))
   end_y=$((height * 4 / 5))
+  viewport_bottom=$((height - 248))
   for attempt in $(seq 1 16); do
     xml="$(dump_ui_hierarchy /sdcard/guardian-exact-scroll-target.xml)"
     if python3 -c 'import sys,xml.etree.ElementTree as ET
@@ -439,18 +442,18 @@ for n in root.iter("node"):
    a,c=b.split("]["); y1=int(a.rsplit(",",1)[1]); y2=int(c.rsplit(",",1)[1])
    print((y1+y2)//2); break
   except Exception: pass' "$wanted" <<<"$xml")"
-    # UIAutomator may omit a fully off-screen node entirely. In that case
-    # its position is unknown; probe toward the top once before assuming the
-    # target is below. This prevents a restored deep Settings scroll position
-    # from being driven farther down for all retries when the updater header
-    # is above the viewport but absent from the accessibility dump.
-    if [[ ( -n "$target_y" && "$target_y" -lt 63 ) || ( -z "$target_y" && "$attempt" -eq 1 ) ]]; then
-      direction="down"
-      echo "Target '$wanted' is above the viewport or omitted from the hierarchy; probing toward the top (attempt $attempt/16)."
+    if [[ -n "$target_y" ]]; then
+      if (( target_y < viewport_top )); then
+        direction="down"
+      elif (( target_y > viewport_bottom )); then
+        direction="up"
+      fi
+    fi
+    if [[ "$direction" == "down" ]]; then
+      echo "Target '$wanted' is above the viewport or omitted from the hierarchy; continuing toward the top (attempt $attempt/16)."
       adb_cmd shell input swipe "$center_x" "$start_y" "$center_x" "$end_y" 450
     else
-      direction="up"
-      echo "Target '$wanted' is below the viewport or not yet laid out; scrolling toward lower content (attempt $attempt/16)."
+      echo "Target '$wanted' is below the viewport or not yet laid out; continuing toward lower content (attempt $attempt/16)."
       adb_cmd shell input swipe "$center_x" "$end_y" "$center_x" "$start_y" 450
     fi
     sleep 0.4
