@@ -73,7 +73,7 @@ jobs:
         run: |
           set -euo pipefail
           graphify --version
-          graphify extract . --code-only --backend none \
+          graphify extract . --code-only \
             --exclude '^graphify-out/' \
             --exclude '^android/.*/build/' \
             --exclude '^android/.gradle/' \
