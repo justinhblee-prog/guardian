@@ -97,7 +97,12 @@ jobs:
               android/app/src/main/java/com/guardian/adblock/GuardianVpnService.kt|\
               android/app/src/main/java/com/guardian/adblock/Filter*.kt|\
               android/app/src/main/java/com/guardian/adblock/Dns*.kt|\
-              android/app/src/main/java/com/guardian/adblock/DomainFilter.kt|\
+              android/app/src/main/java/com/guardian/adblock/*Dns*.kt|\
+              android/app/src/main/java/com/guardian/adblock/*Packet*.kt|\
+              android/app/src/main/java/com/guardian/adblock/*Vpn*.kt|\
+              android/app/src/main/java/com/guardian/adblock/Ipv6Udp.kt|\
+              android/app/src/main/java/com/guardian/adblock/Ipv6ExtensionHeaderParser.kt|\
+              android/app/src/main/java/com/guardian/adblock/DomainFilter.kt|
               android/app/src/main/java/com/guardian/adblock/BundledFilterRules.kt|\
               android/app/src/main/java/com/guardian/adblock/PremiumSecurityProfile.kt|\
               android/app/src/main/java/com/guardian/adblock/PremiumProfileAutomationManager.kt|\
@@ -109,6 +114,9 @@ jobs:
                 ;;
             esac
           done <<< "$changed"
+          if git diff -U0 "$BASE_SHA" "$GITHUB_SHA" -- android/app/src/main/java/com/guardian/adblock/MainActivity.kt | grep -Eq '^\\+.*(startProtection|ACTION_START|ACTION_RELOAD_RULES|reloadProtectionRules)'; then
+            required=true
+          fi
           echo "required=$required" >> "$GITHUB_OUTPUT"
           echo "Runtime emulator regression required: $required"
           printf '%s\n' "$changed"
