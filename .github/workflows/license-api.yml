@@ -69,12 +69,13 @@ jobs:
           require 'yaml'
           workflow = YAML.load_file('../../.github/workflows/guardian-neon-production-deploy.yml', aliases: true)
           triggers = workflow.fetch('on')
-          abort 'Neon deployment must retain manual dispatch and one dedicated licensing release-branch push trigger.' unless triggers.keys.sort == ['push', 'workflow_dispatch']
+          abort 'Neon deployment must retain manual dispatch and a main-only push trigger.' unless triggers.keys.sort == ['push', 'workflow_dispatch']
           push = triggers.fetch('push')
-          abort 'Neon deployment push trigger must be limited to the dedicated Guardian licensing branch.' unless push['branches'] == ['feat/guardian-lifetime-license-admin-app-20261130']
+          abort 'Neon deployment push trigger must be limited to main.' unless push['branches'] == ['main']
           abort 'Neon deployment push trigger must be limited to license source and its own workflow.' unless push['paths'].sort == ['.github/workflows/guardian-neon-production-deploy.yml', 'functions/guardianapi/**', 'server/license-api/**'].sort
-          guard = workflow.dig('jobs', 'deploy', 'steps').find { |item| item['name'] == 'Require main or the explicitly authorized licensing release branch' }
-          abort 'Neon deployment must permit only main or the explicitly authorized licensing release branch.' unless guard && guard['if'].include?("github.ref != 'refs/heads/main'") && guard['if'].include?("github.ref != 'refs/heads/feat/guardian-lifetime-license-admin-app-20261130'")
+          abort 'Neon deployment job must be main-only.' unless workflow.dig('jobs', 'deploy', 'if') == "github.ref == 'refs/heads/main'"
+          guard = workflow.dig('jobs', 'deploy', 'steps').find { |item| item['name'] == 'Require the protected main branch' }
+          abort 'Neon deployment must reject every non-main ref.' unless guard && guard['if'] == "github.ref != 'refs/heads/main'"
           abort 'Neon deployment must upload the verified Function bundle for the authorized Neon connector deployment path.' unless workflow.dig('jobs', 'deploy', 'steps').any? { |item| item['name'] == 'Preserve verified production Function bundle for connector deployment' && item.dig('with', 'name') == 'guardian-neon-function-bundle' }
           deploy_step = workflow.dig('jobs', 'deploy', 'steps').find { |item| item['name'] == 'Deploy to Neon and verify live readiness' }
           abort 'Direct GitHub Actions deployment must run only when NEON_API_KEY is present.' unless deploy_step && deploy_step['if'] == "env.NEON_API_KEY != ''"
