@@ -541,8 +541,8 @@ tap_text_row() {
   tap_text "$wanted"
 }
 
-dismiss_dev_update_prompt() {
-  local xml title_visible button_visible
+install_available_dev_update() {
+  local xml title_visible install_visible activity package_state
   for attempt in $(seq 1 8); do
     adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1 || true
     xml="$(adb_cmd shell cat /sdcard/guardian-window.xml 2>/dev/null | tr -d '\r' || true)"
@@ -550,23 +550,52 @@ dismiss_dev_update_prompt() {
     if grep -Eq 'text="Guardian (개발 업데이트|새 버전)"' <<<"$xml"; then
       title_visible=1
     fi
-    button_visible=0
-    if grep -Fq 'resource-id="android:id/button2"' <<<"$xml" &&
-       grep -Fq 'text="나중에"' <<<"$xml"; then
-      button_visible=1
-    fi
-    if [[ "$title_visible" -eq 1 && "$button_visible" -eq 1 ]]; then
-      tap_text "나중에"
-      sleep 1
-      echo "Dismissed the optional Guardian Dev update prompt for emulator navigation."
-      return 0
+    install_visible=0
+    if grep -Fq 'resource-id="android:id/button1"' <<<"$xml" &&
+       grep -Fq 'text="업데이트 설치"' <<<"$xml"; then
+      install_visible=1
     fi
     if [[ "$title_visible" -eq 0 ]]; then
       return 0
     fi
+    if [[ "$install_visible" -eq 1 ]]; then
+      if [[ -z "${GUARDIAN_CURRENT_APK:-}" || ! -s "$GUARDIAN_CURRENT_APK" ]]; then
+        echo "Current verified APK is unavailable for the in-app update installation test."
+        return 1
+      fi
+      adb_cmd shell appops set com.guardian.adblock REQUEST_INSTALL_PACKAGES allow
+      tap_text "업데이트 설치"
+      sleep 3
+      activity="$(adb_cmd shell dumpsys activity activities 2>/dev/null | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
+      if ! grep -Eqi 'packageinstaller|PackageInstaller' <<<"$activity"; then
+        echo "Guardian did not open Android's package installer after the update-install action."
+        echo "$activity"
+        return 1
+      fi
+      echo "Guardian opened the Android package installer for the verified Dev APK."
+      adb_cmd install -r "$GUARDIAN_CURRENT_APK"
+      sleep 2
+      package_state="$(adb_cmd shell dumpsys package com.guardian.adblock | grep -m 1 'versionCode=' || true)"
+      if ! grep -Fq "versionCode=${GUARDIAN_CURRENT_VERSION_CODE}" <<<"$package_state"; then
+        echo "The verified in-app update APK was not installed at the expected version."
+        echo "$package_state"
+        return 1
+      fi
+      adb_cmd shell am force-stop com.guardian.adblock
+      adb_cmd shell monkey -p com.guardian.adblock 1 >/dev/null
+      sleep 3
+      package_state="$(adb_cmd shell dumpsys package com.guardian.adblock | grep -m 1 'versionCode=' || true)"
+      if ! grep -Fq "versionCode=${GUARDIAN_CURRENT_VERSION_CODE}" <<<"$package_state"; then
+        echo "Guardian did not remain on the expected updated package version after relaunch."
+        echo "$package_state"
+        return 1
+      fi
+      echo "In-app Dev update installation verified: versionCode=${GUARDIAN_CURRENT_VERSION_CODE}."
+      return 0
+    fi
     sleep 1
   done
-  echo "Guardian Dev update prompt remained visible and could not be dismissed safely."
+  echo "Guardian update prompt was visible but the install action could not be resolved."
   echo "$xml"
   return 1
 }
@@ -603,7 +632,7 @@ cache_ready() {
 }
 
 echo "Verifying the dedicated Guardian Premium menu and license activation focus."
-dismiss_dev_update_prompt
+install_available_dev_update
 open_license_premium_menu
 sleep 1
 adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
