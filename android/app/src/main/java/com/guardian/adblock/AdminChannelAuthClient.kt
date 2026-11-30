@@ -21,19 +21,33 @@ internal object AdminChannelAuthClient {
     internal fun isValidTokenFormat(token: String): Boolean =
         token.length in 32..MAX_TOKEN_LENGTH && token.none { it.isWhitespace() }
 
-    fun hasStoredToken(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).contains(TOKEN)
+    fun hasStoredToken(context: Context): Boolean = loadToken(context) != null
 
-    fun loadToken(context: Context): String? = runCatching {
-        val encoded = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(TOKEN, null) ?: return null
-        val packed = Base64.decode(encoded, Base64.NO_WRAP)
-        require(packed.size > 28)
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, packed.copyOfRange(0, 12)))
-        String(cipher.doFinal(packed.copyOfRange(12, packed.size)), Charsets.UTF_8).takeIf(::isValidTokenFormat)
-    }.getOrNull()
+    fun loadToken(context: Context): String? {
+        GuardianAdminSessionStore.read(context)?.let { return it }
+        val legacy = runCatching {
+            val encoded = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(TOKEN, null)
+                ?: return null
+            val packed = Base64.decode(encoded, Base64.NO_WRAP)
+            require(packed.size > 28)
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, packed.copyOfRange(0, 12)))
+            String(cipher.doFinal(packed.copyOfRange(12, packed.size)), Charsets.UTF_8)
+                .takeIf(::isValidTokenFormat)
+        }.getOrNull()
+        if (legacy != null) {
+            runCatching { GuardianAdminSessionStore.save(context, legacy) }
+            clearLegacy(context)
+        }
+        return legacy
+    }
 
     fun clear(context: Context) {
+        GuardianAdminSessionStore.clearAll(context)
+        clearLegacy(context)
+    }
+
+    private fun clearLegacy(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(TOKEN).commit()
         runCatching {
             val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -89,13 +103,8 @@ internal object AdminChannelAuthClient {
                 response.optJSONArray("channels")?.let { array ->
                     (0 until array.length()).any { array.optString(it) == "admin" }
                 } == true) { "서버가 관리자 업데이트 채널 권한을 확인하지 못했습니다." }
-            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.ENCRYPT_MODE, secretKey())
-            val packed = cipher.iv + cipher.doFinal(token.toByteArray(Charsets.UTF_8))
-            val encoded = Base64.encodeToString(packed, Base64.NO_WRAP)
-            check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(TOKEN, encoded).commit()) {
-                "관리자 인증 정보를 안전하게 저장하지 못했습니다."
-            }
+            GuardianAdminSessionStore.save(context, token)
+            clearLegacy(context)
         } finally {
             connection.disconnect()
         }
