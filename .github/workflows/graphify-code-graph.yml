@@ -1,0 +1,104 @@
+name: Guardian Graphify Code Knowledge Graph
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["**"]
+    paths:
+      - "android/**/*.kt"
+      - "android/**/*.java"
+      - "server/**/*.js"
+      - "server/**/*.mjs"
+      - "server/**/*.cjs"
+      - "server/**/*.ts"
+      - "server/**/*.tsx"
+      - "shared/**/*"
+      - "windows/**/*"
+      - "scripts/**/*.py"
+      - "scripts/**/*.sh"
+      - ".github/workflows/graphify-code-graph.yml"
+      - "AGENTS.md"
+      - "docs/GRAPHIFY_KO.md"
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "android/**/*.kt"
+      - "android/**/*.java"
+      - "server/**/*.js"
+      - "server/**/*.mjs"
+      - "server/**/*.cjs"
+      - "server/**/*.ts"
+      - "server/**/*.tsx"
+      - "shared/**/*"
+      - "windows/**/*"
+      - "scripts/**/*.py"
+      - "scripts/**/*.sh"
+      - ".github/workflows/graphify-code-graph.yml"
+      - "AGENTS.md"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: guardian-graphify-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-code-graph:
+    name: Build local-only code knowledge graph
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install official Graphify CLI
+        run: uv tool install 'graphifyy[sql]'
+
+      - name: Build deterministic code-only graph
+        env:
+          GRAPHIFY_BACKEND: none
+          GRAPHIFY_QUERY_LOG_DISABLE: "1"
+        run: |
+          set -euo pipefail
+          graphify --version
+          graphify extract . --code-only \
+            --exclude '^graphify-out/' \
+            --exclude '^android/.*/build/' \
+            --exclude '^android/.gradle/' \
+            --exclude '^windows/.*/(bin|obj)/' \
+            --exclude '^release/'
+          graphify cluster-only . --no-viz --no-label
+          test -s graphify-out/graph.json
+          test -s graphify-out/GRAPH_REPORT.md
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          graph = json.loads(Path("graphify-out/graph.json").read_text(encoding="utf-8"))
+          assert isinstance(graph, dict) and graph, "Graphify produced an empty or invalid graph"
+          print("Graphify graph JSON parsed successfully.")
+          print("Top-level keys:", ", ".join(sorted(graph.keys())))
+          print("Report bytes:", Path("graphify-out/GRAPH_REPORT.md").stat().st_size)
+          PY
+
+      - name: Upload Graphify graph and architecture report
+        uses: actions/upload-artifact@v4
+        with:
+          name: guardian-graphify-${{ github.sha }}
+          path: |
+            graphify-out/graph.json
+            graphify-out/GRAPH_REPORT.md
+          if-no-files-found: error
+          retention-days: 14
