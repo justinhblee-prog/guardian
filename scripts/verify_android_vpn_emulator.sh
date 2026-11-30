@@ -703,7 +703,10 @@ open_license_premium_menu
 sleep 1
 premium_features_visible=0
 for attempt in $(seq 1 8); do
-  adb_cmd shell input swipe 540 650 540 1500 450
+  # The phishing URL card follows the expanded PRO activation section in the
+  # scrollable Premium pane. Swipe upward (finger moves bottom-to-top) to move
+  # the content down into view; the reverse gesture only returns to the top.
+  adb_cmd shell input swipe 540 1500 540 650 450
   sleep 1
   adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
   premium_features_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
