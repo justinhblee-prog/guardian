@@ -2,13 +2,6 @@ name: Guardian Neon Production License API Deploy
 
 "on":
   workflow_dispatch:
-  push:
-    branches:
-      - main
-    paths:
-      - 'server/license-api/**'
-      - 'functions/guardianapi/**'
-      - '.github/workflows/guardian-neon-production-deploy.yml'
 
 permissions:
   contents: read
