@@ -439,9 +439,14 @@ for n in root.iter("node"):
    a,c=b.split("]["); y1=int(a.rsplit(",",1)[1]); y2=int(c.rsplit(",",1)[1])
    print((y1+y2)//2); break
   except Exception: pass' "$wanted" <<<"$xml")"
-    if [[ -n "$target_y" && "$target_y" -lt 63 ]]; then
+    # UIAutomator may omit a fully off-screen node entirely. In that case
+    # its position is unknown; probe toward the top once before assuming the
+    # target is below. This prevents a restored deep Settings scroll position
+    # from being driven farther down for all retries when the updater header
+    # is above the viewport but absent from the accessibility dump.
+    if [[ ( -n "$target_y" && "$target_y" -lt 63 ) || ( -z "$target_y" && "$attempt" -eq 1 ) ]]; then
       direction="down"
-      echo "Target '$wanted' is above the viewport (center y=$target_y); scrolling toward the top (attempt $attempt/16)."
+      echo "Target '$wanted' is above the viewport or omitted from the hierarchy; probing toward the top (attempt $attempt/16)."
       adb_cmd shell input swipe "$center_x" "$start_y" "$center_x" "$end_y" 450
     else
       direction="up"
