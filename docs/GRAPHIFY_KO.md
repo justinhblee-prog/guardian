@@ -17,7 +17,7 @@ Python 3.11.5–3.14와 uv가 필요합니다.
 
 ```bash
 uv tool install graphifyy
-GRAPHIFY_BACKEND=none graphify extract . --code-only --backend none
+GRAPHIFY_BACKEND=none graphify extract . --code-only
 ```
 
 ## Guardian 분석 예시
