@@ -1660,6 +1660,9 @@ class MainActivity : Activity() {
         }
         body.addView(text("업데이트 채널", 13f, white, true).withTop(14))
         body.addView(channelSpinner, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(5) })
+        channelSpinner.setSelection(
+            GuardianUpdateChannelPolicy.defaultIndex(channelNames, developmentBuild)
+        )
 
         // Keep the status line below the channel selector readable on the dark settings surface.
         val feedback = text("업데이트 확인 전", 12f, Color.WHITE, false).withTop(12) as TextView
@@ -1883,6 +1886,13 @@ class MainActivity : Activity() {
             }
         }
         body.addView(checkButton, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(14) })
+        // Opening the in-app updater checks the appropriate channel immediately.
+        // Development builds prefer the public Dev feed; production builds prefer Stable.
+        if (checkButton.isEnabled) {
+            checkButton.post {
+                if (checkButton.isEnabled) checkButton.performClick()
+            }
+        }
         installButton.setOnClickListener {
             val apk = downloaded ?: return@setOnClickListener
             try {
