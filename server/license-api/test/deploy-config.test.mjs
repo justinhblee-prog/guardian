@@ -20,7 +20,12 @@ test('Neon deployment guard reads the explicit Android-pinned license key and AP
   assert.ok(androidWorkflow.includes('id: live_signer'));
   assert.ok(androidWorkflow.includes('python3 scripts/verify_live_guardian_signer.py'));
   assert.ok(androidWorkflow.includes('signer_ready: ${{ steps.live_signer.outputs.ready }}'));
-  assert.ok(androidWorkflow.includes('expected_fingerprint = "626af64e80f01b925122945c4cc2c1f401553c452b7d37f6fcf37fdbb4b3b9ba"'));
+  const signerVerifier = await readFile(new URL('../scripts/verify_live_guardian_signer.py', import.meta.url), 'utf8');
+  assert.ok(signerVerifier.includes('EXPECTED_PUBLIC_KEY_SHA256 = "626af64e80f01b925122945c4cc2c1f401553c452b7d37f6fcf37fdbb4b3b9ba"'));
+  const runtimeSource = await readFile(new URL('../src/license-api-runtime.mjs', import.meta.url), 'utf8');
+  assert.ok(runtimeSource.includes('signerPublicKey: signerPublicKey.publicKey'));
+  assert.ok(runtimeSource.includes('signerFingerprint: signerPublicKey.fingerprint'));
+  assert.ok(runtimeSource.includes('signerProof: createLicenseSignerProof(signer)'));
   assert.doesNotMatch(androidWorkflow, /GUARDIAN_LICENSE_PUBLIC_KEY:.*vars\.GUARDIAN_LICENSE_PUBLIC_KEY/);
   const deployWorkflow = await readFile(new URL('../../../.github/workflows/guardian-neon-production-deploy.yml', import.meta.url), 'utf8');
   assert.ok(deployWorkflow.includes('GUARDIAN_LICENSE_PUBLIC_KEY: ' + publicKeyVariable));
