@@ -82,7 +82,7 @@ class VerifyLiveGuardianSignerTests(unittest.TestCase):
             root = pathlib.Path(temp)
             readiness, _, fingerprint = self._signed_readiness(root)
             readiness["signerProof"]["payload"] = readiness["signerProof"]["payload"].replace(
-                readiness["signerProof"]["payload"].split("\\n")[2],
+                readiness["signerProof"]["payload"].split("\n")[2],
                 "nonce=short",
             )
             with self.assertRaisesRegex(SignerReadinessError, "nonce is invalid"):
