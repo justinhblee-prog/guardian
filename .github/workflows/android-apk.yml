@@ -283,6 +283,48 @@ jobs:
           PY
           echo "ready=true" >> "$GITHUB_OUTPUT"
 
+      - name: Collect live RSA signer proof samples for public-key reconciliation
+        if: always()
+        shell: bash
+        env:
+          GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
+        run: |
+          set -euo pipefail
+          proof_dir="$RUNNER_TEMP/guardian-license-signer-proofs"
+          mkdir -p "$proof_dir"
+          python3 - "$proof_dir" "$GUARDIAN_LICENSE_API_BASE_URL" <<'PY'
+          import json, pathlib, sys, time, urllib.request
+          output = pathlib.Path(sys.argv[1])
+          base_url = sys.argv[2].rstrip("/")
+          for index in range(6):
+              request = urllib.request.Request(
+                  base_url + "/ready",
+                  headers={"Accept": "application/json", "Cache-Control": "no-store",
+                           "User-Agent": "Guardian-Public-Signer-Reconciliation"})
+              with urllib.request.urlopen(request, timeout=20) as response:
+                  if response.status != 200:
+                      raise SystemExit(f"Public signer proof sample {index + 1} returned HTTP {response.status}.")
+                  ready = json.loads(response.read().decode("utf-8"))
+              proof = ready.get("signerProof")
+              if ready.get("ok") is not True or not isinstance(proof, dict):
+                  raise SystemExit(f"Public signer proof sample {index + 1} is missing.")
+              if not isinstance(proof.get("payload"), str) or not isinstance(proof.get("signature"), str):
+                  raise SystemExit(f"Public signer proof sample {index + 1} is malformed.")
+              (output / f"proof-{index + 1}.json").write_text(
+                  json.dumps(proof, separators=(",", ":")), encoding="utf-8")
+              time.sleep(1)
+          print("Captured six fresh public RSA signer proofs; no private key or administrator credential was accessed.")
+          PY
+
+      - name: Preserve public Neon signer proof samples for key reconciliation
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: guardian-live-signer-proofs
+          path: ${{ runner.temp }}/guardian-license-signer-proofs/*.json
+          if-no-files-found: warn
+          retention-days: 1
+
       - name: Preserve public Neon signer key metadata for reconciliation
         if: always()
         uses: actions/upload-artifact@v4
