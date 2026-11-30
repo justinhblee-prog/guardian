@@ -3,7 +3,7 @@ name: Guardian Graphify Code Knowledge Graph
 on:
   workflow_dispatch:
   push:
-    branches: ["**"]
+    branches: [main]
     paths:
       - "android/**/*.kt"
       - "android/**/*.java"
