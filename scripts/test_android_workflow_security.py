@@ -122,7 +122,7 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("id: live_signer", signer_check)
         self.assertNotIn("continue-on-error: true", signer_check)
         self.assertIn("scripts/verify_live_guardian_signer.py", signer_check)
-        self.assertIn("GUARDIAN_LICENSE_PUBLIC_KEY=${{ vars.GUARDIAN_LICENSE_PUBLIC_KEY }}", build) is False
+        self.assertNotIn("vars.GUARDIAN_LICENSE_PUBLIC_KEY", build)
         publish = job_block("publish-development-release")
         self.assertIn("needs.build-apk.outputs.signer_ready == 'true'", publish)
         self.assertIn("needs.build-apk.outputs.update_api_ready == 'true'", publish)
