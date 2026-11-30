@@ -38,6 +38,7 @@ jobs:
           --health-retries 12
     env:
       DATABASE_URL: postgres://guardian:guardian_test_password@localhost:5432/guardian_test
+      NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
     defaults:
       run:
         working-directory: server/license-api
@@ -115,8 +116,8 @@ jobs:
           retention-days: 7
 
       - name: Deploy to Neon and verify live readiness
+        if: env.NEON_API_KEY != ''
         env:
-          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           NEON_PROJECT_ID: wispy-surf-33052072
           NEON_BRANCH_ID: br-shiny-mountain-bi4ia7g2
           NEON_DATABASE_NAME: guardian
@@ -124,3 +125,10 @@ jobs:
           GUARDIAN_LICENSE_PUBLIC_KEY: ${{ vars.GUARDIAN_LICENSE_PUBLIC_KEY }}
           GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
         run: node scripts/deploy-neon-function.mjs "$RUNNER_TEMP/guardianapi.zip"
+
+      - name: Report verified bundle awaiting authorized Neon connector deployment
+        if: env.NEON_API_KEY == ''
+        shell: bash
+        run: |
+          echo "::notice::The production Function bundle passed tests and was uploaded. NEON_API_KEY is not configured in GitHub Actions; deploy it through the authorized Neon connector or provision the secret for future automated deployments."
+          echo "Verified production Function bundle uploaded; direct GitHub Actions deployment skipped because NEON_API_KEY is not configured." >> "$GITHUB_STEP_SUMMARY"
