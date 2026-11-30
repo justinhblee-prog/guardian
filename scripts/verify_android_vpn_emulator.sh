@@ -974,6 +974,7 @@ raise SystemExit(1)' <<<"$rules_screen_xml"; then break; fi
   adb_cmd shell input swipe 540 1500 540 600 450
   sleep 0.4
 done
+editor_modal=0
 if python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 if not any(node.attrib.get("text","").strip()=="편집"
@@ -985,27 +986,36 @@ if any(node.attrib.get("text","").strip() in {"차단 도메인","허용 도메�
        and node.attrib.get("visible-to-user","true")=="true"
        for node in root.iter("node")):
     raise SystemExit("Full filter editor must start collapsed.")' <<<"$rules_screen_xml"; then
-  echo "Verifying full filter-rule editor expands inline and collapses."
+  echo "Verifying full filter-rule editor opens and exposes its editable controls."
   tap_text "편집"
   sleep 1
-  # UIAutomator omits off-screen descendants. Scroll each editor section into
-  # the viewport before asserting it exists; do not treat clipping as absence.
-  ensure_visible_rule_editor_element "차단 도메인" text
-  ensure_visible_rule_editor_element "허용 도메인" text
-  ensure_visible_rule_editor_element "규칙 저장 및 적용" button
-  ensure_visible_rule_editor_element "접기" button
-  rules_expanded_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-expanded.xml)"
-  python3 -c 'import sys,xml.etree.ElementTree as ET
+  opened_editor_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-opened.xml)"
+  if grep -Fq 'content-desc="전체 필터 규칙 편집 닫기"' <<<"$opened_editor_xml"; then
+    # The published predecessor uses a modal editor with a Close action rather
+    # than the current inline editor's Collapse action. Keep it open so the
+    # subsequent unsaved-draft/rotation/save test exercises the real UI.
+    editor_modal=1
+    ensure_visible_rule_editor_element "차단 도메인" text up
+    ensure_visible_rule_editor_element "허용 도메인" text down
+    ensure_visible_rule_editor_element "규칙 저장 및 적용" button down
+    echo "Legacy modal rule editor detected; close control and editable sections are visible."
+  else
+    ensure_visible_rule_editor_element "차단 도메인" text
+    ensure_visible_rule_editor_element "허용 도메인" text
+    ensure_visible_rule_editor_element "규칙 저장 및 적용" button
+    ensure_visible_rule_editor_element "접기" button
+    rules_expanded_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-expanded.xml)"
+    python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 if not any(node.attrib.get("text","").strip()=="접기"
            and node.attrib.get("clickable")=="true"
            and node.attrib.get("visible-to-user","true")=="true"
            for node in root.iter("node")):
     raise SystemExit("Expanded editor did not expose the visible collapse action.")' <<<"$rules_expanded_xml"
-  tap_text "접기"
-  sleep 1
-  rules_recollapsed_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-recollapsed.xml)"
-  python3 -c 'import sys,xml.etree.ElementTree as ET
+    tap_text "접기"
+    sleep 1
+    rules_recollapsed_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-recollapsed.xml)"
+    python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 if any(node.attrib.get("text","").strip() in {"차단 도메인","허용 도메인"}
        and node.attrib.get("visible-to-user","true")=="true"
@@ -1014,8 +1024,9 @@ if any(node.attrib.get("text","").strip() in {"차단 도메인","허용 도메�
 if not any(node.attrib.get("text","").strip()=="편집" and node.attrib.get("clickable")=="true"
            for node in root.iter("node")):
     raise SystemExit("Collapsed editor did not restore the Edit action.")' <<<"$rules_recollapsed_xml"
-  tap_text "편집"
-  sleep 1
+    tap_text "편집"
+    sleep 1
+  fi
 else
   echo "Predecessor build has no inline editor control; retaining legacy editor coverage."
 fi
@@ -1061,8 +1072,12 @@ sleep 1
 # The rotation/draft test above deliberately re-opened the editor. Collapse it
 # before leaving the tab so the next independent editor test starts from its
 # documented collapsed state rather than inheriting the previous test state.
-scroll_to_text "접기"
-echo "Collapsed the full filter editor after saving the rotation draft."
+if [[ "$editor_modal" -eq 1 ]]; then
+  tap_content_description "전체 필터 규칙 편집 닫기"
+else
+  scroll_to_text "접기"
+  echo "Collapsed the full filter editor after saving the rotation draft."
+fi
 adb_cmd shell input keyevent KEYCODE_BACK || true
 tap_content_description "홈"
 echo "Activity rotation state restoration and custom-rule save passed."
