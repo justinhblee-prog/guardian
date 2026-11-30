@@ -1628,15 +1628,14 @@ class MainActivity : Activity() {
                     }
             }
         body.addView(text(
-            if (adminUnlocked) "안정 채널은 모든 사용자에게 제공되며, 베타·개발 채널은 라이선스 관리자와 공통인 관리자 토큰으로 인증한 이 기기에서만 표시됩니다."
-            else "안정 채널만 표시됩니다. 라이선스 관리자와 같은 관리자 API 토큰으로 한 번 인증하면 베타·개발 업데이트도 이 기기에서 선택할 수 있습니다.",
+            if (adminUnlocked) "안정 및 공개 개발 채널은 모든 사용자에게 제공됩니다. Beta와 비공개 Dev는 공통 관리자 토큰으로 인증한 이 기기에서만 표시됩니다."
+            else "안정 채널은 모든 사용자에게 제공됩니다. 개발 빌드에서는 공개 Dev도 사용할 수 있으며, 관리자 인증 후 Beta와 비공개 Dev가 추가됩니다.",
             12f, accent, false
         ).withTop(9))
 
         val channelNames = mutableListOf("안정 (Stable)")
-        if (adminUnlocked) {
-            channelNames += listOf("베타 (Beta)", "개발 (Dev)")
-        }
+        if (developmentBuild) channelNames += "개발 (공개 Dev)"
+        if (adminUnlocked) channelNames += listOf("베타 (Beta)", "개발 (비공개 Dev)")
         val channelSpinner = Spinner(this).apply {
             adapter = channelAdapter(channelNames)
             isEnabled = true
@@ -1692,7 +1691,10 @@ class MainActivity : Activity() {
             setOnClickListener {
                 if (GuardianUpdateAdminCredential.load(this@MainActivity) != null) {
                     GuardianUpdateAdminCredential.clear(this@MainActivity)
-                    channelSpinner.adapter = channelAdapter(listOf("안정 (Stable)"))
+                    channelSpinner.adapter = channelAdapter(
+                        listOf("안정 (Stable)") +
+                            (if (developmentBuild) listOf("개발 (공개 Dev)") else emptyList())
+                    )
                     text = "공통 관리자 인증"
                     checkButton.isEnabled = developmentBuild || stableUpdaterEnabled
                     feedback.text = "공통 관리자 인증이 해제되었습니다. 라이선스 관리자와 Beta/Dev 업데이트 인증도 함께 해제되었습니다."
@@ -1722,7 +1724,9 @@ class MainActivity : Activity() {
                                         GuardianPrivateUpdateManager.authorize(this@MainActivity, token)
                                         runOnUiThread {
                                             channelSpinner.adapter = channelAdapter(
-                                                listOf("안정 (Stable)", "베타 (Beta)", "개발 (Dev)")
+                                                listOf("안정 (Stable)") +
+                                                    (if (developmentBuild) listOf("개발 (공개 Dev)") else emptyList()) +
+                                                    listOf("베타 (Beta)", "개발 (비공개 Dev)")
                                             )
                                             text = "관리자 채널 인증 해제"
                                             checkButton.isEnabled = true
@@ -1746,19 +1750,28 @@ class MainActivity : Activity() {
         body.addView(adminButton, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
 
         checkButton.setOnClickListener {
-            val channel = when (channelSpinner.selectedItemPosition) {
-                1 -> "beta"
-                2 -> "dev"
+            val selectedChannel = channelSpinner.selectedItem?.toString().orEmpty()
+            val channel = when (selectedChannel) {
+                "개발 (공개 Dev)" -> "public_dev"
+                "베타 (Beta)" -> "beta"
+                "개발 (비공개 Dev)" -> "private_dev"
                 else -> "stable"
             }
-            if (channel == "beta" && GuardianUpdateAdminCredential.load(this@MainActivity) == null) {
-                feedback.text = "Beta 채널은 관리자 인증이 필요합니다. Dev 채널은 공개 개발 릴리스로 확인할 수 있습니다."
+            val adminCredentialAvailable = GuardianUpdateAdminCredential.load(this@MainActivity) != null
+            if ((channel == "beta" || channel == "private_dev") && !adminCredentialAvailable) {
+                feedback.text = "Beta 및 비공개 Dev 채널은 관리자 인증이 필요합니다. 공개 Dev 채널은 인증 없이 사용할 수 있습니다."
                 return@setOnClickListener
+            }
+            val channelLabel = when (channel) {
+                "public_dev" -> "공개 Dev"
+                "private_dev" -> "비공개 Dev"
+                "beta" -> "Beta"
+                else -> "정식"
             }
             checkButton.isEnabled = false
             setUpdateInstallButtonReady(installButton, false)
             downloaded = null
-            feedback.text = "$channel 업데이트 확인 중…"
+            feedback.text = "$channelLabel 업데이트 확인 중…"
             thread(name = "guardian-app-update-menu") {
                 var updateStage = "업데이트 확인 준비"
                 try {
@@ -1782,7 +1795,7 @@ class MainActivity : Activity() {
                                 checkButton.isEnabled = false
                             }
                         }
-                    } else if (channel == "dev" && GuardianUpdateAdminCredential.load(this@MainActivity) == null) {
+                    } else if (channel == "public_dev") {
                         updateStage = "공개 Dev 릴리스 확인"
                         val update = DevUpdateManager.checkForUpdate { stage ->
                             updateStage = stage
@@ -1807,19 +1820,20 @@ class MainActivity : Activity() {
                             }
                         }
                     } else {
-                        val update = GuardianPrivateUpdateManager.checkForUpdate(this@MainActivity, channel) { stage ->
+                        val privateChannel = if (channel == "private_dev") "dev" else channel
+                        val update = GuardianPrivateUpdateManager.checkForUpdate(this@MainActivity, privateChannel) { stage ->
                             updateStage = stage
                             runOnUiThread { feedback.text = stage }
                         }
                         if (update == null) {
                             runOnUiThread {
-                                feedback.text = "${channel.uppercase()} 채널에 현재 설치 버전보다 새로운 업데이트가 없습니다."
+                                feedback.text = "${privateChannel.uppercase()} 채널에 현재 설치 버전보다 새로운 업데이트가 없습니다."
                                 checkButton.isEnabled = true
                             }
                         } else {
                             updateStage = "비공개 APK 다운로드 및 검증"
                             runOnUiThread {
-                                feedback.text = "새 ${channel.uppercase()} 버전 ${update.versionName} 발견 · 비공개 APK 검증 중…"
+                                feedback.text = "새 ${privateChannel.uppercase()} 버전 ${update.versionName} 발견 · 비공개 APK 검증 중…"
                             }
                             val apk = GuardianPrivateUpdateManager.download(this@MainActivity, update) { stage ->
                                 runOnUiThread { feedback.text = stage }
