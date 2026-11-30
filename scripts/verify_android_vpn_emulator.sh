@@ -407,6 +407,7 @@ scroll_to_text() {
 # "업데이트 확인", which is also contained in the accordion header label.
 ensure_exact_text_visible() {
   local wanted="$1" attempt size width height center_x start_y end_y xml direction="down" target_y viewport_top=63 viewport_bottom
+  local previous_signature="" current_signature="" stagnant=0
   size="$(adb_cmd shell wm size | awk -F': ' '/Physical size/ {print $2; exit}')"
   width="${size%x*}"
   height="${size#*x}"
@@ -414,17 +415,11 @@ ensure_exact_text_visible() {
     echo "Could not determine a usable emulator display size: $size"
     return 1
   fi
-  # Keep gestures inside the right-hand settings workspace. A missing
-  # UIAutomator node does not tell us whether the item is above or below:
-  # retain the last known direction until a real off-screen bounds value
-  # proves otherwise. Previously only the first missing-node attempt moved
-  # toward the top; subsequent missing snapshots reversed direction and
-  # drove the scroll view back to the bottom, reproducing the same failure.
   center_x=$((width * 3 / 4))
   start_y=$((height / 5))
   end_y=$((height * 4 / 5))
   viewport_bottom=$((height - 248))
-  for attempt in $(seq 1 16); do
+  for attempt in $(seq 1 20); do
     xml="$(dump_ui_hierarchy /sdcard/guardian-exact-scroll-target.xml)"
     if python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
@@ -443,17 +438,31 @@ for n in root.iter("node"):
    print((y1+y2)//2); break
   except Exception: pass' "$wanted" <<<"$xml")"
     if [[ -n "$target_y" ]]; then
-      if (( target_y < viewport_top )); then
-        direction="down"
-      elif (( target_y > viewport_bottom )); then
-        direction="up"
+      if (( target_y < viewport_top )); then direction="down"
+      elif (( target_y > viewport_bottom )); then direction="up"
       fi
     fi
+    current_signature="$(python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+scroll=next((n for n in root.iter("node") if n.attrib.get("class")=="android.widget.ScrollView" and n.attrib.get("scrollable")=="true"),root)
+print("\\n".join(n.attrib.get("text","").strip() for n in scroll.iter("node")
+  if n.attrib.get("text","").strip() and n.attrib.get("visible-to-user","true")=="true"))' <<<"$xml")"
+    if [[ -n "$previous_signature" && "$current_signature" == "$previous_signature" ]]; then
+      stagnant=$((stagnant + 1))
+      if (( stagnant >= 2 )); then
+        if [[ "$direction" == "down" ]]; then direction="up"; else direction="down"; fi
+        echo "Scroll position stopped changing; reversing direction to recover the settings pane (attempt $attempt/20)."
+        stagnant=0
+      fi
+    else
+      stagnant=0
+    fi
+    previous_signature="$current_signature"
     if [[ "$direction" == "down" ]]; then
-      echo "Target '$wanted' is above the viewport or omitted from the hierarchy; continuing toward the top (attempt $attempt/16)."
+      echo "Target '$wanted' is above the viewport or omitted; scrolling toward the top (attempt $attempt/20)."
       adb_cmd shell input swipe "$center_x" "$start_y" "$center_x" "$end_y" 450
     else
-      echo "Target '$wanted' is below the viewport or not yet laid out; continuing toward lower content (attempt $attempt/16)."
+      echo "Target '$wanted' is below the viewport or omitted; scrolling toward lower content (attempt $attempt/20)."
       adb_cmd shell input swipe "$center_x" "$end_y" "$center_x" "$start_y" 450
     fi
     sleep 0.4
