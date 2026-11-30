@@ -656,6 +656,39 @@ jobs:
         shell: bash
         run: echo "ready=true" >> "$GITHUB_OUTPUT"
 
+
+  verify-android-runtime:
+    name: Verify Android app launch, VPN and DNS runtime independently
+    needs: build-apk
+    if: needs.build-apk.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android platform and build tools
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools'
+
+      - name: Download verified APK and source artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: guardian-android-debug
+          path: .
+
       # The emulator is launched with -no-audio below. Do not install host
       # audio libraries here: apt mirrors are unreliable on hosted runners and
       # audio is not part of Guardian's VPN/network verification.
@@ -919,46 +952,35 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+
       - name: Write final runtime verification result
         if: always()
         shell: bash
-        env:
-          UPDATE_API_OUTCOME: ${{ steps.update_api.outcome }}
-          UPDATE_API_READY: ${{ steps.update_api.outputs.ready || 'false' }}
-          LIVE_SIGNER_OUTCOME: ${{ steps.live_signer.outcome }}
-          LIVE_SIGNER_READY: ${{ steps.live_signer.outputs.ready || 'false' }}
-          PRIVATE_VERSION_READY: ${{ steps.dev_version.outputs.private_version_ready || 'false' }}
         run: |
           mkdir -p release
+          MANIFEST='release/guardian-android-dev.json'
           APK='android/app/build/outputs/apk/debug/app-debug.apk'
-          if [ -s "$APK" ]; then
+          if [ -s "$APK" ] && [ -s "$MANIFEST" ]; then
             APK_SHA256="$(sha256sum "$APK" | awk '{print $1}')"
-            APK_STATUS="생성됨"
+            VERSION_NAME="$(python3 -c 'import json;print(json.load(open("release/guardian-android-dev.json"))["versionName"])')"
+            VERSION_CODE="$(python3 -c 'import json;print(json.load(open("release/guardian-android-dev.json"))["versionCode"])')"
+            APK_STATUS='빌드 검증 APK 확인됨'
           else
-            APK_SHA256="미생성"
-            APK_STATUS="빌드 단계 이전 실패 또는 APK 미생성"
-          fi
-          if [[ "$UPDATE_API_READY" == "true" && "$LIVE_SIGNER_READY" == "true" && "$PRIVATE_VERSION_READY" == "true" ]]; then
-            PUBLISH_ELIGIBLE="예"
-          else
-            PUBLISH_ELIGIBLE="아니오"
+            APK_SHA256='미생성'
+            VERSION_NAME='unknown'
+            VERSION_CODE='unknown'
+            APK_STATUS='아티팩트 APK 또는 매니페스트 누락'
           fi
           cat > release/FINAL_VERIFICATION_KO.md <<EOF
-          # Guardian AdBlock ${GUARDIAN_VERSION_NAME} — 최종 검증 상태
+          # Guardian AdBlock — Android 런타임 검증
 
           - 커밋: ${GITHUB_SHA}
           - 실행: ${GITHUB_RUN_ID}
-          - 패키지: com.guardian.adblock
-          - 버전: ${GUARDIAN_VERSION_NAME} (${GUARDIAN_VERSION_CODE})
-          - APK 생성 상태: ${APK_STATUS}
+          - 버전: ${VERSION_NAME} (${VERSION_CODE})
+          - APK 상태: ${APK_STATUS}
           - APK SHA-256: ${APK_SHA256}
-          - 업데이트 API 준비 상태: ${UPDATE_API_OUTCOME} (ready=${UPDATE_API_READY})
-          - 라이선스 서버 서명 증명: ${LIVE_SIGNER_OUTCOME} (ready=${LIVE_SIGNER_READY})
-          - 비공개 업데이트 버전/관리자 인증: ready=${PRIVATE_VERSION_READY}
-          - 비공개 개발 채널 자동 발행 가능 여부: ${PUBLISH_ELIGIBLE}
-          - 테스트 및 빌드 단계의 실제 결과는 위 GitHub Actions 단계 결과를 기준으로 확인합니다.
-          - 에뮬레이터 업그레이드 및 VPN DNS E2E: ${{ steps.android_emulator.outcome }}
-          - VPN E2E가 실패한 경우 APK는 빌드 검증 산출물일 뿐, 차단 기능 검증 완료로 간주하지 않습니다.
+          - 에뮬레이터 앱 실행 및 VPN/DNS E2E: ${{ steps.android_emulator.outcome }}
+          - 이 검증은 빌드/게시 작업과 분리되어 실행됩니다.
           - 실기기 검증은 별도입니다.
           EOF
 
@@ -976,6 +998,7 @@ jobs:
         run: |
           echo "Android emulator VPN/DNS runtime verification failed. APK build artifacts and the failure report were preserved."
           exit 1
+
 
   publish-development-release:
     name: Publish private development APK update
