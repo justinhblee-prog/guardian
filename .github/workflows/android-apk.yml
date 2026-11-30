@@ -761,6 +761,7 @@ jobs:
               raise SystemExit("Previous APK signing certificate differs from the current candidate.")
           values = {
               "GUARDIAN_PREVIOUS_APK": str(apk_path),
+              "GUARDIAN_CURRENT_APK": "android/app/build/outputs/apk/debug/app-debug.apk",
               "GUARDIAN_PREVIOUS_VERSION_CODE": str(code),
               "GUARDIAN_PREVIOUS_VERSION_NAME": manifest["versionName"],
               "GUARDIAN_CURRENT_VERSION_CODE": str(current_code),
