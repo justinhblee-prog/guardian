@@ -689,6 +689,96 @@ jobs:
           name: guardian-android-debug
           path: .
 
+      # A real upgrade test needs the most recent immutable public Dev APK
+      # whose versionCode is lower than this candidate. The build job's
+      # workspace is isolated, so resolve and verify that predecessor here.
+      - name: Prepare verified previous Dev APK for upgrade testing
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s android/app/build/outputs/apk/debug/app-debug.apk
+          test -s release/guardian-android-dev.json
+          python3 - <<'PY'
+          import hashlib, json, pathlib, re, subprocess, urllib.request
+          current = json.loads(pathlib.Path("release/guardian-android-dev.json").read_text())
+          if current.get("packageName") != "com.guardian.adblock":
+              raise SystemExit("Current Guardian APK manifest package is invalid.")
+          current_code = int(current["versionCode"])
+          current_name = current["versionName"]
+          current_signer = current["signerSha256"].lower()
+          if not re.fullmatch(r"[0-9]+\\.[0-9]+\\.[0-9]+-dev", current_name):
+              raise SystemExit("Current Guardian candidate is not a Dev build.")
+          request = urllib.request.Request(
+              "https://api.github.com/repos/justinhblee-prog/guardian/releases?per_page=100",
+              headers={"Accept": "application/vnd.github+json", "User-Agent": "Guardian-Android-CI"})
+          with urllib.request.urlopen(request, timeout=30) as response:
+              releases = json.load(response)
+          candidates = []
+          for release in releases:
+              if not release.get("prerelease") or release.get("draft") or not str(release.get("tag_name", "")).startswith("guardian-dev-v"):
+                  continue
+              assets = {asset["name"]: asset["browser_download_url"] for asset in release.get("assets", [])}
+              if "guardian-android-dev.apk" not in assets or "guardian-android-dev.json" not in assets:
+                  continue
+              try:
+                  with urllib.request.urlopen(assets["guardian-android-dev.json"], timeout=20) as response:
+                      manifest = json.load(response)
+                  code = int(manifest["versionCode"])
+                  if (manifest.get("packageName") == "com.guardian.adblock" and code < current_code
+                      and manifest.get("signerSha256", "").lower() == current_signer
+                      and re.fullmatch(r"[0-9]+\\.[0-9]+\\.[0-9]+-dev", manifest.get("versionName", ""))):
+                      candidates.append((code, release, manifest, assets["guardian-android-dev.apk"]))
+              except Exception as error:
+                  print(f"Skipping invalid predecessor release {release.get('tag_name')}: {error}")
+          if not candidates:
+              raise SystemExit(f"No compatible published Guardian Dev APK older than versionCode {current_code} was found.")
+          code, release, manifest, apk_url = max(candidates, key=lambda item: item[0])
+          apk_path = pathlib.Path("/tmp/guardian-previous-dev.apk")
+          with urllib.request.urlopen(apk_url, timeout=60) as response:
+              apk_bytes = response.read()
+          digest = hashlib.sha256(apk_bytes).hexdigest()
+          if digest != manifest.get("sha256", "").lower():
+              raise SystemExit("Previous public Dev APK SHA-256 does not match its manifest.")
+          apk_path.write_bytes(apk_bytes)
+          badging = subprocess.run(
+              [str(pathlib.Path.home() / "noop")] if False else
+              ["$ANDROID_HOME/build-tools/35.0.0/aapt", "dump", "badging", str(apk_path)],
+              check=False, capture_output=True, text=True, shell=False)
+          if badging.returncode != 0:
+              import os
+              badging = subprocess.run(
+                  [os.path.join(os.environ["ANDROID_HOME"], "build-tools/35.0.0", "aapt"), "dump", "badging", str(apk_path)],
+                  check=True, capture_output=True, text=True)
+          expected = f"package: name='com.guardian.adblock' versionCode='{code}' versionName='{manifest['versionName']}'"
+          if expected not in badging.stdout:
+              raise SystemExit("Previous public APK package/version does not match its manifest.")
+          import os
+          signer = subprocess.run(
+              [os.path.join(os.environ["ANDROID_HOME"], "build-tools/35.0.0", "apksigner"),
+               "verify", "--print-certs", str(apk_path)],
+              check=True, capture_output=True, text=True).stdout
+          import re as regex
+          match = regex.search(r"certificate SHA-256 digest: ([0-9a-fA-F:]+)", signer)
+          actual_signer = match.group(1).replace(":", "").lower() if match else ""
+          if actual_signer != current_signer:
+              raise SystemExit("Previous APK signing certificate differs from the current candidate.")
+          env = pathlib.Path(os.environ["GITHUB_ENV"])
+          values = {
+              "GUARDIAN_PREVIOUS_APK": str(apk_path),
+              "GUARDIAN_PREVIOUS_VERSION_CODE": str(code),
+              "GUARDIAN_PREVIOUS_VERSION_NAME": manifest["versionName"],
+              "GUARDIAN_CURRENT_VERSION_CODE": str(current_code),
+              "GUARDIAN_CURRENT_VERSION_NAME": current_name,
+              "GUARDIAN_VERSION_CODE": str(current_code),
+              "GUARDIAN_VERSION_NAME": current_name,
+          }
+          with env.open("a") as stream:
+              for key, value in values.items():
+                  stream.write(f"{key}={value}\\n")
+          print(f"Verified upgrade fixture: {release['tag_name']} {manifest['versionName']} ({code}) -> {current_name} ({current_code}).")
+          print(f"Previous APK SHA-256: {digest}")
+          PY
+
       # The emulator is launched with -no-audio below. Do not install host
       # audio libraries here: apt mirrors are unreliable on hosted runners and
       # audio is not part of Guardian's VPN/network verification.
@@ -761,12 +851,6 @@ jobs:
 
       - name: Install and launch APK on Android emulator
         id: android_emulator
-        env:
-          GUARDIAN_PREVIOUS_APK: ${{ env.GUARDIAN_PREVIOUS_APK }}
-          GUARDIAN_PREVIOUS_VERSION_CODE: ${{ env.GUARDIAN_PREVIOUS_VERSION_CODE }}
-          GUARDIAN_PREVIOUS_VERSION_NAME: ${{ env.GUARDIAN_PREVIOUS_VERSION_NAME }}
-          GUARDIAN_CURRENT_VERSION_CODE: ${{ env.GUARDIAN_VERSION_CODE }}
-          GUARDIAN_CURRENT_VERSION_NAME: ${{ env.GUARDIAN_VERSION_NAME }}
         # Keep the APK artifact even if emulator infrastructure or VPN E2E fails.
         continue-on-error: true
         # Bound a wedged ADB/emulator boot so the job reaches its diagnostic
