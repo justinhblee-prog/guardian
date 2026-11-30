@@ -1882,40 +1882,75 @@ class MainActivity : Activity() {
     }
 
     private fun buildSettings(body: LinearLayout) {
-        body.addView(text("설정", 25f, white, true))
-        body.addView(text("기능별 설정을 선택해 관리합니다.", 13f, muted, false).withTop(5))
-        val items = listOf(
-            Triple("settings-general", "일반", "프로그램 업데이트와 운영 환경"),
-            Triple("rules", "필터링", "필터 프로필과 사용자 차단·허용 규칙"),
-            Triple("premium", GuardianNavigation.LICENSE_PREMIUM_LABEL, "이용 기간, 라이선스 활성화와 허용 기기"),
-            Triple("settings-support", "고객 지원", "자주 묻는 질문과 오류·문의 접수"),
-            Triple("settings-info", "정보", "앱 버전과 개인정보·제품 정보")
+        val sections = listOf(
+            Triple("general", "⚙", "일반"),
+            Triple("filtering", "⛨", "필터링"),
+            Triple("premium", "◇", "라이선스 및\n프리미엄"),
+            Triple("support", "?", "고객 지원"),
+            Triple("info", "ⓘ", "정보")
         )
-        items.forEach { (target, title, description) ->
-            body.addView(card(panel, 14).apply {
+        val prefs = getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE)
+        val selected = prefs.getString("settings_selected_section_v1", "general")
+            ?.takeIf { value -> sections.any { it.first == value } } ?: "general"
+
+        body.addView(text("설정", 25f, white, true))
+        body.addView(text("왼쪽 항목을 선택하면 오른쪽에 세부 설정이 표시됩니다.", 12f, muted, false).withTop(4))
+
+        val workspace = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.TOP
+        }
+        val rail = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(4), dp(6), dp(4), dp(6))
+            background = shape(panel, 14)
+        }
+        sections.forEach { (key, glyph, label) ->
+            val active = key == selected
+            rail.addView(card(
+                if (active) Color.rgb(39, 83, 82) else panel, 11
+            ).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(15), dp(14), dp(15), dp(14))
-                addView(text(title, 15f, white, true))
-                addView(text(description, 11f, muted, false).withTop(4))
-                setOnClickListener { showTab(target) }
+                gravity = Gravity.CENTER
+                setPadding(dp(4), dp(7), dp(4), dp(7))
+                minimumHeight = dp(64)
+                addView(text(glyph, 20f, if (active) accent else white, true).apply {
+                    gravity = Gravity.CENTER
+                    contentDescription = label.replace("\\n", " ")
+                })
+                addView(text(label, 9f, if (active) accent else muted, active).apply {
+                    gravity = Gravity.CENTER
+                    maxLines = 2
+                }.withTop(3))
                 isClickable = true
                 isFocusable = true
-            }.withTop(9))
+                contentDescription = "${label.replace("\\n", " ")} 설정"
+                setOnClickListener {
+                    prefs.edit().putString("settings_selected_section_v1", key).apply()
+                    showTab("settings")
+                }
+            }.withTop(5), LinearLayout.LayoutParams(-1, dp(66)))
         }
-        body.addView(Button(this).apply {
-            text = "종료"
-            isAllCaps = false
-            setTextColor(white)
-            background = shape(panel2, 12)
-            setOnClickListener {
-                AlertDialog.Builder(this@MainActivity)
-                    .setTitle("Guardian 종료")
-                    .setMessage("앱을 종료하시겠습니까?\n\n이미 실행 중인 DNS 보호는 별도로 중지하지 않으면 계속 유지됩니다.")
-                    .setNegativeButton("취소", null)
-                    .setPositiveButton("종료") { _, _ -> finish() }
-                    .show()
-            }
-        }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(18) })
+        workspace.addView(rail, LinearLayout.LayoutParams(dp(104), -2))
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(12), dp(12), dp(14))
+            background = shape(panel, 14)
+        }
+        when (selected) {
+            "filtering" -> buildRules(content)
+            "premium" -> buildPremium(content)
+            "support" -> buildSettingsSupport(content)
+            "info" -> buildSettingsInfo(content)
+            else -> buildSettingsGeneral(content)
+        }
+        workspace.addView(content, LinearLayout.LayoutParams(0, -2, 1f).apply {
+            leftMargin = dp(8)
+        })
+        body.addView(workspace, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(12)
+        })
     }
 
     private fun buildSettingsSupport(body: LinearLayout) {
