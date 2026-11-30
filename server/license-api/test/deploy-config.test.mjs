@@ -32,7 +32,7 @@ test('Neon deployment guard reads the explicit Android-pinned license key and AP
   assert.match(deployScript, /const readinessPaths = values\.GUARDIAN_LICENSE_PUBLIC_KEY/);
   assert.match(deployScript, /GUARDIAN_LICENSE_PUBLIC_KEY is required when license signing is enabled/);
   assert.match(deployScript, /derivedPublicKey !== expectedPublicKey/);
-  assert.match(deployScript, /environment\.GUARDIAN_LICENSE_PUBLIC_KEY = values\.GUARDIAN_LICENSE_PUBLIC_KEY/);
+  assert.match(deployScript, /GUARDIAN_LICENSE_PUBLIC_KEY:\s*values\.GUARDIAN_LICENSE_PUBLIC_KEY/);
   assert.doesNotMatch(deployScript, /defaultPinnedPublicKey/);
   assert.match(deployScript, /GUARDIAN_LICENSE_PUBLIC_KEY must be a valid Base64 X\.509 RSA public key/);
   assert.match(deployScript, /GUARDIAN_LICENSE_API_BASE_URL !== invocationUrl/);
