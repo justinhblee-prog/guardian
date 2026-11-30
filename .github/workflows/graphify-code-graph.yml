@@ -19,6 +19,7 @@ on:
       - ".github/workflows/graphify-code-graph.yml"
       - "AGENTS.md"
       - "docs/GRAPHIFY_KO.md"
+      - "docs/GRAPHIFY_BASELINE_2026-11-30_KO.md"
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
