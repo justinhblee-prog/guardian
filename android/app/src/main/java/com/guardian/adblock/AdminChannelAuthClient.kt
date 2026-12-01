@@ -196,6 +196,7 @@ internal object AdminChannelAuthClient {
             setRequestProperty("Accept", "application/json")
             setRequestProperty("Cache-Control", "no-store")
             setRequestProperty("User-Agent", "Guardian-AdBlock-Android")
+            setRequestProperty("Origin", "${url.protocol}://${url.authority}")
             if (!cookie.isNullOrBlank()) setRequestProperty("Cookie", cookie)
             if (body != null) {
                 doOutput = true
@@ -231,9 +232,12 @@ internal object AdminChannelAuthClient {
                 .filter { it.key.equals("Set-Cookie", true) }
                 .flatMap { it.value.orEmpty() }
                 .mapNotNull { it.substringBefore(';').trim().takeIf(String::isNotBlank) }
-            val updatedCookie = (cookie.orEmpty().split(';').map(String::trim).filter(String::isNotBlank) +
-                cookies).distinctBy { it.substringBefore('=') }.joinToString("; ")
-            return response to updatedCookie
+            val cookieValues = linkedMapOf<String, String>()
+            cookie.orEmpty().split(';').map(String::trim).filter(String::isNotBlank).forEach {
+                cookieValues[it.substringBefore('=')] = it
+            }
+            cookies.forEach { cookieValues[it.substringBefore('=')] = it }
+            return response to cookieValues.values.joinToString("; ")
         } finally {
             connection.disconnect()
         }
