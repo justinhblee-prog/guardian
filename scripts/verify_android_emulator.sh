@@ -63,11 +63,18 @@ echo "Android Private DNS is disabled before the first filter download."
 
 wait_for_network() {
   local host result
-  for attempt in $(seq 1 30); do
-    result="$(adb_cmd shell ping -c 1 -W 3 example.com 2>&1 || true)"
+  # Hosted AVDs sometimes expose the guest DNS proxy before its upstream
+  # resolver is ready. Give it a bounded 2-minute window; do not bypass DNS
+  # with /etc/hosts or an IP-only probe because the VPN E2E needs real DNS.
+  for attempt in $(seq 1 60); do
+    result="$(adb_cmd shell ping -c 1 -W 2 example.com 2>&1 || true)"
     if grep -Eq 'PING example\.com \([^)]*\)' <<<"$result"; then
-      echo "Emulator DNS resolves the allowed E2E probe: $result"
+      echo "Emulator DNS resolves the allowed E2E probe on attempt $attempt: $result"
       break
+    fi
+    if (( attempt % 15 == 0 )); then
+      echo "Waiting for emulator upstream DNS readiness ($attempt/60)."
+      adb_cmd shell getprop | grep -E 'net\.dns|dhcp' || true
     fi
     sleep 2
   done
