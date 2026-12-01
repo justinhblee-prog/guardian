@@ -1624,6 +1624,7 @@ class MainActivity : Activity() {
                                 }
                             }
                         }
+                        .show()
                 }
             }
         }
