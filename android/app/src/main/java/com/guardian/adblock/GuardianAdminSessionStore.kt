@@ -14,6 +14,7 @@ import javax.crypto.spec.GCMParameterSpec
 internal object GuardianAdminSessionStore {
     private const val PREFS = "guardian_admin_session_v1"
     private const val KEY_TOKEN = "encrypted_admin_token"
+    private const val KEY_AUTH_COOKIE = "encrypted_auth_cookie"
     private const val KEY_ALIAS = "guardian_admin_session_aes_v1"
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
 
@@ -32,9 +33,35 @@ internal object GuardianAdminSessionStore {
     }
 
     @Synchronized
-    fun read(context: Context): String? {
+    fun saveNeonSession(context: Context, accessToken: String, cookie: String) {
+        require(accessToken.length in 32..16_384 && cookie.length in 1..8_192)
+        saveEncrypted(context, KEY_TOKEN, accessToken)
+        saveEncrypted(context, KEY_AUTH_COOKIE, cookie)
+    }
+
+    @Synchronized
+    fun readNeonCookie(context: Context): String? =
+        readEncrypted(context, KEY_AUTH_COOKIE)
+
+    @Synchronized
+    fun updateNeonAccessToken(context: Context, accessToken: String) {
+        require(accessToken.length in 32..16_384)
+        saveEncrypted(context, KEY_TOKEN, accessToken)
+    }
+
+    private fun saveEncrypted(context: Context, key: String, value: String) {
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, secretKey())
+        val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        val packed = cipher.iv + encrypted
+        check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString(key, Base64.encodeToString(packed, Base64.NO_WRAP))
+            .commit()) { "관리자 인증 정보를 저장하지 못했습니다." }
+    }
+
+    private fun readEncrypted(context: Context, key: String): String? {
         val packed = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_TOKEN, null) ?: return null
+            .getString(key, null) ?: return null
         return try {
             val bytes = Base64.decode(packed, Base64.NO_WRAP)
             require(bytes.size > 12)
@@ -42,14 +69,20 @@ internal object GuardianAdminSessionStore {
             cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, bytes.copyOfRange(0, 12)))
             String(cipher.doFinal(bytes.copyOfRange(12, bytes.size)), Charsets.UTF_8)
         } catch (_: Exception) {
-            clear(context)
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(key).commit()
             null
         }
     }
 
     @Synchronized
+    fun read(context: Context): String? {
+        return readEncrypted(context, KEY_TOKEN)
+    }
+
+    @Synchronized
     fun clear(context: Context): Boolean =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_TOKEN).commit()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .remove(KEY_TOKEN).remove(KEY_AUTH_COOKIE).commit()
 
     @Synchronized
     fun clearAll(context: Context): Boolean {
