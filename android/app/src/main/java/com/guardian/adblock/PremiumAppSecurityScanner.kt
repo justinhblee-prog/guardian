@@ -51,6 +51,9 @@ internal object PremiumAppSecurityScanner {
     private const val RECEIVE_SMS = "android.permission.RECEIVE_SMS"
     private const val READ_CALL_LOG = "android.permission.READ_CALL_LOG"
     private const val RECORD_AUDIO = "android.permission.RECORD_AUDIO"
+    // Bound the entire installed-app DEX pass to 8 user APKs / 48 MiB per report.
+    private const val MAX_CODE_SCAN_APPS = 8
+    private const val MAX_CODE_SCAN_BYTES_PER_APP = 6 * 1024 * 1024
 
     fun analyze(input: PremiumAppSecurityInput): PremiumAppSecurityFinding? {
         if (input.isSystemApp) return null
@@ -123,6 +126,23 @@ internal object PremiumAppSecurityScanner {
             runCatching { packageManager.getInstallerPackageName(packageName) }.getOrNull()
         }
 
+    private data class AppCandidate(
+        val packageName: String,
+        val label: String,
+        val info: PackageInfo,
+        val applicationInfo: ApplicationInfo
+    )
+
+    private fun codeScanPriority(info: PackageInfo): Int {
+        val permissions = info.requestedPermissions.orEmpty().toSet()
+        val hasSms = READ_SMS in permissions || RECEIVE_SMS in permissions
+        return (if (hasSms) 4 else 0) +
+            (if (SYSTEM_ALERT_WINDOW in permissions) 3 else 0) +
+            (if (REQUEST_INSTALL_PACKAGES in permissions) 3 else 0) +
+            (if (READ_CALL_LOG in permissions) 2 else 0) +
+            (if (RECORD_AUDIO in permissions) 1 else 0)
+    }
+
     fun scan(context: Context): PremiumAppSecuritySummary {
         val inventory = InstalledAppInventory.load(context)
         if (!inventory.installedQuerySucceeded && inventory.apps.isEmpty()) {
@@ -134,34 +154,52 @@ internal object PremiumAppSecurityScanner {
             )
         }
         val packageManager = context.packageManager
-        var scanned = 0
-        var codeAnalyzed = 0
-        var codeSkipped = 0
-        var codeTruncated = 0
-        val findings = inventory.apps.mapNotNull { (packageName, label) ->
+        val candidates = inventory.apps.mapNotNull { (packageName, label) ->
             val info = runCatching { packageInfo(packageManager, packageName) }.getOrNull()
                 ?: return@mapNotNull null
             val appInfo = info.applicationInfo ?: return@mapNotNull null
             if (appInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0) return@mapNotNull null
-            scanned += 1
-            val apkPaths = buildList<String> {
-                appInfo.sourceDir?.takeIf(String::isNotBlank)?.let(::add)
-                appInfo.splitSourceDirs.orEmpty().filter(String::isNotBlank).forEach(::add)
+            AppCandidate(packageName, label, info, appInfo)
+        }
+        val codeScanPackages = candidates
+            .sortedWith(compareByDescending<AppCandidate> { codeScanPriority(it.info) }
+                .thenBy { it.label.lowercase() })
+            .take(MAX_CODE_SCAN_APPS)
+            .map { it.packageName }
+            .toSet()
+
+        var codeAnalyzed = 0
+        var codeSkipped = 0
+        var codeTruncated = 0
+        val findings = candidates.mapNotNull { candidate ->
+            val info = candidate.info
+            val appInfo = candidate.applicationInfo
+            val codeScan = if (candidate.packageName in codeScanPackages) {
+                val apkPaths = buildList<String> {
+                    appInfo.sourceDir?.takeIf(String::isNotBlank)?.let(::add)
+                    appInfo.splitSourceDirs.orEmpty().filter(String::isNotBlank).forEach(::add)
+                }
+                PremiumDexCodeScanner.scan(
+                    apkPaths = apkPaths,
+                    maxTotalBytes = MAX_CODE_SCAN_BYTES_PER_APP,
+                    maxEntryBytes = MAX_CODE_SCAN_BYTES_PER_APP
+                )
+            } else {
+                null
             }
-            val codeScan = PremiumDexCodeScanner.scan(apkPaths)
-            if (codeScan.dexFilesScanned > 0) codeAnalyzed += 1 else codeSkipped += 1
-            if (codeScan.truncated) codeTruncated += 1
+            if (codeScan?.dexFilesScanned ?: 0 > 0) codeAnalyzed += 1 else codeSkipped += 1
+            if (codeScan?.truncated == true) codeTruncated += 1
             analyze(
                 PremiumAppSecurityInput(
-                    packageName = packageName,
-                    appLabel = label,
+                    packageName = candidate.packageName,
+                    appLabel = candidate.label,
                     isSystemApp = false,
                     isDebuggable = appInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0,
                     targetSdkVersion = appInfo.targetSdkVersion,
-                    installerPackageName = installerPackageName(packageManager, packageName),
+                    installerPackageName = installerPackageName(packageManager, candidate.packageName),
                     requestedPermissions = info.requestedPermissions.orEmpty().toSet(),
                     hasSigningCertificate = hasSigningCertificate(info),
-                    codeIndicators = codeScan.indicators
+                    codeIndicators = codeScan?.indicators.orEmpty()
                 )
             )
         }.sortedWith(
@@ -169,7 +207,7 @@ internal object PremiumAppSecurityScanner {
                 .thenBy { it.appLabel.lowercase() }
         )
         return PremiumAppSecuritySummary(
-            scannedApps = scanned,
+            scannedApps = candidates.size,
             findings = findings,
             inventoryAvailable = true,
             inventoryMessage = inventory.statusMessage(),
