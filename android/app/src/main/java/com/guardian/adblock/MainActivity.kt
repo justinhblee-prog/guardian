@@ -1873,12 +1873,12 @@ class MainActivity : Activity() {
         }.withTop(8))
 
         val previewFeatures = listOf(
-            Triple("고급 광고·추적 차단", "필터 엔진 기반 차단 정책과 사용자 규칙을 확장하는 기능", "필터 엔진 기반 · 적용 범위 검증 필요"),
-            Triple("앱별 세밀한 보호 제어", "앱 단위 보호 제외와 예외 정책을 관리하는 기능", "현재 개발 중 · 기기별 VPN 검증 필요"),
-            Triple("DNS 활동 요약·분석", "차단 이벤트 요약, 누적·일별 통계 및 최근 차단 도메인 확인", "로컬 분석 엔진 연결 완료 · 실기기 정확도 검증 필요"),
-            Triple("보안 프로필 및 자동화", "상황별 보호 정책과 자동 전환을 관리하는 기능", "화면 미리보기 · 자동화 엔진 미구현"),
-            Triple("피싱 링크·앱 코드 검사", "오프라인 URL 위험 신호 분석과 향후 앱 코드 검사 확장", "URL 휴리스틱 엔진 연결 완료 · 앱 코드 검사는 미구현"),
-            Triple("프리미엄 리포트 및 통계", "기기 누적 DNS 통계와 최근 7일 DNS 추이를 요약하는 기능", "누적 리포트 · 일별 통계 연결 완료")
+            Triple("고급 광고·추적 차단", "다중 DNS 필터 소스와 사용자 정의 규칙을 결합해 광고·추적 요청을 차단합니다.", "다중 필터 소스·사용자 규칙 연결 완료 · 서명 배포 검증 대기"),
+            Triple("앱별 세밀한 보호 제어", "앱별 VPN 제외와 호환성 문제 앱의 일시중지·자동 재연결을 관리합니다.", "앱 제외·자동 재연결 구현 · 실기기 VPN 검증 대기"),
+            Triple("실시간 위협·DNS 활동 분석", "DNS 요청과 차단 유형을 익명 집계해 보호 활동을 요약합니다.", "DNS 유형 집계·7일 익명 통계 구현 · 실시간 고급 탐지 미구현"),
+            Triple("보안 프로필 및 자동화", "균형·강화·가벼운 보호 프로필을 선택하고 네트워크 상황에 따라 자동 전환합니다.", "수동 프로필 3종 · 선택형 네트워크 자동 전환 구현 · PRO 권한 필요"),
+            Triple("피싱 링크·앱 보안 점검", "URL 위험 신호와 설치 앱의 권한·서명 메타데이터를 기기 안에서 점검합니다.", "URL 휴리스틱 + 설치 앱 권한·서명 위험 신호 구현 · APK 코드 분석/악성코드 판정 미지원"),
+            Triple("프리미엄 리포트 및 통계", "누적 차단량과 최근 7일 보호 상태를 개인정보 없이 요약·내보냅니다.", "익명 DNS 리포트·7일 통계 구현 · 실기기 데이터 검증 대기")
         )
         previewFeatures.forEach { (name, description, status) ->
             body.addView(card(panel, 14).apply {
@@ -1886,6 +1886,24 @@ class MainActivity : Activity() {
                 addView(text(name, 14f, white, true))
                 addView(text(description, 11f, muted, false).withTop(5))
                 addView(text(status, 10f, Color.rgb(238, 176, 82), true).withTop(8))
+                if (name == "피싱 링크·앱 보안 점검") {
+                    addView(Button(this@MainActivity).apply {
+                        text = "URL 위험 신호 검사"
+                        contentDescription = "URL 위험 신호 검사 열기"
+                        isAllCaps = false
+                        setTextColor(bg)
+                        background = shape(accent, 10)
+                        setOnClickListener { showPremiumUrlRiskScan() }
+                    }.withTop(10))
+                    addView(Button(this@MainActivity).apply {
+                        text = "설치 앱 권한·서명 점검"
+                        contentDescription = "설치 앱 권한 서명 점검 열기"
+                        isAllCaps = false
+                        setTextColor(bg)
+                        background = shape(accent, 10)
+                        setOnClickListener { showPremiumAppSecurityScan() }
+                    }.withTop(8))
+                }
             }.withTop(8))
         }
 
@@ -1958,6 +1976,41 @@ class MainActivity : Activity() {
                 profileRow.addView(profileCard, params)
             }
             body.addView(profileRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(9) })
+            body.addView(card(panel, 14).apply {
+                setPadding(dp(15), dp(14), dp(15), dp(14))
+                val automationSwitch = Switch(this@MainActivity).apply {
+                    text = "네트워크 상황별 자동 전환"
+                    contentDescription = "네트워크 상황별 자동 전환"
+                    textSize = 14f
+                    setTextColor(white)
+                    isChecked = filterPrefs.getBoolean(PremiumProfileAutomationManager.KEY_ENABLED, false)
+                    setOnCheckedChangeListener { _, enabled ->
+                        val saved = filterPrefs.edit()
+                            .putBoolean(PremiumProfileAutomationManager.KEY_ENABLED, enabled)
+                            .commit()
+                        if (!saved) {
+                            Toast.makeText(this@MainActivity, "자동 전환 설정을 저장하지 못했습니다.", Toast.LENGTH_LONG).show()
+                            return@setOnCheckedChangeListener
+                        }
+                        if (GuardianVpnService.isTunnelActive()) {
+                            startService(
+                                Intent(this@MainActivity, GuardianVpnService::class.java)
+                                    .setAction(GuardianVpnService.ACTION_RELOAD_RULES)
+                            )
+                        }
+                        Toast.makeText(
+                            this@MainActivity,
+                            if (enabled) "네트워크 상황별 자동 전환을 켰습니다." else "네트워크 상황별 자동 전환을 껐습니다.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+                addView(automationSwitch)
+                addView(text(
+                    "VPN 보호가 실행 중일 때 Android가 종량제로 판단한 인터넷 연결에서는 가벼운 보호, 비종량제로 판단한 연결에서는 균형 보호로 전환합니다. 켜면 네트워크가 바뀔 때 수동 프로필보다 자동 프로필이 우선합니다. 악성코드·피싱 및 Android 앱 광고 보호는 항상 유지됩니다. 기본값은 꺼짐입니다.",
+                    11f, muted, false
+                ).withTop(6))
+            }.withTop(12))
         }
 
         // Production access is granted only by a currently verified signed
@@ -2106,6 +2159,9 @@ class MainActivity : Activity() {
         ).withTop(14))
         buildGooglePlaySubscriptionCard(body, apiReady)
     }
+
+tartButton: Button? = null
+    private var pr
 
     private fun configuredPlayProductIds(): List<String> =
         parseGuardianPlayProductIds(BuildConfig.PLAY_SUBSCRIPTION_PRODUCT_IDS)
