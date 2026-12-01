@@ -91,12 +91,12 @@ class PremiumNavigationCompatibilityTests(unittest.TestCase):
 
 class DialogDismissCompatibilityTests(unittest.TestCase):
     def test_android_alert_dialog_primary_close_button_is_selected(self):
-        xml = '<hierarchy><node resource-id="android:id/button1" text="닫기" clickable="true" enabled="true" visible-to-user="true" /></hierarchy>'
-        self.assertEqual(resolve_dialog_dismiss(xml), "닫기")
+        xml = '<hierarchy><node resource-id="android:id/button1" text="닫기" clickable="true" enabled="true" visible-to-user="true" bounds="[810,1662][978,1804]" /></hierarchy>'
+        self.assertEqual(resolve_dialog_dismiss(xml), "894 1733")
 
     def test_generic_visible_done_button_is_supported(self):
-        xml = '<hierarchy><node text="완료" clickable="true" enabled="true" visible-to-user="true" /></hierarchy>'
-        self.assertEqual(resolve_dialog_dismiss(xml), "완료")
+        xml = '<hierarchy><node text="완료" clickable="true" enabled="true" visible-to-user="true" bounds="[10,20][30,40]" /></hierarchy>'
+        self.assertEqual(resolve_dialog_dismiss(xml), "20 30")
 
     def test_hidden_or_disabled_dismiss_button_fails_closed(self):
         xml = '<hierarchy><node resource-id="android:id/button1" text="닫기" clickable="true" enabled="false" visible-to-user="true" /></hierarchy>'
