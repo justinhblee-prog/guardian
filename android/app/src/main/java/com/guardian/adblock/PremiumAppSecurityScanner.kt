@@ -38,11 +38,12 @@ internal data class PremiumAppSecuritySummary(
 )
 
 /**
- * Privacy-preserving installed-app metadata triage.
+ * Privacy-preserving installed-app metadata triage plus a strictly bounded,
+ * read-only DEX string/API-reference pass for a small set of higher-risk apps.
  *
- * This is not antivirus and does not execute or decompile APK code. It only
- * combines visible package metadata, requested permissions, installer source,
- * target SDK and signing-certificate presence into explainable review signals.
+ * This is not antivirus: it does not execute or decompile APK code, modify files,
+ * or upload package/code contents. It combines explainable metadata and static
+ * reference signals, with a fixed per-report APK/byte budget.
  */
 internal object PremiumAppSecurityScanner {
     private const val REQUEST_INSTALL_PACKAGES = "android.permission.REQUEST_INSTALL_PACKAGES"
