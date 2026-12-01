@@ -260,6 +260,17 @@ collapse_premium_activation_accordion() {
     tap_content_description "PRO 라이선스 관리 내용 접기"
   elif grep -Fq 'content-desc="PRO 라이선스 관리 내용 펼치기"' <<<"$xml"; then
     : # Legacy panel is already collapsed.
+  elif python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+if not any(n.attrib.get("class")=="android.widget.Button"
+    and n.attrib.get("text","").strip()=="PRO 라이선스 활성화"
+    and n.attrib.get("clickable")=="true"
+    for n in root.iter("node")):
+    raise SystemExit(1)' <<<"$xml"; then
+    # Development-preview builds expose a direct activation CTA rather than
+    # an expandable accordion. It has no collapse state; preserve the page.
+    echo "Direct PRO activation button detected; no accordion state to collapse."
+    return 0
   else
     echo "Could not resolve the current or legacy PRO activation accordion state."
     echo "$xml"
