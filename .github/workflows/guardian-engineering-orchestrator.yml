@@ -316,7 +316,7 @@ jobs:
           PY
           )
           if (( ${#backend_tests[@]} )); then
-            mapfile -t backend_dirs < <(printf '%s\\n' "${backend_tests[@]}" | xargs -n1 dirname | sort -u)
+            mapfile -t backend_dirs < <(printf '%s\n' "${backend_tests[@]}" | xargs -n1 dirname | sort -u)
             for dir in "${backend_dirs[@]}"; do
               if [ -f "$dir/package-lock.json" ]; then
                 (cd "$dir" && npm ci --ignore-scripts --no-audit --no-fund)
