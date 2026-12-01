@@ -65,6 +65,14 @@ internal object GuardianStableUpdateManager {
             connection.connect()
             val responseCode = connection.responseCode
             if (responseCode == 404) throw GuardianNoStableReleaseAvailableException()
+            // GitHub may serve the canonical /releases/latest HTML page with
+            // HTTP 200 instead of a Location redirect when no Stable release
+            // is available (for example, the repository only has Dev tags).
+            // Treat that official HTML response as "no Stable release" rather
+            // than surfacing a false network/runtime failure.
+            if (responseCode == 200 && connection.contentType.orEmpty().startsWith("text/html", true)) {
+                throw GuardianNoStableReleaseAvailableException()
+            }
             if (responseCode !in 300..399) {
                 if (responseCode !in 200..299) throw GuardianStableUpdateHttpException(responseCode)
                 throw IllegalStateException("정식 Release 주소가 안정 버전 태그로 이동하지 않았습니다.")
