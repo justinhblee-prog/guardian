@@ -2381,10 +2381,13 @@ if ! grep -Fq '프로그램 업데이트 확인 접기' <<<"$updater_expanded_xm
 fi
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
-texts=[n.attrib.get("text","") for n in root.iter("node")]
-# Android renders the arrow and its clickable label as sibling TextViews.
-if "⌃" not in texts or "프로그램 업데이트 확인 접기" not in texts:
-    raise SystemExit("Expanded updater control must expose both the upward arrow and collapse label.")' <<<"$updater_expanded_xml"
+nodes=list(root.iter("node"))
+texts=[n.attrib.get("text","") for n in nodes]
+# Android exposes the clickable accordion label as the parent LinearLayout
+# content-description, while its title and upward arrow are sibling TextViews.
+has_collapse_label=any(n.attrib.get("content-desc")=="프로그램 업데이트 확인 접기" for n in nodes)
+if "⌃" not in texts or not has_collapse_label:
+    raise SystemExit("Expanded updater control must expose the upward arrow and accessible collapse label.")' <<<"$updater_expanded_xml"
 tap_text "프로그램 업데이트 확인 접기"
 sleep 1
 updater_collapsed_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates-collapsed.xml)"
