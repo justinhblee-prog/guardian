@@ -2188,6 +2188,8 @@ fi
 # its install control can be below the initial viewport even though the panel
 # expanded correctly. Verify the panel header/check action first, then scroll
 # the workspace until the install action is actually visible.
+scroll_to_text "업데이트 채널"
+updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates-visible.xml)"
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 visible={node.attrib.get("text","").strip() for node in root.iter("node")
