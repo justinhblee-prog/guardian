@@ -177,6 +177,9 @@ async function requireAdmin(req) {
   const supplied = match?.[1] || '';
   if (ADMIN_TOKEN && adminTokenMatches(supplied, ADMIN_TOKEN)) return { method: 'legacy_token' };
   if (!NEON_AUTH_BASE_URL || !NEON_AUTH_JWKS_URL) {
+    if (!ADMIN_TOKEN || ADMIN_TOKEN.length < 32) {
+      throw Object.assign(new Error('관리자 인증 서비스가 구성되지 않았습니다.'), { status: 503 });
+    }
     throw Object.assign(new Error('관리자 인증에 실패했습니다.'), { status: 401 });
   }
   const claims = await verifyNeonAdminJwt(supplied, {
@@ -764,7 +767,7 @@ async function listAdminUpdates(req) {
     if (req.method === 'GET' && url.pathname === '/v1/admin/auth/verify') {
       // Both the legacy server token and Neon Auth administrator sessions are supported.
       const authentication = await requireAdmin(req);
-      return json(res, 200, { authenticated: true, channels: ['admin'], method: authentication.method });
+      return json(res, 200, { authenticated: true, channels: ['admin'] });
     }
     if (req.method === 'GET' && url.pathname === '/health') return json(res, 200, { ok: true, service: 'guardian-license-api' });
     if (req.method === 'GET' && url.pathname === '/ready/updates') {
