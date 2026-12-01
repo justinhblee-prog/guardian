@@ -1,81 +1,119 @@
-# Guardian Android 1.0 — 단일 상태 관리표
+# Guardian Android 1.0 — 증거 기반 단일 상태표
 
-> 기준일: 2026-12-01 (KST)  
-> 통합 작업: [PR #376](https://github.com/justinhblee-prog/guardian/pull/376)  
-> 통합 브랜치: `integration/guardian-1.0-full-verification-20261201`  
-> 출시 방식: Google Play 제외, 직접 배포 APK
+> 기준: 2026-12-01, 현재 통합 PR #376 HEAD `614e988b50961a8a5295064cd538c6e831872eb8`
+> 기준 main: `467c9b02e45b34c82d0f00ebe1787a3624370dcb`
+> PR #376은 열려 있으며 아직 main에 병합되지 않았습니다.
+> Google Play 게시·결제·구독은 사용자 결정에 따라 1.0 범위에서 제외합니다. 출시 목표는 직접 배포 APK입니다.
 
-## 상태 정의 — 요청된 6개 상태만 사용
+## 1. 상태 판정 규칙
 
 | 상태 | 판정 기준 |
 |---|---|
-| 완료 | 구현되어 있고, 해당 최종 통합 코드에서 요구된 검증 증거까지 확인됨 |
-| 미완료 | 구현 또는 통합 과정에서 결함·실패가 확인되어 완료 조건을 충족하지 못함 |
-| 미개발 | 요구사항은 있으나 구현이 시작되지 않음 |
-| 개발 | 현재 코드 구현·수정·통합 중 |
-| 검증 | 구현된 항목을 대상으로 테스트가 실제 실행 중 |
-| 미검증 | 구현 흔적은 있으나 현재 기준 커밋에서 유효한 검증 증거가 아직 없음 |
+| 완료 | 해당 작업 범위가 구현되어 있고, 명시한 SHA에서 관련 검증 증거가 성공함 |
+| 미완료 | 구현은 있으나 알려진 사용자 영향 결함 또는 완료 조건 실패가 확인됨 |
+| 미개발 | 요구사항은 있으나 구현이 없음 |
+| 개발 | 현재 코드 수정·구현 중 |
+| 검증 | 현재 SHA에 대해 테스트가 실행 중이거나 통합 검증 중 |
+| 미검증 | 필요한 증거가 없거나, 해당 작업의 실제 운영·실기기 검증이 수행되지 않음 |
 
-**판정 규칙**
-- 여섯 상태는 작업 항목별 현재 상태이며, 개발 완료와 검증 완료를 혼동하지 않습니다.
-- `완료`는 같은 최종 통합 SHA에 연결된 검증 증거가 있을 때만 부여합니다.
-- 이전 SHA에서 통과한 테스트는 그 SHA의 증거로 보존합니다. 새 코드에 자동 승계하지 않으며, 영향이 없는 테스트는 Graphify 영향 분석으로 제외합니다.
-- 실패가 확인되면 `미완료`, 아직 실행 전이면 `미검증`, 실제 수정 중이면 `개발`, 테스트가 실행 중이면 `검증`으로 구분합니다.
-- 외부 키·실기기·운영 배포가 필요한 항목은 이를 완료로 추정하지 않습니다.
+상태는 전체 제품에 한 번만 붙이지 않고, 기능 범위를 나눠 각각 부여합니다. 과거 SHA에서 통과한 검증은 해당 SHA의 증거로 보존하되, 새 코드의 검증 완료로 자동 승계하지 않습니다.
 
-## 현재 상태 — 통합 브랜치 기준
+## 2. 현재 통합 HEAD의 CI 증거
 
-| 영역 | 작업 항목 | 상태 | 확인된 근거 및 다음 관문 |
+| 작업 | 결과 | 증거 |
+|---|---|---|
+| Repository integrity and automation safety | 완료 | [Engineering Orchestrator #46659883005](https://github.com/justinhblee-prog/guardian/actions/runs/46659883005) |
+| Mobile feature and regression contract audit | 완료 | 동일 run, job 성공 |
+| Android build / unit tests / lint | 완료 | 동일 run, job 성공 |
+| Backend / API / deployment configuration tests | 완료 | 동일 run, job 성공 |
+| Graphify dependency impact analysis | 완료 | 동일 run, job 성공 |
+| Graphify-selected Android/Python regression tests | 완료 | 동일 run, job 성공 |
+| Graphify local code knowledge graph | 완료 | [Graphify #46659883165](https://github.com/justinhblee-prog/guardian/actions/runs/46659883165) |
+| License API / PostgreSQL test workflow | 완료 | [License API #46659883008](https://github.com/justinhblee-prog/guardian/actions/runs/46659883008) |
+| Android APK assemble / package / version / signer / SHA / manifest checks | 완료 | [Android APK #46659883073](https://github.com/justinhblee-prog/guardian/actions/runs/46659883073) |
+| Android emulator install / launch / VPN / DNS / UI runtime | 검증 | 같은 Android run의 runtime job이 아직 실행 중. 마지막 확인 시 APK 설치·실행 단계 |
+| Public Dev publish from this PR | 미검증 | PR 이벤트이므로 게시 job이 의도적으로 skipped |
+| Private Dev publish from this PR | 미검증 | PR 이벤트이므로 게시 job이 의도적으로 skipped |
+| Production signed APK build | 미검증 | release configuration validation은 성공했으나 production-release job은 skipped |
+
+### 현재 APK 빌드 증거
+
+- 버전: `0.7.68-dev`, versionCode `4329`
+- 이전 공개 Dev 기준: `0.7.67-dev`, versionCode `3976`
+- APK 서명: 고정 개발 서명 인증서 fingerprint `edaeecc9e4a27e64f07d92643fb85140725083abed553f912a0dee0387fbd82c`
+- Artifact: [guardian-android-debug.zip #15492759194](https://github.com/justinhblee-prog/guardian/actions/runs/46659883073/artifacts/15492759194)
+- Artifact ZIP SHA-256: `0a617f5ca1a30f948a48128ca40c1a0632d2cc6086851bd242f388400a04626e`
+- 이는 개발/검증 APK입니다. Production keystore로 서명한 정식 APK가 아닙니다.
+
+## 3. 6단계 상태표 — 기능별 실제 판정
+
+| 영역 | 작업 | 상태 | 근거 및 남은 완료 조건 |
 |---|---|---|---|
-| FREE | 최종 1.0 화면 구조 및 설정 탐색 | 미검증 | 설정 분할 화면·뒤로 가기·개발자 정보 위치·업데이터 상태 표시 수정이 main에 반영된 이력은 확인. PR #376 최종 SHA에서 화면 회귀검증 증거 확인 필요 |
-| FREE | VPN·DNS·필터 핵심 보호 | 미검증 | 기존 core E2E에서 TUN, DNS 허용/차단, 사용자 규칙, VPN 복구가 통과한 이력 보존. PR #376 최종 SHA에서 영향 범위만 재검증 |
-| FREE | 필터 소스 ID 정규화 | 완료 | main commit [467c9b0](https://github.com/justinhblee-prog/guardian/commit/467c9b02e45b34c82d0f00ebe1787a3624370dcb)에 대소문자 충돌 사전 거부와 소문자 artifact 정규화 및 회귀 테스트 추가. 이 완료는 해당 커밋의 변경 범위에만 적용 |
-| FREE | 개발자 업데이트 확인·다운로드·설치 | 미검증 | 앱 내 공개 Dev 채널·APK 검증 로직은 통합됐으나 실제 manifest 게시 후 단말 설치 및 versionCode 상승 증거 필요 |
-| LICENSE | 기존 고정 관리자 토큰 인증 | 미완료 | 서버는 GUARDIAN_ADMIN_TOKEN 문자열만 비교하고 앱은 공통 API 토큰 입력을 요구합니다. 사용자가 기대하는 계정 기반 Neon Auth 로그인과 다른 인증 체계입니다. |
-| LICENSE | Neon Auth 이메일 로그인·OTP 검증 UI | 미개발 | 현재 앱에 이메일/비밀번호 로그인, 이메일 OTP 검증, 세션 복원 UI가 없습니다. |
-| LICENSE | Neon Auth JWT/JWKS·관리자 권한 검증 | 미개발 | API에서 EdDSA/JWKS 서명, issuer/audience/expiry, 사용자 ID, emailVerified, role=admin, banned=false를 검증해야 합니다. |
-| LICENSE | 라이선스 발급·활성화·갱신·해제 | 미검증 | API/DB 테스트 및 signer 관련 선행 검증은 존재하나, 최신 통합 코드의 운영 배포와 Android 앱 실사용 왕복 증거 필요 |
-| PREMIUM | 로컬 앱 보안 검사 | 개발 | 앱 권한·서명 검사 구현이 통합 대상. 최종 통합 SHA의 에뮬레이터 동작 증거 필요 |
-| PREMIUM | 보안 프로필 3종 및 종량제 네트워크 자동 전환 | 미검증 | 구현 및 이전 E2E 통과 이력은 존재. 최신 통합 SHA에서 자동 전환·opt-out·미확인 네트워크 유지 확인 필요 |
-| 공통 | Graphify 코드 그래프·영향 분석 job | 완료 | PR #376 HEAD 16e0dda에서 Graphify dependency and change impact analysis 및 Build local-only code knowledge graph job 성공. Graphify-selected regression tests는 별도 queued 상태이므로 해당 테스트 결과는 아직 미검증 |
-| 공통 | Android unit·lint·APK 빌드·서명/해시 | 검증 | PR #376 HEAD 16e0dda의 Android build/unit/lint 및 APK 조립 job이 실행 중. 완료 결과 전까지 통과로 판정하지 않음 |
-| 공통 | 에뮬레이터 신규 설치·업그레이드·VPN/DNS E2E | 미검증 | 이전 core E2E 성공 이력은 보존. PR #376 HEAD의 runtime 결과는 아직 대기 |
-| 공통 | License API·PostgreSQL 통합 검증 | 검증 | PR #376 HEAD에서 backend/API/deployment configuration tests 성공, test-license-api workflow는 실행 중 |
-| Production | 운영 서명키 기반 직접 배포 APK | 미완료 | 운영 keystore/secrets와 최종 서명 APK·fingerprint·SHA-256·신규 설치/업그레이드 증거가 아직 확인되지 않음 |
-| Production | 공개 Dev manifest 및 앱 내 설치 | 미검증 | 게시 workflow의 실제 공개 게시 후 앱에서 확인·다운로드·설치해야 완료 |
-| 기기 수용 | Samsung 및 비삼성 실기기 | 미검증 | 에뮬레이터 결과로 대체 불가. 실기기 설치·VPN/DNS·업데이트·복구 확인 필요 |
+| UI | 홈·하단 5개 메뉴·설정 탐색·뒤로 가기·정보 위치 | 검증 | main 커밋 `2c47e64`, `2193c8a`, `d4bb149`, `40c1a85`에서 화면 수정. 이전 runtime run에서 하단 메뉴·설정·업데이트 패널 등은 통과. 현재 HEAD runtime 결과 대기 |
+| FREE | VPN 터널 시작/중지·허용 DNS·차단 DNS | 검증 | 이전 runtime run에서 터널 활성, example.com 허용, doubleclick 및 사용자 규칙 차단 통과. 현재 HEAD에서도 runtime job 진행 중 |
+| FREE | 앱 제외 검색·저장·VPN 재구성 | 검증 | 이전 runtime run에서 241개 앱 인벤토리, 검색, 제외 활성/비활성 및 VPN 재구성 통과. 현재 HEAD 최종 runtime 확인 대기 |
+| FREE | 업데이트 후 VPN 복구·재부팅 복구 | 검증 | 이전 runtime run에서 인플레이스 업데이트 복구 및 재부팅 후 VPN/DNS 복구 통과. 새 통합 HEAD의 재확인 대기 |
+| FREE | 필터 ID 정규화 및 대소문자 충돌 거부 | 완료 | main commit [467c9b0](https://github.com/justinhblee-prog/guardian/commit/467c9b02e45b34c82d0f00ebe1787a3624370dcb), 현재 HEAD Android unit/lint 성공 |
+| FREE | 필터 캐시 삭제·강제 갱신 변경분 | 검증 | PR #376에서 FilterListManager 및 FilterUpdateWorker 변경, unit/lint 성공. 새 runtime/E2E 최종 결과 대기 |
+| LICENSE | 관리자 토큰 방식의 기존 인증 UI/API | 미완료 | 앱 입력 UI와 Android Keystore 저장, `/v1/admin/auth/verify`, 서버 Bearer 비교는 구현되어 있음. 그러나 사용자가 실제 인증 불일치를 보고했고, Android 단위 테스트는 토큰 형식만 확인하며 운영 토큰 인증 성공을 증명하지 않음 |
+| LICENSE | 계정 기반 Neon Auth 로그인·세션·관리자 역할 검증 | 미개발 | 프로젝트 발급 문서가 1.0 미완료 항목으로 명시. 현재 앱은 Neon Auth JWT가 아니라 GUARDIAN_ADMIN_TOKEN 고정 Bearer를 사용 |
+| LICENSE | 앱 내 고객/라이선스 발급·목록·정지 UI/API | 검증 | PR #376에 GuardianAdminApiClient 및 MainActivity 관리자 화면. backend/PostgreSQL tests 성공; 실제 운영 관리자 인증을 통한 앱 발급은 미검증 |
+| LICENSE | 기간형·영구 라이선스 DB/API lifecycle | 완료 | 현재 HEAD API/PostgreSQL workflow 성공. 테스트 코드에서 기간형/영구 발급, 활성화, 상태 조회, 갱신 및 expires_at NULL 확인 |
+| LICENSE | 운영 RSA signer와 Android 공개키 일치 | 완료 | 현재 APK job의 live PRO signer readiness 및 proof 검증 단계 성공. 고정 지문 `8333fed0b3edb0fb910d29c076bea13ca2f6f7c8fc3dd82de24ec7a00dfdb3c3` |
+| LICENSE | 현재 통합 API를 운영 Neon에 배포 | 미검증 | 운영 배포 workflow는 main 수동 실행 전용. PR 검증에서 production Neon 배포는 실행하지 않았음 |
+| LICENSE | Android 앱에서 운영 발급·활성화·갱신·해제 왕복 | 미검증 | 격리된 PostgreSQL/API 테스트는 성공했으나 실제 앱과 운영 관리자 자격으로 전체 lifecycle을 확인한 증거는 없음 |
+| PREMIUM | 로컬 설치 앱 권한·서명 점검 | 검증 | Scanner 구현과 단위 테스트가 현재 HEAD CI에서 통과. 이전 emulator run에서 점검 UI 진입 및 비백신 범위 안내 통과. 현재 HEAD runtime 최종 결과 대기 |
+| PREMIUM | 네트워크별 보안 프로필 자동 전환·옵트아웃 | 검증 | 구현 및 unit tests 성공. 이전 emulator run에서 metered/unmetered 전환, 캐시 갱신, 기본 보안필터 유지, 옵트아웃 통과. 현재 HEAD runtime 최종 결과 대기 |
+| UPDATE | 공개 Dev APK 버전·서명·SHA·manifest 생성 및 일치 | 완료 | 현재 HEAD APK job에서 `0.7.68-dev` / 4329, APK identity/signature/SHA 및 manifest 일치 검사 성공 |
+| UPDATE | 공개 Dev 게시 및 앱 내 다운로드·설치 | 미검증 | PR에서는 게시 job이 skipped. 이전 runtime run에서 마지막 Stable 확인이 실패해 전체 runtime job 실패한 기록이 있음. 현재 HEAD runtime이 끝나야 최종 확인 가능 |
+| UPDATE | 관리자 전용 Beta/비공개 Dev 채널 | 미검증 | 기능 및 공통 관리자 토큰 연결은 구현. 실제 관리자 인증과 비공개 게시/앱 설치 검증 미완료 |
+| GRAPHIFY | 코드 그래프·변경 영향 분석·회귀 범위 선정 | 완료 | 현재 HEAD에서 Graphify graph, dependency impact, selected regression tests 모두 성공 |
+| RELEASE | 운영 keystore secrets 존재 확인 | 완료 | 현재 inventory에서 네 가지 release keystore secret이 존재하는 것으로 확인. 값 자체는 조회·출력하지 않음 |
+| RELEASE | 운영 서명 APK 생성·fingerprint·신규 설치/업그레이드 | 미검증 | release configuration validation 성공, 실제 production-release job은 PR에서 skipped. 운영 서명 산출물 증거 없음 |
+| DEVICE | Samsung 및 비삼성 실기기 수용 | 미검증 | CI emulator는 실기기 대체 불가. Samsung 및 일반 Android 실기기에서 VPN/DNS·업데이트·복구 확인 필요 |
 
-## 병렬 실행 순서
+## 4. 관리자 인증에 대한 정정 — 근본 원인과 범위
 
-1. FREE UI·보호·업데이트, LICENSE/ADMIN, PREMIUM을 독립 트랙으로 개발합니다.
-2. 동일 파일/API/DB migration/배포 설정 충돌은 단일 통합 경로에서 해결합니다.
-3. 각 변경 전 Graphify로 호출 관계·공유 상태·테스트 영향 범위를 확인합니다.
-4. 변경된 통합 SHA에서 정적 검사 → API/DB → Android unit/lint/build → APK 무결성 → 에뮬레이터 설치/업그레이드 → 영향받은 E2E 순으로 진행합니다.
-5. Neon 운영 배포와 실제 라이선스 수명주기, 공개 Dev 게시 및 앱 내 설치, 실기기 수용, 운영 서명 APK를 별도 관문으로 닫습니다.
-6. 한 관문이 통과하면 증거 SHA·CI run·artifact hash를 기록하고 다음 관문으로 이동합니다. 이미 통과한 무관한 검증은 반복하지 않습니다.
+- 현재 서버 `license-api-runtime.mjs`의 `requireAdmin`은 Authorization Bearer 값과 서버 `GUARDIAN_ADMIN_TOKEN`을 비교합니다.
+- Android `AdminChannelAuthClient`는 `/v1/admin/auth/verify`에 Bearer 토큰을 보내고, `GuardianAdminSessionStore`는 토큰을 Android Keystore AES-GCM으로 암호화해 저장합니다.
+- `MainActivity` 관리자 화면과 비공개 업데이트 채널은 동일한 공통 관리자 토큰을 사용하도록 구현되어 있습니다.
+- 현재 구현은 계정 기반 Neon Auth가 아닙니다. 따라서 앞서 Neon Auth 계정의 이메일 검증 상태를 현재 토큰 불일치의 직접 원인이라고 설명한 것은 근거가 부족한 잘못된 결론입니다. 해당 설명은 철회합니다.
+- 다만 프로젝트의 `LICENSE_ISSUANCE_KO.md`는 계정 기반 로그인/세션을 1.0 미완료로 명시합니다. 따라서 기존 고정 토큰 인증의 사용자 보고 문제와 계정 기반 인증 미개발은 별개의 항목으로 관리해야 합니다.
+- 서버 secret 원문은 접근하거나 출력하지 않았습니다. 실제 입력 토큰과 운영 secret의 일치 여부는 운영 인증 왕복 테스트 없이 확정할 수 없습니다.
 
-## 범위 및 안전 제한
+## 5. 이전 emulator run의 실제 결과 — 통과와 실패를 분리
 
-- Google Play 게시·결제·구독은 사용자가 제외했으므로 Android 1.0 출시 조건에서 제외합니다.
-- 직접 배포 APK를 목표로 합니다.
-- 운영 개인키/keystore/secret은 출력·추측·회전하지 않습니다.
-- 외부 실기기 접근이나 소유자 전용 자격증명이 필요한 단계는 임의로 성공 처리하지 않습니다.
-- 최종 1.0은 모든 필수 항목이 `완료`이고, 동일 최종 통합 SHA의 증거가 연결된 경우에만 완료로 판정합니다.
+- [Android runtime run #46450631700](https://github.com/justinhblee-prog/guardian/actions/runs/46450631700)은 전체적으로 실패했습니다. 따라서 이 run 전체를 성공으로 기록하지 않습니다.
+- 다만 로그에서 다음 세부 시나리오는 통과했습니다: 앱 실행 및 메뉴 탐색, 앱 제외 검색/저장, VPN 터널, 허용 DNS와 광고 도메인 차단, 업데이트 후 VPN 복구, PubMatic 차단, Premium 네트워크 자동 전환 및 옵트아웃, 권한/서명 점검 화면, 회전 후 사용자 규칙 보존, 설정/업데이트 UI, 전경 앱 자동 일시중지·재개, 재부팅 후 VPN 복구.
+- 최종 실패 지점은 재부팅 후 Stable 업데이트 확인이 유효한 최신 버전 응답 또는 복구 가능한 네트워크 시간 초과 상태에 도달하지 못한 것이었습니다. 따라서 보호 엔진이 전부 실패한 것도 아니고, 전체 앱 E2E가 통과한 것도 아닙니다.
+- 이 실패를 수정한 후속 코드가 PR #376에 포함되어 있으며, 현재 HEAD runtime run `46659883073`은 별도로 실행 중입니다.
 
+## 6. 1.0 completion gate가 실패한 이유
 
-## 관리자 인증 근본 원인 — PR #376 HEAD에서 확인
+[Remaining Work run #46659882939](https://github.com/justinhblee-prog/guardian/actions/runs/46659882939)의 fail-closed gate 로그는 다음을 기록했습니다.
 
-- 앱의 관리자 화면은 현재 계정 로그인 대신 공통 API 비밀 토큰 입력을 요구합니다. AdminChannelAuthClient.kt는 /v1/admin/auth/verify에 Bearer 토큰을 보내고, GuardianAdminApiClient.kt도 동일한 정적 토큰을 사용합니다.
-- 서버 license-api-runtime.mjs의 requireAdmin은 GUARDIAN_ADMIN_TOKEN과 문자열 비교만 수행합니다. Neon Auth JWT/JWKS 검증이나 계정별 역할 확인은 아직 없습니다.
-- Neon Auth는 production branch에 이미 provision되어 있습니다. 이메일/비밀번호 로그인은 켜져 있고, 신규 가입은 꺼져 있으며, 이메일 검증이 필수이고 OTP 방식입니다.
-- 데이터베이스의 개인정보를 노출하지 않는 집계 확인 결과: 계정 1개, 이메일 검증 완료 0개, role=admin 계정 1개, 차단 계정 0개입니다. 즉 관리자 역할은 이미 존재하지만 이메일 검증이 끝나지 않아 계정 로그인이 통과할 수 없는 상태입니다.
-- 따라서 현재 실패는 단순히 사용자가 입력한 숫자/인증코드가 틀린 문제가 아닙니다. 앱과 서버가 정적 토큰 방식에 묶여 있고, 의도한 Neon Auth 계정 로그인 흐름이 아직 구현되지 않은 것이 근본 원인입니다.
-- 다음 개발은 (1) Android 이메일/비밀번호 + OTP 확인 + 세션 보존, (2) API의 Neon Auth EdDSA/JWKS 검증과 issuer/audience/expiry 검사, (3) DB에서 활성·검증된 관리자 역할 재확인, (4) 라이선스 발급/회수 및 비공개 업데이트 API의 동일 권한 계약 적용 순서입니다.
-- 이메일 검증을 우회하거나 운영 관리자 자격을 임의 변경하지 않습니다. 이메일 검증은 실제 인증 메일/OTP를 통해 완료되어야 합니다.
+- 관리자 계정 인증: `blocked` — 현재 코드에서 계정 기반 Neon Auth JWT/JWKS 검증이 구현되지 않았기 때문입니다. 기존 Bearer 인증 코드 자체가 없다는 뜻은 아닙니다.
+- 공개 Dev: 기존 공개 release는 있으나 현재 통합 HEAD의 APK/manifest는 main 게시 전입니다.
+- Production signing: 네 가지 운영 keystore secret 존재, 수동 production signed build 및 fingerprint 검증은 아직 미실행.
+- Android runtime: inventory 시점에 대기 중이었습니다. 이후 현재 HEAD의 build/unit/lint/Graphify/API jobs는 성공했으며 emulator runtime은 별도 진행 중입니다.
+- License API, Engineering, Graphify가 inventory 순간 `in_progress`로 기록된 것은 병렬 workflow가 완료되기 전에 상태를 조회했기 때문입니다. 이후 해당 workflow들은 성공했습니다. 따라서 inventory 시점의 `in_progress`를 최종 실패로 취급하지 않습니다.
 
-## PR #376 현재 CI 스냅샷 — commit 16e0dda27c327550470d98ebef14cd98ad8897c2
+## 7. 출시 범위와 남은 관문
 
-- 통과: Repository integrity and automation safety, Graphify dependency and change impact analysis, Build local-only code knowledge graph, Backend/API/deployment configuration tests, Mobile feature and regression contract audit, Inventory and gate outstanding 1.0 deliverables, Git CLI/PR baseline.
-- 실행 중: Android build/unit/lint, debug APK assembly, License API workflow, Production release configuration, Windows signing-tool validation.
-- 대기: Graphify-selected regression tests.
-- Fail-closed 1.0 gate는 의도대로 실패했습니다. 당시 inventory는 관리자 계정 인증 blocked, 공개 Dev 게시/앱 설치 미완료, Production 서명 검증 미완료, Android runtime 대기를 보고했습니다. 이 gate 실패를 일반 CI 회귀 실패로 오인하지 않습니다.
+1. 현재 HEAD emulator runtime을 끝내고, 실패하면 마지막 실패 단계만 수정합니다.
+2. 관리자 인증은 기존 공통 토큰 입력/검증 실패를 재현해 401·403·503을 구분하고, 계정 기반 인증 요구사항과 통합 계약을 구현합니다. 두 방식을 같은 기능으로 취급하지 않습니다.
+3. 현재 통합 API 변경을 main에 안전하게 통합한 뒤, 보호된 수동 Neon deploy를 실행하고 `/ready` 및 signer proof를 확인합니다.
+4. 앱에서 운영 관리자 인증, 테스트 라이선스 발급, 고객 앱 활성화·상태·갱신·해제를 왕복 검증합니다.
+5. 현재 통합 버전의 공개 Dev APK/manifest를 main에서 게시하고 앱 내 확인·다운로드·서명 검증·설치까지 확인합니다.
+6. 운영 keystore로 직접 배포 APK를 만들고 fingerprint, versionCode, SHA-256, 신규 설치와 인플레이스 업그레이드를 검증합니다.
+7. Samsung 및 비삼성 실기기에서 VPN/DNS, 앱 업데이트, 재부팅 복구를 확인합니다.
+
+Google Play, Play Billing, 구독·스토어 게시, Windows 앱은 이번 Android 1.0 출시 완료 게이트에 포함하지 않습니다.
+
+## 8. 근거 링크
+
+- 통합 PR: https://github.com/justinhblee-prog/guardian/pull/376
+- 상태 관리 문서: https://github.com/justinhblee-prog/guardian/blob/integration/guardian-1.0-full-verification-20261201/docs/GUARDIAN_1_0_STATUS_KO.md
+- License issuance contract: https://github.com/justinhblee-prog/guardian/blob/integration/guardian-1.0-full-verification-20261201/server/license-api/LICENSE_ISSUANCE_KO.md
+- Android parallel workflow: https://github.com/justinhblee-prog/guardian/blob/main/docs/GUARDIAN_PARALLEL_WORKFLOW_KO.md
+- Remaining work workflow: https://github.com/justinhblee-prog/guardian/blob/integration/guardian-1.0-full-verification-20261201/.github/workflows/guardian-1.0-remaining-work.yml
