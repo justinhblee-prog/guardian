@@ -137,7 +137,7 @@ internal object AdminChannelAuthClient {
             "POST",
             JSONObject().put("email", email.trim()),
             null,
-            apiBase
+            authOrigin(authBase)
         )
     }
 
