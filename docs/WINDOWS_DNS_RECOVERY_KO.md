@@ -17,7 +17,7 @@
 
 ## 공통 UI 계약
 
-Windows CI에는 Android/Windows가 공유하는 기본 탐색 구조 검사도 포함된다. Android의 프리미엄 진입점은 GuardianNavigation.LICENSE_PREMIUM_LABEL을 직접 사용해 공통 라벨과 화면 표시가 어긋나지 않도록 한다.
+Windows CI에는 Android/Windows가 공유하는 기본 탐색 구조 검사도 포함된다. Android의 프리미엄 진입점은 GuardianNavigation.LICENSE_PREMIUM_LABEL을 직접 사용해 공통 라벨과 화면 표시가 어긋나지 않도록 한다. 라우트 검사는 안정적인 ID가 화면 코드에 존재하는지 확인하며, 특정 렌더링 표현(예: Triple)을 강제하지 않는다.
 
 ## 검증 한계
 
