@@ -4,15 +4,14 @@
         Guardian's per-app VPN exclusion control must enumerate installed apps,
         including apps without launcher activities. This is the security app's
         user-facing device-protection interoperability feature.
-        Google Play distribution requires an accurate QUERY_ALL_PACKAGES declaration
-        and approval; this lint suppression does not bypass Play policy review.
+        Guardian is distributed directly as an APK; this permission is used only
+        to populate the user's per-app VPN exclusion list.
     -->
     <uses-permission
         android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
     <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="com.android.vending.BILLING" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
