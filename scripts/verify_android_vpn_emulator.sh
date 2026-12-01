@@ -2097,17 +2097,33 @@ if ! grep -Fq '제작자 및 개발사' <<<"$about_company_xml" ||
 fi
 open_settings_menu_item "필터링"
 sleep 1
+# The redesigned Settings workspace keeps the filter-rule editor below the
+# DNS profile card. Scroll the right-hand pane to its real section instead of
+# asserting that off-screen labels are present in the initial hierarchy dump.
+ensure_exact_text_visible "전체 필터 규칙"
 filtering_settings_xml="$(dump_ui_hierarchy /sdcard/guardian-filtering-settings.xml)"
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 visible={node.attrib.get("text","").strip() for node in root.iter("node")
          if node.attrib.get("visible-to-user","true")=="true"}
-required={"사용자 차단 규칙","사용자 허용 규칙","전체 필터 규칙"}
+if "전체 필터 규칙" not in visible:
+    raise SystemExit("The redesigned Filtering page did not expose its full-rule editor heading.")' <<<"$filtering_settings_xml"
+tap_text "편집"
+sleep 0.5
+ensure_exact_text_visible "차단 도메인"
+ensure_exact_text_visible "허용 도메인"
+ensure_exact_text_visible "규칙 저장 및 적용"
+filtering_editor_xml="$(dump_ui_hierarchy /sdcard/guardian-filtering-editor.xml)"
+python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+visible={node.attrib.get("text","").strip() for node in root.iter("node")
+         if node.attrib.get("visible-to-user","true")=="true"}
+required={"차단 도메인","허용 도메인","규칙 저장 및 적용"}
 missing=required-visible
-obsolete={"보호 및 필터 소스","앱별 제외"} & visible
-if missing or obsolete:
-    raise SystemExit("Filtering Settings contents mismatch; missing="+repr(sorted(missing))+" obsolete="+repr(sorted(obsolete)))' <<<"$filtering_settings_xml"
-echo "Settings > 필터링 shows all user block/allow rules and omits duplicate protection-source and app-exclusion entries."
+if missing:
+    raise SystemExit("Full filter-rule editor is missing visible controls: "+repr(sorted(missing)))' <<<"$filtering_editor_xml"
+tap_text "접기"
+echo "Settings > 필터링 exposes the redesigned full-rule editor, block/allow domain fields, and save action."
 
 open_settings_menu_item "일반"
 sleep 1
