@@ -767,13 +767,13 @@ jobs:
 
   verify-android-runtime:
     name: Verify Android app launch, VPN and DNS runtime independently
-    needs: [build-apk, publish-development-release]
+    needs: [build-apk, publish-public-development-release]
     if: >-
       always() &&
       needs.build-apk.result == 'success' &&
       needs.build-apk.outputs.runtime_required == 'true' &&
-      (needs.publish-development-release.result == 'success' ||
-       needs.publish-development-release.result == 'skipped')
+      (needs.publish-public-development-release.result == 'success' ||
+       needs.publish-public-development-release.result == 'skipped')
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     permissions:
@@ -962,7 +962,7 @@ jobs:
       - name: Install and launch APK on Android emulator
         id: android_emulator
         env:
-          GUARDIAN_EXPECT_PUBLIC_DEV_UPDATE: ${{ needs.publish-development-release.result == 'success' && 'true' || 'false' }}
+          GUARDIAN_EXPECT_PUBLIC_DEV_UPDATE: ${{ needs.publish-public-development-release.result == 'success' && 'true' || 'false' }}
         # Keep the APK artifact even if emulator infrastructure or VPN E2E fails.
         continue-on-error: true
         # Bound a wedged ADB/emulator boot so the job reaches its diagnostic
@@ -1196,7 +1196,7 @@ jobs:
           exit 1
 
 
-  publish-development-release:
+  publish-private-development-release:
     name: Publish private development APK update
     if: >-
       always() &&
@@ -1295,7 +1295,7 @@ jobs:
           print(f"Private update channel published: {update['versionName']} ({update['versionCode']}).")
           PY
 
-  publish-development-release:
+  publish-public-development-release:
     name: Publish verified public Dev update for the in-app updater
     if: >-
       always() &&
