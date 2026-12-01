@@ -25,7 +25,7 @@ jobs:
   inventory:
     name: Inventory and gate outstanding 1.0 deliverables
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 55
     outputs:
       admin_auth: ${{ steps.audit.outputs.admin_auth }}
       public_update: ${{ steps.audit.outputs.public_update }}
@@ -73,7 +73,7 @@ jobs:
 
           runs="$(gh api "repos/$REPOSITORY/actions/runs?per_page=100")"
           run_id_for() {
-            python3 -c 'import json,sys; d=json.load(sys.stdin); n=sys.argv[1]; s=sys.argv[2]; xs=[r for r in d.get("workflow_runs",[]) if r.get("head_sha")==s and r.get("name")==n]; xs.sort(key=lambda r:r.get("created_at",""),reverse=True); print(xs[0].get("id","") if xs else "")' "$1" "$HEAD_SHA" <<<"$runs"
+            python3 -c 'import json,sys; d=json.load(sys.stdin); n=sys.argv[1]; s=sys.argv[2]; match=lambda r: r.get("head_sha")==s or any(p.get("head",{}).get("sha")==s for p in r.get("pull_requests",[])); xs=[r for r in d.get("workflow_runs",[]) if r.get("name")==n and match(r)]; xs.sort(key=lambda r:r.get("created_at",""),reverse=True); print(xs[0].get("id","") if xs else "")' "$1" "$HEAD_SHA" <<<"$runs"
           }
           # Do not snapshot concurrent workflows while they are still queued/running.
           # Wait for every required validation run for this exact commit before
@@ -85,12 +85,12 @@ jobs:
             "Guardian Graphify Code Knowledge Graph"
             "Guardian Signed Filter Distribution CI"
           )
-          deadline=$((SECONDS + 2100))
+          deadline=$((SECONDS + 2700))
           while true; do
             runs="$(gh api "repos/$REPOSITORY/actions/runs?per_page=100")"
             pending=0
             for workflow_name in "${required_workflows[@]}"; do
-              state="$(python3 -c 'import json,sys; d=json.load(sys.stdin); n=sys.argv[1]; s=sys.argv[2]; xs=[r for r in d.get("workflow_runs",[]) if r.get("head_sha")==s and r.get("name")==n]; xs.sort(key=lambda r:r.get("created_at",""),reverse=True); print("missing" if not xs else (xs[0].get("status","unknown") + ":" + str(xs[0].get("conclusion") or "")))' "$workflow_name" "$HEAD_SHA" <<<"$runs")"
+              state="$(python3 -c 'import json,sys; d=json.load(sys.stdin); n=sys.argv[1]; s=sys.argv[2]; match=lambda r: r.get("head_sha")==s or any(p.get("head",{}).get("sha")==s for p in r.get("pull_requests",[])); xs=[r for r in d.get("workflow_runs",[]) if r.get("name")==n and match(r)]; xs.sort(key=lambda r:r.get("created_at",""),reverse=True); print("missing" if not xs else (xs[0].get("status","unknown") + ":" + str(xs[0].get("conclusion") or "")))' "$workflow_name" "$HEAD_SHA" <<<"$runs")"
               if [[ "$state" == missing || "$state" != completed:* ]]; then
                 pending=$((pending + 1))
               fi
