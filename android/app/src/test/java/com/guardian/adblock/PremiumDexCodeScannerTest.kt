@@ -83,6 +83,19 @@ class PremiumDexCodeScannerTest {
         assertTrue(result.truncated)
     }
 
+    @Test fun capsDexEntryCountEvenWhenEntriesAreSmall() {
+        val entries = (1..65).map { index ->
+            val name = if (index == 1) "classes.dex" else "classes${index}.dex"
+            name to byteArrayOf(index.toByte())
+        }.toTypedArray()
+        val file = apk(*entries)
+
+        val result = PremiumDexCodeScanner.scan(listOf(file.absolutePath))
+
+        assertEquals(64, result.dexFilesScanned)
+        assertTrue(result.truncated)
+    }
+
     @Test fun invalidArchivesAndMissingPathsFailClosedWithoutCrashing() {
         val invalid = File.createTempFile("guardian-invalid-apk", ".apk").apply {
             writeText("not a zip archive")
