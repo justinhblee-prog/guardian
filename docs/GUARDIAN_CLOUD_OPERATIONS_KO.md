@@ -13,9 +13,9 @@
 
 `.github/workflows/guardian-neon-production-deploy.yml`은 수동 실행 전용입니다. main 브랜치에서만 배포하며 다음 순서로 동작합니다.
 
-1. 격리된 PostgreSQL에 신규 설치 스키마와 migration 002~008을 적용하고 전체 API/PostgreSQL 통합 테스트를 실행합니다.
+1. 격리된 PostgreSQL에 신규 설치 스키마와 migration 002~006 및 008을 적용하고 전체 API/PostgreSQL 통합 테스트를 실행합니다.
 2. Neon이 요구하는 실행 번들을 esbuild로 Node.js 24 ESM 단일 파일로 묶고, ZIP 최상위에 `index.mjs` 하나만 포함하는지 검사합니다. `pg` 등 CommonJS 의존성의 런타임 호환 배너를 적용하고, 번들 자체의 `/health` 및 fail-closed `/ready` 스모크 테스트를 통과해야 다음 단계로 진행합니다.
-3. 운영 배포 직전에 Neon API에서 직접 연결 URI를 받아 기존 `guardian` 데이터베이스에 migration 002~008을 멱등 적용합니다. 기존 `licenses` 테이블이 없거나 기반 스키마가 맞지 않으면 중단하며, `expires_at`의 `is_nullable=YES`, 고객/업데이트/Google Play 테이블과 `guardian-pro` 제품을 확인합니다. 연결 문자열과 비밀값은 로그에 출력하지 않습니다.
+3. 운영 배포 직전에 Neon API에서 직접 연결 URI를 받아 기존 `guardian` 데이터베이스에 migration 002~008을 멱등 적용합니다. 기존 `licenses` 테이블이 없거나 기반 스키마가 맞지 않으면 중단하며, `expires_at`의 `is_nullable=YES`, 고객/업데이트 테이블과 `guardian-pro` 제품을 확인합니다. 연결 문자열과 비밀값은 로그에 출력하지 않습니다.
 4. Neon API로 Function `guardianapi`를 배포합니다.
 5. Function 배포 상태가 `completed`인지 확인합니다.
 6. 실제 `/ready` 응답에서 `ok=true` 및 라이선스 signer proof를 확인해야만 성공으로 종료합니다.
