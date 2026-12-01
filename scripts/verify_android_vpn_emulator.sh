@@ -2391,11 +2391,9 @@ grep -Fq '업데이트 확인' <<<"$updater_reopened_xml" || {
   exit 1
 }
 echo "Settings > 일반 > 프로그램 업데이트 확인 expands the inline updater, validates Stable update checking and admin-gated channels, and passes the arrow collapse/expand test."
-tap_content_description "설정"
-sleep 1
-# Return to the Settings root above, then follow MainActivity.onBackPressed():
-# Settings -> Home -> exit confirmation. There is no separate "종료 설정" control.
-for back_step in 1 2; do
+# The current screen is settings-general. Match MainActivity.onBackPressed():
+# settings-general -> settings -> home -> exit confirmation.
+for back_step in 1 2 3; do
   adb_cmd shell input keyevent 4
   sleep 1
 done

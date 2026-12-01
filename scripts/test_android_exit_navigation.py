@@ -10,17 +10,18 @@ MAIN_ACTIVITY = (
 
 class AndroidExitNavigationTests(unittest.TestCase):
     def test_emulator_uses_the_real_settings_back_stack_for_exit_confirmation(self):
-        marker = 'tap_content_description "설정"\nsleep 1\n'
         update_message = 'echo "Settings > 일반 > 프로그램 업데이트 확인'
-        start = VPN_SCRIPT.index(marker, VPN_SCRIPT.index(update_message))
+        start = VPN_SCRIPT.index(update_message)
         end = VPN_SCRIPT.index('exit_confirmation_xml=', start)
         navigation = VPN_SCRIPT[start:end]
 
-        self.assertIn("for back_step in 1 2; do", navigation)
-        self.assertEqual(navigation.count("adb_cmd shell input keyevent 4"), 2)
+        self.assertIn("for back_step in 1 2 3; do", navigation)
+        self.assertEqual(navigation.count("adb_cmd shell input keyevent 4"), 3)
+        self.assertNotIn('tap_content_description "설정"', navigation)
         self.assertNotIn('tap_content_description "종료 설정"', navigation)
         self.assertNotIn('scroll_to_text "종료"', navigation)
 
+        self.assertIn('"settings-general", "settings-support", "settings-info", "rules", "premium" -> "settings"', MAIN_ACTIVITY)
         self.assertIn('"settings" -> "home"', MAIN_ACTIVITY)
         self.assertIn("settingsBackTarget(currentTab)?.let { target ->", MAIN_ACTIVITY)
         self.assertIn('.setTitle("Guardian 종료")', MAIN_ACTIVITY)
