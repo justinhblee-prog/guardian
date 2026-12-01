@@ -122,38 +122,53 @@ internal object AdminChannelAuthClient {
         return apiBase to authBase
     }
 
-    fun sendAdminEmailOtp(context: Context, email: String) {
+    fun sendAdminMagicLink(context: Context, email: String) {
         require(email.isNotBlank() && email.length <= 254 && android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
             "관리자 이메일 주소를 확인하세요."
         }
         val (_, authBase) = authBaseUrl(context)
         requestJson(
-            URL(authBase + "/email-otp/send-verification-otp"),
+            URL(authBase + "/sign-in/magic-link"),
             "POST",
-            JSONObject().put("email", email.trim()).put("type", "sign-in"),
+            JSONObject().put("email", email.trim()),
             null
         )
     }
 
-    fun signInWithAdminEmailOtp(context: Context, email: String, otp: String) {
+    fun signInWithAdminMagicLink(context: Context, email: String, magicLinkOrToken: String) {
         require(email.isNotBlank() && android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
             "관리자 이메일 주소를 확인하세요."
         }
-        require(otp.matches(Regex("^[0-9]{6,8}$"))) { "이메일 인증번호를 확인하세요." }
-        val (apiBase, authBase) = authBaseUrl(context)
-        val signIn = requestJsonWithCookies(
-            URL(authBase + "/sign-in/email-otp"),
-            "POST",
-            JSONObject().put("email", email.trim()).put("otp", otp),
+        val (_, authBase) = authBaseUrl(context)
+        val supplied = magicLinkOrToken.trim()
+        val token = if (supplied.startsWith("https://", ignoreCase = true)) {
+            val link = android.net.Uri.parse(supplied)
+            require(link.host == URL(authBase).host && link.path?.endsWith("/magic-link/verify") == true) {
+                "Guardian 관리자 인증 메일에서 받은 링크를 입력하세요."
+            }
+            link.getQueryParameter("token").orEmpty()
+        } else {
+            supplied
+        }
+        require(token.length in 24..4096 && token.none(Char::isWhitespace)) {
+            "이메일 인증 링크 또는 토큰을 확인하세요."
+        }
+        val encodedToken = java.net.URLEncoder.encode(token, Charsets.UTF_8.name())
+        val (sessionResponse, cookie) = requestJsonWithCookies(
+            URL(authBase + "/magic-link/verify?token=" + encodedToken),
+            "GET",
+            null,
             null
         )
-        val cookie = signIn.second
-        require(cookie.isNotBlank()) { "로그인 세션 쿠키를 받지 못했습니다." }
+        require(cookie.isNotBlank()) {
+            sessionResponse.optString("message").ifBlank { "인증 링크가 만료되었거나 이미 사용되었습니다. 새 링크를 요청하세요." }
+        }
         val (jwtResponse, refreshedCookie) = requestJsonWithCookies(
             URL(authBase + "/token"), "GET", null, cookie
         )
         val jwt = jwtResponse.optString("token")
         require(jwt.length in 32..16_384) { "인증 서버에서 유효한 관리자 세션 토큰을 받지 못했습니다." }
+        val (apiBase, _) = authBaseUrl(context)
         verifyJwtAndStore(context, apiBase, jwt, refreshedCookie)
     }
 
