@@ -1575,12 +1575,12 @@ class MainActivity : Activity() {
                         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
                         maxLines = 1
                     }
-                    val otpInput = EditText(this@MainActivity).apply {
+                    val magicLinkInput = EditText(this@MainActivity).apply {
                         hint = "이메일 인증 링크를 붙여넣으세요"
                         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-                        maxLines = 1
+                        maxLines = 2
                     }
-                    val sendOtpButton = Button(this@MainActivity).apply {
+                    val sendMagicLinkButton = Button(this@MainActivity).apply {
                         text = "인증 링크 이메일로 받기"
                         isAllCaps = false
                         setOnClickListener {
@@ -1590,7 +1590,7 @@ class MainActivity : Activity() {
                             } else {
                                 isEnabled = false
                                 feedback.text = "인증 링크 발송을 요청하고 있습니다."
-                                thread(name = "guardian-update-admin-otp") {
+                                thread(name = "guardian-update-admin-magic-link") {
                                     try {
                                         AdminChannelAuthClient.sendAdminMagicLink(this@MainActivity, email)
                                         runOnUiThread {
@@ -1608,20 +1608,20 @@ class MainActivity : Activity() {
                         }
                     }
                     authForm.addView(emailInput)
-                    authForm.addView(sendOtpButton)
-                    authForm.addView(otpInput)
+                    authForm.addView(sendMagicLinkButton)
+                    authForm.addView(magicLinkInput)
                     AlertDialog.Builder(this@MainActivity)
                         .setTitle("공통 관리자 계정 인증")
                         .setMessage(
-                            "Neon Auth 관리자 계정으로 로그인합니다. 서버가 이메일 인증 상태와 관리자 권한을 확인한 뒤 라이선스 관리와 비공개 Beta/Dev 업데이트 권한을 연결합니다. 로그인 세션은 Android Keystore로 암호화해 저장합니다."
+                            "Neon Auth 이메일 인증 링크로 로그인합니다. 서버가 이메일 인증 상태와 관리자 권한을 확인한 뒤 라이선스 관리와 비공개 Beta/Dev 업데이트 권한을 연결합니다. 로그인 세션은 Android Keystore로 암호화해 저장합니다."
                         )
                         .setView(authForm)
                         .setNegativeButton("취소", null)
                         .setPositiveButton("로그인") { _, _ ->
                             val email = emailInput.text?.toString()?.trim().orEmpty()
                             val magicLink = otpInput.text?.toString()?.trim().orEmpty()
-                            if (email.isBlank() || otp.isBlank()) {
-                                feedback.text = "관리자 이메일과 이메일 인증번호를 입력하세요."
+                            if (email.isBlank() || magicLink.isBlank()) {
+                                feedback.text = "관리자 이메일과 인증 링크를 입력하세요."
                             } else {
                                 isEnabled = false
                                 feedback.text = "Neon Auth 계정 및 관리자 권한 확인 중…"
@@ -2429,7 +2429,7 @@ class MainActivity : Activity() {
                 background = shape(accent, 12)
                 setOnClickListener {
                     val email = emailInput.text?.toString()?.trim().orEmpty()
-                    val otp = otpInput.text?.toString()?.trim().orEmpty()
+                    val magicLink = magicLinkInput.text?.toString()?.trim().orEmpty()
                     if (email.isBlank() || magicLink.isBlank()) {
                         authFeedback.text = "관리자 이메일과 인증 링크를 입력하세요."
                         return@setOnClickListener
@@ -2438,7 +2438,7 @@ class MainActivity : Activity() {
                     authFeedback.text = "이메일 인증과 서버 관리자 권한을 확인하고 있습니다."
                     Thread({
                         try {
-                            AdminChannelAuthClient.signInWithAdminEmailOtp(this@MainActivity, email, otp)
+                            AdminChannelAuthClient.signInWithAdminMagicLink(this@MainActivity, email, magicLink)
                             val token = GuardianAdminSessionStore.read(this@MainActivity)
                                 ?: throw IllegalStateException("관리자 세션을 안전하게 저장하지 못했습니다.")
                             GuardianAdminApiClient.authenticate(this@MainActivity, token)
