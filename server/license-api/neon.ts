@@ -1,6 +1,8 @@
 import { defineConfig } from '@neon/config/v1';
 
 export default defineConfig({
+  // Keep the already-provisioned production Managed Better Auth service in IaC.
+  auth: true,
   buckets: {
     // Beta/Dev APKs and manifests must never be anonymously readable.
     'guardian-private-updates': { access: 'private' }
