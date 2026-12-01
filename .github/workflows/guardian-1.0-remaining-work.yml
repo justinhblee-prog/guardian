@@ -1,0 +1,105 @@
+name: Guardian 1.0 Remaining Work
+
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, reopened]
+  push:
+    branches: [main]
+    paths:
+      - 'android/**'
+      - 'server/**'
+      - 'scripts/**'
+      - 'docs/**'
+      - '.github/workflows/**'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: guardian-1.0-remaining-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  inventory:
+    name: Inventory and gate outstanding 1.0 deliverables
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      admin_auth: ${{ steps.audit.outputs.admin_auth }}
+      public_update: ${{ steps.audit.outputs.public_update }}
+      production_signing: ${{ steps.audit.outputs.production_signing }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Audit remaining deliverables without exposing credentials
+        id: audit
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          REF_NAME: ${{ github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
+          HAS_RELEASE_KEYSTORE: ${{ secrets.GUARDIAN_RELEASE_KEYSTORE_BASE64 != '' }}
+          HAS_RELEASE_STORE_PASSWORD: ${{ secrets.GUARDIAN_RELEASE_STORE_PASSWORD != '' }}
+          HAS_RELEASE_ALIAS: ${{ secrets.GUARDIAN_RELEASE_KEY_ALIAS != '' }}
+          HAS_RELEASE_KEY_PASSWORD: ${{ secrets.GUARDIAN_RELEASE_KEY_PASSWORD != '' }}
+        run: |
+          set -euo pipefail
+          mkdir -p release-readiness
+          admin_auth=blocked
+          if grep -Rqs 'NEON_AUTH_JWKS_URL' server/license-api --include='*.mjs' --include='*.js' --include='*.ts'; then
+            admin_auth=implemented_candidate
+          fi
+
+          public_update=not_published
+          if [[ "$EVENT_NAME" != "pull_request" && "$REF_NAME" == "main" ]]; then
+            releases="$(gh api "repos/$REPOSITORY/releases?per_page=100")"
+            if python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if any(not r.get("draft") and not r.get("prerelease") and "guardian" in r.get("tag_name","").lower() for r in d) else 1)' <<<"$releases"; then
+              public_update=release_exists_verify_manifest
+            fi
+          fi
+
+          production_signing=blocked
+          if [[ "$HAS_RELEASE_KEYSTORE" == true && "$HAS_RELEASE_STORE_PASSWORD" == true && "$HAS_RELEASE_ALIAS" == true && "$HAS_RELEASE_KEY_PASSWORD" == true ]]; then
+            production_signing=secrets_present_verify_build
+          fi
+
+          {
+            echo "admin_auth=$admin_auth" >> "$GITHUB_OUTPUT"
+            echo "public_update=$public_update" >> "$GITHUB_OUTPUT"
+            echo "production_signing=$production_signing" >> "$GITHUB_OUTPUT"
+            echo "## Guardian 1.0 remaining-work inventory"
+            echo "- Account-based Neon Auth admin login and per-request role enforcement: $admin_auth"
+            echo "- Public Dev release + actual in-app check/download/install verification: $public_update"
+            echo "- Owner-controlled production signing secrets: $production_signing"
+            echo "- Android emulator runtime verification: delegated to the Android APK workflow on this commit."
+            echo "- License API tests: delegated to the License API workflow on this commit."
+            echo ""
+            echo "No secret values are printed or uploaded by this job."
+          } | tee release-readiness/remaining-work.md
+          cat release-readiness/remaining-work.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: guardian-1.0-remaining-work-${{ github.sha }}
+          path: release-readiness/remaining-work.md
+          if-no-files-found: error
+          retention-days: 30
+
+  completion-gate:
+    name: 1.0 completion gate (fail closed)
+    if: always()
+    needs: [inventory]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Keep 1.0 incomplete while any owner-facing release blocker remains
+        env:
+          ADMIN_AUTH: ${{ needs.inventory.outputs.admin_auth }}
+          PUBLIC_UPDATE: ${{ needs.inventory.outputs.public_update }}
+          PRODUCTION_SIGNING: ${{ needs.inventory.outputs.production_signing }}
+        run: |
+          printf 'Admin auth=%s Public update=%s Production signing=%s\n' "$ADMIN_AUTH" "$PUBLIC_UPDATE" "$PRODUCTION_SIGNING"
+          test "$ADMIN_AUTH" = implemented_candidate
+          test "$PUBLIC_UPDATE" = release_exists_verify_manifest
+          test "$PRODUCTION_SIGNING" = secrets_present_verify_build
