@@ -49,7 +49,8 @@ test('verifies a valid Neon Auth EdDSA token and returns claims', async () => {
 
 test('rejects invalid signature, issuer, expiry and malformed subject', async () => {
   clearNeonAuthJwksCacheForTests();
-  const badSignature = token().slice(0, -2) + 'AA';
+  const { privateKey: unrelatedPrivateKey } = generateKeyPairSync('ed25519');
+  const badSignature = token({}, unrelatedPrivateKey);
   await assert.rejects(verifyNeonAdminJwt(badSignature, {
     jwksUrl, issuer, fetchImpl: fetchJwks(), nowSeconds: 1_800_000_100
   }), /neon_auth_signature_invalid/);
