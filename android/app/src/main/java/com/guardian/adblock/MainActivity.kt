@@ -1619,7 +1619,7 @@ class MainActivity : Activity() {
                         .setNegativeButton("취소", null)
                         .setPositiveButton("로그인") { _, _ ->
                             val email = emailInput.text?.toString()?.trim().orEmpty()
-                            val magicLink = otpInput.text?.toString()?.trim().orEmpty()
+                            val magicLink = magicLinkInput.text?.toString()?.trim().orEmpty()
                             if (email.isBlank() || magicLink.isBlank()) {
                                 feedback.text = "관리자 이메일과 인증 링크를 입력하세요."
                             } else {
@@ -2373,18 +2373,18 @@ class MainActivity : Activity() {
                 contentDescription = "관리자 이메일"
             }
             addView(emailInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(9) })
-            val otpInput = EditText(this@MainActivity).apply {
-                hint = "이메일 인증번호"
+            val magicLinkInput = EditText(this@MainActivity).apply {
+                hint = "이메일 인증 링크를 붙여넣으세요"
                 setHintTextColor(muted)
                 setTextColor(white)
-                textSize = 13f
-                setSingleLine(true)
-                inputType = InputType.TYPE_CLASS_NUMBER
+                textSize = 12f
+                maxLines = 2
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
                 setPadding(dp(12), dp(12), dp(12), dp(12))
                 background = shape(panel2, 11)
                 contentDescription = "관리자 이메일 인증 링크"
             }
-            addView(otpInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+            addView(magicLinkInput, LinearLayout.LayoutParams(-1, dp(64)).apply { topMargin = dp(8) })
             val authFeedback = text(
                 if (GuardianAdminSessionStore.read(this@MainActivity) == null)
                     "Neon Auth 이메일 인증 링크로 관리자 로그인하세요."
@@ -2392,8 +2392,8 @@ class MainActivity : Activity() {
                 10f, muted, false
             ).withTop(8) as TextView
             addView(authFeedback)
-            val sendOtpButton = Button(this@MainActivity).apply {
-                text = "인증번호 이메일로 받기"
+            val sendMagicLinkButton = Button(this@MainActivity).apply {
+                text = "인증 링크 이메일로 받기"
                 isAllCaps = false
                 setTextColor(white)
                 background = shape(panel2, 12)
@@ -2404,24 +2404,24 @@ class MainActivity : Activity() {
                         return@setOnClickListener
                     }
                     isEnabled = false
-                    authFeedback.text = "인증번호 발송을 요청하고 있습니다."
+                    authFeedback.text = "인증 링크 발송을 요청하고 있습니다."
                     Thread({
                         try {
-                            AdminChannelAuthClient.sendAdminEmailOtp(this@MainActivity, email)
+                            AdminChannelAuthClient.sendAdminMagicLink(this@MainActivity, email)
                             runOnUiThread {
-                                authFeedback.text = "등록된 이메일로 인증번호를 요청했습니다. 메일을 확인하세요."
+                                authFeedback.text = "등록된 이메일로 관리자 인증 링크를 요청했습니다. 메일에서 링크를 복사해 아래에 붙여넣으세요."
                                 isEnabled = true
                             }
                         } catch (error: Exception) {
                             runOnUiThread {
-                                authFeedback.text = "인증번호 발송 실패: " + SafeFailureSummary.describe(error)
+                                authFeedback.text = "인증 링크 발송 실패: " + SafeFailureSummary.describe(error)
                                 isEnabled = true
                             }
                         }
-                    }, "guardian-admin-otp-send").start()
+                    }, "guardian-admin-magic-link-send").start()
                 }
             }
-            addView(sendOtpButton, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
+            addView(sendMagicLinkButton, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
             val authButton = Button(this@MainActivity).apply {
                 text = "인증 링크로 관리자 로그인"
                 isAllCaps = false
@@ -2444,8 +2444,8 @@ class MainActivity : Activity() {
                             GuardianAdminApiClient.authenticate(this@MainActivity, token)
                             runOnUiThread {
                                 authFeedback.text = "관리자 계정 인증 성공 · 라이선스 발급 기능을 사용할 수 있습니다."
-                                otpInput.setText("")
-                                otpInput.clearFocus()
+                                magicLinkInput.setText("")
+                                magicLinkInput.clearFocus()
                                 body.findViewWithTag<View>("guardian_admin_license_panel")?.let { body.removeView(it) }
                                 renderAdminLicensePanel(body)
                                 isEnabled = true
