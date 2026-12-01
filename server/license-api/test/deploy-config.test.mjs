@@ -23,6 +23,14 @@ test('Neon deployment guard reads the explicit Android-pinned license key and AP
   const signerVerifier = await readFile(new URL('../../../scripts/verify_live_guardian_signer.py', import.meta.url), 'utf8');
   assert.ok(signerVerifier.includes('EXPECTED_PUBLIC_KEY_SHA256 = "8333fed0b3edb0fb910d29c076bea13ca2f6f7c8fc3dd82de24ec7a00dfdb3c3"'));
   const runtimeSource = await readFile(new URL('../src/license-api-runtime.mjs', import.meta.url), 'utf8');
+  assert.ok(runtimeSource.includes('NEON_AUTH_JWKS_URL'));
+  assert.ok(runtimeSource.includes('await verifyNeonAdminJwt'));
+  assert.ok(runtimeSource.includes("role='admin' AND \\"emailVerified\\"=true"));
+  assert.ok(runtimeSource.includes('coalesce(banned,false)=false'));
+  const neonAuthVerifier = await readFile(new URL('../src/neon-admin-auth.mjs', import.meta.url), 'utf8');
+  assert.ok(neonAuthVerifier.includes("header.alg !== 'EdDSA'"));
+  assert.ok(neonAuthVerifier.includes('claims.iss !== issuer'));
+  assert.ok(neonAuthVerifier.includes('claims.exp <= nowSeconds'));
   assert.ok(runtimeSource.includes('signerPublicKey: signerPublicKey.publicKey'));
   assert.ok(runtimeSource.includes('signerFingerprint: signerPublicKey.fingerprint'));
   assert.ok(runtimeSource.includes('signerProof: createLicenseSignerProof(signer)'));
@@ -54,6 +62,7 @@ test('Neon deployment guard reads the explicit Android-pinned license key and AP
   assert.match(deployScript, /Boolean\(lookupSecret\) !== Boolean\(rawPrivateKey\)/);
   assert.ok(deployScript.includes('ready/updates'));
   const neonConfig = await readFile(new URL('../neon.ts', import.meta.url), 'utf8');
+  assert.match(neonConfig, /auth:\\s*true/);
   assert.ok(neonConfig.includes("GUARDIAN_LICENSE_LOOKUP_SECRET: { value: process.env.GUARDIAN_LICENSE_LOOKUP_SECRET, required: false, onUndefined: 'skip' }"));
   assert.ok(neonConfig.includes("GUARDIAN_LICENSE_PRIVATE_KEY: { value: process.env.GUARDIAN_LICENSE_PRIVATE_KEY, required: false, onUndefined: 'skip' }"));
   assert.ok(neonConfig.includes("GUARDIAN_LICENSE_PUBLIC_KEY: { value: process.env.GUARDIAN_LICENSE_PUBLIC_KEY, required: false, onUndefined: 'skip' }"));
