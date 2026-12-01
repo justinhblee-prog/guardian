@@ -1888,14 +1888,6 @@ class MainActivity : Activity() {
                 addView(text(status, 10f, Color.rgb(238, 176, 82), true).withTop(8))
                 if (name == "피싱 링크·앱 보안 점검") {
                     addView(Button(this@MainActivity).apply {
-                        text = "URL 위험 신호 검사"
-                        contentDescription = "URL 위험 신호 검사 열기"
-                        isAllCaps = false
-                        setTextColor(bg)
-                        background = shape(accent, 10)
-                        setOnClickListener { showPremiumUrlRiskScan() }
-                    }.withTop(10))
-                    addView(Button(this@MainActivity).apply {
                         text = "설치 앱 권한·서명 점검"
                         contentDescription = "설치 앱 권한 서명 점검 열기"
                         isAllCaps = false
