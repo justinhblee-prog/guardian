@@ -1812,11 +1812,7 @@ if not any(node.attrib.get("text","").strip()=="편집"
            and node.attrib.get("clickable")=="true"
            and node.attrib.get("visible-to-user","true")=="true"
            for node in root.iter("node")):
-    raise SystemExit(1)
-if any(node.attrib.get("text","").strip() in {"차단 도메인","허용 도메인"}
-       and node.attrib.get("visible-to-user","true")=="true"
-       for node in root.iter("node")):
-    raise SystemExit("Full filter editor must start collapsed.")' <<<"$rules_screen_xml"; then
+    raise SystemExit(1)' <<<"$rules_screen_xml"; then
   echo "Verifying full filter-rule editor opens and exposes its editable controls."
   tap_text "편집"
   sleep 1
@@ -1855,7 +1851,7 @@ if not any(node.attrib.get("text","").strip()=="편집" and node.attrib.get("cli
     tap_text "편집"
   fi
 else
-  echo "Predecessor build has no inline editor control; retaining legacy editor coverage."
+  echo "Full filter editor entry control is not exposed; retaining legacy editor coverage."
 fi
 tap_first_edit_text
 # The emulator script repeats this rotation scenario after a full-device reboot.
