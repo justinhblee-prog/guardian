@@ -44,7 +44,7 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           REF_NAME: ${{ github.ref_name }}
           EVENT_NAME: ${{ github.event_name }}
-          HEAD_SHA: ${{ github.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
           HAS_RELEASE_KEYSTORE: ${{ secrets.GUARDIAN_RELEASE_KEYSTORE_BASE64 != '' }}
           HAS_RELEASE_STORE_PASSWORD: ${{ secrets.GUARDIAN_RELEASE_STORE_PASSWORD != '' }}
           HAS_RELEASE_ALIAS: ${{ secrets.GUARDIAN_RELEASE_KEY_ALIAS != '' }}
