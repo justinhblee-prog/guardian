@@ -432,19 +432,32 @@ text=" ".join(node.attrib.get("text","") for node in root.iter("node"))
 for expected in ("Guardian Premium", "GUARDIAN  /  PRO MEMBERSHIP"):
     if expected not in text:
         raise SystemExit("Premium screen is missing expected content: "+expected)' <<<"$premium_xml"
-# The CTA text can be prefixed by the disclosure chevron in the live
-# accessibility node (for example, "⌄  PRO 라이선스 활성화"). Match the
-# semantic label as a substring so the test accepts both activation and
-# management states without depending on the decorative prefix.
-if grep -Fq 'PRO 라이선스 활성화' <<<"$premium_xml"; then
-  tap_text "PRO 라이선스 활성화"
-elif grep -Fq 'PRO 라이선스 관리' <<<"$premium_xml"; then
-  tap_text "PRO 라이선스 관리"
-else
-  echo "Premium screen did not expose an activation or management CTA."
+# Select the actual visible, clickable CTA button from the live hierarchy.
+# A lower membership label can coexist with the CTA; plain grep can select
+# an off-screen label and tap_text then fails to find a visible clickable parent.
+cta_bounds="$(python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+for node in root.iter("node"):
+    label=node.attrib.get("text","")+" "+node.attrib.get("content-desc","")
+    if not any(key in label for key in ("PRO 라이선스 활성화","PRO 라이선스 관리")):
+        continue
+    if (node.attrib.get("class")!="android.widget.Button"
+        or node.attrib.get("visible-to-user","true")!="true"
+        or node.attrib.get("clickable")!="true"
+        or node.attrib.get("enabled")!="true"):
+        continue
+    parts=node.attrib.get("bounds","").strip("[]").split("][")
+    if len(parts)==2:
+        x1,y1=map(int,parts[0].split(",")); x2,y2=map(int,parts[1].split(","))
+        print((x1+x2)//2,(y1+y2)//2)
+        raise SystemExit(0)
+raise SystemExit(1)' <<<"$premium_xml")" || {
+  echo "Premium screen did not expose a visible, enabled activation or management CTA button."
   echo "$premium_xml"
   exit 1
-fi
+}
+read -r cta_x cta_y <<<"$cta_bounds"
+adb_cmd shell input tap "$cta_x" "$cta_y"
 sleep 1
 adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
 premium_license_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
