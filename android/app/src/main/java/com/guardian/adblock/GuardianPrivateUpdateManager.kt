@@ -22,7 +22,7 @@ internal object GuardianUpdateAdminCredential {
 
     /** The license admin and private updater share the same server bearer credential. */
     fun save(context: Context, token: String) {
-        require(token.length in 32..512 && token.none { it.isWhitespace() }) {
+        require(token.length in 32..16_384 && token.none { it.isWhitespace() }) {
             "관리자 인증 토큰 형식이 올바르지 않습니다."
         }
         GuardianAdminSessionStore.save(context, token)
@@ -221,6 +221,7 @@ internal object GuardianPrivateUpdateManager {
     }.getOrDefault(false)
 
     private fun request(context: Context, path: String, token: String): JSONObject {
+        val activeToken = AdminChannelAuthClient.currentAccessToken(context, token)
         val base = BuildConfig.LICENSE_API_BASE_URL.trimEnd('/')
         require(base.startsWith("https://", true)) { "업데이트 API는 HTTPS만 허용합니다." }
         val connection = (URL(base + path).openConnection() as HttpURLConnection).apply {
@@ -231,7 +232,7 @@ internal object GuardianPrivateUpdateManager {
             instanceFollowRedirects = false
             setRequestProperty("Accept", "application/json")
             setRequestProperty("Cache-Control", "no-store")
-            if (token.isNotBlank()) setRequestProperty("Authorization", "Bearer $token")
+            if (token.isNotBlank()) setRequestProperty("Authorization", "Bearer $activeToken")
         }
         try {
             connection.connect()
