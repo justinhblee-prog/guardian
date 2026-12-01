@@ -41,16 +41,16 @@ flowchart TD
 
 | 트랙 | 상태 | 확인된 내용 | 다음 게이트 |
 |---|---|---|---|
-| FREE / Android | 수정 통합 중, 최신 CI 대기 | 이전 mainline E2E에서 VPN/DNS·차단/허용·복구 및 기본 Premium 전환이 통과. PR #376 통합 빌드에서는 MainActivity의 updater 예외 참조와 지문 비의존성 계약 테스트가 실패했고, 두 원인을 코드에서 수정 | PR #376의 동일 HEAD에서 Gradle compile·unit·lint·APK·에뮬레이터 E2E 성공 |
-| 앱 업데이트 | 구현 통합 중, 실설치 미검증 | 공개 Dev 채널 선택 UI와 업데이트 설치 전 APK package/version/signer/SHA 검증 로직을 통합. PR 검증은 공개 Dev 게시를 건너뛰도록 설계됨 | main 게시 workflow → 공개 manifest/APK 확인 → 앱에서 다운로드·설치·버전 상승 확인 |
-| LICENSE / ADMIN | API 테스트 통과, Android 통합 검증 대기 | 관리자 발급 화면, 공통 Keystore 인증정보, 기간형·영구 라이선스 API 및 PostgreSQL 테스트를 통합. 관리자 인증용 `/v1/admin/auth/verify` 경로를 추가 | Android 빌드 → 운영 Neon bundle 배포 → live signer proof → 앱에서 실제 activate/status/refresh/deactivate/revoke |
-| PREMIUM | 기능 통합 중, 새 테스트 대기 | Google Play Billing UI/클라이언트, 로컬 설치 앱 권한·서명 검사, 3종 보안 프로필, 네트워크 기반 자동 전환을 통합 | Android 빌드·단위 테스트 → 에뮬레이터 전환 검증 → Play Console 테스트 상품/구매·취소·복원·갱신 |
+| FREE / Android | 통합 검증 중 | APK 빌드·단위 테스트·Lint·서명·매니페스트 검증은 이전 통합 HEAD에서 통과. 최신 브랜치에서는 불필요한 Play 결제 코드 제거 및 필터 설정 E2E 탐색 수정이 추가됨 | 최신 HEAD의 Gradle compile·unit·lint·APK·에뮬레이터 VPN/DNS E2E 통과 |
+| 앱 업데이트 | 앱 내 실설치 검증 대기 | 공개 Dev 채널 선택 UI와 APK package/version/signer/SHA 검증 로직이 통합됨. PR 검증에서는 공개 Dev 게시가 의도적으로 건너뛰어짐 | main 게시 workflow → 공개 manifest/APK 게시 → 앱에서 확인·다운로드·설치·versionCode 상승 확인 |
+| LICENSE / ADMIN | API 회귀검증 중, 관리자 로그인 미완료 | 기간형·영구 라이선스 API 및 PostgreSQL 테스트, live signer proof는 이전 HEAD에서 통과. 현재 앱 인증은 고정 Bearer 비밀값 대조 방식이며 사용자 계정 로그인/세션 발급은 없음 | 최신 API 회귀테스트 → 관리자 로그인 구조 확정·구현 → 운영 배포 → 앱 activate/status/refresh/deactivate/revoke 실증 |
+| PREMIUM | 기능 통합 중, 런타임 검증 대기 | 로컬 설치 앱 권한·서명 검사, 보안 프로필 3종, 네트워크 기반 자동 전환을 통합. Google Play 결제·구독 코드는 1.0 범위에서 제거 | Android 빌드·단위 테스트 → 에뮬레이터에서 프로필 전환·스캐너 동작 검증 |
 | Graphify | 최근 job 성공 | 로컬 코드 지식 그래프 workflow가 통합 브랜치에서 실행됨 | Premium/관리자/업데이트 통합 변경의 그래프 재생성 및 의존성 검토 |
-| Production | 미완료 | Production release configuration 검증에서 운영 서명 설정 부족으로 실패. Debug/Dev APK는 정식 Production 서명본이 아님 | 사용자 소유 운영 keystore 및 필수 release secrets가 실제 구성된 환경에서 release config·서명·AAB/APK 검증 |
+| Production | 미완료 | 직접 배포 APK 전용 release workflow로 정리됨. PR에서는 임시 CI 키로 빌드·서명 검증만 하며 운영 keystore를 사용한 최종 배포는 하지 않음 | 운영 keystore 및 release secrets 확인 → direct APK 서명·매니페스트·checksum → GitHub Release 게시 |
 
 ### 최신 PR 및 CI 증거
 
-- PR #376: [Guardian 1.0 통합 검증](https://github.com/justinhblee-prog/guardian/pull/376), 통합 브랜치 `integration/guardian-1.0-full-verification-20261201`. 관리자 발급, 공유 인증, 공개 Dev updater, Google Play Billing, Premium 로컬 보안 검사 및 네트워크 자동 프로필을 최신 main 기준으로 통합한다.
+- PR #376: [Guardian 1.0 통합 검증](https://github.com/justinhblee-prog/guardian/pull/376), 통합 브랜치 `integration/guardian-1.0-full-verification-20261201`. 관리자 발급, 공유 인증, 공개 Dev updater, Premium 로컬 보안 검사 및 네트워크 자동 프로필을 최신 main 기준으로 통합한다. Google Play 결제·구독·AAB 배포는 제외한다.
 - PR #373은 최초 CI에서 확인된 통합 오류를 수정한 뒤 닫고, 후속 통합 검증을 PR #376으로 옮겼다. PR #376의 새 CI run은 현재 조회 결과 아직 생성되지 않았다. 따라서 최신 수정이 빌드·테스트 통과했다고 주장하지 않는다.
 - 이전 PR #373 CI run `46464699016`: Android 빌드 job 실패. 원인은 `GuardianNoStableReleaseAvailableException` 및 `GuardianStableUpdateHttpException` 클래스 누락, 그리고 관리자 화면의 지문/Samsung 비의존성 안내 문구 누락이었다. 두 원인은 PR #376 브랜치에 수정했다.
 - 같은 PR의 License API run `46464699030`은 성공. 최신 서버 코드의 API 테스트 결과를 나타내지만 운영 Neon 배포나 실제 앱 활성화 성공을 의미하지 않는다.
@@ -67,10 +67,10 @@ flowchart TD
 5. Android 검증은 compile → unit tests → lint → APK metadata/signature/hash → emulator install/upgrade → VPN/DNS/updater E2E 순서로 진행한다.
 6. 운영 License 검증은 Neon 배포 후 /ready·DB·live signer proof 확인, 앱의 실제 라이선스 수명주기 검증 순으로 진행한다.
 7. Dev 업데이트는 APK/manifest 게시 후 앱 내 확인·다운로드·설치와 versionCode 상승을 실제로 확인해야 완료다.
-8. Google Play 실결제는 상품 ID·Play Console·서비스 계정·RTDN 설정과 테스트 구매 증거가 없으면 미검증으로 남긴다.
+8. Google Play 결제/구독은 1.0 범위에서 제외하며, 앱·서버·DB·배포 파이프라인에 불필요한 Play 전용 코드를 포함하지 않는다.
 9. 실기기 검증은 에뮬레이터 성공으로 대체하지 않는다. Samsung 및 비삼성, 생체인증 유무와 무관한 사용 가능성을 확인한다.
-10. 운영 서명키/Play Console 등 외부 자격증명은 추측·회전·노출하지 않는다. 실제 설정이 없으면 Production을 완료 처리하지 않는다.
-11. 전체 완료는 동일한 최종 통합 SHA에서 필수 CI, APK 산출물, 서버·앱 라이선스, 업데이트 설치, 실기기, Production 서명 증거가 모두 확인된 경우에만 선언한다.
+10. 운영 서명키 등 외부 자격증명은 추측·회전·노출하지 않는다. 실제 설정이 없으면 Production을 완료 처리하지 않는다.
+11. 전체 완료는 동일한 최종 통합 SHA에서 필수 CI, APK 산출물, 서버·앱 라이선스, 업데이트 설치, 실기기, Production direct APK 서명 증거가 모두 확인된 경우에만 선언한다.
 
 ---
 
