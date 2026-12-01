@@ -87,7 +87,7 @@ jobs:
                   print(rel.rsplit('.', 1)[0].replace('/', '.'))
           PY
           )
-          if (("${#tests[@]}")); then
+          if ((${#tests[@]})); then
             args=()
             for test_class in "${tests[@]}"; do
               echo "Graphify-selected Android test: $test_class"
