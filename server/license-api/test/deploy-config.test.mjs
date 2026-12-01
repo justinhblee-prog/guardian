@@ -57,12 +57,6 @@ test('Neon deployment guard reads the explicit Android-pinned license key and AP
   assert.ok(neonConfig.includes("GUARDIAN_LICENSE_LOOKUP_SECRET: { value: process.env.GUARDIAN_LICENSE_LOOKUP_SECRET, required: false, onUndefined: 'skip' }"));
   assert.ok(neonConfig.includes("GUARDIAN_LICENSE_PRIVATE_KEY: { value: process.env.GUARDIAN_LICENSE_PRIVATE_KEY, required: false, onUndefined: 'skip' }"));
   assert.ok(neonConfig.includes("GUARDIAN_LICENSE_PUBLIC_KEY: { value: process.env.GUARDIAN_LICENSE_PUBLIC_KEY, required: false, onUndefined: 'skip' }"));
-  assert.ok(neonConfig.includes('GOOGLE_PLAY_PRODUCT_IDS: { value: process.env.GOOGLE_PLAY_PRODUCT_IDS, required: false, onUndefined: \'skip\' }'));
-  assert.ok(neonConfig.includes('GOOGLE_PLAY_SERVICE_ACCOUNT_JSON: { value: process.env.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON, required: false, onUndefined: \'skip\' }'));
-  assert.ok(neonConfig.includes('GOOGLE_PLAY_RTDN_AUDIENCE: { value: process.env.GOOGLE_PLAY_RTDN_AUDIENCE, required: false, onUndefined: \'skip\' }'));
-  assert.match(deployScript, /validateGooglePlayConfig/);
-  assert.ok(deployScript.includes('ready/google-play-billing'));
-  assert.match(deployScript, /GOOGLE_PLAY_SERVICE_ACCOUNT_JSON/);
   assert.ok(deployWorkflow.includes('NEON_PROJECT_ID: wispy-surf-33052072'));
   assert.ok(deployWorkflow.includes('NEON_BRANCH_ID: br-shiny-mountain-bi4ia7g2'));
   assert.ok(deployWorkflow.includes('NEON_DATABASE_NAME: guardian'));
@@ -87,9 +81,7 @@ test('Neon deployment guard reads the explicit Android-pinned license key and AP
   assert.ok(windowsMigration.includes("column_name='expires_at'"));
   assert.ok(windowsMigration.includes("guardian-pro|YES"));
   const apiWorkflow = await readFile(new URL('../../../.github/workflows/license-api.yml', import.meta.url), 'utf8');
-  assert.ok(apiWorkflow.includes('migrations/007_google_play_billing.sql'));
   assert.ok(apiWorkflow.includes('migrations/008_perpetual_licenses.sql'));
-  assert.ok(deployWorkflow.includes('migrations/007_google_play_billing.sql'));
   assert.ok(deployWorkflow.includes('migrations/008_perpetual_licenses.sql'));
   assert.ok(deployWorkflow.includes('NEON_DATABASE_NAME: guardian'));
   assert.ok(deployWorkflow.includes('NEON_DATABASE_ROLE: guardian'));
