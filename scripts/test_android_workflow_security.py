@@ -430,7 +430,7 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertNotIn('검사 엔진 연동 필요', vpn_script)
         self.assertNotIn('앱 코드 피싱 보호', activity)
         self.assertNotIn('검사 엔진 연동 필요', activity)
-        self.assertEqual(activity.count('contentDescription = "설치 앱 권한 서명 점검 열기"'), 1)
+        self.assertEqual(activity.count('contentDescription = "설치 앱 권한 서명 코드 점검 열기"'), 1)
 
     def test_emulator_uses_the_current_shared_admin_auth_label(self):
         vpn_script = (ROOT / "scripts/verify_android_vpn_emulator.sh").read_text(encoding="utf-8")
