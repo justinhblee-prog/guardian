@@ -1824,8 +1824,7 @@ if not any(node.attrib.get("text","").strip()=="접기"
     raise SystemExit("Expanded editor did not expose the visible collapse action.")' <<<"$rules_expanded_xml"
     tap_text "접기"
     sleep 1
-    rules_rec
-ollapsed_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-recollapsed.xml)"
+    rules_recollapsed_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-recollapsed.xml)"
     python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 if any(node.attrib.get("text","").strip() in {"차단 도메인","허용 도메인"}
@@ -1834,8 +1833,7 @@ if any(node.attrib.get("text","").strip() in {"차단 도메인","허용 도메�
     raise SystemExit("Full filter editor did not collapse.")
 if not any(node.attrib.get("text","").strip()=="편집" and node.attrib.get("clickable")=="true"
            for node in root.iter("node")):
-    raise SystemExit("Collapsed editor did not restore the Edit action.")' <<<"$rules_rec
-ollapsed_xml"
+    raise SystemExit("Collapsed editor did not restore the Edit action.")' <<<"$rules_recollapsed_xml"
     tap_text "편집"
   fi
 else
