@@ -224,7 +224,7 @@ internal object AdminChannelAuthClient {
             setRequestProperty("Accept", "application/json, text/html")
             setRequestProperty("Cache-Control", "no-store")
             setRequestProperty("User-Agent", "Guardian-AdBlock-Android")
-            setRequestProperty("Origin", "\${url.protocol}://\${url.authority}")
+            setRequestProperty("Origin", "${url.protocol}://${url.authority}")
         }
         try {
             val status = connection.responseCode
