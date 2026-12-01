@@ -478,7 +478,10 @@ ensure_exact_text_visible() {
     echo "Could not determine a usable emulator display size: $size"
     return 1
   fi
-  center_x=$((width * 19 / 20))
+  # Keep the gesture inside the right-hand settings detail pane. At 19/20
+  # the x-coordinate falls outside that pane on 1080px layouts and scrolls
+  # the outer workspace instead, leaving lower Premium controls unreachable.
+  center_x=$((width * 3 / 4))
   start_y=$((height / 5))
   end_y=$((height * 4 / 5))
   viewport_bottom=$((height - 248))
