@@ -67,9 +67,10 @@ git fetch origin
 git diff --name-only origin/main...HEAD > changed-files.txt
 graphify extract . --code-only
 graphify cluster-only . --no-label
-while IFS= read -r file; do
-  graphify affected "$file" --depth 3 || true
-done < changed-files.txt
+# 변경 파일에서 핵심 클래스/함수 심볼을 골라 각 심볼의 호출자·사용처를 확인
+graphify affected "GuardianVpnService" --depth 3
+graphify affected "LicenseApiClient" --depth 3
+graphify affected "GuardianPrivateUpdateManager" --depth 3
 ```
 
 PR CI가 생성하는 `guardian-graphify-regression-<commit>` 아티팩트는 선정된 회귀 테스트 목록과 분류 근거를 보존합니다.
