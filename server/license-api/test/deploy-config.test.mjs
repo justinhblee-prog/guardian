@@ -71,6 +71,8 @@ test('Neon deployment guard reads the explicit Android-pinned license key and AP
   assert.ok(deployWorkflow.includes('NEON_BRANCH_ID: br-shiny-mountain-bi4ia7g2'));
   assert.ok(deployWorkflow.includes('NEON_DATABASE_NAME: guardian'));
   assert.ok(deployWorkflow.includes('NEON_DATABASE_ROLE: guardian'));
+  assert.ok(deployWorkflow.includes("contains(github.event.head_commit.message, '[guardian-neon-deploy]')"),
+    'Production Neon deployment must require the explicit main-branch commit marker when not manually dispatched.');
   assert.doesNotMatch(deployWorkflow, /secrets\.(?:GUARDIAN_ADMIN_TOKEN|GUARDIAN_LICENSE_LOOKUP_SECRET|GUARDIAN_LICENSE_PRIVATE_KEY)/);
   assert.match(deployScript, /async function applyProductionMigrations\(values\)/);
   assert.match(deployScript, /connection_uri\?/);
