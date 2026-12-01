@@ -2417,22 +2417,11 @@ grep -Fq '업데이트 확인' <<<"$updater_reopened_xml" || {
 echo "Settings > 일반 > 프로그램 업데이트 확인 expands the inline updater, validates Stable update checking and admin-gated channels, and passes the arrow collapse/expand test."
 # The current screen is settings-general. Match MainActivity.onBackPressed():
 # settings-general -> settings -> home -> exit confirmation.
-# Back navigation can require an additional event on API 35 while the
-# selected settings workspace and bottom navigation settle. Check after each
-# event and stop as soon as the real exit dialog is visible; do not assume a
-# fixed number of nested screens.
-exit_confirmation_xml=""
-for back_step in 1 2 3 4; do
+for back_step in 1 2 3; do
   adb_cmd shell input keyevent 4
   sleep 1
-  exit_confirmation_xml="$(dump_ui_hierarchy /sdcard/guardian-exit-confirmation.xml)"
-  if grep -Fq 'Guardian 종료' <<<"$exit_confirmation_xml" &&
-     grep -Fq '앱을 종료하시겠습니까?' <<<"$exit_confirmation_xml" &&
-     grep -Fq '취소' <<<"$exit_confirmation_xml"; then
-    echo "Exit confirmation appeared after $back_step back event(s)."
-    break
-  fi
 done
+exit_confirmation_xml="$(dump_ui_hierarchy /sdcard/guardian-exit-confirmation.xml)"
 if ! grep -Fq 'Guardian 종료' <<<"$exit_confirmation_xml" ||
    ! grep -Fq '앱을 종료하시겠습니까?' <<<"$exit_confirmation_xml" ||
    ! grep -Fq '취소' <<<"$exit_confirmation_xml"; then
