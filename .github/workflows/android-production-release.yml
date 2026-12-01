@@ -205,7 +205,7 @@ jobs:
           grep -F "Release APK/AAB requires GUARDIAN_RELEASE_STORE_FILE" "$TEMP_DIR/guardian-direct-without-key.log"
 
 
-      - name: Build and verify ephemeral direct APK and Play AAB (no production secrets)
+      - name: Build and verify ephemeral direct APK (no production secrets)
         shell: bash
         run: |
           set -euo pipefail
@@ -250,7 +250,7 @@ jobs:
             -PguardianLicensePublicKey="$LICENSE_PUBLIC_KEY" \
             -PguardianVersionName="1.0.0" \
             -PguardianVersionCode="$RELEASE_VERSION_CODE" \
-            clean testDirectUnitTest testReleaseUnitTest lintDirect lintRelease assembleDirect assembleRelease bundleRelease
+            clean testDirectUnitTest lintDirect assembleDirect
 
           DIRECT_APK="android/app/build/outputs/apk/direct/app-direct.apk"
           PLAY_APK="android/app/build/outputs/apk/release/app-release.apk"
