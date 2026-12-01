@@ -119,6 +119,7 @@ class GuardianVpnService : VpnService() {
         lastStartId = startId
         when (intent?.action) {
             AppForegroundPauseSettings.ACTION_SETTINGS_CHANGED -> {
+                syncPremiumProfileAutomationCallback()
                 handleCompatibilitySettingsChanged(startId)
             }
             ACTION_STOP -> {
@@ -150,8 +151,11 @@ class GuardianVpnService : VpnService() {
                 syncPremiumProfileAutomationCallback()
                 thread(name = "guardian-vpn-rule-reload") { reloadUserRules() }
             }
-            ACTION_RECONFIGURE_EXCLUDED_APPS -> thread(name = "guardian-vpn-exclusion-reconfigure") {
-                reconfigureExcludedApplications(startId)
+            ACTION_RECONFIGURE_EXCLUDED_APPS -> {
+                if (running.get()) syncPremiumProfileAutomationCallback()
+                thread(name = "guardian-vpn-exclusion-reconfigure") {
+                    reconfigureExcludedApplications(startId)
+                }
             }
             ACTION_TEST_UPSTREAM -> thread(name = "guardian-upstream-test") {
                 runUpstreamConnectivityTest(startId)
@@ -167,6 +171,7 @@ class GuardianVpnService : VpnService() {
                     restoreRequested = restoreRequested
                 )
                 if (shouldRestore) {
+                    syncPremiumProfileAutomationCallback()
                     ensureForegroundServiceNotification()
                     val foregroundTarget = startForegroundAppMonitor()
                     if (foregroundTarget != null) {
@@ -178,6 +183,7 @@ class GuardianVpnService : VpnService() {
                         thread(name = "guardian-vpn-restore") { startProtection(generation, startId) }
                     }
                 } else {
+                    stopPremiumProfileAutomationCallback()
                     stopSelf(startId)
                 }
             }
