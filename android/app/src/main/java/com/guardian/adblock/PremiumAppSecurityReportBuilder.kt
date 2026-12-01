@@ -11,9 +11,10 @@ internal object PremiumAppSecurityReportBuilder {
             appendLine("검토 신호가 있는 앱: ${summary.findings.size}개")
             val high = summary.findings.count { it.level == PremiumAppRiskLevel.HIGH_SIGNAL }
             appendLine("복합 위험 신호: ${high}개 · 일반 검토 신호: ${summary.findings.size - high}개")
+            appendLine("APK DEX 정적 코드 검사 한도: 최대 8개 앱 · 전체 48 MiB")
             appendLine(
                 "APK DEX 정적 코드 검사: ${summary.codeAnalyzedApps}개 분석 · " +
-                    "${summary.codeAnalysisSkippedApps}개 확인 불가 · ${summary.codeAnalysisTruncatedApps}개 용량 제한"
+                    "${summary.codeAnalysisSkippedApps}개 미분석/확인 불가 · ${summary.codeAnalysisTruncatedApps}개 용량 제한"
             )
             appendLine()
             if (summary.findings.isEmpty()) {
