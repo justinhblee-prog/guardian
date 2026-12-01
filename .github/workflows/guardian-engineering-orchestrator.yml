@@ -44,17 +44,19 @@ jobs:
           if [ "${#manifests[@]}" -eq 0 ]; then
             echo "All known server package suites are owned by dedicated License API and filter-distribution workflows; skipping duplicate package tests."
           fi
-          for manifest in "${manifests[@]}"; do
-            dir="$(dirname "$manifest")"
-            echo "::group::Test $dir"
-            node -e "const p=require('./$manifest'); if (!p.scripts || !p.scripts.test) process.exit(2)"
-            if [ -f "$dir/package-lock.json" ]; then
-              (cd "$dir" && npm ci --ignore-scripts --no-audit --no-fund && npm test)
-            else
-              (cd "$dir" && npm install --ignore-scripts --no-audit --no-fund && npm test)
-            fi
-            echo "::endgroup::"
-          done
+          if (( ${#manifests[@]} )); then
+            for manifest in "${manifests[@]}"; do
+              dir="$(dirname "$manifest")"
+              echo "::group::Test $dir"
+              node -e "const p=require('./$manifest'); if (!p.scripts || !p.scripts.test) process.exit(2)"
+              if [ -f "$dir/package-lock.json" ]; then
+                (cd "$dir" && npm ci --ignore-scripts --no-audit --no-fund && npm test)
+              else
+                (cd "$dir" && npm install --ignore-scripts --no-audit --no-fund && npm test)
+              fi
+              echo "::endgroup::"
+            done
+          fi
       - name: Validate each discovered Compose configuration
         shell: bash
         run: |
