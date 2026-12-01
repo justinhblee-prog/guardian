@@ -48,7 +48,7 @@ on:
 concurrency:
   # PR and push runs for the same feature branch share a group so PR validation
   # supersedes a stale branch-push run rather than racing a private publisher.
-  group: ${{ github.ref == 'refs/heads/main' && 'guardian-android-v2-dev-release' || format('guardian-android-v2-{0}', github.event.pull_request.head.ref && format('refs/heads/{0}', github.event.pull_request.head.ref) || github.ref) }}
+  group: ${{ github.ref == 'refs/heads/main' && 'guardian-android-v2-dev-release' || format('guardian-android-v2-{0}-{1}', github.event.pull_request.head.ref && format('refs/heads/{0}', github.event.pull_request.head.ref) || github.ref, github.sha) }}
   # A new commit on this PR supersedes a stuck/stale validation run.
   cancel-in-progress: true
 
