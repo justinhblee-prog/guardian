@@ -1718,7 +1718,7 @@ visible={node.attrib.get("text","") for node in root.iter("node")
          if node.attrib.get("visible-to-user","true")=="true"}
 if all(item in visible for item in (
     "최근 7일 DNS 추이",
-    "개발 미리보기 · 실제 PRO 권한은 부여되지 않습니다."
+    "개발 미리보기 · 프리미엄 전체 화면 열림"
 )):
     raise SystemExit(0)
 raise SystemExit(1)' <<<"$premium_candidate_xml"; then
