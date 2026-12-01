@@ -73,7 +73,14 @@ internal object GuardianStableUpdateManager {
                 ?: throw IllegalStateException("정식 Release 이동 주소가 없습니다.")
             val resolvedLocation = URL(URL(LATEST_RELEASE_URL), location).toExternalForm()
             return GuardianStableUpdatePolicy.stableTagFromReleaseLocation(resolvedLocation)
-                ?: throw IllegalStateException("정식 Release 이동 주소가 Guardian 안정 버전 태그가 아닙니다.")
+                ?: if (GuardianStableUpdatePolicy.isGuardianReleaseTagLocation(resolvedLocation)) {
+                    // GitHub's /releases/latest can redirect to the newest available
+                    // tag even when that tag is a prerelease/dev build. That is a
+                    // valid absence of a Stable release, not an updater failure.
+                    throw GuardianNoStableReleaseAvailableException()
+                } else {
+                    throw IllegalStateException("정식 Release 이동 주소가 Guardian 공식 태그 주소가 아닙니다.")
+                }
         } finally {
             connection.disconnect()
         }
