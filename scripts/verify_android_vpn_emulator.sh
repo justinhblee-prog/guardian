@@ -2086,6 +2086,7 @@ if ! grep -Fq '버전 코드' <<<"$about_version_xml" ||
   exit 1
 fi
 ensure_text_visible "제작자 및 개발사"
+ensure_text_visible "(주)유진컨설팅"
 adb_cmd shell uiautomator dump /sdcard/guardian-about-company.xml >/dev/null 2>&1
 about_company_xml="$(adb_cmd exec-out cat /sdcard/guardian-about-company.xml | tr -d '\r')"
 if ! grep -Fq '제작자 및 개발사' <<<"$about_company_xml" ||
@@ -3167,6 +3168,7 @@ if ! grep -Fq '버전 코드' <<<"$about_version_xml" ||
   exit 1
 fi
 ensure_text_visible "제작자 및 개발사"
+ensure_text_visible "(주)유진컨설팅"
 adb_cmd shell uiautomator dump /sdcard/guardian-about-company.xml >/dev/null 2>&1
 about_company_xml="$(adb_cmd exec-out cat /sdcard/guardian-about-company.xml | tr -d '\r')"
 if ! grep -Fq '제작자 및 개발사' <<<"$about_company_xml" ||
