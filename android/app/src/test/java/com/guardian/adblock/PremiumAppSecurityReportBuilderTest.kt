@@ -25,8 +25,8 @@ class PremiumAppSecurityReportBuilderTest {
             ),
             inventoryAvailable = true,
             inventoryMessage = null,
-            codeAnalyzedApps = 10,
-            codeAnalysisSkippedApps = 2,
+            codeAnalyzedApps = 8,
+            codeAnalysisSkippedApps = 4,
             codeAnalysisTruncatedApps = 1
         )
 
@@ -36,7 +36,7 @@ class PremiumAppSecurityReportBuilderTest {
         assertTrue(report.contains("검토 신호가 있는 앱: 2개"))
         assertTrue(report.contains("복합 위험 신호: 1개 · 일반 검토 신호: 1개"))
         assertTrue(report.contains("APK DEX 정적 코드 검사 한도: 최대 8개 앱 · 전체 48 MiB"))
-        assertTrue(report.contains("APK DEX 정적 코드 검사: 10개 분석 · 2개 미분석/확인 불가 · 1개 용량 제한"))
+        assertTrue(report.contains("APK DEX 정적 코드 검사: 8개 분석 · 4개 미분석/확인 불가 · 1개 용량 제한"))
         assertTrue(report.contains("[검토 필요] Example Review"))
         assertTrue(report.contains("[높은 주의 신호] Example High"))
         assertTrue(report.contains("com.example.high"))
