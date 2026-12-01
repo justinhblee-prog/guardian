@@ -1818,8 +1818,8 @@ fi
 echo "Verifying the local installed-app permission/signature review and its privacy limits."
 open_license_premium_menu
 reset_premium_page_to_top
-ensure_exact_text_visible "설치 앱 권한·서명 점검"
-tap_content_description "설치 앱 권한 서명 점검 열기"
+ensure_exact_text_visible "설치 앱 권한·서명·코드 점검"
+tap_content_description "설치 앱 권한 서명 코드 점검 열기"
 app_scan_xml=""
 app_scan_ready=0
 for attempt in $(seq 1 30); do
