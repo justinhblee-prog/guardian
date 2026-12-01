@@ -126,12 +126,13 @@ internal object AdminChannelAuthClient {
         require(email.isNotBlank() && email.length <= 254 && android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
             "관리자 이메일 주소를 확인하세요."
         }
-        val (_, authBase) = authBaseUrl(context)
+        val (apiBase, authBase) = authBaseUrl(context)
         requestJson(
             URL(authBase + "/sign-in/magic-link"),
             "POST",
             JSONObject().put("email", email.trim()),
-            null
+            null,
+            apiBase
         )
     }
 
@@ -139,7 +140,7 @@ internal object AdminChannelAuthClient {
         require(email.isNotBlank() && android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
             "관리자 이메일 주소를 확인하세요."
         }
-        val (_, authBase) = authBaseUrl(context)
+        val (apiBase, authBase) = authBaseUrl(context)
         val supplied = magicLinkOrToken.trim()
         val token = if (supplied.startsWith("https://", ignoreCase = true)) {
             val link = android.net.Uri.parse(supplied)
@@ -155,13 +156,14 @@ internal object AdminChannelAuthClient {
         }
         val encodedToken = java.net.URLEncoder.encode(token, Charsets.UTF_8.name())
         val cookie = verifyMagicLinkAndCaptureSession(
-            URL(authBase + "/magic-link/verify?token=" + encodedToken)
+            URL(authBase + "/magic-link/verify?token=" + encodedToken),
+            apiBase
         )
         require(cookie.isNotBlank()) {
             "인증 링크가 만료되었거나 이미 사용되었습니다. 새 링크를 요청하세요."
         }
         val (jwtResponse, refreshedCookie) = requestJsonWithCookies(
-            URL(authBase + "/token"), "GET", null, cookie
+            URL(authBase + "/token"), "GET", null, cookie, apiBase
         )
         val jwt = jwtResponse.optString("token")
         require(jwt.length in 32..16_384) { "인증 서버에서 유효한 관리자 세션 토큰을 받지 못했습니다." }
@@ -176,7 +178,7 @@ internal object AdminChannelAuthClient {
         require(discovery.optBoolean("enabled", false)) { "계정 기반 관리자 인증 설정을 확인할 수 없습니다." }
         val authBase = discovery.optString("authBaseUrl").trimEnd('/')
         val (tokenResponse, refreshedCookie) = requestJsonWithCookies(
-            URL(authBase + "/token"), "GET", null, cookie
+            URL(authBase + "/token"), "GET", null, cookie, base
         )
         val refreshed = tokenResponse.optString("token")
         require(refreshed.length in 32..16_384) { "관리자 세션이 만료되었습니다. 다시 로그인하세요." }
@@ -214,7 +216,7 @@ internal object AdminChannelAuthClient {
         }
     }
 
-    private fun verifyMagicLinkAndCaptureSession(url: URL): String {
+    private fun verifyMagicLinkAndCaptureSession(url: URL, trustedOrigin: String): String {
         require(url.protocol == "https") { "관리자 인증은 HTTPS 연결만 허용합니다." }
         val connection = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
@@ -224,7 +226,7 @@ internal object AdminChannelAuthClient {
             setRequestProperty("Accept", "application/json, text/html")
             setRequestProperty("Cache-Control", "no-store")
             setRequestProperty("User-Agent", "Guardian-AdBlock-Android")
-            setRequestProperty("Origin", "${url.protocol}://${url.authority}")
+            setRequestProperty("Origin", trustedOrigin)
         }
         try {
             val status = connection.responseCode
@@ -253,14 +255,20 @@ internal object AdminChannelAuthClient {
         }
     }
 
-    private fun requestJson(url: URL, method: String, body: JSONObject?, cookie: String?): JSONObject =
-        requestJsonWithCookies(url, method, body, cookie).first
+    private fun requestJson(
+        url: URL,
+        method: String,
+        body: JSONObject?,
+        cookie: String?,
+        trustedOrigin: String? = null
+    ): JSONObject = requestJsonWithCookies(url, method, body, cookie, trustedOrigin).first
 
     private fun requestJsonWithCookies(
         url: URL,
         method: String,
         body: JSONObject?,
-        cookie: String?
+        cookie: String?,
+        trustedOrigin: String? = null
     ): Pair<JSONObject, String> {
         require(url.protocol == "https") { "관리자 인증은 HTTPS 연결만 허용합니다." }
         val connection = (url.openConnection() as HttpURLConnection).apply {
@@ -271,7 +279,7 @@ internal object AdminChannelAuthClient {
             setRequestProperty("Accept", "application/json")
             setRequestProperty("Cache-Control", "no-store")
             setRequestProperty("User-Agent", "Guardian-AdBlock-Android")
-            setRequestProperty("Origin", "${url.protocol}://${url.authority}")
+            setRequestProperty("Origin", trustedOrigin ?: "${url.protocol}://${url.authority}")
             if (!cookie.isNullOrBlank()) setRequestProperty("Cookie", cookie)
             if (body != null) {
                 doOutput = true
