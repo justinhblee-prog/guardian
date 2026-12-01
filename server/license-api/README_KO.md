@@ -5,7 +5,7 @@ Node.js 22 + PostgreSQL 기반의 라이선스 발급/기기 활성화 API와 �
 ## 포함 기능
 - 관리자 인증이 필요한 Pro 라이선스 발급, 최근 200건 조회, 고객명·이메일 기반 고객 디렉터리(최대 200명), 최근 100건 감사 기록 조회, 정지/활성 기기 해제
 - 라이선스 키는 화면에 발급 순간 한 번만 노출합니다. DB에는 임의 salt 기반 scrypt 해시와 서버 HMAC 조회 인덱스만 저장합니다.
-- Android 앱 설정에도 관리자 인증 및 Pro 라이선스 발급 화면을 제공합니다. 관리자 토큰은 앱 상수에 포함하지 않으며 Android Keystore AES-GCM으로 해당 기기에 암호화 저장합니다.
+- Android 앱에는 Neon Auth Magic Link 관리자 로그인 및 Pro 라이선스 발급 화면이 있습니다. 이메일로 받은 Magic Link 전체 URL을 앱에 붙여넣으면 서버가 세션을 검증하며, 세션 쿠키와 JWT는 Android Keystore AES-GCM으로 암호화 저장·갱신합니다. 사용자가 관리자 API 토큰을 생성하거나 전달받을 필요가 없습니다.
 - 관리자 상품은 7/30/90/365일, 직접 입력(1~36,500일), Lifetime(0일)을 지원합니다. Lifetime은 DB `expires_at=NULL`이며 임의의 100년 기간제로 처리하지 않습니다.
 - 기기별 활성화 수 제한, 동일 기기 재활성화, 만료/정지 라이선스 거부
 - 앱 검증기와 호환되는 정확한 UTF-8 key=value payload 및 RSA-SHA256 PKCS#1 v1.5 서명 토큰
@@ -15,11 +15,11 @@ Node.js 22 + PostgreSQL 기반의 라이선스 발급/기기 활성화 API와 �
 - PostgreSQL 연결 5초, idle 연결 30초, statement 10초, query 12초, idle-in-transaction 15초 timeout
 - API JSON 본문은 최상위 객체만 허용하며, `null`·배열·문자열·숫자 등 잘못된 본문 형태는 HTTP 400으로 거부
 - 라이선스 발급/활성화/갱신/상태 및 관리자 기기 관리 API에 PostgreSQL 공유 요청 제한과 `429 Retry-After` 응답. 동일 DB를 사용하는 다중 API 인스턴스에서도 요청 카운터를 공유
-- 반응형 라이선스 관리자 대시보드: `/admin`. 전체/사용 가능/만료/정지 요약, 라이선스 검색·상태 필터·정렬, 발급·정지, 기기별 조회·해제, 최근 감사 기록을 제공합니다. 관리자 토큰은 페이지 메모리에서만 유지하고 브라우저 저장소에 저장하지 않습니다.
+- 반응형 라이선스 관리자 대시보드: `/admin`. 전체/사용 가능/만료/정지 요약, 라이선스 검색·상태 필터·정렬, 발급·정지, 기기별 조회·해제, 최근 감사 기록을 제공합니다. 웹 관리자 화면은 현재 legacy Bearer 토큰 로그인을 유지하며 토큰은 페이지 메모리에서만 유지하고 브라우저 저장소에 저장하지 않습니다. Android 앱 로그인은 Neon Auth Magic Link를 사용합니다.
 
 ## 환경 변수
 - `DATABASE_URL`: PostgreSQL 접속 URL
-- `GUARDIAN_ADMIN_TOKEN`: 최소 32자 이상의 무작위 관리자 bearer token
+- `GUARDIAN_ADMIN_TOKEN`: 기존 웹 관리자/마이그레이션 호환용 legacy Bearer token. Android 앱의 신규 계정 로그인은 Neon Auth Magic Link를 사용하며, 서버는 Neon Auth JWT/JWKS 설정이 있으면 계정별 관리자 권한을 검증합니다.
 - `GUARDIAN_LICENSE_LOOKUP_SECRET`: 최소 32자 이상의 별도 무작위 HMAC 비밀값
 - `GUARDIAN_LICENSE_PRIVATE_KEY`: RSA 2048비트 이상 개인키 PEM. Secret Manager에서 주입하고 Git/앱에 넣지 않습니다. 환경 변수의 줄바꿈은 `\n` 형태를 지원합니다.
 - `PORT`: 기본 8787
@@ -27,14 +27,14 @@ Node.js 22 + PostgreSQL 기반의 라이선스 발급/기기 활성화 API와 �
 
 ## 관리자 토큰 분실·비상 복구
 
-관리자 토큰은 고객 라이선스 키와 별개인 서버 전용 Bearer 비밀값입니다. 앱이나 브라우저 저장소에 넣지 말고, 비밀번호 관리자에 보관합니다.
+Legacy 관리자 토큰은 고객 라이선스 키와 별개인 서버 전용 Bearer 비밀값입니다. 신규 Android 로그인에는 사용하지 않습니다. Android 관리자는 Neon Auth Magic Link로 로그인하고, 웹 관리자 화면은 아직 legacy 토큰 방식을 유지합니다.
 
 ### 분실했을 때
 
 1. 새 48바이트 이상 무작위 토큰을 안전한 비밀번호 관리자에서 생성합니다. 기존 토큰 원문은 조회하거나 복구하려 하지 않습니다.
 2. GitHub 저장소의 Settings → Secrets and variables → Actions에서 `GUARDIAN_ADMIN_TOKEN` Secret을 새 값으로 교체합니다. 토큰을 소스, 채팅, workflow 로그 또는 일반 Variable에 넣지 않습니다.
 3. PR이 main에 병합되고 배포가 승인된 뒤, main에서 수동 전용 `.github/workflows/guardian-neon-production-deploy.yml`을 실행합니다. 이 workflow는 Secret을 검증하고 운영 DB migration 및 Function 배포·`/ready` 검증을 수행합니다. PR Draft 상태에서는 실행하지 않습니다.
-4. workflow 성공 후 Android 관리자 화면 또는 HTTPS `/admin`에서 새 토큰으로 인증합니다. 이전 토큰은 더 이상 인증되지 않습니다.
+4. workflow 성공 후 웹 관리자 `/admin`의 legacy 토큰 인증을 새 값으로 확인합니다. Android 앱은 Neon Auth Magic Link를 사용하므로 이 토큰 교체가 필요하지 않습니다.
 5. 새 토큰은 비밀번호 관리자에만 보관하고 임시 파일·터미널 기록·클립보드 공유본은 정리합니다. Neon Console에서만 값을 바꾸면 다음 보호 배포가 GitHub Secret 값으로 덮어쓸 수 있으므로 GitHub Secret을 기준으로 관리합니다.
 
 ### 복구 시 영향
@@ -156,7 +156,7 @@ PowerShell 7.2에서 저장소의 `server/license-api/windows` 폴더에서 다�
 - `GET /v1/admin/customers?q=<검색어>`: 관리자 인증 후 고객명/이메일 검색, 고객별 전체 라이선스 수·사용 가능 라이선스 수·최근 발급일 조회(최대 200명)
 - 기존 고객 정보가 없는 과거 라이선스는 자동으로 고객을 추정하지 않습니다. 마이그레이션 004 이후 신규 발급부터 고객 연결이 저장됩니다.
 - `GET /health`: 프로세스 생존 상태
-- `GET /ready`: DB 연결, 관리자 토큰, HMAC 비밀값 및 RSA 2048비트 이상 서명키 준비 상태 확인. Docker health check에서 사용
+- `GET /ready`: DB 연결, legacy 관리자 토큰 또는 Neon Auth base URL/JWKS 설정, HMAC 비밀값 및 RSA 2048비트 이상 서명키 준비 상태 확인. Docker health check에서 사용
 
 활성화/갱신 성공 시 `payload`, `signature`, `expiresIn`을 반환합니다. 서버는 `Bearer` 인증 스킴을 엄격히 요구하며, `expiresIn`은 서명된 `expiresAt - issuedAt`과 일치합니다. Windows와 Android 클라이언트에는 같은 RSA 키쌍의 X.509 공개키를 배포하고 개인키는 API 서버에만 보관합니다. 신규 토큰의 제품 claim은 플랫폼 중립적인 `guardian`이며, Android 검증기는 기존 `guardian-android` 토큰도 호환합니다. 각 클라이언트는 서명, 상품, 권한, 만료 시각, 설치별 deviceBinding을 검증해야 합니다.
 
@@ -164,7 +164,7 @@ PowerShell 7.2에서 저장소의 `server/license-api/windows` 폴더에서 다�
 기존 DB에는 migration `002_shared_rate_limit_buckets.sql`부터 `006_private_update_channels.sql`까지와 `008_perpetual_licenses.sql`을 순서대로 적용합니다. 모두 반복 적용을 고려한 idempotent migration이며, 기존 라이선스 키·고객·활성화 기록을 삭제하지 않습니다. 004는 고객 연결 컬럼을, 005는 공통 `guardian-pro` 제품을 추가하고, 008은 `licenses.expires_at`의 NOT NULL 제약만 제거해 Lifetime의 `NULL` 만료일을 허용합니다. Google Play 결제 migration은 1.0 범위에서 제외합니다. 적용 전 백업을 만들고, 적용 후 `is_nullable=YES`, `/ready` 및 관리자 고객/라이선스 목록을 확인합니다.
 
 ## 보안 및 출시 전 남은 작업
-- API 인스턴스 간 rate limiting은 PostgreSQL 공유 카운터로 구현했지만, 프록시/WAF의 신뢰 IP 기반 방어와 DDoS 완화는 별도 구성해야 합니다. 관리자 토큰은 Bearer 방식이며 브라우저 메모리에만 보관합니다. 공개 운영 전 MFA 또는 SSO, 관리자별 RBAC, 토큰 교체·폐기 절차, 접근 감사, 비밀값 저장소, WAF 및 침투 테스트를 추가해야 합니다. 현재 관리자 인증은 서버의 고정 Bearer 비밀값 대조 방식이며 사용자별 로그인/세션 발급이 아닙니다. 관리자 계정 로그인, 관리자별 RBAC, MFA/복구 절차는 별도 구현 및 운영 검증이 필요합니다.
+- API 인스턴스 간 rate limiting은 PostgreSQL 공유 카운터로 구현했지만, 프록시/WAF의 신뢰 IP 기반 방어와 DDoS 완화는 별도 구성해야 합니다. 관리자 토큰은 Bearer 방식이며 브라우저 메모리에만 보관합니다. 공개 운영 전 MFA 또는 SSO, 관리자별 RBAC, 토큰 교체·폐기 절차, 접근 감사, 비밀값 저장소, WAF 및 침투 테스트를 추가해야 합니다. Android 관리자 인증은 Neon Auth Magic Link 세션과 DB의 활성 admin role·emailVerified 상태를 확인합니다. 웹 `/admin`은 아직 legacy Bearer 토큰 UI를 사용합니다. 관리자별 RBAC 외 추가 MFA/복구 정책은 별도 강화 항목이며, 운영 Magic Link 수신·앱 내 검증과 실제 라이선스 발급 왕복 검증은 1.0 출시 전 확인해야 합니다.
 - status/refresh는 deviceBinding만으로 해당 기기의 활성 라이선스를 조회합니다. 설치 UUID 재설치 시 새 기기 취급되며 관리자 초기화 정책을 따라야 합니다.
 - 기기 비활성화/라이선스 정지는 서버의 활성화 슬롯과 이후 refresh를 즉시 차단하지만, 이미 발급된 오프라인 서명 토큰을 원격에서 소급 폐기할 수는 없습니다. 기존 토큰은 서명된 expiresAt까지(최대 24시간) 검증될 수 있으므로 즉시 원격 차단이 필요한 제품 정책에는 더 짧은 토큰 TTL 또는 온라인 재검증이 필요합니다.
 - DB 스키마는 신규 설치용 초기 스키마입니다. 기존 DB에 적용할 경우 별도 migration 검토가 필요합니다.
