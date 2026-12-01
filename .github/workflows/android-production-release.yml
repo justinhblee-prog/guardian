@@ -253,50 +253,26 @@ jobs:
             clean testDirectUnitTest lintDirect assembleDirect
 
           DIRECT_APK="android/app/build/outputs/apk/direct/app-direct.apk"
-          PLAY_APK="android/app/build/outputs/apk/release/app-release.apk"
-          PLAY_AAB="android/app/build/outputs/bundle/release/app-release.aab"
           test -s "$DIRECT_APK"
-          test -s "$PLAY_APK"
-          test -s "$PLAY_AAB"
 
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$DIRECT_APK" \
             | grep -F "android.permission.REQUEST_INSTALL_PACKAGES"
-          if "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$PLAY_APK" \
-              | grep -F "android.permission.REQUEST_INSTALL_PACKAGES"; then
-            echo "Google Play APK validation output unexpectedly contains REQUEST_INSTALL_PACKAGES."
-            exit 1
-          fi
-
           DIRECT_BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$DIRECT_APK")"
-          PLAY_BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$PLAY_APK")"
           echo "$DIRECT_BADGING" | grep -F "package: name='com.guardian.adblock' versionCode='$RELEASE_VERSION_CODE' versionName='1.0.0'"
-          echo "$PLAY_BADGING" | grep -F "package: name='com.guardian.adblock' versionCode='$RELEASE_VERSION_CODE' versionName='1.0.0'"
 
-          for APK in "$DIRECT_APK" "$PLAY_APK"; do
-            unzip -Z1 "$APK" | grep -Fx 'assets/filter_rules.txt'
-            unzip -p "$APK" assets/filter_rules.txt | cmp - shared/filter_rules.txt
-          done
-          unzip -Z1 "$PLAY_AAB" | grep -Fx 'base/assets/filter_rules.txt'
-          unzip -p "$PLAY_AAB" base/assets/filter_rules.txt | cmp - shared/filter_rules.txt
+          unzip -Z1 "$DIRECT_APK" | grep -Fx 'assets/filter_rules.txt'
+          unzip -p "$DIRECT_APK" assets/filter_rules.txt | cmp - shared/filter_rules.txt
 
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$DIRECT_APK" \
             | tee "$TEMP_DIR/direct-signature.txt"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$PLAY_APK" \
-            | tee "$TEMP_DIR/play-apk-signature.txt"
-          jarsigner -verify -verbose -certs "$PLAY_AAB" > "$TEMP_DIR/play-aab-signature.txt"
           EXPECTED_CERT="$(keytool -list -v -keystore "$TEMP_DIR/guardian-validation.jks" \
             -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" | awk '/SHA256:/{print $2; exit}' | tr -d ':' | tr '[:lower:]' '[:upper:]')"
           DIRECT_CERT="$(sed -n 's/.*certificate SHA-256 digest: //p' "$TEMP_DIR/direct-signature.txt" | head -n 1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
-          PLAY_CERT="$(sed -n 's/.*certificate SHA-256 digest: //p' "$TEMP_DIR/play-apk-signature.txt" | head -n 1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
-          AAB_CERT="$(keytool -printcert -jarfile "$PLAY_AAB" | awk '/SHA256:/{print $2; exit}' | tr -d ':' | tr '[:lower:]' '[:upper:]')"
           test -n "$EXPECTED_CERT"
+          test -n "$DIRECT_CERT"
           test "$DIRECT_CERT" = "$EXPECTED_CERT"
-          test "$PLAY_CERT" = "$EXPECTED_CERT"
-          test "$AAB_CERT" = "$EXPECTED_CERT"
-          echo "Direct APK contains installer permission; Play APK/AAB omit it and use store-managed updates."
-          echo "Both APKs and the Play AAB contain canonical DNS rules and match the temporary signing certificate."
-          echo "No production keystore, public key, URL, or release artifact was used or uploaded."
-
+          echo "Direct-install APK includes the in-app updater permission, canonical DNS rules and temporary CI signer."
+          echo "Google Play APK/AAB build and validation are intentionally excluded from Guardian direct distribution."
       - name: Verify production source archive and checksum without secrets
         shell: bash
         run: |
