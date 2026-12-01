@@ -2,6 +2,11 @@ name: Guardian Neon Production License API Deploy
 
 "on":
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'server/license-api/**'
+      - '.github/workflows/guardian-neon-production-deploy.yml'
 
 permissions:
   contents: read
@@ -13,7 +18,7 @@ concurrency:
 jobs:
   deploy:
     name: Test, package and deploy Neon Function
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && contains(github.event.head_commit.message, '[guardian-neon-deploy]')))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
