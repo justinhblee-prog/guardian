@@ -2009,16 +2009,22 @@ settings_tab_xml="$(adb_cmd shell cat /sdcard/guardian-settings-tab.xml | tr -d 
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 nodes=list(root.iter("node"))
-texts={node.attrib.get("text","") for node in nodes}
 selected_settings=any(node.attrib.get("content-desc")=="설정"
                       and node.attrib.get("selected")=="true"
                       for node in nodes)
-required_settings = {"설정", "일반", "필터링", "소스 삭제", "라이선스 및 프리미엄", "고객 지원", "정보"}
-missing_settings = required_settings - texts
+required_settings = {"일반", "필터링", "소스 삭제", "라이선스 및 프리미엄", "관리자", "고객 지원", "정보"}
+missing_settings = sorted(label for label in required_settings if not any(
+    node.attrib.get("class")=="android.widget.LinearLayout"
+    and node.attrib.get("content-desc")==label+" 설정"
+    and node.attrib.get("clickable")=="true"
+    and node.attrib.get("enabled")=="true"
+    for node in nodes))
 if missing_settings or not selected_settings:
-    raise SystemExit("Guardian Settings landing page is missing agreed categories: " + repr(sorted(missing_settings)))' <<<"$settings_tab_xml"
-# Settings is now a persistent compact left rail with a right-side content
-# workspace. All five categories remain visible without scrolling.
+    raise SystemExit("Guardian Settings rail is missing reachable categories: " + repr(missing_settings))' <<<"$settings_tab_xml"
+# Settings is a persistent left navigation rail with a right-side detail pane.
+# The rail is independently scrollable on phone-sized viewports; assert that
+# every category exists as an enabled navigation target, then scroll each
+# requested entry into view before interacting with it.
 ensure_text_visible() {
   local wanted="$1" attempt size width height center_x start_y end_y xml
   size="$(adb_cmd shell wm size | awk -F': ' '/Physical size/ {print $2; exit}')"
