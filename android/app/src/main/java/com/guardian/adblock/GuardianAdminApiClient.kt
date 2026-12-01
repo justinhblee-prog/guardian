@@ -20,7 +20,7 @@ internal object GuardianAdminApiClient {
     private const val MAX_RESPONSE_BYTES = 64 * 1024
 
     fun authenticate(context: Context, token: String): JSONArray {
-        require(token.length >= 32 && token.length <= 512) { "관리자 인증 정보를 확인하세요." }
+        require(token.length >= 32 && token.length <= 16_384) { "관리자 인증 정보를 확인하세요." }
         return request(context, token, "GET", "/v1/admin/licenses", null)
             .optJSONArray("licenses") ?: JSONArray()
     }
