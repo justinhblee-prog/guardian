@@ -1808,7 +1808,7 @@ sleep 1
 # The full-rule editor sits near the bottom of the filter settings pane.
 # Bring its entry row into the viewport before deciding whether it is exposed;
 # otherwise the initial hierarchy dump can falsely select the legacy fallback.
-scroll_to_text "전체 필터 규칙"
+ensure_text_visible "전체 필터 규칙"
 sleep 1
 rules_screen_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-screen.xml)"
 editor_modal=0
