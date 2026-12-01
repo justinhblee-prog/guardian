@@ -26,8 +26,9 @@
 | B — 필터 엔진 | 기본/선택 필터·사용자 규칙·앱 제외·캐시·오류 복구 | parser/composer/cache 회귀 테스트, 서명 manifest 및 해시 검증, 업데이트 성공/실패/rollback |
 | C — 모바일 UI | 홈·보호·활동·설정·Premium·업데이트·앱 제외 | 메뉴 라우팅, 접근성 식별자, 화면 상태, 작은 화면/태블릿 에뮬레이터 검증 |
 | D — 앱 업데이트 | 업데이트 확인·다운로드·서명·설치·업그레이드 복구 | 실제 APK package/version/signature/SHA-256, manifest 일치, 구버전에서 인플레이스 업그레이드 E2E |
-| E — Premium/라이선스 | 구독 상태·서버 검증·기기 수·기간·만료·취소·갱신 | 서버 단위/HTTP/DB 테스트, 앱 entitlement 동기화 테스트, Google Play 실제 구매는 별도 운영 자격 검증 |
-| F — 통합/출시 | 트랙 의존성·릴리스 구성·오류 로그·최종 APK | 모든 필수 트랙의 동일 통합 커밋 성공, 배포 가능한 APK와 소스/검증 자료, 실기기 승인 테스트 |
+| E — LICENSE/ADMIN | 관리자 인증, 공통 Keystore 세션, 기간형·영구 라이선스 발급/회수, 서명·갱신 | API/HTTP/PostgreSQL 테스트, live signer proof, 앱 activate/status/refresh/deactivate/revoke E2E |
+| F — PREMIUM | Google Play Billing, 구매 토큰 검증·RTDN, entitlement, 로컬 앱 권한/서명 점검, URL 위험 신호, 3종 프로필·네트워크 자동 전환, 익명 DNS 리포트 | unit/API/DB 테스트, emulator 프로필 전환, Play Console 테스트 구매·취소·복원·갱신 증거 |
+| G — 통합/출시 | 트랙 의존성·릴리스 구성·오류 로그·최종 APK | 모든 필수 트랙의 동일 통합 커밋 성공, 배포 가능한 APK와 소스/검증 자료, 실기기 승인 테스트 |
 
 각 트랙은 독립 브랜치에서 병행하되 동일 파일 또는 공유 인터페이스 충돌은 소유 트랙에서 먼저 정리한다. 기능 브랜치가 오래 열려 있으면 최신 main과 비교해 충돌을 조기에 해결한다.
 
@@ -58,6 +59,9 @@ stateDiagram-v2
 - **Integrate:** 충돌, 보안, API 계약, 기능 중복을 확인한 뒤 통합한다. 자동 병합은 하지 않는다.
 - **MainRegression:** 통합 main에서 전체 빌드·단위 테스트·Lint·서버 테스트·APK/E2E를 다시 수행한다.
 - **DeviceAcceptance:** Samsung 등 실제 Android 기기에서 VPN 승인, DNS 질의, 차단/허용, 업데이트 설치, 재부팅 복구를 확인한다.
+- **LICENSE/ADMIN:** 관리자 API 인증 성공과 실제 라이선스 발급·상태·갱신·회수는 서로 다른 게이트다. DB/API 테스트만으로 운영 서버 서명키·앱 활성화를 통과 처리하지 않는다.
+- **PREMIUM:** 앱 내부 기능의 코드/단위 테스트와 Google Play 실결제 검증을 구분한다. Play Console 상품·서비스 계정·RTDN 설정이 없는 상태는 외부 증거 대기다.
+- **Updater:** 공개 Dev manifest 게시, APK의 package/version/signer/SHA 일치, 앱 내 다운로드 및 Android 설치 완료를 각각 확인한다.
 - **Complete:** 아래 모든 완료 게이트가 증거로 충족된 경우에만 종료한다.
 
 ## 4. 모바일 완료 게이트 — 하나라도 미충족이면 미완료
