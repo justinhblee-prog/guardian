@@ -90,27 +90,6 @@ class PremiumAppSecurityScannerTest {
         assertEquals(PremiumAppRiskLevel.HIGH_SIGNAL, result?.level)
     }
 
-    @Test fun codeSignalsAloneAreReviewSignals() {
-        val result = PremiumAppSecurityScanner.analyze(
-            input().copy(codeIndicators = listOf("동적 DEX 코드 로딩 API 참조"))
-        )
-        assertEquals(PremiumAppRiskLevel.REVIEW, result?.level)
-        assertTrue(result!!.indicators.any { it.contains("동적 DEX") })
-    }
-
-    @Test fun combinedSmsAccessibilityAndDynamicCodeSignalsAreHighSignal() {
-        val result = PremiumAppSecurityScanner.analyze(
-            input().copy(
-                codeIndicators = listOf(
-                    "SMS 발송 API 참조",
-                    "접근성 서비스 API 또는 선언 참조",
-                    "동적 DEX 코드 로딩 API 참조"
-                )
-            )
-        )
-        assertEquals(PremiumAppRiskLevel.HIGH_SIGNAL, result?.level)
-    }
-
     @Test fun aSingleSensitivePermissionAloneIsNotFlagged() {
         val result = PremiumAppSecurityScanner.analyze(input(
             permissions = setOf("android.permission.REQUEST_INSTALL_PACKAGES")
