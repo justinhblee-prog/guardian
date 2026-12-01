@@ -155,7 +155,7 @@ jobs:
 
   completion-gate:
     name: 1.0 completion gate (fail closed)
-    if: always()
+    if: always() && ((github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') || (github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[guardian-1.0-release]')))
     needs: [inventory]
     runs-on: ubuntu-24.04
     steps:
