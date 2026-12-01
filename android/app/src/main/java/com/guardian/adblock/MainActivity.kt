@@ -1575,13 +1575,41 @@ class MainActivity : Activity() {
                         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
                         maxLines = 1
                     }
-                    val passwordInput = EditText(this@MainActivity).apply {
-                        hint = "관리자 비밀번호"
-                        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                    val otpInput = EditText(this@MainActivity).apply {
+                        hint = "이메일 인증번호"
+                        inputType = InputType.TYPE_CLASS_NUMBER
                         maxLines = 1
                     }
+                    val sendOtpButton = Button(this@MainActivity).apply {
+                        text = "인증번호 이메일로 받기"
+                        isAllCaps = false
+                        setOnClickListener {
+                            val email = emailInput.text?.toString()?.trim().orEmpty()
+                            if (email.isBlank()) {
+                                feedback.text = "관리자 이메일을 먼저 입력하세요."
+                            } else {
+                                isEnabled = false
+                                feedback.text = "인증번호 발송을 요청하고 있습니다."
+                                thread(name = "guardian-update-admin-otp") {
+                                    try {
+                                        AdminChannelAuthClient.sendAdminEmailOtp(this@MainActivity, email)
+                                        runOnUiThread {
+                                            feedback.text = "등록된 이메일로 인증번호를 요청했습니다. 메일을 확인하세요."
+                                            isEnabled = true
+                                        }
+                                    } catch (error: Exception) {
+                                        runOnUiThread {
+                                            feedback.text = "인증번호 발송 실패: " + SafeFailureSummary.describe(error)
+                                            isEnabled = true
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     authForm.addView(emailInput)
-                    authForm.addView(passwordInput)
+                    authForm.addView(sendOtpButton)
+                    authForm.addView(otpInput)
                     AlertDialog.Builder(this@MainActivity)
                         .setTitle("공통 관리자 계정 인증")
                         .setMessage(
@@ -1592,8 +1620,8 @@ class MainActivity : Activity() {
                         .setPositiveButton("로그인") { _, _ ->
                             val email = emailInput.text?.toString()?.trim().orEmpty()
                             val otp = otpInput.text?.toString()?.trim().orEmpty()
-                            if (email.isBlank() || password.isBlank()) {
-                                feedback.text = "관리자 이메일과 비밀번호를 입력하세요."
+                            if (email.isBlank() || otp.isBlank()) {
+                                feedback.text = "관리자 이메일과 이메일 인증번호를 입력하세요."
                             } else {
                                 isEnabled = false
                                 feedback.text = "Neon Auth 계정 및 관리자 권한 확인 중…"
