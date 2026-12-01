@@ -2357,6 +2357,13 @@ class MainActivity : Activity() {
                 contentDescription = "관리자 이메일 인증번호"
             }
             addView(otpInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+            val authFeedback = text(
+                if (GuardianAdminSessionStore.read(this@MainActivity) == null)
+                    "Neon Auth 이메일 인증번호로 관리자 로그인하세요."
+                else "암호화된 관리자 세션이 저장되어 있습니다. 인증이 만료되면 이메일 인증을 다시 받으세요.",
+                10f, muted, false
+            ).withTop(8) as TextView
+            addView(authFeedback)
             val sendOtpButton = Button(this@MainActivity).apply {
                 text = "인증번호 이메일로 받기"
                 isAllCaps = false
@@ -2387,13 +2394,6 @@ class MainActivity : Activity() {
                 }
             }
             addView(sendOtpButton, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
-            val authFeedback = text(
-                if (GuardianAdminSessionStore.read(this@MainActivity) == null)
-                    "Neon Auth 이메일 인증번호로 관리자 로그인하세요."
-                else "암호화된 관리자 세션이 저장되어 있습니다. 인증이 만료되면 이메일 인증을 다시 받으세요.",
-                10f, muted, false
-            ).withTop(8) as TextView
-            addView(authFeedback)
             val authButton = Button(this@MainActivity).apply {
                 text = "인증번호로 관리자 로그인"
                 isAllCaps = false
@@ -2401,16 +2401,16 @@ class MainActivity : Activity() {
                 background = shape(accent, 12)
                 setOnClickListener {
                     val email = emailInput.text?.toString()?.trim().orEmpty()
-                    val password = passwordInput.text?.toString().orEmpty()
+                    val otp = otpInput.text?.toString()?.trim().orEmpty()
                     if (email.isBlank() || otp.isBlank()) {
                         authFeedback.text = "관리자 이메일과 이메일 인증번호를 입력하세요."
                         return@setOnClickListener
                     }
                     isEnabled = false
-                    authFeedback.text = "계정 로그인과 서버 관리자 권한을 확인하고 있습니다."
+                    authFeedback.text = "이메일 인증과 서버 관리자 권한을 확인하고 있습니다."
                     Thread({
                         try {
-                            AdminChannelAuthClient.signInWithNeonAuth(this@MainActivity, email, password)
+                            AdminChannelAuthClient.signInWithAdminEmailOtp(this@MainActivity, email, otp)
                             val token = GuardianAdminSessionStore.read(this@MainActivity)
                                 ?: throw IllegalStateException("관리자 세션을 안전하게 저장하지 못했습니다.")
                             GuardianAdminApiClient.authenticate(this@MainActivity, token)
