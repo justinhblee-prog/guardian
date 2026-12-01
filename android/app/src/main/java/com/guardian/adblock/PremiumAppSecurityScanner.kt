@@ -156,6 +156,8 @@ internal object PremiumAppSecurityScanner {
         }
         val packageManager = context.packageManager
         val candidates = inventory.apps.mapNotNull { (packageName, label) ->
+            // Do not report Guardian itself for the scanner APIs it necessarily contains.
+            if (packageName == context.packageName) return@mapNotNull null
             val info = runCatching { packageInfo(packageManager, packageName) }.getOrNull()
                 ?: return@mapNotNull null
             val appInfo = info.applicationInfo ?: return@mapNotNull null
