@@ -30,6 +30,10 @@ jobs:
       admin_auth: ${{ steps.audit.outputs.admin_auth }}
       public_update: ${{ steps.audit.outputs.public_update }}
       production_signing: ${{ steps.audit.outputs.production_signing }}
+      android_runtime: ${{ steps.audit.outputs.android_runtime }}
+      license_api: ${{ steps.audit.outputs.license_api }}
+      engineering: ${{ steps.audit.outputs.engineering }}
+      graphify: ${{ steps.audit.outputs.graphify }}
     steps:
       - uses: actions/checkout@v4
       - name: Audit remaining deliverables without exposing credentials
@@ -40,6 +44,7 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           REF_NAME: ${{ github.ref_name }}
           EVENT_NAME: ${{ github.event_name }}
+          HEAD_SHA: ${{ github.sha }}
           HAS_RELEASE_KEYSTORE: ${{ secrets.GUARDIAN_RELEASE_KEYSTORE_BASE64 != '' }}
           HAS_RELEASE_STORE_PASSWORD: ${{ secrets.GUARDIAN_RELEASE_STORE_PASSWORD != '' }}
           HAS_RELEASE_ALIAS: ${{ secrets.GUARDIAN_RELEASE_KEY_ALIAS != '' }}
@@ -66,8 +71,34 @@ jobs:
             production_signing=secrets_present_manual_dispatch_signed_build_not_yet_verified
           fi
 
+          runs="$(gh api "repos/$REPOSITORY/actions/runs?per_page=100")"
+          run_id_for() {
+            python3 -c 'import json,sys; d=json.load(sys.stdin); n=sys.argv[1]; s=sys.argv[2]; xs=[r for r in d.get("workflow_runs",[]) if r.get("head_sha")==s and r.get("name")==n]; xs.sort(key=lambda r:r.get("created_at",""),reverse=True); print(xs[0].get("id","") if xs else "")' "$1" "$HEAD_SHA" <<<"$runs"
+          }
+          android_runtime=pending
+          android_run="$(run_id_for "Guardian AdBlock Android APK" "$HEAD_SHA")"
+          if [[ -n "$android_run" ]]; then
+            jobs="$(gh api "repos/$REPOSITORY/actions/runs/$android_run/jobs?per_page=100")"
+            android_runtime="$(python3 -c 'import json,sys; d=json.load(sys.stdin); j=next((x for x in d.get("jobs",[]) if x.get("name")=="Verify Android app launch, VPN and DNS runtime independently"),None); print("pending" if not j else ("running" if j.get("status")!="completed" else (j.get("conclusion") or "failure")))' <<<"$jobs")"
+          fi
+          license_api=pending
+          license_run="$(run_id_for "Guardian License API" "$HEAD_SHA")"
+          if [[ -n "$license_run" ]]; then license_api="$(gh api "repos/$REPOSITORY/actions/runs/$license_run" --jq '.conclusion // .status')"; fi
+          engineering=pending
+          engineering_run="$(run_id_for "Guardian Engineering Orchestrator" "$HEAD_SHA")"
+          if [[ -n "$engineering_run" ]]; then engineering="$(gh api "repos/$REPOSITORY/actions/runs/$engineering_run" --jq '.conclusion // .status')"; fi
+          graphify=pending
+          graphify_run="$(run_id_for "Guardian Graphify Code Knowledge Graph" "$HEAD_SHA")"
+          if [[ -n "$graphify_run" ]]; then graphify="$(gh api "repos/$REPOSITORY/actions/runs/$graphify_run" --jq '.conclusion // .status')"; fi
+
           {
             echo "admin_auth=$admin_auth" >> "$GITHUB_OUTPUT"
+            echo "public_update=$public_update" >> "$GITHUB_OUTPUT"
+            echo "production_signing=$production_signing" >> "$GITHUB_OUTPUT"
+            echo "android_runtime=$android_runtime" >> "$GITHUB_OUTPUT"
+            echo "license_api=$license_api" >> "$GITHUB_OUTPUT"
+            echo "engineering=$engineering" >> "$GITHUB_OUTPUT"
+            echo "graphify=$graphify" >> "$GITHUB_OUTPUT"
             echo "public_update=$public_update" >> "$GITHUB_OUTPUT"
             echo "production_signing=$production_signing" >> "$GITHUB_OUTPUT"
             echo "## Guardian 1.0 remaining-work inventory"
@@ -77,8 +108,10 @@ jobs:
             echo "  - Remaining release verification: publish the current main-branch APK/manifest, then upgrade an installed prior Dev APK through Guardian's own updater and verify version, signature and restart."
             echo "- Production signed direct APK: $production_signing"
             echo "  - Remaining release verification: use the protected manual production workflow, verify the owner keystore fingerprint, build/sign the direct APK, then verify fresh install and in-place upgrade. Google Play is not part of this path."
-            echo "- Android emulator runtime verification: delegated to the Android APK workflow on this commit."
-            echo "- License API tests: delegated to the License API workflow on this commit."
+            echo "- Android emulator runtime (this commit): $android_runtime"
+            echo "- License API workflow (this commit): $license_api"
+            echo "- Engineering orchestrator (this commit): $engineering"
+            echo "- Graphify code graph (this commit): $graphify"
             echo ""
             echo "No secret values are printed or uploaded by this job."
           } | tee release-readiness/remaining-work.md
@@ -102,8 +135,16 @@ jobs:
           ADMIN_AUTH: ${{ needs.inventory.outputs.admin_auth }}
           PUBLIC_UPDATE: ${{ needs.inventory.outputs.public_update }}
           PRODUCTION_SIGNING: ${{ needs.inventory.outputs.production_signing }}
+          ANDROID_RUNTIME: ${{ needs.inventory.outputs.android_runtime }}
+          LICENSE_API: ${{ needs.inventory.outputs.license_api }}
+          ENGINEERING: ${{ needs.inventory.outputs.engineering }}
+          GRAPHIFY: ${{ needs.inventory.outputs.graphify }}
         run: |
-          printf 'Admin auth=%s Public update=%s Production signing=%s\n' "$ADMIN_AUTH" "$PUBLIC_UPDATE" "$PRODUCTION_SIGNING"
+          printf 'Admin auth=%s Public update=%s Production signing=%s Android runtime=%s License API=%s Engineering=%s Graphify=%s\n' "$ADMIN_AUTH" "$PUBLIC_UPDATE" "$PRODUCTION_SIGNING" "$ANDROID_RUNTIME" "$LICENSE_API" "$ENGINEERING" "$GRAPHIFY"
           test "$ADMIN_AUTH" = implemented_candidate
           test "$PUBLIC_UPDATE" = release_exists_verify_manifest
           test "$PRODUCTION_SIGNING" = signed_production_apk_verified
+          test "$ANDROID_RUNTIME" = success
+          test "$LICENSE_API" = success
+          test "$ENGINEERING" = success
+          test "$GRAPHIFY" = success
