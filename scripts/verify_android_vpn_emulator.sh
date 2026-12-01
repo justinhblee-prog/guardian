@@ -342,7 +342,26 @@ raise SystemExit(0 if found else 1)' <<<"$xml"; then
   else
     case "$title" in
       "앱 제외 관리") tap_content_description "앱 제외"; sleep 1 ;;
-      "필터 관리"|"필터링") tap_content_description "필터 규칙"; sleep 1 ;;
+      "필터 관리"|"필터링")
+        # The selected Filter Rules pane is already open on the redesigned
+        # Settings screen. Its heading is informational, so do not tap it;
+        # continue directly to the inline editor control.
+        xml="$(dump_ui_hierarchy /sdcard/guardian-settings-menu.xml)"
+        if python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+visible=[n.attrib.get("text","").strip() for n in root.iter("node")
+         if n.attrib.get("visible-to-user","true")=="true"]
+if "필터 규칙" in visible and any(n.attrib.get("content-desc")=="전체 필터 규칙 편집 펼치기"
+       and n.attrib.get("clickable")=="true" and n.attrib.get("enabled")=="true"
+       for n in root.iter("node")):
+    raise SystemExit(0)
+raise SystemExit(1)' <<<"$xml"; then
+          echo "Filter Rules detail is already selected; continuing to the inline editor."
+        else
+          tap_content_description "필터링 설정"
+          sleep 1
+        fi
+        ;;
       *)
         echo "Legacy navigation fallback is not defined for menu item: $title"
         echo "$xml"
