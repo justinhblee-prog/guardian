@@ -2196,7 +2196,10 @@ root=ET.fromstring(sys.stdin.read())
 visible={node.attrib.get("text","").strip() for node in root.iter("node")
          if node.attrib.get("visible-to-user","true")=="true"}
 expected_selected = "개발 (공개 Dev)" if __import__("os").environ.get("GUARDIAN_CURRENT_VERSION_NAME", "").endswith("-dev") else "안정 (Stable)"
-required={"일반","프로그램 업데이트","업데이트 채널",expected_selected}
+# The category rail and accordion header can be off-screen after scrolling
+# the right-hand workspace. Earlier checks verify General navigation and
+# accordion expansion; assert the selector content that is visible here.
+required={"업데이트 채널",expected_selected}
 missing=required-visible
 if missing:
     raise SystemExit("Inline Program Updates panel did not expand; missing: "+repr(sorted(missing)))' <<<"$updates_xml" || {
@@ -3284,7 +3287,10 @@ root=ET.fromstring(sys.stdin.read())
 visible={node.attrib.get("text","").strip() for node in root.iter("node")
          if node.attrib.get("visible-to-user","true")=="true"}
 expected_selected = "개발 (공개 Dev)" if __import__("os").environ.get("GUARDIAN_CURRENT_VERSION_NAME", "").endswith("-dev") else "안정 (Stable)"
-required={"일반","프로그램 업데이트","업데이트 채널",expected_selected}
+# The category rail and accordion header can be off-screen after scrolling
+# the right-hand workspace. Earlier checks verify General navigation and
+# accordion expansion; assert the selector content that is visible here.
+required={"업데이트 채널",expected_selected}
 missing=required-visible
 if missing:
     raise SystemExit("Inline Program Updates panel did not expand; missing: "+repr(sorted(missing)))' <<<"$updates_xml" || {
