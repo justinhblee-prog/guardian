@@ -276,6 +276,32 @@ raise SystemExit(1)' <<<"$xml"; then
     esac
   fi
 
+  # The current Settings layout keeps the category list and selected detail
+  # pane side by side. When the Filter Rules detail is already selected, its
+  # heading is informational (not clickable); trying to tap the heading makes
+  # the editor E2E fail before it reaches the real Edit button. Prefer the
+  # existing detail pane, otherwise select the actual Filter category card.
+  if [[ "$title" == "필터 관리" ]]; then
+    xml="$(dump_ui_hierarchy /sdcard/guardian-settings-menu.xml)"
+    if python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+visible=[n.attrib.get("text","").strip() for n in root.iter("node")
+         if n.attrib.get("visible-to-user","true")=="true"]
+if "필터 규칙" in visible and any(n.attrib.get("content-desc")=="전체 필터 규칙 편집 펼치기"
+       and n.attrib.get("clickable")=="true" and n.attrib.get("enabled")=="true"
+       for n in root.iter("node")):
+    raise SystemExit(0)
+raise SystemExit(1)' <<<"$xml"; then
+      echo "Filter Rules detail is already selected; continuing to the inline editor."
+      return 0
+    fi
+    if grep -Fq 'content-desc="필터링 설정"' <<<"$xml"; then
+      tap_content_description "필터링 설정"
+      sleep 1
+      return 0
+    fi
+  fi
+
   # The previous published APK uses the shorter "앱 제외" label, while the
   # redesigned Settings screen uses "앱 제외 관리". Resolve from the live
   # accessibility hierarchy instead of assuming the newest label exists.
