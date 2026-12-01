@@ -2351,6 +2351,7 @@ class MainActivity : Activity() {
             Triple("filtering", "⛨", "필터링"),
             Triple("premium", "◇", "라이선스 및 프리미엄"),
             Triple("admin", "♙", "관리자"),
+            Triple("sources", "⌫", "소스 삭제"),
             Triple("support", "?", "고객 지원"),
             Triple("info", "ⓘ", "정보")
         )
@@ -2396,7 +2397,11 @@ class MainActivity : Activity() {
                 }
             }.withTop(5), LinearLayout.LayoutParams(-1, dp(66)))
         }
-        workspace.addView(rail, LinearLayout.LayoutParams(dp(104), -1))
+        val railScroll = ScrollView(this).apply {
+            isFillViewport = false
+            addView(rail, ScrollView.LayoutParams(-1, -2))
+        }
+        workspace.addView(railScroll, LinearLayout.LayoutParams(dp(104), -1))
 
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -2407,6 +2412,7 @@ class MainActivity : Activity() {
             "filtering" -> buildRules(content)
             "premium" -> buildPremium(content)
             "admin" -> buildAdmin(content)
+            "sources" -> buildSettingsSourceDeletion(content)
             "support" -> buildSettingsSupport(content)
             "info" -> buildSettingsInfo(content)
             else -> buildSettingsGeneral(content)
@@ -2744,6 +2750,50 @@ class MainActivity : Activity() {
                 }
             }
         }, "guardian-admin-license-list").start()
+    }
+
+    private fun buildSettingsSourceDeletion(body: LinearLayout) {
+        body.addView(text("보호 및 필터 소스 삭제", 23f, white, true))
+        body.addView(text(
+            "다운로드한 광고·추적, 보안, Android 앱 광고 필터 파일과 서명 캐시 정보를 삭제합니다.",
+            12f, muted, false
+        ).withTop(6))
+        body.addView(card(panel, 14).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(15), dp(15), dp(15), dp(15))
+            addView(text("삭제 범위", 15f, white, true))
+            addView(text(
+                "• 다운로드한 필터 파일 및 임시·백업 파일\\n• 필터 소스의 서명 버전·해시·갱신 시각\\n\\n앱에 포함된 기본 보호 규칙과 직접 추가한 차단·허용 규칙, 보호 설정은 삭제하지 않습니다. 삭제 후 VPN은 기본 규칙으로 계속 보호하며, 필터 목록을 다시 업데이트하면 소스를 다시 받을 수 있습니다.",
+                11f, muted, false
+            ).withTop(7))
+            val feedback = text("필터 소스는 아직 삭제되지 않았습니다.", 11f, muted, false).withTop(10) as TextView
+            addView(feedback)
+            addView(Button(this@MainActivity).apply {
+                text = "다운로드된 필터 소스 삭제"
+                isAllCaps = false
+                setTextColor(Color.WHITE)
+                background = shape(Color.rgb(155, 65, 65), 12)
+                setOnClickListener {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("필터 소스를 삭제할까요?")
+                        .setMessage("다운로드된 필터 파일과 서명 캐시 정보가 이 기기에서 삭제됩니다. 기본 보호 규칙과 나만의 규칙은 유지됩니다.")
+                        .setNegativeButton("취소", null)
+                        .setPositiveButton("삭제") { _, _ ->
+                            try {
+                                val removed = FilterListManager.clearCachedSources(this@MainActivity)
+                                startService(
+                                    Intent(this@MainActivity, GuardianVpnService::class.java)
+                                        .setAction(GuardianVpnService.ACTION_RELOAD_RULES)
+                                )
+                                feedback.text = "삭제 완료 · 필터 파일 " + removed + "개를 정리했습니다. 기본 보호 규칙은 계속 적용됩니다."
+                            } catch (error: Exception) {
+                                feedback.text = "필터 소스 삭제 실패: " + SafeFailureSummary.describe(error)
+                            }
+                        }
+                        .show()
+                }
+            }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(10) })
+        }.withTop(14))
     }
 
     private fun buildSettingsSupport(body: LinearLayout) {
