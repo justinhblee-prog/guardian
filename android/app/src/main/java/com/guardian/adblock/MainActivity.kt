@@ -1594,7 +1594,7 @@ class MainActivity : Activity() {
                                     try {
                                         AdminChannelAuthClient.sendAdminMagicLink(this@MainActivity, email)
                                         runOnUiThread {
-                                            feedback.text = "등록된 이메일로 관리자 인증 링크를 요청했습니다. 메일에서 링크를 열지 말고 전체 URL을 복사해 아래에 붙여넣으세요."
+                                            feedback.text = "등록된 이메일로 10분 유효한 일회용 인증 링크를 요청했습니다. 메일에서 링크를 열지 말고 전체 URL을 복사해 아래에 붙여넣으세요."
                                             isEnabled = true
                                         }
                                     } catch (error: Exception) {
