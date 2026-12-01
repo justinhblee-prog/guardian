@@ -764,6 +764,14 @@ async function listAdminUpdates(req) {
         return json(res, 429, { error: '요청이 너무 많습니다. 잠시 후 다시 시도하세요.' });
       }
     }
+    if (req.method === 'GET' && url.pathname === '/v1/admin/auth/config') {
+      const enabled = typeof NEON_AUTH_BASE_URL === 'string' && NEON_AUTH_BASE_URL.startsWith('https://') &&
+        typeof NEON_AUTH_JWKS_URL === 'string' && NEON_AUTH_JWKS_URL.startsWith('https://');
+      return json(res, 200, {
+        enabled,
+        authBaseUrl: enabled ? NEON_AUTH_BASE_URL : null
+      });
+    }
     if (req.method === 'GET' && url.pathname === '/v1/admin/auth/verify') {
       // Both the legacy server token and Neon Auth administrator sessions are supported.
       const authentication = await requireAdmin(req);
