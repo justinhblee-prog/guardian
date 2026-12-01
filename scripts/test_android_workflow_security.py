@@ -255,7 +255,7 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("fun clearAll(context: Context)", admin_store)
         self.assertIn("공통 관리자 계정 인증", activity)
         self.assertIn("Neon Auth 관리자 계정으로 로그인", activity)
-        self.assertIn("라이선스 관리자와 비공개 Beta/Dev 업데이트 채널", activity)
+        self.assertIn("라이선스 관리와 비공개 Beta/Dev 업데이트 권한", activity)
         self.assertNotIn("KeyGenerator", update_manager)
 
 
@@ -325,7 +325,8 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn('4 -> "lifetime"', activity)
         self.assertIn('.put("validDays", validDays)', client)
         self.assertIn('.put("planCode", planCode)', client)
-        self.assertIn("AdminChannelAuthClient.signInWithNeonAuth(this@MainActivity, email, password)", activity)
+        self.assertIn("AdminChannelAuthClient.signInWithAdminEmailOtp(this@MainActivity, email, otp)", activity)
+        self.assertIn("AdminChannelAuthClient.sendAdminEmailOtp(this@MainActivity, email)", activity)
         self.assertIn("GuardianAdminSessionStore.read(this@MainActivity)", activity)
         self.assertIn("GuardianAdminSessionStore.read(this)", activity)
 
