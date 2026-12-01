@@ -967,7 +967,7 @@ jobs:
         continue-on-error: true
         # Bound a wedged ADB/emulator boot so the job reaches its diagnostic
         # and final-report steps instead of sitting on a silent runner.
-        timeout-minutes: 35
+        timeout-minutes: 55
         shell: bash
         run: |
           set -Eeuo pipefail
