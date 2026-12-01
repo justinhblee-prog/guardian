@@ -67,35 +67,6 @@ jobs:
             --github-output "$GITHUB_OUTPUT"
       - name: Validate development version resolver contract
         run: python3 -m unittest scripts/test_resolve_guardian_dev_version.py
-      - name: Download Graphify regression scope
-        uses: actions/download-artifact@v4
-        with:
-          name: guardian-graphify-regression-${{ github.sha }}
-          path: graphify-regression
-      - name: Run Graphify-selected Android regression tests
-        shell: bash
-        run: |
-          set -euo pipefail
-          mapfile -t tests < <(python3 - <<'PY'
-          import json
-          from pathlib import Path
-          data = json.loads(Path('graphify-regression/regression-scope.json').read_text())
-          for path in data['selected_regression_tests']:
-              if path.startswith('android/app/src/test/') and path.endswith(('.kt', '.java')):
-                  rel = path.split('/src/test/', 1)[1]
-                  print(rel.rsplit('.', 1)[0].replace('/', '.'))
-          PY
-          )
-          if ((${#tests[@]})); then
-            args=()
-            for test_class in "${tests[@]}"; do
-              echo "Graphify-selected Android test: $test_class"
-              args+=(--tests "$test_class")
-            done
-            gradle -p android --no-daemon testDebugUnitTest "${args[@]}"
-          else
-            echo "No directly connected Android test files; full Android unit suite remains mandatory."
-          fi
       - name: Unit tests
         run: gradle -p android --no-daemon clean testDebugUnitTest
       - name: Lint
@@ -250,29 +221,6 @@ jobs:
           done
           bash -n scripts/verify_android_vpn_emulator.sh
           bash -n scripts/verify_android_emulator.sh
-      - name: Download Graphify regression scope
-        uses: actions/download-artifact@v4
-        with:
-          name: guardian-graphify-regression-${{ github.sha }}
-          path: graphify-regression
-      - name: Run Graphify-selected Python regression tests
-        shell: bash
-        run: |
-          set -euo pipefail
-          mapfile -t modules < <(python3 - <<'PY'
-          import json
-          from pathlib import Path
-          data = json.loads(Path('graphify-regression/regression-scope.json').read_text())
-          for path in data['selected_regression_tests']:
-              if path.startswith('scripts/') and path.endswith('.py') and ('test_' in path.rsplit('/', 1)[-1] or path.endswith('_test.py')):
-                  print(path[:-3].replace('/', '.'))
-          PY
-          )
-          if ((${#modules[@]})); then
-            python3 -m unittest "${modules[@]}"
-          else
-            echo "No directly connected Python test modules selected; baseline automation tests remain mandatory."
-          fi
       - name: Run standalone automation regression tests
         run: |
           python3 -m unittest \
@@ -381,10 +329,66 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  graphify-regression:
+    name: Graphify-selected regression tests
+    needs: [graphify-impact]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: guardian-graphify-regression-${{ github.sha }}
+          path: graphify-regression
+      - name: Run Graphify-selected Android and Python regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t android_tests < <(python3 - <<'PY'
+          import json
+          from pathlib import Path
+          data = json.loads(Path('graphify-regression/regression-scope.json').read_text())
+          for path in data['selected_regression_tests']:
+              if path.startswith('android/app/src/test/') and path.endswith(('.kt', '.java')):
+                  rel = path.split('/src/test/', 1)[1]
+                  print(rel.rsplit('.', 1)[0].replace('/', '.'))
+          PY
+          )
+          if (( ${#android_tests[@]} )); then
+            args=()
+            for test_class in "${android_tests[@]}"; do args+=(--tests "$test_class"); done
+            gradle -p android --no-daemon testDebugUnitTest "${args[@]}"
+          else
+            echo 'No graph-connected Android test; full baseline suite runs independently.'
+          fi
+          mapfile -t python_tests < <(python3 - <<'PY'
+          import json
+          from pathlib import Path
+          data = json.loads(Path('graphify-regression/regression-scope.json').read_text())
+          for path in data['selected_regression_tests']:
+              name = path.rsplit('/', 1)[-1]
+              if path.startswith('scripts/') and path.endswith('.py') and (name.startswith('test_') or name.endswith('_test.py')):
+                  print(path[:-3].replace('/', '.'))
+          PY
+          )
+          if (( ${#python_tests[@]} )); then python3 -m unittest "${python_tests[@]}"; else echo 'No graph-connected Python tests; baseline suite runs independently.'; fi
+      - name: Preserve selected regression evidence
+        if: always()
+        run: echo 'Graphify-selected regression ran separately from baseline validations.' >> "$GITHUB_STEP_SUMMARY"
   decision:
     name: Engineering verification decision
     if: always()
-    needs: [android, backend, mobile-contracts, repository-integrity, graphify-impact]
+    needs: [android, backend, mobile-contracts, repository-integrity, graphify-impact, graphify-regression]
     runs-on: ubuntu-24.04
     steps:
       - name: Fail closed unless every required track passed
@@ -394,6 +398,7 @@ jobs:
           INTEGRITY_RESULT: ${{ needs.repository-integrity.result }}
           MOBILE_RESULT: ${{ needs.mobile-contracts.result }}
           GRAPHIFY_RESULT: ${{ needs.graphify-impact.result }}
+          GRAPHIFY_REGRESSION_RESULT: ${{ needs.graphify-regression.result }}
         run: |
           printf 'Android=%s Backend=%s MobileContracts=%s Integrity=%s\n' "$ANDROID_RESULT" "$BACKEND_RESULT" "$MOBILE_RESULT" "$INTEGRITY_RESULT"
           {
@@ -402,6 +407,8 @@ jobs:
             echo "- Backend/API/subscription tests: $BACKEND_RESULT"
             echo "- Mobile regression contracts: $MOBILE_RESULT"
             echo "- Repository integrity: $INTEGRITY_RESULT"
+            echo "- Graphify impact: $GRAPHIFY_RESULT"
+            echo "- Graphify-selected regression: $GRAPHIFY_REGRESSION_RESULT"
           } >> "$GITHUB_STEP_SUMMARY"
           test "$ANDROID_RESULT" = success
           test "$BACKEND_RESULT" = success
