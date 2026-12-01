@@ -1460,7 +1460,10 @@ class MainActivity : Activity() {
         } catch (_: Exception) { "확인 불가" }
         body.addView(infoRow("설치 버전", "Guardian AdBlock", versionName, accent).withTop(14))
 
-        val developmentBuild = BuildConfig.DEBUG
+        // CI validation APKs can be non-debuggable while still carrying a -dev version.
+        // Use the published version identity as well as DEBUG so the public Dev channel
+        // is not accidentally hidden from development builds installed by testers.
+        val developmentBuild = BuildConfig.DEBUG || versionName.endsWith("-dev", ignoreCase = true)
         val stableUpdaterEnabled = BuildConfig.GUARDIAN_STABLE_UPDATER_ENABLED
         val adminUnlocked = GuardianUpdateAdminCredential.load(this) != null
         // The platform's default Spinner text can inherit a dark theme color
