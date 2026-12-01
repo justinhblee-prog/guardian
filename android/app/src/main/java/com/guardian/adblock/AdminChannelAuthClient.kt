@@ -154,14 +154,11 @@ internal object AdminChannelAuthClient {
             "이메일 인증 링크 또는 토큰을 확인하세요."
         }
         val encodedToken = java.net.URLEncoder.encode(token, Charsets.UTF_8.name())
-        val (sessionResponse, cookie) = requestJsonWithCookies(
-            URL(authBase + "/magic-link/verify?token=" + encodedToken),
-            "GET",
-            null,
-            null
+        val cookie = verifyMagicLinkAndCaptureSession(
+            URL(authBase + "/magic-link/verify?token=" + encodedToken)
         )
         require(cookie.isNotBlank()) {
-            sessionResponse.optString("message").ifBlank { "인증 링크가 만료되었거나 이미 사용되었습니다. 새 링크를 요청하세요." }
+            "인증 링크가 만료되었거나 이미 사용되었습니다. 새 링크를 요청하세요."
         }
         val (jwtResponse, refreshedCookie) = requestJsonWithCookies(
             URL(authBase + "/token"), "GET", null, cookie
@@ -212,6 +209,45 @@ internal object AdminChannelAuthClient {
             }
             GuardianAdminSessionStore.saveNeonSession(context, jwt, cookie)
             clearLegacy(context)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun verifyMagicLinkAndCaptureSession(url: URL): String {
+        require(url.protocol == "https") { "관리자 인증은 HTTPS 연결만 허용합니다." }
+        val connection = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 10_000
+            readTimeout = 10_000
+            instanceFollowRedirects = false
+            setRequestProperty("Accept", "application/json, text/html")
+            setRequestProperty("Cache-Control", "no-store")
+            setRequestProperty("User-Agent", "Guardian-AdBlock-Android")
+            setRequestProperty("Origin", "\${url.protocol}://\${url.authority}")
+        }
+        try {
+            val status = connection.responseCode
+            require(status in 200..399) {
+                val stream = connection.errorStream
+                val detail = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText().take(2048) }.orEmpty()
+                "관리자 인증 링크 검증에 실패했습니다. (HTTP $status) " +
+                    runCatching { JSONObject(detail).optString("message") }.getOrDefault("")
+            }
+            val location = connection.getHeaderField("Location")
+            if (status in 300..399 && !location.isNullOrBlank()) {
+                val redirect = URL(url, location)
+                require(redirect.protocol == "https" && redirect.host.equals(url.host, true)) {
+                    "인증 서버가 허용되지 않은 주소로 이동을 요청했습니다."
+                }
+            }
+            val cookies = connection.headerFields.entries
+                .filter { it.key.equals("Set-Cookie", true) }
+                .flatMap { it.value.orEmpty() }
+                .mapNotNull { it.substringBefore(';').trim().takeIf(String::isNotBlank) }
+            val sessionCookies = linkedMapOf<String, String>()
+            cookies.forEach { sessionCookies[it.substringBefore('=')] = it }
+            return sessionCookies.values.joinToString("; ")
         } finally {
             connection.disconnect()
         }
