@@ -19,6 +19,9 @@ internal data class GuardianStableUpdate(
     val signerSha256: String, val apkUrl: String, val notes: String
 )
 
+internal class GuardianNoStableReleaseAvailableException : Exception("정식 업데이트가 아직 게시되지 않았습니다.")
+internal class GuardianStableUpdateHttpException(val statusCode: Int) : Exception("HTTP $statusCode")
+
 internal object GuardianStableUpdateManager {
     private const val RELEASES_URL = "https://api.github.com/repos/justinhblee-prog/guardian/releases?per_page=30"
     private const val APK_ASSET = "guardian-android.apk"
