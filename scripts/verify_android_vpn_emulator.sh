@@ -2393,9 +2393,14 @@ sleep 1
 updater_collapsed_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates-collapsed.xml)"
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
-texts=[n.attrib.get("text","") for n in root.iter("node")]
-if not any(t.startswith("⌄") and "프로그램 업데이트 확인" in t and "접기" not in t for t in texts):
-    raise SystemExit("Collapsed updater control must show the downward expand arrow.")
+nodes=list(root.iter("node"))
+texts=[n.attrib.get("text","") for n in nodes]
+# The title and downward arrow are sibling TextViews; the clickable parent
+# exposes the expanded action as its content-description.
+has_expand_label=any(n.attrib.get("content-desc")=="프로그램 업데이트 확인 펼치기" for n in nodes)
+has_down_arrow=any(n.attrib.get("text")=="⌄" and n.attrib.get("content-desc")=="아래로 펼치기" for n in nodes)
+if not has_expand_label or not has_down_arrow:
+    raise SystemExit("Collapsed updater control must expose the downward arrow and accessible expand label.")
 if any(t in {"업데이트 확인","공통 관리자 인증","업데이트 설치"} for t in texts):
     raise SystemExit("Updater contents remained visible after collapse.")
 print("Program Updates inline collapse/expand arrow toggle passed.")' <<<"$updater_collapsed_xml"
