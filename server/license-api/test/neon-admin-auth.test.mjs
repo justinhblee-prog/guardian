@@ -17,6 +17,7 @@ function token(overrides = {}, key = privateKey, headerOverrides = {}) {
   const header = segment({ alg: 'EdDSA', typ: 'JWT', kid: 'test-key-1', ...headerOverrides });
   const claims = segment({
     iss: issuer,
+    aud: issuer,
     sub: subject,
     iat: 1_800_000_000,
     exp: 1_800_000_900,
@@ -52,6 +53,11 @@ test('rejects invalid signature, issuer, expiry and malformed subject', async ()
   await assert.rejects(verifyNeonAdminJwt(badSignature, {
     jwksUrl, issuer, fetchImpl: fetchJwks(), nowSeconds: 1_800_000_100
   }), /neon_auth_signature_invalid/);
+
+  clearNeonAuthJwksCacheForTests();
+  await assert.rejects(verifyNeonAdminJwt(token({ aud: 'https://attacker.invalid' }), {
+    jwksUrl, issuer, fetchImpl: fetchJwks(), nowSeconds: 1_800_000_100
+  }), /neon_auth_claims_invalid/);
 
   clearNeonAuthJwksCacheForTests();
   await assert.rejects(verifyNeonAdminJwt(token({ iss: 'https://attacker.invalid' }), {
