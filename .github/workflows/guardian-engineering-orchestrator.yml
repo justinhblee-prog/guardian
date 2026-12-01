@@ -361,6 +361,9 @@ jobs:
           for path in data['selected_regression_tests']:
               if path.startswith('android/app/src/test/') and path.endswith(('.kt', '.java')):
                   rel = path.split('/src/test/', 1)[1]
+                  # Gradle --tests expects the declared package/class name, not
+                  # the source-set directory prefix (java/ or kotlin/).
+                  rel = rel.removeprefix('java/').removeprefix('kotlin/')
                   print(rel.rsplit('.', 1)[0].replace('/', '.'))
           PY
           )
