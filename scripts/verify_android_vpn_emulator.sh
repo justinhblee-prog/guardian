@@ -2916,8 +2916,14 @@ fi
 # is present. The tab and draft must survive rotation without saving to prefs.
 echo "Verifying filter-screen and unsaved rule state survive device rotation."
 open_settings_menu_item "필터링"
-tap_content_description "전체 필터 규칙 편집"
 sleep 1
+tap_text "편집"
+sleep 1
+editor_modal_after_reboot=0
+reboot_editor_xml="$(dump_ui_hierarchy /sdcard/guardian-reboot-rules-opened.xml)"
+if grep -Fq 'content-desc="전체 필터 규칙 편집 닫기"' <<<"$reboot_editor_xml"; then
+  editor_modal_after_reboot=1
+fi
 tap_first_edit_text
 # The post-reboot pass can inherit a saved user-rule value; replace it rather than append.
 clear_focused_edit_text
@@ -2936,7 +2942,7 @@ rotation_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 nodes=list(root.iter("node"))
-selected=any(node.attrib.get("content-desc")=="설정"
+selected=any(node.attrib.get("content-desc") in {"전체 메뉴","필터 규칙","설정"}
              and node.attrib.get("selected")=="true" for node in nodes)
 filter_editor=any(node.attrib.get("text","")=="허용 도메인" for node in nodes)
 draft=any("rotation-preserved.example" in node.attrib.get("text","") for node in nodes)
@@ -2961,6 +2967,11 @@ scroll_to_text "규칙 저장 및 적용"
 sleep 1
 tap_text "규칙 저장 및 적용"
 sleep 2
+if [[ "$editor_modal_after_reboot" -eq 1 ]]; then
+  tap_content_description "전체 필터 규칙 편집 닫기"
+else
+  scroll_to_text "접기"
+fi
 adb_cmd shell input keyevent KEYCODE_BACK || true
 tap_content_description "홈"
 echo "Activity rotation state restoration and custom-rule save passed."
