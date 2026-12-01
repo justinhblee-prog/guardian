@@ -1569,8 +1569,17 @@ print((node.text or "").strip() if node is not None else "adguard")' <<<"$prefs"
     return 1
   }
 
-  set_wifi_metered_state false
-  wait_for_profile adguard unmetered
+  # "none" and "false" are both unmetered. If the emulator starts at
+  # none, setting false again does not emit a network-class transition, so
+  # the app correctly has no reason to update its last-network marker. Force
+  # the first transition away from the runner's actual initial classification.
+  if [[ "$wifi_original_state" == "true" ]]; then
+    set_wifi_metered_state false
+    wait_for_profile adguard unmetered
+  else
+    set_wifi_metered_state true
+    wait_for_profile 1hosts_lite metered
+  fi
   set_wifi_metered_state true
   wait_for_profile 1hosts_lite metered
   set_wifi_metered_state false
