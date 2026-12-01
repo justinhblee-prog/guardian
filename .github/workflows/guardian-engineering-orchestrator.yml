@@ -87,11 +87,13 @@ jobs:
                   print(rel.rsplit('.', 1)[0].replace('/', '.'))
           PY
           )
-          if ((${#tests[@]})); then
+          if (("${#tests[@]}")); then
+            args=()
             for test_class in "${tests[@]}"; do
               echo "Graphify-selected Android test: $test_class"
-              gradle -p android --no-daemon testDebugUnitTest --tests "$test_class"
+              args+=(--tests "$test_class")
             done
+            gradle -p android --no-daemon testDebugUnitTest "${args[@]}"
           else
             echo "No directly connected Android test files; full Android unit suite remains mandatory."
           fi
