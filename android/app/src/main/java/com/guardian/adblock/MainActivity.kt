@@ -2299,6 +2299,7 @@ class MainActivity : Activity() {
 
     private fun buildAdmin(body: LinearLayout) {
         body.addView(text("관리자 인증", 25f, white, true))
+        body.addView(text("지문·얼굴 센서와 Samsung 전용 서비스는 필요하지 않습니다.", 11f, muted, false).withTop(4))
         body.addView(text(
             "공통 관리자 API 토큰은 서버 운영자가 안전한 경로로 전달합니다. 라이선스 관리자와 비공개 Beta/Dev 업데이트 채널에서 함께 사용하며, 한 번 인증하면 Android Keystore로 암호화해 이 기기에 저장됩니다. 고객용 PRO 라이선스 키와는 별개입니다.",
             12f, muted, false
