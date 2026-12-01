@@ -149,15 +149,12 @@ class GuardianDevVersionTests(unittest.TestCase):
         self.assertIn("BASELINE_CODE=$((79 + GITHUB_RUN_NUMBER))", android_workflow)
         self.assertIn('BASELINE_VERSION="0.7.65-beta"', android_workflow)
         self.assertIn("BASELINE_CODE=$((79 + GITHUB_RUN_NUMBER))", android_workflow)
-        # PR-only throwaway builds and the engineering orchestrator retain the known delivered floor.
+        # PR-only throwaway builds use the known delivered floor; the orchestrator delegates to this contract.
         fallback = re.search(r'BASELINE_VERSION="(0\.7\.67-dev)"', android_workflow)
-        orchestrator_version = re.search(r'--baseline-version\s+"([^"]+)"', orchestrator)
-        orchestrator_code = re.search(r"--baseline-code\s+([0-9]+)", orchestrator)
-        self.assertIsNotNone(fallback)
-        self.assertIsNotNone(orchestrator_version)
-        self.assertIsNotNone(orchestrator_code)
-        self.assertEqual(fallback.group(1), "0.7.67-dev")
-        self.assertEqual((orchestrator_version.group(1), int(orchestrator_code.group(1))), ("0.7.67-dev", 4013))
+        # The orchestrator no longer assembles a second APK; it runs the shared
+        # version-floor regression contract instead of maintaining a duplicate baseline.
+        self.assertIn("scripts/test_resolve_guardian_dev_version.py", orchestrator)
+        self.assertNotIn("--baseline-version", orchestrator)
         resolver = (root / "scripts/resolve_guardian_dev_version.py").read_text(encoding="utf-8")
         default_version = re.search(r'--baseline-version", default="([^"]+)"', resolver)
         default_code = re.search(r'--baseline-code", type=int, default=([0-9]+)', resolver)
