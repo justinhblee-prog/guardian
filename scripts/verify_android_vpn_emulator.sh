@@ -1434,7 +1434,12 @@ read_prefs
 
 run_premium_network_profile_e2e() (
   set -euo pipefail
-  local wifi_line wifi_ssid wifi_original_state wifi_restore_state automation_enabled=false
+  local wifi_line wifi_ssid wifi_original_state wifi_restore_state mobile_data_original automation_enabled=false
+  mobile_data_original="$(adb_cmd shell settings get global mobile_data 2>/dev/null | tr -d '\r' | tail -1)"
+  case "$mobile_data_original" in
+    0|1) ;;
+    *) echo "Unable to determine the emulator's original mobile-data state: $mobile_data_original"; exit 1 ;;
+  esac
   wifi_line="$(adb_cmd shell cmd netpolicy list wifi-networks 2>/dev/null | tr -d '\r' | sed -n '1p')"
   if [[ -z "$wifi_line" || "$wifi_line" != *";"* ]]; then
     echo "Premium network-profile E2E requires a configured Wi-Fi network; cmd netpolicy list wifi-networks returned: $wifi_line"
@@ -1461,10 +1466,20 @@ run_premium_network_profile_e2e() (
       fi
     fi
     adb_cmd shell "cmd netpolicy set metered-network \"$wifi_ssid\" $wifi_restore_state" >/dev/null 2>&1 || true
+    if [[ "$mobile_data_original" == "1" ]]; then
+      adb_cmd shell svc data enable >/dev/null 2>&1 || true
+    else
+      adb_cmd shell svc data disable >/dev/null 2>&1 || true
+    fi
   }
   trap cleanup EXIT
 
-  echo "Verifying live PRO network automation using emulator Wi-Fi '$wifi_ssid' (initial metered=$wifi_original_state)."
+  # The emulator can keep the VPN over cellular while Wi-Fi is connected.
+  # In that case changing Wi-Fi metering cannot exercise the VPN's underlying
+  # network. Pin this isolated test to Wi-Fi and restore mobile data on exit.
+  adb_cmd shell svc data disable >/dev/null
+  sleep 3
+  echo "Verifying live PRO network automation using emulator Wi-Fi '$wifi_ssid' (initial metered=$wifi_original_state; mobile data disabled for deterministic routing)."
   open_license_premium_menu
   collapse_premium_activation_accordion
   sleep 1
