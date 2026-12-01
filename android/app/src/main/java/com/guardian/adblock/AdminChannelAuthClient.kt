@@ -260,7 +260,8 @@ internal object AdminChannelAuthClient {
         url: URL,
         method: String,
         body: JSONObject?,
-        cookie: String?
+        cookie: String?,
+        allowRedirect: Boolean = false
     ): Pair<JSONObject, String> {
         require(url.protocol == "https") { "관리자 인증은 HTTPS 연결만 허용합니다." }
         val connection = (url.openConnection() as HttpURLConnection).apply {
@@ -281,6 +282,7 @@ internal object AdminChannelAuthClient {
         try {
             if (body != null) connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
             val status = connection.responseCode
+            val acceptedRedirect = allowRedirect && status in 300..399
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             val bytes = stream?.use { input ->
                 val output = java.io.ByteArrayOutputStream()
@@ -295,9 +297,14 @@ internal object AdminChannelAuthClient {
                 }
                 output.toByteArray()
             } ?: ByteArray(0)
-            val response = runCatching { JSONObject(decodeLicenseApiResponseUtf8(bytes)) }
-                .getOrElse { throw IllegalStateException("관리자 인증 서버 응답 형식이 올바르지 않습니다.") }
-            if (status !in 200..299) {
+            val responseText = decodeLicenseApiResponseUtf8(bytes)
+            val response = if (responseText.isBlank() || acceptedRedirect) {
+                JSONObject()
+            } else {
+                runCatching { JSONObject(responseText) }
+                    .getOrElse { throw IllegalStateException("관리자 인증 서버 응답 형식이 올바르지 않습니다.") }
+            }
+            if (status !in 200..299 && !acceptedRedirect) {
                 val message = response.optString("message").ifBlank {
                     response.optString("error").ifBlank { "관리자 계정 인증 실패 (HTTP $status)" }
                 }
