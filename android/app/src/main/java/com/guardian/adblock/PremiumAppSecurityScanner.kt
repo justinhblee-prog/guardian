@@ -187,7 +187,7 @@ internal object PremiumAppSecurityScanner {
             } else {
                 null
             }
-            if (codeScan?.dexFilesScanned ?: 0 > 0) codeAnalyzed += 1 else codeSkipped += 1
+            if ((codeScan?.dexFilesScanned ?: 0) > 0) codeAnalyzed += 1 else codeSkipped += 1
             if (codeScan?.truncated == true) codeTruncated += 1
             analyze(
                 PremiumAppSecurityInput(
