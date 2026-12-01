@@ -54,7 +54,7 @@ npm test
 npm start
 ```
 
-운영에서는 반드시 HTTPS reverse proxy 또는 HTTPS를 제공하는 호스팅 플랫폼 뒤에 배치하고, 관리자 페이지도 HTTPS로만 접근시켜야 합니다. API의 rate limit 카운터는 PostgreSQL에 저장되어 동일 DB를 사용하는 여러 API 인스턴스 사이에서 공유됩니다. 프록시 뒤에서는 소켓 peer 기준이 프록시 주소가 될 수 있으므로, 공개 운영 환경에서는 프록시/WAF에서 신뢰 가능한 실제 클라이언트 IP 기준 추가 분산 rate limit을 적용해야 합니다. `GUARDIAN_RATE_LIMIT_WINDOW_MS`(기본 60000)와 `GUARDIAN_RATE_LIMIT_MAX`(기본 30)로 앱 내부 창과 요청 수를 조정할 수 있습니다. 데이터베이스 백업, Secret Manager, 로그 접근통제, WAF, 모니터링 및 복구 계획은 공개 운영 전 별도 점검이 필요합니다. 2026-11-29 Neon Function `guardianapi` deployment #11은 Neon Function 메타데이터에서 `completed`로 확인했습니다. 이 메타데이터는 Secret 값이나 전체 환경변수 구성을 공개하지 않으므로, 비밀값 준비 여부와 live `/ready` 응답은 별도로 검증해야 합니다. 2026-11-30 읽기 전용 운영 DB 점검에서 `google_play_purchases`/`google_play_rtdn_events` 테이블이 없고 `licenses.expires_at`이 아직 `NOT NULL`임을 확인했습니다. 따라서 API 코드와 관리자 UI의 Lifetime 지원은 구현되어 있어도 운영 DB migration `007_google_play_billing.sql` 및 `008_perpetual_licenses.sql` 적용 전에는 Google Play 구독 및 운영 Lifetime 발급이 준비된 상태가 아닙니다. PR #362가 Draft인 동안에는 운영 DB/Function을 변경하지 않습니다. API 주소는 `https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech`입니다.
+운영에서는 반드시 HTTPS reverse proxy 또는 HTTPS를 제공하는 호스팅 플랫폼 뒤에 배치하고, 관리자 페이지도 HTTPS로만 접근시켜야 합니다. API의 rate limit 카운터는 PostgreSQL에 저장되어 동일 DB를 사용하는 여러 API 인스턴스 사이에서 공유됩니다. 프록시/WAF의 신뢰 IP 기반 방어, DB 백업, Secret Manager, 로그 접근통제, 모니터링 및 복구 계획은 공개 운영 전 별도 점검이 필요합니다. 라이선스 API와 Android 고정 공개키의 live RSA-SHA256 signer proof는 CI에서 확인했지만, 실제 앱에서의 라이선스 활성화 성공이나 관리자 계정 로그인을 의미하지 않습니다. 운영 URL은 `https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech`입니다.
 
 ## Docker Compose 배포 준비
 
@@ -161,22 +161,12 @@ PowerShell 7.2에서 저장소의 `server/license-api/windows` 폴더에서 다�
 활성화/갱신 성공 시 `payload`, `signature`, `expiresIn`을 반환합니다. 서버는 `Bearer` 인증 스킴을 엄격히 요구하며, `expiresIn`은 서명된 `expiresAt - issuedAt`과 일치합니다. Windows와 Android 클라이언트에는 같은 RSA 키쌍의 X.509 공개키를 배포하고 개인키는 API 서버에만 보관합니다. 신규 토큰의 제품 claim은 플랫폼 중립적인 `guardian`이며, Android 검증기는 기존 `guardian-android` 토큰도 호환합니다. 각 클라이언트는 서명, 상품, 권한, 만료 시각, 설치별 deviceBinding을 검증해야 합니다.
 
 ## 고객 디렉터리 DB 마이그레이션
-기존 DB는 migration `002_shared_rate_limit_buckets.sql`부터 `008_perpetual_licenses.sql`까지 순서대로 적용합니다. 모두 반복 적용을 고려한 idempotent migration이며, 기존 라이선스 키·고객·활성화 기록을 삭제하지 않습니다. 004는 고객 연결 컬럼을, 005는 공통 `guardian-pro` 제품을, 007은 Google Play 구매/RTDN 테이블을 추가합니다. 008은 `licenses.expires_at`의 NOT NULL 제약만 제거해 Lifetime의 `NULL` 만료일을 허용합니다. 적용 전 백업을 만들고, 적용 후 `is_nullable=YES`, `/ready` 및 관리자 고객/라이선스 목록을 확인합니다.
+기존 DB에는 migration `002_shared_rate_limit_buckets.sql`부터 `006_private_update_channels.sql`까지와 `008_perpetual_licenses.sql`을 순서대로 적용합니다. 모두 반복 적용을 고려한 idempotent migration이며, 기존 라이선스 키·고객·활성화 기록을 삭제하지 않습니다. 004는 고객 연결 컬럼을, 005는 공통 `guardian-pro` 제품을 추가하고, 008은 `licenses.expires_at`의 NOT NULL 제약만 제거해 Lifetime의 `NULL` 만료일을 허용합니다. Google Play 결제 migration은 1.0 범위에서 제외합니다. 적용 전 백업을 만들고, 적용 후 `is_nullable=YES`, `/ready` 및 관리자 고객/라이선스 목록을 확인합니다.
 
 ## 보안 및 출시 전 남은 작업
-- API 인스턴스 간 rate limiting은 PostgreSQL 공유 카운터로 구현했지만, 프록시/WAF의 신뢰 IP 기반 방어와 DDoS 완화는 별도 구성해야 합니다. 관리자 토큰은 Bearer 방식이며 브라우저 메모리에만 보관합니다. 공개 운영 전 MFA 또는 SSO, 관리자별 RBAC, 토큰 교체·폐기 절차, 접근 감사, 비밀값 저장소, WAF 및 침투 테스트를 추가해야 합니다. 관리자 다중 사용자/RBAC, 이메일/구매 복구, Google Play Billing 및 결제 webhook, 자동 환불/차지백 동기화도 공개 전 별도 구현이 필요합니다.
+- API 인스턴스 간 rate limiting은 PostgreSQL 공유 카운터로 구현했지만, 프록시/WAF의 신뢰 IP 기반 방어와 DDoS 완화는 별도 구성해야 합니다. 관리자 토큰은 Bearer 방식이며 브라우저 메모리에만 보관합니다. 공개 운영 전 MFA 또는 SSO, 관리자별 RBAC, 토큰 교체·폐기 절차, 접근 감사, 비밀값 저장소, WAF 및 침투 테스트를 추가해야 합니다. 현재 관리자 인증은 서버의 고정 Bearer 비밀값 대조 방식이며 사용자별 로그인/세션 발급이 아닙니다. 관리자 계정 로그인, 관리자별 RBAC, MFA/복구 절차는 별도 구현 및 운영 검증이 필요합니다.
 - status/refresh는 deviceBinding만으로 해당 기기의 활성 라이선스를 조회합니다. 설치 UUID 재설치 시 새 기기 취급되며 관리자 초기화 정책을 따라야 합니다.
 - 기기 비활성화/라이선스 정지는 서버의 활성화 슬롯과 이후 refresh를 즉시 차단하지만, 이미 발급된 오프라인 서명 토큰을 원격에서 소급 폐기할 수는 없습니다. 기존 토큰은 서명된 expiresAt까지(최대 24시간) 검증될 수 있으므로 즉시 원격 차단이 필요한 제품 정책에는 더 짧은 토큰 TTL 또는 온라인 재검증이 필요합니다.
 - DB 스키마는 신규 설치용 초기 스키마입니다. 기존 DB에 적용할 경우 별도 migration 검토가 필요합니다.
 - 운영 RSA 개인키와 관리자/HMAC 비밀값, DATABASE_URL은 절대 저장소/앱/채팅에 커밋하지 않습니다.
 - 실제 결제 연결 전에는 수동 발급용 관리 도구이며, 실제 유료 판매/결제 완료를 주장하지 않습니다.
-
-
-## Google Play PRO 구독 서버 연결
-
-- `POST /v1/billing/google-play/verify`는 구매 토큰을 서버에서 Google Play Developer API로 직접 조회한 뒤에만 기기 바인딩된 Guardian PRO 서명 권한을 발급합니다. 클라이언트가 보낸 결제 상태는 권한 판정에 사용하지 않습니다.
-- `POST /v1/billing/google-play/rtdn`은 Pub/Sub OIDC 서명, audience, service-account email을 검증하고 message ID를 중복 제거합니다. RTDN은 상태 변경 신호로만 취급하고 Publisher API를 재조회합니다.
-- `GET /ready/google-play-billing`은 구독 SKU, 서비스 계정, RTDN 인증 설정, DB 테이블과 RSA 서명 키 준비 상태를 별도로 점검합니다. 일반 라이선스/업데이트 API readiness와 분리되어 있습니다.
-- 운영 설정: `GOOGLE_PLAY_PACKAGE_NAME`, `GOOGLE_PLAY_PRODUCT_IDS`, `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`, `GOOGLE_PLAY_RTDN_AUDIENCE`, `GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT_EMAIL`. 실제 Play Console SKU와 Google Cloud 서비스 계정·Pub/Sub 설정을 사용해야 하며 임의 값은 사용하지 않습니다.
-- 구매 토큰 원문과 Pub/Sub 원문 payload는 DB에 저장하지 않습니다. DB에는 purchase token hash, SKU, 상태, 만료 시각과 RTDN message/payload hash만 저장합니다.
-- 기존 DB는 migration 007과 008을 포함한 002~008을 백업 후 적용해야 합니다. 신규 DB는 `schema.sql`에 포함된 전체 테이블과 nullable expiry 컬럼을 생성합니다.
