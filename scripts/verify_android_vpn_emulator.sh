@@ -2120,8 +2120,9 @@ visible={node.attrib.get("text","").strip() for node in root.iter("node")
          if node.attrib.get("visible-to-user","true")=="true"}
 required={"차단 도메인","허용 도메인","규칙 저장 및 적용"}
 missing=required-visible
-if missing:
-    raise SystemExit("Full filter-rule editor is missing visible controls: "+repr(sorted(missing)))' <<<"$filtering_editor_xml"
+obsolete={"보호 및 필터 소스","앱별 제외"} & visible
+if missing or obsolete:
+    raise SystemExit("Full filter-rule editor mismatch; missing="+repr(sorted(missing))+" obsolete="+repr(sorted(obsolete)))' <<<"$filtering_editor_xml"
 ensure_exact_text_visible "전체 필터 규칙"
 tap_text "접기"
 echo "Settings > 필터링 exposes the redesigned full-rule editor, block/allow domain fields, and save action."
