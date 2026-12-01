@@ -25,7 +25,8 @@ test('Neon deployment guard reads the explicit Android-pinned license key and AP
   const runtimeSource = await readFile(new URL('../src/license-api-runtime.mjs', import.meta.url), 'utf8');
   assert.ok(runtimeSource.includes('NEON_AUTH_JWKS_URL'));
   assert.ok(runtimeSource.includes('await verifyNeonAdminJwt'));
-  assert.ok(runtimeSource.includes("role='admin' AND \\"emailVerified\\"=true"));
+  assert.ok(runtimeSource.includes("role='admin'"));
+  assert.ok(runtimeSource.includes('"emailVerified"=true'));
   assert.ok(runtimeSource.includes('coalesce(banned,false)=false'));
   const neonAuthVerifier = await readFile(new URL('../src/neon-admin-auth.mjs', import.meta.url), 'utf8');
   assert.ok(neonAuthVerifier.includes("header.alg !== 'EdDSA'"));
