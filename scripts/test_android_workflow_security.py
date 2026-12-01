@@ -136,6 +136,13 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("APK SHA-256", report)
         self.assertIn("에뮬레이터 앱 실행 및 VPN/DNS E2E", report)
 
+    def test_production_release_requires_manual_dispatch_or_explicit_main_release_marker(self):
+        workflow = (ROOT / ".github/workflows/android-production-release.yml").read_text(encoding="utf-8")
+        self.assertIn("github.event_name == 'workflow_dispatch'", workflow)
+        self.assertIn("github.ref == 'refs/heads/main'", workflow)
+        self.assertIn("contains(github.event.head_commit.message, '[guardian-1.0-release]')", workflow)
+        self.assertIn("production-release:", workflow)
+
     def test_release_workflows_use_the_pinned_live_license_signer_key(self):
         android_apk = (ROOT / ".github/workflows/android-apk.yml").read_text(encoding="utf-8")
         production_release = (ROOT / ".github/workflows/android-production-release.yml").read_text(encoding="utf-8")
