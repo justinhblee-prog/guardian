@@ -130,7 +130,7 @@ jobs:
             echo 'Private API-only bootstrap must not publish public filter data or invoke Funnel.'
             exit 1
           fi
-      - name: Validate direct and Google Play distribution variants
+      - name: Validate direct distribution variant
         shell: bash
         run: |
           set -euo pipefail
@@ -138,11 +138,11 @@ jobs:
           DIRECT_MANIFEST='android/app/src/direct/AndroidManifest.xml'
           grep -F 'android.permission.REQUEST_INSTALL_PACKAGES' "$DIRECT_MANIFEST"
           if grep -F 'android.permission.REQUEST_INSTALL_PACKAGES' "$MAIN_MANIFEST"; then
-            echo 'REQUEST_INSTALL_PACKAGES must not leak into the Google Play release manifest.'
+            echo 'REQUEST_INSTALL_PACKAGES must not leak into the main manifest.'
             exit 1
           fi
           if [ -f android/app/src/release/AndroidManifest.xml ] && grep -F 'android.permission.REQUEST_INSTALL_PACKAGES' android/app/src/release/AndroidManifest.xml; then
-            echo 'Google Play release source set must not declare REQUEST_INSTALL_PACKAGES.'
+            echo 'Release source set must not declare REQUEST_INSTALL_PACKAGES.'
             exit 1
           fi
           grep -F 'GUARDIAN_STABLE_UPDATER_ENABLED' android/app/build.gradle.kts
