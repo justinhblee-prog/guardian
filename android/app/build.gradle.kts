@@ -215,7 +215,7 @@ android {
         }
         create("direct") {
             // Sideloaded distribution uses the same production signer and stable
-            // GitHub updater, while the Play Store release variant remains store-managed.
+            // GitHub updater for direct APK distribution; no Play Billing dependency is used.
             initWith(getByName("release"))
             isMinifyEnabled = false
             buildConfigField("boolean", "GUARDIAN_STABLE_UPDATER_ENABLED", "true")
