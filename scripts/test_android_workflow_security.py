@@ -152,6 +152,7 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         activity = (ROOT / "android/app/src/main/java/com/guardian/adblock/MainActivity.kt").read_text(encoding="utf-8")
         runtime_test = (ROOT / "scripts/verify_android_vpn_emulator.sh").read_text(encoding="utf-8")
         self.assertIn('if (developmentBuild) channelNames += "개발 (공개 Dev)"', activity)
+        self.assertIn('versionName.endsWith("-dev", ignoreCase = true)', activity)
         self.assertIn('if (adminUnlocked) channelNames += listOf("베타 (Beta)", "개발 (비공개 Dev)")', activity)
         self.assertIn('"개발 (공개 Dev)" -> "public_dev"', activity)
         self.assertIn('if ((channel == "beta" || channel == "private_dev") && !adminCredentialAvailable)', activity)
