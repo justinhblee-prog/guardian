@@ -149,10 +149,12 @@ internal object AdminChannelAuthClient {
         )
         val cookie = signIn.second
         require(cookie.isNotBlank()) { "로그인 세션 쿠키를 받지 못했습니다." }
-        val jwtResponse = requestJson(URL(authBase + "/token"), "GET", null, cookie)
+        val (jwtResponse, refreshedCookie) = requestJsonWithCookies(
+            URL(authBase + "/token"), "GET", null, cookie
+        )
         val jwt = jwtResponse.optString("token")
         require(jwt.length in 32..16_384) { "인증 서버에서 유효한 관리자 세션 토큰을 받지 못했습니다." }
-        verifyJwtAndStore(context, apiBase, jwt, cookie)
+        verifyJwtAndStore(context, apiBase, jwt, refreshedCookie)
     }
 
     fun currentAccessToken(context: Context, fallbackToken: String): String {
@@ -161,9 +163,12 @@ internal object AdminChannelAuthClient {
         val discovery = requestJson(URL(base + "/v1/admin/auth/config"), "GET", null, null)
         require(discovery.optBoolean("enabled", false)) { "계정 기반 관리자 인증 설정을 확인할 수 없습니다." }
         val authBase = discovery.optString("authBaseUrl").trimEnd('/')
-        val refreshed = requestJson(URL(authBase + "/token"), "GET", null, cookie).optString("token")
+        val (tokenResponse, refreshedCookie) = requestJsonWithCookies(
+            URL(authBase + "/token"), "GET", null, cookie
+        )
+        val refreshed = tokenResponse.optString("token")
         require(refreshed.length in 32..16_384) { "관리자 세션이 만료되었습니다. 다시 로그인하세요." }
-        verifyJwtAndStore(context, base, refreshed, cookie)
+        verifyJwtAndStore(context, base, refreshed, refreshedCookie)
         return refreshed
     }
 
