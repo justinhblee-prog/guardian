@@ -58,8 +58,12 @@ def test_failed_rollback_keeps_backup_for_later_recovery(tmp_path):
 
     backup = tmp_path / "dns-backup.json"
     manager = DnsAdapterManager(backup, runner)
-    with pytest.raises(NetworkConfigError, match="Could not enable local DNS"):
+    with pytest.raises(NetworkConfigError, match="rollback errors: simulated IPv6 rollback failure"):
         manager.enable()
+
+    rollback_calls = list(calls)
+    assert any("-ResetServerAddresses" in call for call in rollback_calls)
+    assert any("-ServerAddresses @('9.9.9.9')" in call for call in rollback_calls)
 
     # The IPv6 redirect fails, then its rollback also fails; retain the
     # original snapshot so a later explicit restore can recover both.
@@ -94,7 +98,7 @@ def test_restore_failure_preserves_backup_and_retry_restores_remaining_adapters(
          "ServerAddresses": [], "Dhcp": "Enabled"},
     ])
 
-    with pytest.raises(NetworkConfigError, match="Some DNS settings could not be restored"):
+    with pytest.raises(NetworkConfigError, match="Ethernet IPv4"):
         manager.restore()
     assert backup.exists()
     assert any("-ResetServerAddresses" in call for call in calls)
