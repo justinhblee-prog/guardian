@@ -1841,8 +1841,12 @@ texts={n.attrib.get("text","") for n in root.iter("node")}
 joined=" ".join(texts)
 if "Guardian PRO" not in joined:
     raise SystemExit("Installed-app scan report title is missing.")
-if "악성코드 확정 판정이나 실시간 차단을 제공하지 않습니다." not in joined:
+if "휴리스틱 검토 신호이며 악성코드 확정 판정이나 앱 실행 차단을 의미하지 않습니다." not in joined:
     raise SystemExit("Installed-app scan did not disclose its heuristic-only limitations.")
+if "APK DEX 정적 코드 검사 한도: 최대 8개 앱 · 전체 48 MiB" not in joined:
+    raise SystemExit("Installed-app scan did not disclose its bounded DEX analysis scope.")
+if "APK 내용이나 앱 식별자를 외부 서버로 전송하지 않습니다." not in joined:
+    raise SystemExit("Installed-app scan did not disclose its on-device privacy boundary.")
 print("Installed-app permission/signature review opened and its non-antivirus scope is disclosed.")' <<<"$app_scan_xml"
 tap_text "확인"
 
