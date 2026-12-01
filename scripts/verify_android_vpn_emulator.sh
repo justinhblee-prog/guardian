@@ -2393,10 +2393,12 @@ grep -Fq '업데이트 확인' <<<"$updater_reopened_xml" || {
 echo "Settings > 일반 > 프로그램 업데이트 확인 expands the inline updater, validates Stable update checking and admin-gated channels, and passes the arrow collapse/expand test."
 tap_content_description "설정"
 sleep 1
-# The redesigned app removed the global header exit action. Exit is now
-# a dedicated Settings rail category; tap its clickable parent description.
-tap_content_description "종료 설정"
-sleep 1
+# Return to the Settings root above, then follow MainActivity.onBackPressed():
+# Settings -> Home -> exit confirmation. There is no separate "종료 설정" control.
+for back_step in 1 2; do
+  adb_cmd shell input keyevent 4
+  sleep 1
+done
 exit_confirmation_xml="$(dump_ui_hierarchy /sdcard/guardian-exit-confirmation.xml)"
 if ! grep -Fq 'Guardian 종료' <<<"$exit_confirmation_xml" ||
    ! grep -Fq '앱을 종료하시겠습니까?' <<<"$exit_confirmation_xml" ||

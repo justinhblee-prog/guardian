@@ -215,6 +215,7 @@ jobs:
             android/app/src/test/java/com/guardian/adblock/LicenseEntitlementVerifierTest.kt
             android/app/src/test/java/com/guardian/adblock/GuardianStableUpdatePolicyTest.kt
             scripts/verify_android_vpn_emulator.sh
+            scripts/test_android_exit_navigation.py
           )
           for file in "${required[@]}"; do
             test -s "$file" || { echo "Required mobile regression asset missing: $file"; exit 1; }
@@ -227,7 +228,8 @@ jobs:
             scripts/test_resolve_guardian_dev_version.py \
             scripts/test_verify_guardian_crash_log.py \
             scripts/test_resolve_android_dialog_row.py \
-            scripts/test_graphify_regression_scope.py
+            scripts/test_graphify_regression_scope.py \
+            scripts/test_android_exit_navigation.py
       - name: Record mobile contract evidence
         if: always()
         run: |
