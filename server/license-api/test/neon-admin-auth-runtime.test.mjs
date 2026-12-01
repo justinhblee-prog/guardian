@@ -58,7 +58,6 @@ test('Neon Auth administrator JWT passes the protected verify endpoint with a li
   assert.equal(response.status, 200);
   const body = await response.json();
   assert.equal(body.authenticated, true);
-  assert.equal(body.method, 'neon_auth');
   assert.deepEqual(body.channels, ['admin']);
 });
 
@@ -85,5 +84,5 @@ test('legacy static admin token remains supported during migration', async () =>
     headers: { authorization: 'Bearer ' + 'a'.repeat(48) }
   }), runtime, '127.0.0.1');
   assert.equal(response.status, 200);
-  assert.equal((await response.json()).method, 'legacy_token');
+  assert.deepEqual(await response.json(), { authenticated: true, channels: ['admin'] });
 });
