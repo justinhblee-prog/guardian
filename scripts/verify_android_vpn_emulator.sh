@@ -2416,8 +2416,9 @@ grep -Fq '업데이트 확인' <<<"$updater_reopened_xml" || {
 }
 echo "Settings > 일반 > 프로그램 업데이트 확인 expands the inline updater, validates Stable update checking and admin-gated channels, and passes the arrow collapse/expand test."
 # The current screen is settings-general. Match MainActivity.onBackPressed():
-# settings-general -> settings -> home -> exit confirmation.
-for back_step in 1 2 3; do
+# settings-general -> settings -> home -> exit confirmation. A fourth event
+# is deliberate: the emulator may consume the first event while releasing focus.
+for back_step in 1 2 3 4; do
   adb_cmd shell input keyevent 4
   sleep 1
 done
