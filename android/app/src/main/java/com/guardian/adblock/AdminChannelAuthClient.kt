@@ -167,7 +167,6 @@ internal object AdminChannelAuthClient {
         )
         val jwt = jwtResponse.optString("token")
         require(jwt.length in 32..16_384) { "인증 서버에서 유효한 관리자 세션 토큰을 받지 못했습니다." }
-        val (apiBase, _) = authBaseUrl(context)
         verifyJwtAndStore(context, apiBase, jwt, refreshedCookie)
     }
 
