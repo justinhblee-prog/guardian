@@ -16,7 +16,8 @@ internal data class PremiumAppSecurityInput(
     val targetSdkVersion: Int,
     val installerPackageName: String?,
     val requestedPermissions: Set<String>,
-    val hasSigningCertificate: Boolean
+    val hasSigningCertificate: Boolean,
+    val codeIndicators: List<String> = emptyList()
 )
 
 internal data class PremiumAppSecurityFinding(
@@ -30,7 +31,10 @@ internal data class PremiumAppSecuritySummary(
     val scannedApps: Int,
     val findings: List<PremiumAppSecurityFinding>,
     val inventoryAvailable: Boolean,
-    val inventoryMessage: String?
+    val inventoryMessage: String?,
+    val codeAnalyzedApps: Int = 0,
+    val codeAnalysisSkippedApps: Int = 0,
+    val codeAnalysisTruncatedApps: Int = 0
 )
 
 /**
@@ -68,12 +72,17 @@ internal object PremiumAppSecurityScanner {
                 add("민감 권한이 있지만 설치 출처를 확인할 수 없습니다.")
             }
             if (!input.hasSigningCertificate) add("패키지 서명 인증서 정보를 확인할 수 없습니다.")
+            addAll(input.codeIndicators)
         }
         if (indicators.isEmpty()) return null
         return PremiumAppSecurityFinding(
             packageName = input.packageName,
             appLabel = input.appLabel,
-            level = if (installAndOverlay && hasSmsAccess) {
+            level = if ((installAndOverlay && hasSmsAccess) ||
+                (input.codeIndicators.any { it.contains("SMS 발송") } &&
+                    input.codeIndicators.any { it.contains("접근성 서비스") } &&
+                    input.codeIndicators.any { it.contains("동적 DEX") || it.contains("명령 실행") })
+            ) {
                 PremiumAppRiskLevel.HIGH_SIGNAL
             } else {
                 PremiumAppRiskLevel.REVIEW
@@ -126,12 +135,22 @@ internal object PremiumAppSecurityScanner {
         }
         val packageManager = context.packageManager
         var scanned = 0
+        var codeAnalyzed = 0
+        var codeSkipped = 0
+        var codeTruncated = 0
         val findings = inventory.apps.mapNotNull { (packageName, label) ->
             val info = runCatching { packageInfo(packageManager, packageName) }.getOrNull()
                 ?: return@mapNotNull null
             val appInfo = info.applicationInfo ?: return@mapNotNull null
             if (appInfo.flags and ApplicationInfo.FLAG_SYSTEM != 0) return@mapNotNull null
             scanned += 1
+            val apkPaths = buildList<String> {
+                appInfo.sourceDir?.takeIf(String::isNotBlank)?.let(::add)
+                appInfo.splitSourceDirs.orEmpty().filter(String::isNotBlank).forEach(::add)
+            }
+            val codeScan = PremiumDexCodeScanner.scan(apkPaths)
+            if (codeScan.dexFilesScanned > 0) codeAnalyzed += 1 else codeSkipped += 1
+            if (codeScan.truncated) codeTruncated += 1
             analyze(
                 PremiumAppSecurityInput(
                     packageName = packageName,
@@ -141,7 +160,8 @@ internal object PremiumAppSecurityScanner {
                     targetSdkVersion = appInfo.targetSdkVersion,
                     installerPackageName = installerPackageName(packageManager, packageName),
                     requestedPermissions = info.requestedPermissions.orEmpty().toSet(),
-                    hasSigningCertificate = hasSigningCertificate(info)
+                    hasSigningCertificate = hasSigningCertificate(info),
+                    codeIndicators = codeScan.indicators
                 )
             )
         }.sortedWith(
@@ -152,7 +172,10 @@ internal object PremiumAppSecurityScanner {
             scannedApps = scanned,
             findings = findings,
             inventoryAvailable = true,
-            inventoryMessage = inventory.statusMessage()
+            inventoryMessage = inventory.statusMessage(),
+            codeAnalyzedApps = codeAnalyzed,
+            codeAnalysisSkippedApps = codeSkipped,
+            codeAnalysisTruncatedApps = codeTruncated
         )
     }
 }

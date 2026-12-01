@@ -838,6 +838,9 @@ class GuardianVpnService : VpnService() {
                 ).apply()
             }
         }
+        PremiumDnsThreatDetector.analyze(domain, blocked, forwarded)?.let {
+            PremiumDnsThreatEventStore.record(this, it)
+        }
         // Persist every query, but coalesce UI refresh broadcasts to avoid flooding
         // the main thread when an app generates many DNS requests in a short burst.
         val now = android.os.SystemClock.elapsedRealtime()

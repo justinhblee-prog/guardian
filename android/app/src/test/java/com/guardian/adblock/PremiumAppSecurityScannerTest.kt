@@ -12,7 +12,8 @@ class PremiumAppSecurityScannerTest {
         targetSdk: Int = 35,
         installer: String? = "com.android.vending",
         permissions: Set<String> = emptySet(),
-        signer: Boolean = true
+        signer: Boolean = true,
+        codeIndicators: List<String> = emptyList()
     ) = PremiumAppSecurityInput(
         packageName = "com.example.app",
         appLabel = "Example",
@@ -21,7 +22,8 @@ class PremiumAppSecurityScannerTest {
         targetSdkVersion = targetSdk,
         installerPackageName = installer,
         requestedPermissions = permissions,
-        hasSigningCertificate = signer
+        hasSigningCertificate = signer,
+        codeIndicators = codeIndicators
     )
 
     @Test fun cleanUserAppHasNoFinding() {
@@ -67,6 +69,25 @@ class PremiumAppSecurityScannerTest {
     @Test fun missingSigningCertificateIsFlaggedForReview() {
         val result = PremiumAppSecurityScanner.analyze(input(signer = false))
         assertEquals(PremiumAppRiskLevel.REVIEW, result?.level)
+    }
+
+    @Test fun staticDexSignalsAreIncludedInTheAppFinding() {
+        val result = PremiumAppSecurityScanner.analyze(input(
+            codeIndicators = listOf("동적 DEX 코드 로딩 API 참조")
+        ))
+        assertEquals(PremiumAppRiskLevel.REVIEW, result?.level)
+        assertTrue(result!!.indicators.any { it.contains("DEX") })
+    }
+
+    @Test fun combinedSmsAccessibilityAndDynamicCodeSignalsGetHighSignalReview() {
+        val result = PremiumAppSecurityScanner.analyze(input(
+            codeIndicators = listOf(
+                "SMS 발송 API 참조",
+                "접근성 서비스 API 또는 선언 참조",
+                "동적 DEX 코드 로딩 API 참조"
+            )
+        ))
+        assertEquals(PremiumAppRiskLevel.HIGH_SIGNAL, result?.level)
     }
 
     @Test fun aSingleSensitivePermissionAloneIsNotFlagged() {

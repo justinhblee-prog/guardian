@@ -1924,9 +1924,9 @@ class MainActivity : Activity() {
         val previewFeatures = listOf(
             Triple("고급 광고·추적 차단", "다중 DNS 필터 소스와 사용자 정의 규칙을 결합해 광고·추적 요청을 차단합니다.", "다중 필터 소스·사용자 규칙 연결 완료 · 서명 배포 검증 대기"),
             Triple("앱별 세밀한 보호 제어", "앱별 VPN 제외와 호환성 문제 앱의 일시중지·자동 재연결을 관리합니다.", "앱 제외·자동 재연결 구현 · 실기기 VPN 검증 대기"),
-            Triple("실시간 위협·DNS 활동 분석", "DNS 요청과 차단 유형을 익명 집계해 보호 활동을 요약합니다.", "DNS 유형 집계·7일 익명 통계 구현 · 실시간 고급 탐지 미구현"),
+            Triple("실시간 위협·DNS 활동 분석", "DNS 요청을 기기 안에서 실시간 분석해 의심 도메인 신호를 기록하고 보호 활동을 요약합니다.", "DNS 휴리스틱 탐지·최근 50개 로컬 신호 기록 연결 완료 · 실기기 검증 대기"),
             Triple("보안 프로필 및 자동화", "균형·강화·가벼운 보호 프로필을 선택하고 네트워크 상황에 따라 자동 전환합니다.", "수동 프로필 3종 · 선택형 네트워크 자동 전환 구현 · PRO 권한 필요"),
-            Triple("피싱 URL 위험 신호 검사", "URL 위험 신호와 설치 앱의 권한·서명 메타데이터를 기기 안에서 점검합니다.", "오프라인 URL 휴리스틱 검사 연결 완료 · 앱 코드 분석 미지원"),
+            Triple("피싱 URL 위험 신호 검사", "URL 위험 신호와 설치 앱의 권한·서명·APK DEX 위험 API 참조를 기기 안에서 점검합니다.", "오프라인 URL 휴리스틱·설치 앱 DEX 정적 코드 분석 연결 완료 · 실기기 검증 대기"),
             Triple("프리미엄 리포트 및 통계", "누적 차단량과 최근 7일 보호 상태를 개인정보 없이 요약·내보냅니다.", "익명 DNS 리포트·7일 통계 구현 · 실기기 데이터 검증 대기")
         )
         previewFeatures.forEach { (name, description, status) ->
@@ -1945,8 +1945,8 @@ class MainActivity : Activity() {
                         setOnClickListener { showPremiumUrlRiskScan() }
                     }.withTop(10))
                     addView(Button(this@MainActivity).apply {
-                        text = "설치 앱 권한·서명 점검"
-                        contentDescription = "설치 앱 권한 서명 점검 열기"
+                        text = "설치 앱 권한·서명·코드 점검"
+                        contentDescription = "설치 앱 권한 서명 코드 점검 열기"
                         isAllCaps = false
                         setTextColor(bg)
                         background = shape(accent, 10)
@@ -1955,6 +1955,42 @@ class MainActivity : Activity() {
                 }
             }.withTop(8))
         }
+
+        val threatEvents = PremiumDnsThreatEventStore.recent(this, 5)
+        body.addView(text("실시간 DNS 위협 신호", 18f, white, true).withTop(22))
+        body.addView(card(panel, 14).apply {
+            setPadding(dp(15), dp(14), dp(15), dp(14))
+            addView(text(
+                "최근 로컬 기록 ${PremiumDnsThreatEventStore.total(this@MainActivity)}개 · 최대 50개 보관",
+                10f, muted, false
+            ))
+            if (threatEvents.isEmpty()) {
+                addView(text(
+                    "현재 저장된 의심 DNS 신호가 없습니다. 신호가 탐지되면 이 기기에만 기록됩니다.",
+                    11f, muted, false
+                ).withTop(8))
+            } else {
+                threatEvents.forEach { event ->
+                    val level = if (event.level == PremiumDnsThreatLevel.HIGH) "높은 주의" else "검토 필요"
+                    val outcome = if (event.blocked) "필터 차단" else "DNS 전달 후 신호 기록"
+                    val at = SimpleDateFormat("MM.dd HH:mm", Locale.getDefault())
+                        .format(Date(event.timestampMillis))
+                    addView(text(
+                        "$level · ${event.domain}",
+                        12f, if (event.level == PremiumDnsThreatLevel.HIGH) Color.rgb(238, 126, 105) else Color.rgb(238, 176, 82), true
+                    ).withTop(10))
+                    addView(text(
+                        "$outcome · ${at} · ${event.occurrences}회",
+                        10f, muted, false
+                    ).withTop(3))
+                    addView(text(event.indicators.joinToString(" · "), 10f, muted, false).withTop(3))
+                }
+            }
+            addView(text(
+                "기기 내부 DNS 질의의 도메인 형태와 차단 규칙을 분석하는 휴리스틱입니다. 자동 차단 결정을 변경하지 않으며, 악성 도메인 확정 판정이 아닙니다.",
+                10f, muted, false
+            ).withTop(10))
+        }.withTop(8))
 
         // Manual protection presets remain available in development preview and
         // for active PRO entitlements. Every preset keeps the security and Android
@@ -2161,7 +2197,7 @@ class MainActivity : Activity() {
         }
         val progress = AlertDialog.Builder(this)
             .setTitle("설치 앱 보안 점검")
-            .setMessage("설치된 사용자 앱의 권한과 서명 메타데이터를 기기 안에서 확인하고 있습니다.")
+            .setMessage("설치된 사용자 앱의 권한·서명 메타데이터와 APK DEX 위험 API 참조를 기기 안에서 확인하고 있습니다.")
             .create()
         progress.setCancelable(false)
         progress.show()
