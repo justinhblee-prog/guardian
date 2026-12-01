@@ -63,7 +63,7 @@ internal object PremiumAppSecurityScanner {
             if (installAndOverlay) add("앱 설치 요청과 화면 오버레이 권한을 함께 요청합니다.")
             if (smsAndOverlay) add("SMS 접근과 화면 오버레이 권한을 함께 요청합니다.")
             if (input.isDebuggable) add("설치된 앱에 디버그 가능 플래그가 설정되어 있습니다.")
-            if (input.targetSdkVersion in 1..25) add("오래된 Android 대상 API(\${input.targetSdkVersion})를 사용합니다.")
+            if (input.targetSdkVersion in 1..25) add("오래된 Android 대상 API(${input.targetSdkVersion})를 사용합니다.")
             if (input.installerPackageName.isNullOrBlank() && sensitivePermission) {
                 add("민감 권한이 있지만 설치 출처를 확인할 수 없습니다.")
             }
