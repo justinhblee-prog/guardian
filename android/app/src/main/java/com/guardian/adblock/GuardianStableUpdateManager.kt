@@ -92,7 +92,8 @@ internal object GuardianStableUpdateManager {
         }
         try {
             connection.connect()
-            check(connection.responseCode in 200..299) { "정식 APK 다운로드 실패: HTTP ${connection.responseCode}" }
+            val responseCode = connection.responseCode
+            if (responseCode !in 200..299) throw GuardianStableUpdateHttpException(responseCode)
             val expectedLength = connection.contentLengthLong
             check(expectedLength in 1..MAX_APK_BYTES) { "정식 APK 파일 크기가 허용 범위를 벗어났습니다." }
             connection.inputStream.use { input ->
