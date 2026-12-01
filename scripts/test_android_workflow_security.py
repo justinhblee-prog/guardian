@@ -330,6 +330,21 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("GuardianAdminSessionStore.read(this@MainActivity)", activity)
         self.assertIn("GuardianAdminSessionStore.read(this)", activity)
 
+    def test_neon_admin_auth_uses_email_otp_and_refreshable_keystore_session(self):
+        auth_client = (ROOT / "android/app/src/main/java/com/guardian/adblock/AdminChannelAuthClient.kt").read_text(encoding="utf-8")
+        admin_store = (ROOT / "android/app/src/main/java/com/guardian/adblock/GuardianAdminSessionStore.kt").read_text(encoding="utf-8")
+        admin_api = (ROOT / "android/app/src/main/java/com/guardian/adblock/GuardianAdminApiClient.kt").read_text(encoding="utf-8")
+        private_updates = (ROOT / "android/app/src/main/java/com/guardian/adblock/GuardianPrivateUpdateManager.kt").read_text(encoding="utf-8")
+        self.assertIn("/email-otp/send-verification-otp", auth_client)
+        self.assertIn("/sign-in/email-otp", auth_client)
+        self.assertIn('authBase + "/token"', auth_client)
+        self.assertIn("GuardianAdminSessionStore.saveNeonSession(context, jwt, cookie)", auth_client)
+        self.assertIn("fun currentAccessToken(context: Context, fallbackToken: String)", auth_client)
+        self.assertIn("GuardianAdminSessionStore.readNeonCookie(context)", auth_client)
+        self.assertIn("GuardianAdminSessionStore.updateNeonAccessToken(context, accessToken)", admin_store)
+        self.assertIn("AdminChannelAuthClient.currentAccessToken(context, token)", admin_api)
+        self.assertIn("AdminChannelAuthClient.currentAccessToken(context, token)", private_updates)
+
     def test_google_play_billing_is_excluded_from_android_1_0(self):
         manifest = (ROOT / "android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
         gradle = (ROOT / "android/app/build.gradle.kts").read_text(encoding="utf-8")
