@@ -1785,8 +1785,62 @@ tap_text "확인"
 # is present. The tab and draft must survive rotation without saving to prefs.
 echo "Verifying filter-screen and unsaved rule state survive device rotation."
 open_settings_menu_item "필터링"
-tap_content_description "전체 필터 규칙 편집"
 sleep 1
+rules_screen_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-screen.xml)"
+editor_modal=0
+if python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+if not any(node.attrib.get("text","").strip()=="편집"
+           and node.attrib.get("clickable")=="true"
+           and node.attrib.get("visible-to-user","true")=="true"
+           for node in root.iter("node")):
+    raise SystemExit(1)
+if any(node.attrib.get("text","").strip() in {"차단 도메인","허용 도메인"}
+       and node.attrib.get("visible-to-user","true")=="true"
+       for node in root.iter("node")):
+    raise SystemExit("Full filter editor must start collapsed.")' <<<"$rules_screen_xml"; then
+  echo "Verifying full filter-rule editor opens and exposes its editable controls."
+  tap_text "편집"
+  sleep 1
+  opened_editor_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-opened.xml)"
+  if grep -Fq 'content-desc="전체 필터 규칙 편집 닫기"' <<<"$opened_editor_xml"; then
+    editor_modal=1
+    ensure_exact_text_visible "차단 도메인"
+    ensure_exact_text_visible "허용 도메인"
+    ensure_exact_text_visible "규칙 저장 및 적용"
+    echo "Legacy modal rule editor detected; close control and editable sections are visible."
+  else
+    ensure_exact_text_visible "차단 도메인"
+    ensure_exact_text_visible "허용 도메인"
+    ensure_exact_text_visible "규칙 저장 및 적용"
+    ensure_exact_text_visible "접기"
+    rules_expanded_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-expanded.xml)"
+    python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+if not any(node.attrib.get("text","").strip()=="접기"
+           and node.attrib.get("clickable")=="true"
+           and node.attrib.get("visible-to-user","true")=="true"
+           for node in root.iter("node")):
+    raise SystemExit("Expanded editor did not expose the visible collapse action.")' <<<"$rules_expanded_xml"
+    tap_text "접기"
+    sleep 1
+    rules_rec
+ollapsed_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-recollapsed.xml)"
+    python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+if any(node.attrib.get("text","").strip() in {"차단 도메인","허용 도메인"}
+       and node.attrib.get("visible-to-user","true")=="true"
+       for node in root.iter("node")):
+    raise SystemExit("Full filter editor did not collapse.")
+if not any(node.attrib.get("text","").strip()=="편집" and node.attrib.get("clickable")=="true"
+           for node in root.iter("node")):
+    raise SystemExit("Collapsed editor did not restore the Edit action.")' <<<"$rules_rec
+ollapsed_xml"
+    tap_text "편집"
+  fi
+else
+  echo "Predecessor build has no inline editor control; retaining legacy editor coverage."
+fi
 tap_first_edit_text
 # The emulator script repeats this rotation scenario after a full-device reboot.
 # Replace any previously saved draft/rule instead of appending the same fixture
@@ -1808,7 +1862,7 @@ rotation_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 nodes=list(root.iter("node"))
-selected=any(node.attrib.get("content-desc")=="설정"
+selected=any(node.attrib.get("content-desc") in {"전체 메뉴","필터 규칙","설정"}
              and node.attrib.get("selected")=="true" for node in nodes)
 filter_editor=any(node.attrib.get("text","")=="허용 도메인" for node in nodes)
 draft=any("rotation-preserved.example" in node.attrib.get("text","") for node in nodes)
@@ -1833,6 +1887,12 @@ scroll_to_text "규칙 저장 및 적용"
 sleep 1
 tap_text "규칙 저장 및 적용"
 sleep 2
+if [[ "$editor_modal" -eq 1 ]]; then
+  tap_content_description "전체 필터 규칙 편집 닫기"
+else
+  scroll_to_text "접기"
+  echo "Collapsed the full filter editor after saving the rotation draft."
+fi
 adb_cmd shell input keyevent KEYCODE_BACK || true
 tap_content_description "홈"
 echo "Activity rotation state restoration and custom-rule save passed."
