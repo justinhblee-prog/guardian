@@ -111,6 +111,11 @@ internal object AdminChannelAuthClient {
         }
     }
 
+    private fun authOrigin(authBase: String): String {
+        val url = URL(authBase)
+        return "${url.protocol}://${url.authority}"
+    }
+
     private fun authBaseUrl(context: Context): Pair<String, String> {
         val apiBase = parseLicenseApiBaseUrl(LicenseApiClient.configuredBaseUrl(context)).toExternalForm().trimEnd('/')
         val discovery = requestJson(URL(apiBase + "/v1/admin/auth/config"), "GET", null, null)
@@ -157,13 +162,13 @@ internal object AdminChannelAuthClient {
         val encodedToken = java.net.URLEncoder.encode(token, Charsets.UTF_8.name())
         val cookie = verifyMagicLinkAndCaptureSession(
             URL(authBase + "/magic-link/verify?token=" + encodedToken),
-            authBase
+            authOrigin(authBase)
         )
         require(cookie.isNotBlank()) {
             "인증 링크가 만료되었거나 이미 사용되었습니다. 새 링크를 요청하세요."
         }
         val (jwtResponse, refreshedCookie) = requestJsonWithCookies(
-            URL(authBase + "/token"), "GET", null, cookie, authBase
+            URL(authBase + "/token"), "GET", null, cookie, authOrigin(authBase)
         )
         val jwt = jwtResponse.optString("token")
         require(jwt.length in 32..16_384) { "인증 서버에서 유효한 관리자 세션 토큰을 받지 못했습니다." }
