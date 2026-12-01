@@ -2122,6 +2122,7 @@ required={"차단 도메인","허용 도메인","규칙 저장 및 적용"}
 missing=required-visible
 if missing:
     raise SystemExit("Full filter-rule editor is missing visible controls: "+repr(sorted(missing)))' <<<"$filtering_editor_xml"
+ensure_exact_text_visible "전체 필터 규칙"
 tap_text "접기"
 echo "Settings > 필터링 exposes the redesigned full-rule editor, block/allow domain fields, and save action."
 
