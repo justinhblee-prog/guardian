@@ -55,7 +55,7 @@ jobs:
           public_update=not_published
           if [[ "$EVENT_NAME" != "pull_request" && "$REF_NAME" == "main" ]]; then
             releases="$(gh api "repos/$REPOSITORY/releases?per_page=100")"
-            if python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if any(not r.get("draft") and not r.get("prerelease") and "guardian" in r.get("tag_name","").lower() for r in d) else 1)' <<<"$releases"; then
+            if python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if any(not r.get("draft") and r.get("prerelease") and r.get("tag_name","").startswith("guardian-dev-") and r.get("assets") for r in d) else 1)' <<<"$releases"; then
               public_update=release_exists_verify_manifest
             fi
           fi
