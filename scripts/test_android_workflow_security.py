@@ -88,7 +88,7 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn('assert manifest["signerSha256"] == os.environ["APK_SIGNER_SHA256"]', WORKFLOW[manifest_step:])
 
     def test_private_update_publisher_has_no_github_release_write_permission(self):
-        publish = job_block("publish-development-release")
+        publish = job_block("publish-private-development-release")
         self.assertIn("needs: build-apk", publish)
         self.assertIn("needs.build-apk.outputs.private_version_ready == 'true'", publish)
         self.assertIn("github.ref == 'refs/heads/main'", publish)
@@ -123,7 +123,7 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertNotIn("continue-on-error: true", signer_check)
         self.assertIn("scripts/verify_live_guardian_signer.py", signer_check)
         self.assertNotIn("vars.GUARDIAN_LICENSE_PUBLIC_KEY", build)
-        publish = job_block("publish-development-release")
+        publish = job_block("publish-private-development-release")
         self.assertIn("needs.build-apk.outputs.signer_ready == 'true'", publish)
         self.assertIn("needs.build-apk.outputs.update_api_ready == 'true'", publish)
         self.assertIn("needs.build-apk.outputs.private_version_ready == 'true'", publish)
@@ -193,7 +193,7 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
     def test_android_emulator_runtime_does_not_block_private_or_public_update_publication(self):
         build = job_block("build-apk")
         runtime = job_block("verify-android-runtime")
-        private_publish = job_block("publish-development-release")
+        private_publish = job_block("publish-private-development-release")
         public_publish = job_block("publish-public-development-release")
         self.assertIn("Upload verified Android debug and source package", build)
         self.assertIn("Mark verified APK ready for public update publication", build)
@@ -226,7 +226,7 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn('BASELINE_VERSION="0.7.67-dev"', resolver)
         self.assertIn("BASELINE_CODE=$((79 + GITHUB_RUN_NUMBER))", resolver)
         self.assertIn('echo "private_version_ready=false" >> "$GITHUB_OUTPUT"', resolver)
-        private_publish = job_block("publish-development-release")
+        private_publish = job_block("publish-private-development-release")
         self.assertIn("github.ref == 'refs/heads/main'", private_publish)
         self.assertNotIn("refs/heads/feat/guardian-lifetime-license-admin-app-20261130", private_publish)
         bundle_job = job_block("build-neon-function-bundle")
