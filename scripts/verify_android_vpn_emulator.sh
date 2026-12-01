@@ -1792,6 +1792,10 @@ if "악성코드 확정 판정이나 실시간 차단을 제공하지 않습니�
 print("Installed-app permission/signature review opened and its non-antivirus scope is disclosed.")' <<<"$app_scan_xml"
 tap_text "확인"
 
+# This first pass runs against the predecessor APK before in-place upgrade.
+# Candidate-only rule-editor/rotation assertions run in the post-upgrade pass below.
+installed_version_name="$(adb_cmd shell dumpsys package "$PACKAGE" | sed -n 's/.*versionName=//p' | head -1 | tr -d '\r')"
+if [[ "$installed_version_name" == "${GUARDIAN_CURRENT_VERSION_NAME:-0.7.68-dev}" ]]; then
 # The predecessor APK cannot exercise candidate-only Settings and rule-editor UI.
 # Run Activity recreation and unsaved custom-rule persistence only after the
 # in-place upgrade has confirmed the candidate version is installed.
@@ -1941,6 +1945,9 @@ if grep -Eq 'PING rotation-preserved\\.example \\([^)]*\\)' /tmp/guardian-custom
   exit 1
 fi
 
+else
+  echo "Skipping candidate-only rule editor and rotation assertions on predecessor version $installed_version_name; they are exercised after upgrade."
+fi
 
 # The installed APK may use either the legacy or redesigned five-destination navigation.
 echo "Verifying the current APK's supported five-destination bottom navigation."
