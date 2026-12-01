@@ -103,7 +103,7 @@ jobs:
             echo "production_signing=$production_signing" >> "$GITHUB_OUTPUT"
             echo "## Guardian 1.0 remaining-work inventory"
             echo "- Account-based Neon Auth admin login and per-request role enforcement: $admin_auth"
-            echo "  - Remaining implementation: verify Neon Auth JWT signature/JWKS, issuer, audience, expiry and active verified admin role; replace static-token-only login in the app/admin UI; test login, license issue, revoke and audit end to end."
+            echo "  - Remaining verification: exercise a real Neon Auth account sign-in on Android, session restoration/refresh, live verified-admin role enforcement, license issue/revoke and audit end to end."
             echo "- Public Dev release + actual in-app check/download/install verification: $public_update"
             echo "  - Remaining release verification: publish the current main-branch APK/manifest, then upgrade an installed prior Dev APK through Guardian's own updater and verify version, signature and restart."
             echo "- Production signed direct APK: $production_signing"
