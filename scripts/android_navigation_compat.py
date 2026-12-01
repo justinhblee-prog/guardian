@@ -93,7 +93,7 @@ def resolve_primary_navigation(hierarchy: str) -> str:
 
 
 def resolve_dialog_dismiss(hierarchy: str) -> str:
-    """Return the visible primary dismiss button label for a modal dialog."""
+    """Return the screen coordinates of the visible primary modal dismiss button."""
     root = _root(hierarchy)
     nodes = [
         node for node in root.iter("node")
@@ -102,14 +102,24 @@ def resolve_dialog_dismiss(hierarchy: str) -> str:
         and node.attrib.get("clickable", "false") == "true"
         and node.attrib.get("text", "").strip()
     ]
-    # Prefer the primary Android AlertDialog action; FAQ uses button1 = 닫기.
-    for node in nodes:
-        if node.attrib.get("resource-id") == "android:id/button1":
-            return node.attrib["text"].strip()
-    for label in ("닫기", "완료", "확인", "Close", "Done"):
-        if any(node.attrib.get("text", "").strip() == label for node in nodes):
-            return label
-    raise ValueError("No visible, enabled modal dismiss button is available")
+    selected = next(
+        (node for node in nodes if node.attrib.get("resource-id") == "android:id/button1"),
+        None
+    )
+    if selected is None:
+        selected = next(
+            (node for node in nodes if node.attrib.get("text", "").strip()
+             in ("닫기", "완료", "확인", "Close", "Done")),
+            None
+        )
+    if selected is None:
+        raise ValueError("No visible, enabled modal dismiss button is available")
+    bounds = selected.attrib.get("bounds", "").strip("[]").split("][")
+    if len(bounds) != 2:
+        raise ValueError("Modal dismiss button has no usable screen bounds")
+    x1, y1 = map(int, bounds[0].split(","))
+    x2, y2 = map(int, bounds[1].split(","))
+    return f"{(x1 + x2) // 2} {(y1 + y2) // 2}"
 
 
 def main() -> int:
