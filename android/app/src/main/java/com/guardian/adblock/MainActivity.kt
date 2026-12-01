@@ -1956,41 +1956,43 @@ class MainActivity : Activity() {
             }.withTop(8))
         }
 
-        val threatEvents = PremiumDnsThreatEventStore.recent(this, 5)
-        body.addView(text("실시간 DNS 위협 신호", 18f, white, true).withTop(22))
-        body.addView(card(panel, 14).apply {
-            setPadding(dp(15), dp(14), dp(15), dp(14))
-            addView(text(
-                "최근 로컬 기록 ${PremiumDnsThreatEventStore.total(this@MainActivity)}개 · 최대 50개 보관",
-                10f, muted, false
-            ))
-            if (threatEvents.isEmpty()) {
+        if (proActive || developmentPreview) {
+            val threatEvents = PremiumDnsThreatEventStore.recent(this, 5)
+            body.addView(text("실시간 DNS 위협 신호", 18f, white, true).withTop(22))
+            body.addView(card(panel, 14).apply {
+                setPadding(dp(15), dp(14), dp(15), dp(14))
                 addView(text(
-                    "현재 저장된 의심 DNS 신호가 없습니다. 신호가 탐지되면 이 기기에만 기록됩니다.",
-                    11f, muted, false
-                ).withTop(8))
-            } else {
-                threatEvents.forEach { event ->
-                    val level = if (event.level == PremiumDnsThreatLevel.HIGH) "높은 주의" else "검토 필요"
-                    val outcome = if (event.blocked) "필터 차단" else "DNS 전달 후 신호 기록"
-                    val at = SimpleDateFormat("MM.dd HH:mm", Locale.getDefault())
-                        .format(Date(event.timestampMillis))
+                    "최근 로컬 기록 ${PremiumDnsThreatEventStore.total(this@MainActivity)}개 · 최대 50개 보관",
+                    10f, muted, false
+                ))
+                if (threatEvents.isEmpty()) {
                     addView(text(
-                        "$level · ${event.domain}",
-                        12f, if (event.level == PremiumDnsThreatLevel.HIGH) Color.rgb(238, 126, 105) else Color.rgb(238, 176, 82), true
-                    ).withTop(10))
-                    addView(text(
-                        "$outcome · ${at} · ${event.occurrences}회",
-                        10f, muted, false
-                    ).withTop(3))
-                    addView(text(event.indicators.joinToString(" · "), 10f, muted, false).withTop(3))
+                        "현재 저장된 의심 DNS 신호가 없습니다. 신호가 탐지되면 이 기기에만 기록됩니다.",
+                        11f, muted, false
+                    ).withTop(8))
+                } else {
+                    threatEvents.forEach { event ->
+                        val level = if (event.level == PremiumDnsThreatLevel.HIGH) "높은 주의" else "검토 필요"
+                        val outcome = if (event.blocked) "필터 차단" else "DNS 전달 후 신호 기록"
+                        val at = SimpleDateFormat("MM.dd HH:mm", Locale.getDefault())
+                            .format(Date(event.timestampMillis))
+                        addView(text(
+                            "$level · ${event.domain}",
+                            12f, if (event.level == PremiumDnsThreatLevel.HIGH) Color.rgb(238, 126, 105) else Color.rgb(238, 176, 82), true
+                        ).withTop(10))
+                        addView(text(
+                            "$outcome · ${at} · ${event.occurrences}회",
+                            10f, muted, false
+                        ).withTop(3))
+                        addView(text(event.indicators.joinToString(" · "), 10f, muted, false).withTop(3))
+                    }
                 }
-            }
-            addView(text(
-                "기기 내부 DNS 질의의 도메인 형태와 차단 규칙을 분석하는 휴리스틱입니다. 자동 차단 결정을 변경하지 않으며, 악성 도메인 확정 판정이 아닙니다.",
-                10f, muted, false
-            ).withTop(10))
-        }.withTop(8))
+                addView(text(
+                    "기기 내부 DNS 질의의 도메인 형태와 차단 규칙을 분석하는 휴리스틱입니다. 자동 차단 결정을 변경하지 않으며, 악성 도메인 확정 판정이 아닙니다.",
+                    10f, muted, false
+                ).withTop(10))
+            }.withTop(8))
+        }
 
         // Manual protection presets remain available in development preview and
         // for active PRO entitlements. Every preset keeps the security and Android
