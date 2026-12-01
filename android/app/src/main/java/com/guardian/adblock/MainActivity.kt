@@ -2399,7 +2399,7 @@ class MainActivity : Activity() {
         }
         val railScroll = ScrollView(this).apply {
             isFillViewport = false
-            addView(rail, ScrollView.LayoutParams(-1, -2))
+            addView(rail, android.widget.FrameLayout.LayoutParams(-1, -2))
         }
         workspace.addView(railScroll, LinearLayout.LayoutParams(dp(104), -1))
 
