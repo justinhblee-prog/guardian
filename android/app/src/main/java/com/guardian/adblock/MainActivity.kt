@@ -93,7 +93,6 @@ class MainActivity : Activity() {
     private var savedDataValue: TextView? = null
     private var activityChart: ActivityStatsChart? = null
     private var receiverRegistered = false
-    private var googlePlayBillingManager: GooglePlayBillingManager? = null
     private var currentTab = "home"
     // Reused across tab rebuilds to keep navigation taps responsive.
     private var companyLogoBitmap: android.graphics.Bitmap? = null
@@ -396,7 +395,6 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        googlePlayBillingManager?.restorePurchases(silentIfEmpty = true)
         // Retry the first-run readiness check if Activity startup was interrupted
         // by a permission/settings transition. The atomic gate prevents duplicate
         // downloads when the onCreate check is already running.
@@ -454,8 +452,6 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
-        googlePlayBillingManager?.close()
-        googlePlayBillingManager = null
         super.onDestroy()
     }
 
@@ -2125,7 +2121,6 @@ class MainActivity : Activity() {
             "리포트는 기기 내부 DNS 누적·일별 카운터만 사용합니다. 일별 통계는 최근 30일만 보관하며 도메인·앱 식별자를 포함하지 않습니다. 최근 차단 도메인 요약은 활동 화면의 제한된 최근 기록 범위에 한정됩니다.",
             10f, muted, false
         ).withTop(14))
-        buildGooglePlaySubscriptionCard(body, apiReady)
     }
 
 
@@ -2235,114 +2230,6 @@ class MainActivity : Activity() {
                     .show()
             }
             .show()
-    }
-
-    private fun configuredPlayProductIds(): List<String> =
-        parseGuardianPlayProductIds(BuildConfig.PLAY_SUBSCRIPTION_PRODUCT_IDS)
-
-    private fun getGooglePlayBillingManager(): GooglePlayBillingManager? {
-        val productIds = try {
-            configuredPlayProductIds()
-        } catch (error: IllegalArgumentException) {
-            Toast.makeText(this, error.message ?: "Google Play 상품 설정을 확인하세요.", Toast.LENGTH_LONG).show()
-            return null
-        }
-        if (productIds.isEmpty()) return null
-        googlePlayBillingManager?.let { return it }
-        return GooglePlayBillingManager(this, productIds) { outcome ->
-            runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                Toast.makeText(this, outcome.message, Toast.LENGTH_LONG).show()
-                if (outcome.success) showTab("settings")
-            }
-        }.also { googlePlayBillingManager = it }
-    }
-
-    private fun buildGooglePlaySubscriptionCard(body: LinearLayout, apiReady: Boolean) {
-        val productIds = runCatching { configuredPlayProductIds() }.getOrElse { emptyList() }
-        body.addView(card(panel, 16).apply {
-            setPadding(dp(16), dp(16), dp(16), dp(16))
-            addView(text("Google Play PRO 구독", 16f, white, true))
-            addView(text(
-                "Google Play 결제 후 Guardian 서버가 구매를 직접 확인하고 이 기기에 서명된 PRO 권한을 발급합니다.",
-                11f, muted, false
-            ).withTop(5))
-            when {
-                !apiReady -> addView(text(
-                    "운영 라이선스 API 주소와 검증 공개키를 설정한 뒤 구독을 사용할 수 있습니다.",
-                    11f, Color.rgb(238, 176, 82), true
-                ).withTop(10))
-                productIds.isEmpty() -> addView(text(
-                    "Google Play 구독 상품 ID가 아직 빌드 설정에 등록되지 않았습니다. 상품 ID를 등록하면 구매 및 복원 기능이 활성화됩니다.",
-                    11f, Color.rgb(238, 176, 82), true
-                ).withTop(10))
-                else -> {
-                    val productsContainer = LinearLayout(this@MainActivity).apply {
-                        orientation = LinearLayout.VERTICAL
-                    }
-                    val productStatus = text("Google Play 상품 정보를 확인하고 있습니다.", 11f, muted, false).withTop(10) as TextView
-                    addView(productStatus)
-                    addView(productsContainer, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-                    addView(Button(this@MainActivity).apply {
-                        text = "구매 복원"
-                        isAllCaps = false
-                        setTextColor(white)
-                        background = shape(panel2, 12)
-                        setOnClickListener { getGooglePlayBillingManager()?.restorePurchases() }
-                    }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(10) })
-                    val manager = getGooglePlayBillingManager()
-                    if (manager == null) {
-                        productStatus.text = "Google Play 결제 설정을 초기화할 수 없습니다."
-                    } else {
-                        manager.queryProducts { products, error ->
-                            runOnUiThread {
-                                if (isFinishing || isDestroyed) return@runOnUiThread
-                                productsContainer.removeAllViews()
-                                when {
-                                    error != null -> productStatus.text = error
-                                    products.isEmpty() -> productStatus.text = "Google Play Console에서 구매 가능한 구독 상품을 찾지 못했습니다."
-                                    else -> {
-                                        productStatus.text = "구매 가능한 구독 상품"
-                                        products.forEach { product ->
-                                            productsContainer.addView(Button(this@MainActivity).apply {
-                                                text = "${product.title} · ${product.formattedPrice}/${product.billingPeriodLabel}"
-                                                isAllCaps = false
-                                                setTextColor(bg)
-                                                background = shape(accent, 12)
-                                                setOnClickListener {
-                                                    getGooglePlayBillingManager()?.launchPurchase(this@MainActivity, product.productId)
-                                                }
-                                            }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(6) })
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            addView(text(
-                "구독은 취소 전까지 자동 갱신되며, 결제는 Google Play 계정에 청구됩니다. 언제든지 Google Play에서 취소할 수 있습니다.",
-                10f, muted, false
-            ).withTop(10))
-            addView(Button(this@MainActivity).apply {
-                text = "Google Play 구독 관리"
-                contentDescription = "Google Play 구독 관리 열기"
-                isAllCaps = false
-                setTextColor(Color.parseColor("#1D4ED8"))
-                background = shape(Color.parseColor("#E8F1FF"), 12)
-                setOnClickListener {
-                    val subscriptionsUri = android.net.Uri.parse(
-                        "https://play.google.com/store/account/subscriptions?package=${BuildConfig.APPLICATION_ID}"
-                    )
-                    try {
-                        startActivity(Intent(Intent.ACTION_VIEW, subscriptionsUri))
-                    } catch (_: android.content.ActivityNotFoundException) {
-                        Toast.makeText(this@MainActivity, "Google Play 구독 관리 페이지를 열 수 없습니다.", Toast.LENGTH_LONG).show()
-                    }
-                }
-            }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
-        }.withTop(16))
     }
 
     private fun buildSettings(body: LinearLayout) {
@@ -3344,7 +3231,7 @@ class MainActivity : Activity() {
             "설정의 필터링에서 필터 업데이트를 실행할 수 있습니다. 자동 업데이트를 켜면 선택한 주기에 따라 네트워크 연결 시 갱신합니다. 업데이트 실패 시에는 마지막으로 정상 적용된 캐시가 유지됩니다.",
             "설정의 '라이선스 및 프리미엄'에서 발급받은 라이선스 키를 입력하고 활성화하세요. 활성화와 기기 등록에는 운영 라이선스 서버 연결이 필요합니다.",
             "라이선스 관리자에게 기존 기기 등록 해제 또는 키 상태 확인을 요청하세요. 만료·정지된 키는 서버 정책에 따라 갱신 또는 재발급이 필요할 수 있습니다.",
-            "네. Guardian은 Samsung 전용 지문 API를 사용하지 않습니다. 관리자 인증은 Android Keystore AES-GCM 암호화로 저장되며 생체인증이나 지문 센서가 필요하지 않습니다. Google Play 구독은 Google Play 서비스가 제공되는 기기에서 사용할 수 있고, 일반 라이선스 키 활성화는 지원되는 Android 기기에서 사용할 수 있습니다."
+            "네. Guardian은 Samsung 전용 지문 API를 사용하지 않습니다. 관리자 인증은 Android Keystore AES-GCM 암호화로 저장되며 생체인증이나 지문 센서가 필요하지 않습니다. 일반 라이선스 키 활성화는 생체인증 없이 지원되는 Android 기기에서 사용할 수 있습니다."
         )
 
         val scroll = ScrollView(this).apply {
