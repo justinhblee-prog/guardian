@@ -53,16 +53,17 @@ jobs:
           fi
 
           public_update=not_published
-          if [[ "$EVENT_NAME" != "pull_request" && "$REF_NAME" == "main" ]]; then
-            releases="$(gh api "repos/$REPOSITORY/releases?per_page=100")"
-            if python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if any(not r.get("draft") and r.get("prerelease") and r.get("tag_name","").startswith("guardian-dev-") and r.get("assets") for r in d) else 1)' <<<"$releases"; then
-              public_update=release_exists_verify_manifest
+          releases="$(gh api "repos/$REPOSITORY/releases?per_page=100")"
+          if python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if any(not r.get("draft") and r.get("prerelease") and r.get("tag_name","").startswith("guardian-dev-") and any(a.get("name")=="guardian-android-dev.apk" for a in r.get("assets",[])) and any(a.get("name")=="guardian-android-dev.json" for a in r.get("assets",[])) for r in d) else 1)' <<<"$releases"; then
+            public_update=existing_public_dev_release_current_branch_not_yet_published
+            if [[ "$EVENT_NAME" == "push" && "$REF_NAME" == "main" ]]; then
+              public_update=main_release_exists_verify_exact_manifest_and_in_app_install
             fi
           fi
 
-          production_signing=blocked
+          production_signing=secrets_missing
           if [[ "$HAS_RELEASE_KEYSTORE" == true && "$HAS_RELEASE_STORE_PASSWORD" == true && "$HAS_RELEASE_ALIAS" == true && "$HAS_RELEASE_KEY_PASSWORD" == true ]]; then
-            production_signing=secrets_present_verify_build
+            production_signing=secrets_present_manual_dispatch_signed_build_not_yet_verified
           fi
 
           {
@@ -102,4 +103,4 @@ jobs:
           printf 'Admin auth=%s Public update=%s Production signing=%s\n' "$ADMIN_AUTH" "$PUBLIC_UPDATE" "$PRODUCTION_SIGNING"
           test "$ADMIN_AUTH" = implemented_candidate
           test "$PUBLIC_UPDATE" = release_exists_verify_manifest
-          test "$PRODUCTION_SIGNING" = secrets_present_verify_build
+          test "$PRODUCTION_SIGNING" = signed_production_apk_verified
