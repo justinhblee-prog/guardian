@@ -55,7 +55,7 @@
 | FREE | 필터 ID 정규화 및 대소문자 충돌 거부 | 완료 | main commit [467c9b0](https://github.com/justinhblee-prog/guardian/commit/467c9b02e45b34c82d0f00ebe1787a3624370dcb), 현재 HEAD Android unit/lint 성공 |
 | FREE | 필터 캐시 삭제·강제 갱신 변경분 | 검증 | PR #376에서 FilterListManager 및 FilterUpdateWorker 변경, unit/lint 성공. 새 runtime/E2E 최종 결과 대기 |
 | LICENSE | 기존 고정 관리자 토큰 호환 및 공통 관리자 세션 | 검증 | 기존 토큰 경로는 마이그레이션 호환으로 유지. 새 기본 UI는 이메일 OTP 계정 인증으로 전환했으며, 기존 업데이트 채널과 라이선스 관리가 동일한 암호화 세션을 사용하도록 연결. 최신 Android CI 및 운영 왕복 검증 대기 |
-| LICENSE | 계정 기반 Neon Auth 이메일 OTP 로그인·세션 갱신·관리자 역할 검증 | 개발 | PR #376에 이메일 OTP 발송/로그인, JWT 획득·JWKS/iss/aud/exp 서명 검증, DB의 활성·이메일 인증 관리자 역할 확인, Keystore 세션 저장·갱신을 구현. 최신 CI 및 실제 계정 왕복 검증 대기 |
+| LICENSE | 계정 기반 Neon Auth Magic Link 로그인·세션 갱신·관리자 역할 검증 | 개발 | PR #376에 Magic Link 발송/검증, JWT 획득·JWKS/iss/aud/exp 서명 검증, DB의 활성·이메일 인증 관리자 역할 확인, Keystore 세션 저장·갱신을 구현. 최신 CI 및 실제 계정 왕복 검증 대기 |
 | LICENSE | 앱 내 고객/라이선스 발급·목록·정지 UI/API | 검증 | GuardianAdminApiClient 및 MainActivity 관리자 화면. 계정 기반 인증 세션과 API 토큰 갱신을 연결했으며, 실제 운영 관리자 인증을 통한 발급·정지 왕복 검증 대기 |
 | LICENSE | 기간형·영구 라이선스 DB/API lifecycle | 완료 | 현재 HEAD API/PostgreSQL workflow 성공. 테스트 코드에서 기간형/영구 발급, 활성화, 상태 조회, 갱신 및 expires_at NULL 확인 |
 | LICENSE | 운영 RSA signer와 Android 공개키 일치 | 완료 | 현재 APK job의 live PRO signer readiness 및 proof 검증 단계 성공. 고정 지문 `8333fed0b3edb0fb910d29c076bea13ca2f6f7c8fc3dd82de24ec7a00dfdb3c3` |
