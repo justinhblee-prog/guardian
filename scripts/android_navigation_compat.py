@@ -92,9 +92,29 @@ def resolve_primary_navigation(hierarchy: str) -> str:
     raise ValueError("Current APK does not expose a supported five-destination navigation")
 
 
+def resolve_dialog_dismiss(hierarchy: str) -> str:
+    """Return the visible primary dismiss button label for a modal dialog."""
+    root = _root(hierarchy)
+    nodes = [
+        node for node in root.iter("node")
+        if node.attrib.get("visible-to-user", "true") == "true"
+        and node.attrib.get("enabled", "true") == "true"
+        and node.attrib.get("clickable", "false") == "true"
+        and node.attrib.get("text", "").strip()
+    ]
+    # Prefer the primary Android AlertDialog action; FAQ uses button1 = 닫기.
+    for node in nodes:
+        if node.attrib.get("resource-id") == "android:id/button1":
+            return node.attrib["text"].strip()
+    for label in ("닫기", "완료", "확인", "Close", "Done"):
+        if any(node.attrib.get("text", "").strip() == label for node in nodes):
+            return label
+    raise ValueError("No visible, enabled modal dismiss button is available")
+
+
 def main() -> int:
-    if len(sys.argv) not in (2, 3) or sys.argv[1] not in {"entry", "category", "settings-item", "navigation"}:
-        print("usage: android_navigation_compat.py entry|category|settings-item|navigation [title]", file=sys.stderr)
+    if len(sys.argv) not in (2, 3) or sys.argv[1] not in {"entry", "category", "settings-item", "navigation", "dismiss"}:
+        print("usage: android_navigation_compat.py entry|category|settings-item|navigation|dismiss [title]", file=sys.stderr)
         return 2
     if sys.argv[1] == "settings-item" and len(sys.argv) != 3:
         print("settings-item requires a requested title", file=sys.stderr)
@@ -107,6 +127,8 @@ def main() -> int:
             value = resolve_premium_category(hierarchy)
         elif sys.argv[1] == "navigation":
             value = resolve_primary_navigation(hierarchy)
+        elif sys.argv[1] == "dismiss":
+            value = resolve_dialog_dismiss(hierarchy)
         else:
             value = resolve_settings_item(hierarchy, sys.argv[2])
     except ValueError as exc:
