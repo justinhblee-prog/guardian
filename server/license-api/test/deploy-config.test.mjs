@@ -63,7 +63,7 @@ test('Neon deployment guard reads the explicit Android-pinned license key and AP
   assert.match(deployScript, /Boolean\(lookupSecret\) !== Boolean\(rawPrivateKey\)/);
   assert.ok(deployScript.includes('ready/updates'));
   const neonConfig = await readFile(new URL('../neon.ts', import.meta.url), 'utf8');
-  assert.match(neonConfig, /auth:\\s*true/);
+  assert.match(neonConfig, /auth:\s*true/);
   assert.ok(neonConfig.includes("GUARDIAN_LICENSE_LOOKUP_SECRET: { value: process.env.GUARDIAN_LICENSE_LOOKUP_SECRET, required: false, onUndefined: 'skip' }"));
   assert.ok(neonConfig.includes("GUARDIAN_LICENSE_PRIVATE_KEY: { value: process.env.GUARDIAN_LICENSE_PRIVATE_KEY, required: false, onUndefined: 'skip' }"));
   assert.ok(neonConfig.includes("GUARDIAN_LICENSE_PUBLIC_KEY: { value: process.env.GUARDIAN_LICENSE_PUBLIC_KEY, required: false, onUndefined: 'skip' }"));
