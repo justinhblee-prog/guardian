@@ -182,7 +182,7 @@ internal object AdminChannelAuthClient {
         require(discovery.optBoolean("enabled", false)) { "계정 기반 관리자 인증 설정을 확인할 수 없습니다." }
         val authBase = discovery.optString("authBaseUrl").trimEnd('/')
         val (tokenResponse, refreshedCookie) = requestJsonWithCookies(
-            URL(authBase + "/token"), "GET", null, cookie, authBase
+            URL(authBase + "/token"), "GET", null, cookie, authOrigin(authBase)
         )
         val refreshed = tokenResponse.optString("token")
         require(refreshed.length in 32..16_384) { "관리자 세션이 만료되었습니다. 다시 로그인하세요." }
