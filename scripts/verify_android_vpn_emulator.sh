@@ -2559,7 +2559,7 @@ if not any(n.attrib.get("text","").strip()==question for n in children):
     raise SystemExit("Collapsed FAQ question text is missing from its header.")
 if not any(n.attrib.get("text","").strip()=="⌄" for n in children):
     raise SystemExit("Collapsed FAQ header must expose the separate downward expand arrow.")
-if any("앱 내부에 포함된 광고" in n.attrib.get("text","") for n in nodes):
+if any("Guardian은 DNS 기반 광고·추적 도메인을 차단합니다." in n.attrib.get("text","") for n in nodes):
     raise SystemExit("FAQ answer remained visible after collapsing the question.")
 print("FAQ inline answer and up/down arrow toggle passed.")' <<<"$support_faq_collapsed_xml"
 tap_text_row "광고 차단이 되지 않아요"
@@ -3551,7 +3551,7 @@ root=ET.fromstring(sys.stdin.read())
 texts=[n.attrib.get("text","") for n in root.iter("node")]
 if not any(t.startswith("⌃") and "광고 차단이 되지 않아요" in t for t in texts):
     raise SystemExit("Expanded FAQ question must show the upward collapse arrow.")
-if not any("앱 내부에 포함된 광고" in t for t in texts):
+if not any("Guardian은 DNS 기반 광고·추적 도메인을 차단합니다." in t for t in texts):
     raise SystemExit("Customer support FAQ answer did not render inline.")' <<<"$support_faq_answer_xml"
 tap_text_row "광고 차단이 되지 않아요"
 sleep 1
@@ -3561,7 +3561,7 @@ root=ET.fromstring(sys.stdin.read())
 texts=[n.attrib.get("text","") for n in root.iter("node")]
 if not any(t.startswith("⌄") and "광고 차단이 되지 않아요" in t for t in texts):
     raise SystemExit("Collapsed FAQ question must show the downward expand arrow.")
-if any("앱 내부에 포함된 광고" in t for t in texts):
+if any("Guardian은 DNS 기반 광고·추적 도메인을 차단합니다." in t for t in texts):
     raise SystemExit("FAQ answer remained visible after collapsing the question.")
 print("FAQ inline answer and up/down arrow toggle passed.")' <<<"$support_faq_collapsed_xml"
 tap_text_row "광고 차단이 되지 않아요"
