@@ -330,6 +330,16 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("GuardianAdminSessionStore.read(this@MainActivity)", activity)
         self.assertIn("GuardianAdminSessionStore.read(this)", activity)
 
+    def test_google_play_billing_is_excluded_from_android_1_0(self):
+        manifest = (ROOT / "android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+        gradle = (ROOT / "android/app/build.gradle.kts").read_text(encoding="utf-8")
+        license_client = (ROOT / "android/app/src/main/java/com/guardian/adblock/LicenseApiClient.kt").read_text(encoding="utf-8")
+        api_compose = (ROOT / "server/license-api/docker-compose.yml").read_text(encoding="utf-8")
+        self.assertNotIn("com.android.vending.BILLING", manifest)
+        self.assertNotIn("com.android.billingclient", gradle)
+        self.assertNotIn("verifyGooglePlayPurchase", license_client)
+        self.assertNotIn("GOOGLE_PLAY_", api_compose)
+
     def test_android_authentication_does_not_require_fingerprint_or_samsung_services(self):
         gradle = (ROOT / "android/app/build.gradle.kts").read_text(encoding="utf-8")
         admin_store = (ROOT / "android/app/src/main/java/com/guardian/adblock/GuardianAdminSessionStore.kt").read_text(encoding="utf-8")
