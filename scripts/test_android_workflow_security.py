@@ -372,11 +372,15 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
 
     def test_emulator_checks_current_premium_phishing_url_feature_labels(self):
         vpn_script = (ROOT / "scripts/verify_android_vpn_emulator.sh").read_text(encoding="utf-8")
+        activity = (ROOT / "android/app/src/main/java/com/guardian/adblock/MainActivity.kt").read_text(encoding="utf-8")
         self.assertIn('input swipe 540 1500 540 650 450', vpn_script)
         self.assertIn('피싱 URL 위험 신호 검사', vpn_script)
         self.assertIn('오프라인 URL 휴리스틱 검사 연결 완료 · 앱 코드 분석 미지원', vpn_script)
         self.assertNotIn('앱 코드 피싱 보호', vpn_script)
         self.assertNotIn('검사 엔진 연동 필요', vpn_script)
+        self.assertNotIn('앱 코드 피싱 보호', activity)
+        self.assertNotIn('검사 엔진 연동 필요', activity)
+        self.assertEqual(activity.count('contentDescription = "설치 앱 권한 서명 점검 열기"'), 1)
 
     def test_emulator_uses_the_current_shared_admin_auth_label(self):
         vpn_script = (ROOT / "scripts/verify_android_vpn_emulator.sh").read_text(encoding="utf-8")
