@@ -72,7 +72,6 @@ GitHub 수동 배포 workflow `.github/workflows/guardian-neon-production-deploy
 | Android 운영 서명 | 운영 릴리스는 GitHub Secrets의 JKS Base64와 암호 3종을 요구. CI는 개인키가 없을 때 운영 빌드가 fail-closed로 차단되는지 확인했고, 임시 키로 직접 APK/AAB 빌드만 검증함 | 운영 키 미등록/미검증 |
 | Neon PRO 라이선스 서명 | Neon `guardianapi`의 실제 `/ready` 응답에서 DB 및 RSA signer readiness를 읽기 전용으로 확인했고 Android 고정 공개키와의 키 쌍 검증이 통과함 | 서버 준비 확인 |
 | 라이선스 E2E | 실제 발급·활성화·갱신·해제 API 왕복, 사용자 기기 바인딩 및 만료/폐기 동작은 아직 종단 간 검증 전 | 미완료 |
-| Google Play 구독 | Billing Client, 서버측 Publisher API 검증, RTDN OIDC 검증, DB migration 및 fail-closed release gate 구현. 현재 Neon `guardianapi` 환경에는 `GOOGLE_PLAY_PRODUCT_IDS`, `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON`, RTDN 인증 변수가 없고 production DB에도 `google_play_purchases` / `google_play_rtdn_events` 테이블이 없습니다. migration 007을 CI와 운영 배포 워크플로에 추가했으며 운영 DB 적용은 아직 수행하지 않았습니다. 실제 Play Console 상품 ID와 서비스 계정/RTDN 구독 설정도 운영 계정 연결 전 | 코드 검증 중 / 운영 연결 대기 |
 | 필터 서명/게시 | 서명 manifest 게시 workflow와 승인 게이트 코드가 존재하지만 운영 서명 Secret, 공개키 고정 및 upstream 재배포 권리 증빙이 확인되지 않아 정기 게시 완료로 볼 수 없음 | 운영 게시 미완료 |
 | 정식 APK/AAB | 임시 키 APK/AAB 생성과 패키지 검증은 통과했으나 실제 소유자 운영 JKS 지문 검증 및 배포는 미완료 | 미완료 |
 
@@ -87,6 +86,5 @@ GitHub Secret 값은 보안상 조회하거나 이 문서에 복사하지 않습
 - [x] 라이선스 개인키에서 도출한 공개키가 Android 고정 공개키와 일치하는지 서버 readiness 검증 통과
 - [ ] 실제 라이선스 발급·활성화·갱신·해제 및 폐기 E2E 통과
 - [ ] 필터 소스별 권리 승인, 필터 서명키 일치, manifest 게시 및 Android 검증 통과
-- [ ] Google Play Console 상품 ID, Publisher API 서비스 계정, RTDN OIDC 구독을 운영 계정에 연결하고 실제 구매·복원·취소·환불 E2E 통과
 
 운영 서명키 설정과 실제 운영 배포 검증은 별개의 완료 항목입니다. 임시 키를 사용한 CI 테스트, workflow YAML 통과, 키 생성 스크립트 존재만으로 운영 준비 완료를 선언하지 않습니다.
