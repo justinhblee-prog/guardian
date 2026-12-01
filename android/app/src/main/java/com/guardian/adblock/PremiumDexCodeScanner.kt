@@ -20,6 +20,7 @@ internal object PremiumDexCodeScanner {
     private const val MAX_ENTRY_BYTES = 8 * 1024 * 1024
     private const val MAX_TOTAL_BYTES = 48 * 1024 * 1024
     private const val MAX_APK_SPLITS = 8
+    private const val MAX_DEX_ENTRIES = 64
 
     internal fun analyzeDexBytes(bytes: ByteArray): List<String> {
         val content = String(bytes, Charsets.ISO_8859_1).lowercase(Locale.ROOT)
@@ -90,15 +91,27 @@ internal object PremiumDexCodeScanner {
     private fun isDexEntry(name: String): Boolean =
         name == "classes.dex" || name.matches(Regex("classes(?:[2-9]|[1-9][0-9]+)\\.dex"))
 
-    fun scan(apkPaths: List<String>): PremiumDexCodeScanResult {
+    fun scan(
+        apkPaths: List<String>,
+        maxTotalBytes: Int = MAX_TOTAL_BYTES,
+        maxEntryBytes: Int = MAX_ENTRY_BYTES,
+        maxApkFiles: Int = MAX_APK_SPLITS
+    ): PremiumDexCodeScanResult {
+        val totalByteLimit = maxTotalBytes.coerceIn(1, MAX_TOTAL_BYTES)
+        val entryByteLimit = maxEntryBytes.coerceIn(1, MAX_ENTRY_BYTES)
+        val apkFileLimit = maxApkFiles.coerceIn(1, MAX_APK_SPLITS)
         val indicators = linkedSetOf<String>()
         var dexFilesScanned = 0
         var bytesScanned = 0L
         var truncated = false
-        val paths = apkPaths.filter(String::isNotBlank).distinct().take(MAX_APK_SPLITS)
+        val allPaths = apkPaths.filter(String::isNotBlank).distinct()
+        val paths = allPaths.take(apkFileLimit)
+        if (allPaths.size > apkFileLimit) truncated = true
+        var dexEntriesSeen = 0
+        var stopScanning = false
 
         for (path in paths) {
-            if (bytesScanned >= MAX_TOTAL_BYTES) {
+            if (bytesScanned >= totalByteLimit) {
                 truncated = true
                 break
             }
@@ -110,8 +123,14 @@ internal object PremiumDexCodeScanner {
                 while (entries.hasMoreElements()) {
                     val entry = entries.nextElement()
                     if (entry.isDirectory || !isDexEntry(entry.name)) continue
-                    val remaining = (MAX_TOTAL_BYTES - bytesScanned).coerceAtLeast(0L).toInt()
-                    val limit = minOf(MAX_ENTRY_BYTES, remaining)
+                    dexEntriesSeen += 1
+                    if (dexEntriesSeen > MAX_DEX_ENTRIES) {
+                        truncated = true
+                        stopScanning = true
+                        break
+                    }
+                    val remaining = (totalByteLimit - bytesScanned).coerceAtLeast(0L).toInt()
+                    val limit = minOf(entryByteLimit, remaining)
                     if (limit <= 0) {
                         truncated = true
                         break
@@ -127,6 +146,7 @@ internal object PremiumDexCodeScanner {
                     indicators += analyzeDexBytes(bytes)
                 }
             }
+            if (stopScanning) break
         }
         return PremiumDexCodeScanResult(
             indicators = indicators.toList(),
