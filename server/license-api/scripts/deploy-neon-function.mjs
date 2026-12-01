@@ -1,5 +1,4 @@
 import { createPrivateKey, createPublicKey, verify as rsaVerify } from 'node:crypto';
-import { validateGooglePlayConfig } from '../src/google-play-config.mjs';
 import { readFile, stat } from 'node:fs/promises';
 import pg from 'pg';
 import { basename, resolve } from 'node:path';
@@ -90,17 +89,6 @@ async function validateSecrets() {
     values.GUARDIAN_LICENSE_PRIVATE_KEY = pem;
     values.GUARDIAN_LICENSE_PUBLIC_KEY = expectedPublicKey;
   }
-  const googlePlay = validateGooglePlayConfig(process.env);
-  if (googlePlay) {
-    if (!lookupSecret || !rawPrivateKey) {
-      throw new Error('Google Play subscriptions require the Guardian license signer and lookup secret to be configured first.');
-    }
-    values.GOOGLE_PLAY_PACKAGE_NAME = googlePlay.packageName;
-    values.GOOGLE_PLAY_PRODUCT_IDS = googlePlay.productIds;
-    values.GOOGLE_PLAY_SERVICE_ACCOUNT_JSON = googlePlay.serviceAccountJson;
-    values.GOOGLE_PLAY_RTDN_AUDIENCE = googlePlay.rtdnAudience;
-    values.GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT_EMAIL = googlePlay.rtdnServiceAccountEmail;
-  }
   return values;
 }
 
@@ -164,7 +152,6 @@ async function applyProductionMigrations(values) {
       '004_customers.sql',
       '005_shared_guardian_product.sql',
       '006_private_update_channels.sql',
-      '007_google_play_billing.sql',
       '008_perpetual_licenses.sql'
     ];
     for (const filename of migrations) {
@@ -181,8 +168,6 @@ async function applyProductionMigrations(values) {
         to_regclass('public.support_tickets') AS support_tickets,
         to_regclass('public.customers') AS customers,
         to_regclass('public.guardian_update_manifests') AS update_manifests,
-        to_regclass('public.google_play_purchases') AS play_purchases,
-        to_regclass('public.google_play_rtdn_events') AS play_rtdn,
         (SELECT code FROM products WHERE code='guardian-pro' AND active=true LIMIT 1) AS shared_product
     `);
     const row = verification.rows[0];
@@ -191,8 +176,6 @@ async function applyProductionMigrations(values) {
         row.support_tickets !== 'support_tickets' ||
         row.customers !== 'customers' ||
         row.update_manifests !== 'guardian_update_manifests' ||
-        row.play_purchases !== 'google_play_purchases' ||
-        row.play_rtdn !== 'google_play_rtdn_events' ||
         row.shared_product !== 'guardian-pro') {
       throw new Error('Neon production schema verification failed after migrations.');
     }
@@ -231,16 +214,7 @@ async function main() {
       PG_POOL_MAX: '5',
       GUARDIAN_RATE_LIMIT_WINDOW_MS: '60000',
       GUARDIAN_RATE_LIMIT_MAX: '30',
-      GOOGLE_PLAY_PACKAGE_NAME: values.GOOGLE_PLAY_PACKAGE_NAME || 'com.guardian.adblock'
     });
-    for (const name of [
-      'GOOGLE_PLAY_PRODUCT_IDS',
-      'GOOGLE_PLAY_SERVICE_ACCOUNT_JSON',
-      'GOOGLE_PLAY_RTDN_AUDIENCE',
-      'GOOGLE_PLAY_RTDN_SERVICE_ACCOUNT_EMAIL'
-    ]) {
-      if (values[name]) environment[name] = values[name];
-    }
   }
 
   const form = new FormData();
@@ -291,7 +265,6 @@ async function main() {
   const readinessPaths = values.GUARDIAN_LICENSE_PUBLIC_KEY
     ? ['health', 'ready/updates', 'ready']
     : ['health', 'ready/updates'];
-  if (values.GOOGLE_PLAY_PRODUCT_IDS) readinessPaths.push('ready/google-play-billing');
   for (const path of readinessPaths) {
     let verified = false;
     for (let attempt = 1; attempt <= 6; attempt += 1) {
@@ -350,7 +323,6 @@ async function main() {
   console.log(values.GUARDIAN_LICENSE_PUBLIC_KEY
     ? 'Guardian License API deployment passed /health, /ready/updates and live RSA-SHA256 signer proof verification.'
     : 'Guardian API deployment passed /health and /ready/updates; live license signer proof was not checked because the public key is unavailable.');
-  if (values.GOOGLE_PLAY_PRODUCT_IDS) console.log('Google Play Publisher API and RTDN configuration passed /ready/google-play-billing.');
   console.log(`Invocation URL: ${invocationUrl}`);
 }
 
