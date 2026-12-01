@@ -330,7 +330,7 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("GuardianAdminSessionStore.read(this@MainActivity)", activity)
         self.assertIn("GuardianAdminSessionStore.read(this)", activity)
 
-    def test_neon_admin_auth_uses_email_otp_and_refreshable_keystore_session(self):
+    def test_neon_admin_auth_uses_magic_link_and_refreshable_keystore_session(self):
         auth_client = (ROOT / "android/app/src/main/java/com/guardian/adblock/AdminChannelAuthClient.kt").read_text(encoding="utf-8")
         admin_store = (ROOT / "android/app/src/main/java/com/guardian/adblock/GuardianAdminSessionStore.kt").read_text(encoding="utf-8")
         admin_api = (ROOT / "android/app/src/main/java/com/guardian/adblock/GuardianAdminApiClient.kt").read_text(encoding="utf-8")
