@@ -3387,17 +3387,24 @@ if ! grep -Fq '프로그램 업데이트 확인 접기' <<<"$updater_expanded_xm
 fi
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
-texts=[n.attrib.get("text","") for n in root.iter("node")]
-if not any(t.startswith("⌃") and "프로그램 업데이트 확인 접기" in t for t in texts):
-    raise SystemExit("Expanded updater control must show the upward collapse arrow.")' <<<"$updater_expanded_xml"
+nodes=list(root.iter("node"))
+header=any(n.attrib.get("content-desc")=="프로그램 업데이트 확인 접기"
+    and n.attrib.get("clickable")=="true" for n in nodes)
+arrow=any(n.attrib.get("text","").strip()=="⌃" for n in nodes)
+if not header or not arrow:
+    raise SystemExit("Expanded updater control must expose its collapse accessibility label and separate upward arrow.")' <<<"$updater_expanded_xml"
 tap_text "프로그램 업데이트 확인 접기"
 sleep 1
 updater_collapsed_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates-collapsed.xml)"
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
-texts=[n.attrib.get("text","") for n in root.iter("node")]
-if not any(t.startswith("⌄") and "프로그램 업데이트 확인" in t and "접기" not in t for t in texts):
-    raise SystemExit("Collapsed updater control must show the downward expand arrow.")
+nodes=list(root.iter("node"))
+header=any(n.attrib.get("content-desc")=="프로그램 업데이트 확인 펼치기"
+    and n.attrib.get("clickable")=="true" for n in nodes)
+arrow=any(n.attrib.get("text","").strip()=="⌄" for n in nodes)
+texts=[n.attrib.get("text","").strip() for n in nodes]
+if not header or not arrow:
+    raise SystemExit("Collapsed updater control must expose its expand accessibility label and separate downward arrow.")
 if any(t in {"업데이트 확인","공통 관리자 인증","업데이트 설치"} for t in texts):
     raise SystemExit("Updater contents remained visible after collapse.")
 print("Program Updates inline collapse/expand arrow toggle passed.")' <<<"$updater_collapsed_xml"
