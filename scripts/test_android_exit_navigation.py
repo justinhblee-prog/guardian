@@ -15,7 +15,7 @@ class AndroidExitNavigationTests(unittest.TestCase):
         end = VPN_SCRIPT.index('exit_confirmation_xml=', start)
         navigation = VPN_SCRIPT[start:end]
 
-        self.assertIn("for back_step in 1 2 3; do", navigation)
+        self.assertIn("for back_step in 1 2 3 4; do", navigation)
         self.assertEqual(navigation.count("adb_cmd shell input keyevent 4"), 1)
         self.assertNotIn('tap_content_description "설정"', navigation)
         self.assertNotIn('tap_content_description "종료 설정"', navigation)
