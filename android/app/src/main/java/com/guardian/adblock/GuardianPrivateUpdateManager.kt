@@ -25,7 +25,11 @@ internal object GuardianUpdateAdminCredential {
         require(token.length in 32..16_384 && token.none { it.isWhitespace() }) {
             "관리자 인증 토큰 형식이 올바르지 않습니다."
         }
-        GuardianAdminSessionStore.save(context, token)
+        if (GuardianAdminSessionStore.readNeonCookie(context) != null) {
+            GuardianAdminSessionStore.updateNeonAccessToken(context, token)
+        } else {
+            GuardianAdminSessionStore.save(context, token)
+        }
     }
 
     fun load(context: Context): String? {
