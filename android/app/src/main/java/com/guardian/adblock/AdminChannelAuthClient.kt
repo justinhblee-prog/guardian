@@ -110,6 +110,135 @@ internal object AdminChannelAuthClient {
         }
     }
 
+    fun signInWithNeonAuth(context: Context, email: String, password: String) {
+        require(email.isNotBlank() && email.length <= 254 && password.length >= 8) {
+            "관리자 이메일과 비밀번호를 확인하세요."
+        }
+        val apiBase = parseLicenseApiBaseUrl(LicenseApiClient.configuredBaseUrl(context)).toExternalForm().trimEnd('/')
+        val discovery = requestJson(URL(apiBase + "/v1/admin/auth/config"), "GET", null, null)
+        require(discovery.optBoolean("enabled", false)) {
+            "서버에 계정 기반 관리자 인증이 아직 배포되지 않았습니다."
+        }
+        val authBase = discovery.optString("authBaseUrl").trimEnd('/')
+        require(authBase.startsWith("https://")) { "관리자 인증 서버 주소가 올바르지 않습니다." }
+
+        val signIn = requestJsonWithCookies(
+            URL(authBase + "/sign-in/email"),
+            "POST",
+            JSONObject().put("email", email.trim()).put("password", password),
+            null
+        )
+        val cookie = signIn.second
+        require(cookie.isNotBlank()) { "로그인 세션 쿠키를 받지 못했습니다." }
+        val jwtResponse = requestJson(URL(authBase + "/token"), "GET", null, cookie)
+        val jwt = jwtResponse.optString("token")
+        require(jwt.length in 32..16_384) { "인증 서버에서 유효한 관리자 세션 토큰을 받지 못했습니다." }
+        verifyJwtAndStore(context, apiBase, jwt, cookie)
+    }
+
+    fun currentAccessToken(context: Context, fallbackToken: String): String {
+        val cookie = GuardianAdminSessionStore.readNeonCookie(context) ?: return fallbackToken
+        val base = parseLicenseApiBaseUrl(LicenseApiClient.configuredBaseUrl(context)).toExternalForm().trimEnd('/')
+        val discovery = requestJson(URL(base + "/v1/admin/auth/config"), "GET", null, null)
+        require(discovery.optBoolean("enabled", false)) { "계정 기반 관리자 인증 설정을 확인할 수 없습니다." }
+        val authBase = discovery.optString("authBaseUrl").trimEnd('/')
+        val refreshed = requestJson(URL(authBase + "/token"), "GET", null, cookie).optString("token")
+        require(refreshed.length in 32..16_384) { "관리자 세션이 만료되었습니다. 다시 로그인하세요." }
+        verifyJwtAndStore(context, base, refreshed, cookie)
+        return refreshed
+    }
+
+    private fun verifyJwtAndStore(context: Context, apiBase: String, jwt: String, cookie: String) {
+        val connection = (URL(apiBase + "/v1/admin/auth/verify").openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 10_000
+            readTimeout = 10_000
+            instanceFollowRedirects = false
+            setRequestProperty("Authorization", "Bearer $jwt")
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Cache-Control", "no-store")
+        }
+        try {
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val bytes = stream?.use { it.readBytes() } ?: ByteArray(0)
+            val response = runCatching { JSONObject(decodeLicenseApiResponseUtf8(bytes)) }.getOrNull()
+            if (status != 200) {
+                val detail = response?.optString("error").orEmpty()
+                throw IllegalStateException(detail.ifBlank { "관리자 계정 인증에 실패했습니다. (HTTP $status)" })
+            }
+            require(response?.optBoolean("authenticated", false) == true &&
+                response.optJSONArray("channels")?.let { a -> (0 until a.length()).any { a.optString(it) == "admin" } } == true) {
+                "서버가 관리자 권한을 확인하지 못했습니다."
+            }
+            GuardianAdminSessionStore.saveNeonSession(context, jwt, cookie)
+            clearLegacy(context)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun requestJson(url: URL, method: String, body: JSONObject?, cookie: String?): JSONObject =
+        requestJsonWithCookies(url, method, body, cookie).first
+
+    private fun requestJsonWithCookies(
+        url: URL,
+        method: String,
+        body: JSONObject?,
+        cookie: String?
+    ): Pair<JSONObject, String> {
+        require(url.protocol == "https") { "관리자 인증은 HTTPS 연결만 허용합니다." }
+        val connection = (url.openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            connectTimeout = 10_000
+            readTimeout = 10_000
+            instanceFollowRedirects = false
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Cache-Control", "no-store")
+            setRequestProperty("User-Agent", "Guardian-AdBlock-Android")
+            if (!cookie.isNullOrBlank()) setRequestProperty("Cookie", cookie)
+            if (body != null) {
+                doOutput = true
+                setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            }
+        }
+        try {
+            if (body != null) connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val bytes = stream?.use { input ->
+                val output = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(1024)
+                var total = 0
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    require(total <= 16_384) { "관리자 인증 서버 응답이 너무 큽니다." }
+                    output.write(buffer, 0, count)
+                }
+                output.toByteArray()
+            } ?: ByteArray(0)
+            val response = runCatching { JSONObject(decodeLicenseApiResponseUtf8(bytes)) }
+                .getOrElse { throw IllegalStateException("관리자 인증 서버 응답 형식이 올바르지 않습니다.") }
+            if (status !in 200..299) {
+                val message = response.optString("message").ifBlank {
+                    response.optString("error").ifBlank { "관리자 계정 인증 실패 (HTTP $status)" }
+                }
+                throw IllegalStateException(message)
+            }
+            val cookies = connection.headerFields.entries
+                .filter { it.key.equals("Set-Cookie", true) }
+                .flatMap { it.value.orEmpty() }
+                .mapNotNull { it.substringBefore(';').trim().takeIf(String::isNotBlank) }
+            val updatedCookie = (cookie.orEmpty().split(';').map(String::trim).filter(String::isNotBlank) +
+                cookies).distinctBy { it.substringBefore('=') }.joinToString("; ")
+            return response to updatedCookie
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     private fun secretKey(): SecretKey {
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
         (store.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
