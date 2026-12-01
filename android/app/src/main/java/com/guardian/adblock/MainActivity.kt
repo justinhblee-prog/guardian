@@ -1566,28 +1566,42 @@ class MainActivity : Activity() {
                     checkButton.isEnabled = developmentBuild || stableUpdaterEnabled
                     feedback.text = "공통 관리자 인증이 해제되었습니다. 라이선스 관리자와 Beta/Dev 업데이트 인증도 함께 해제되었습니다."
                 } else {
-                    val tokenInput = EditText(this@MainActivity).apply {
-                        hint = "공통 관리자 API 토큰"
+                    val authForm = LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(20), dp(8), dp(20), dp(4))
+                    }
+                    val emailInput = EditText(this@MainActivity).apply {
+                        hint = "관리자 이메일"
+                        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+                        maxLines = 1
+                    }
+                    val passwordInput = EditText(this@MainActivity).apply {
+                        hint = "관리자 비밀번호"
                         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
                         maxLines = 1
                     }
+                    authForm.addView(emailInput)
+                    authForm.addView(passwordInput)
                     AlertDialog.Builder(this@MainActivity)
-                        .setTitle("공통 관리자 인증")
+                        .setTitle("공통 관리자 계정 인증")
                         .setMessage(
-                            "라이선스 관리자와 비공개 Beta/Dev 업데이트 채널이 같은 GUARDIAN_ADMIN_TOKEN을 사용합니다. 서버 운영자가 안전한 경로로 전달한 공통 관리자 API 토큰을 입력하세요. " +
-                                "한 번 인증하면 Android Keystore로 암호화해 이 기기에 저장되고 두 기능에서 함께 사용됩니다. 토큰을 채팅이나 공개 메시지로 보내지 마세요."
+                            "Neon Auth 관리자 계정으로 로그인합니다. 서버가 이메일 인증 상태와 관리자 권한을 확인한 뒤 라이선스 관리와 비공개 Beta/Dev 업데이트 권한을 연결합니다. 로그인 세션은 Android Keystore로 암호화해 저장합니다."
                         )
-                        .setView(tokenInput)
+                        .setView(authForm)
                         .setNegativeButton("취소", null)
-                        .setPositiveButton("인증") { _, _ ->
-                            val token = tokenInput.text?.toString().orEmpty().trim()
-                            if (token.isBlank()) {
-                                feedback.text = "관리자 인증 토큰을 입력하세요."
+                        .setPositiveButton("로그인") { _, _ ->
+                            val email = emailInput.text?.toString()?.trim().orEmpty()
+                            val password = passwordInput.text?.toString().orEmpty()
+                            if (email.isBlank() || password.isBlank()) {
+                                feedback.text = "관리자 이메일과 비밀번호를 입력하세요."
                             } else {
                                 isEnabled = false
-                                feedback.text = "관리자 인증 확인 중…"
+                                feedback.text = "Neon Auth 계정 및 관리자 권한 확인 중…"
                                 thread(name = "guardian-update-admin-auth") {
                                     try {
+                                        AdminChannelAuthClient.signInWithNeonAuth(this@MainActivity, email, password)
+                                        val token = GuardianAdminSessionStore.read(this@MainActivity)
+                                            ?: error("관리자 세션을 안전하게 저장하지 못했습니다.")
                                         GuardianPrivateUpdateManager.authorize(this@MainActivity, token)
                                         runOnUiThread {
                                             channelSpinner.adapter = channelAdapter(
@@ -1597,7 +1611,7 @@ class MainActivity : Activity() {
                                             )
                                             text = "관리자 채널 인증 해제"
                                             checkButton.isEnabled = true
-                                            feedback.text = "공통 관리자 인증 완료 · 라이선스 관리와 비공개 Beta/Dev 업데이트를 모두 사용할 수 있습니다."
+                                            feedback.text = "공통 관리자 계정 인증 완료 · 라이선스 관리와 비공개 Beta/Dev 업데이트를 사용할 수 있습니다."
                                             isEnabled = true
                                         }
                                     } catch (error: Exception) {
@@ -1610,7 +1624,6 @@ class MainActivity : Activity() {
                                 }
                             }
                         }
-                        .show()
                 }
             }
         }
