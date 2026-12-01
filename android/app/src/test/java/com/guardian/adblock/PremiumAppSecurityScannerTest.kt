@@ -52,6 +52,7 @@ class PremiumAppSecurityScannerTest {
     @Test fun oldTargetSdkIsFlaggedForReview() {
         val result = PremiumAppSecurityScanner.analyze(input(targetSdk = 25))
         assertEquals(PremiumAppRiskLevel.REVIEW, result?.level)
+        assertTrue(result!!.indicators.any { it.contains("25") })
     }
 
     @Test fun unknownInstallerOnlyMattersWhenSensitivePermissionsAreRequested() {
