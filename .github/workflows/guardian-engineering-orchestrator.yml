@@ -326,7 +326,7 @@ jobs:
                 (cd "$dir" && npm install --ignore-scripts --no-audit --no-fund)
               fi
             done
-            node --test "${backend_tests[@]}"
+            NODE_ENV=test node --test "${backend_tests[@]}"
           else
             echo 'No graph-connected Node.js regression test; dedicated API/filter workflows own their full suites.'
           fi
