@@ -2542,7 +2542,7 @@ if not any(n.attrib.get("text","").strip()==question for n in children):
     raise SystemExit("Expanded FAQ question text is missing from its header.")
 if not any(n.attrib.get("text","").strip()=="⌃" for n in children):
     raise SystemExit("Expanded FAQ header must expose the separate upward collapse arrow.")
-if not any("앱 내부에 포함된 광고" in n.attrib.get("text","") for n in nodes):
+if not any("Guardian은 DNS 기반 광고·추적 도메인을 차단합니다." in n.attrib.get("text","") for n in nodes):
     raise SystemExit("Customer support FAQ answer did not render inline.")' <<<"$support_faq_answer_xml"
 tap_text_row "광고 차단이 되지 않아요"
 sleep 1
