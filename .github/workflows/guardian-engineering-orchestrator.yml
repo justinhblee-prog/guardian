@@ -415,3 +415,4 @@ jobs:
           test "$MOBILE_RESULT" = success
           test "$INTEGRITY_RESULT" = success
           test "$GRAPHIFY_RESULT" = success
+          test "$GRAPHIFY_REGRESSION_RESULT" = success
