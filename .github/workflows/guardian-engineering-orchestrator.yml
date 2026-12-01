@@ -238,10 +238,79 @@ jobs:
             echo "- This static contract audit does not replace Android emulator or physical-device tests."
           } >> "$GITHUB_STEP_SUMMARY"
 
+
+  graphify-impact:
+    name: Graphify dependency and change impact analysis
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: Install official Graphify CLI
+        run: uv tool install 'graphifyy[sql]'
+      - name: Build code dependency graph
+        env:
+          GRAPHIFY_BACKEND: none
+          GRAPHIFY_QUERY_LOG_DISABLE: '1'
+        run: |
+          set -euo pipefail
+          graphify --version
+          graphify extract . --code-only \
+            --exclude '^graphify-out/' \
+            --exclude '^android/.*/build/' \
+            --exclude '^android/.gradle/' \
+            --exclude '^windows/.*/(bin|obj)/' \
+            --exclude '^release/'
+          graphify cluster-only . --no-label
+          test -s graphify-out/graph.json
+      - name: Determine changed files for this CI event
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            git diff --name-only "$BASE_SHA"...HEAD > changed-files.txt
+          elif [[ "$EVENT_NAME" == "push" && -n "$BEFORE_SHA" && "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]]; then
+            git diff --name-only "$BEFORE_SHA"...HEAD > changed-files.txt
+          elif git rev-parse HEAD^ >/dev/null 2>&1; then
+            git diff --name-only HEAD^...HEAD > changed-files.txt
+          else
+            git ls-files > changed-files.txt
+          fi
+          sort -u -o changed-files.txt changed-files.txt
+      - name: Analyze changed-file dependency impact
+        run: |
+          python scripts/graphify_impact_analysis.py \
+            --graph graphify-out/graph.json \
+            --changed-files changed-files.txt \
+            --report graphify-out/IMPACT_REPORT.md \
+            --json-output graphify-out/impact.json
+          cat graphify-out/IMPACT_REPORT.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload Graphify impact evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: guardian-graphify-impact-${{ github.sha }}
+          path: |
+            graphify-out/graph.json
+            graphify-out/IMPACT_REPORT.md
+            graphify-out/impact.json
+          if-no-files-found: error
+          retention-days: 14
+
   decision:
     name: Engineering verification decision
     if: always()
-    needs: [android, backend, mobile-contracts, repository-integrity]
+    needs: [android, backend, mobile-contracts, repository-integrity, graphify-impact]
     runs-on: ubuntu-24.04
     steps:
       - name: Fail closed unless every required track passed
@@ -250,6 +319,7 @@ jobs:
           BACKEND_RESULT: ${{ needs.backend.result }}
           INTEGRITY_RESULT: ${{ needs.repository-integrity.result }}
           MOBILE_RESULT: ${{ needs.mobile-contracts.result }}
+          GRAPHIFY_RESULT: ${{ needs.graphify-impact.result }}
         run: |
           printf 'Android=%s Backend=%s MobileContracts=%s Integrity=%s\n' "$ANDROID_RESULT" "$BACKEND_RESULT" "$MOBILE_RESULT" "$INTEGRITY_RESULT"
           {
@@ -263,3 +333,4 @@ jobs:
           test "$BACKEND_RESULT" = success
           test "$MOBILE_RESULT" = success
           test "$INTEGRITY_RESULT" = success
+          test "$GRAPHIFY_RESULT" = success
