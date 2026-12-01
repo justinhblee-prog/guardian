@@ -3,6 +3,7 @@ import { createPresignedObjectUrl } from './update-storage.mjs';
 import { readFile } from 'node:fs/promises';
 import pg from 'pg';
 import { createPostgresRateLimiter, createRateLimiter } from './rate-limit.mjs';
+import { verifyNeonAdminJwt } from './neon-admin-auth.mjs';
 import {
   adminTokenMatches, hashLicenseKey, issueEntitlementToken, newLicenseKey,
   validateDeviceBinding, verifyLicenseKey
@@ -87,6 +88,8 @@ const { Pool } = pg;
 const fetchObject = options.fetch ?? ((...args) => globalThis.fetch(...args));
 const DATABASE_URL = environment.DATABASE_URL;
 const ADMIN_TOKEN = environment.GUARDIAN_ADMIN_TOKEN;
+const NEON_AUTH_BASE_URL = environment.NEON_AUTH_BASE_URL;
+const NEON_AUTH_JWKS_URL = environment.NEON_AUTH_JWKS_URL;
 const PRIVATE_KEY = environment.GUARDIAN_LICENSE_PRIVATE_KEY;
 const PUBLIC_KEY = environment.GUARDIAN_LICENSE_PUBLIC_KEY;
 const LOOKUP_SECRET = environment.GUARDIAN_LICENSE_LOOKUP_SECRET;
@@ -159,19 +162,38 @@ async function readBody(req) {
 }
 function requireDatabaseAndAdmin() {
   if (!pool) throw Object.assign(new Error('서버 데이터베이스가 구성되지 않았습니다.'), { status: 503 });
-  if (!ADMIN_TOKEN || ADMIN_TOKEN.length < 32) throw Object.assign(new Error('관리자 인증 토큰이 구성되지 않았습니다.'), { status: 503 });
+  const staticAuthReady = typeof ADMIN_TOKEN === 'string' && ADMIN_TOKEN.length >= 32;
+  const neonAuthReady = typeof NEON_AUTH_BASE_URL === 'string' && NEON_AUTH_BASE_URL.startsWith('https://') &&
+    typeof NEON_AUTH_JWKS_URL === 'string' && NEON_AUTH_JWKS_URL.startsWith('https://');
+  if (!staticAuthReady && !neonAuthReady) throw Object.assign(new Error('관리자 인증 서비스가 구성되지 않았습니다.'), { status: 503 });
 }
 function requireEnv() {
   requireDatabaseAndAdmin();
   if (!LOOKUP_SECRET || LOOKUP_SECRET.length < 32) throw Object.assign(new Error('라이선스 조회용 서버 비밀값이 구성되지 않았습니다.'), { status: 503 });
 }
-function requireAdmin(req) {
+async function requireAdmin(req) {
   const authorization = req.headers.authorization || '';
   const match = /^Bearer\s+([^\s]+)$/i.exec(authorization);
   const supplied = match?.[1] || '';
-  if (!adminTokenMatches(supplied, ADMIN_TOKEN)) {
+  if (ADMIN_TOKEN && adminTokenMatches(supplied, ADMIN_TOKEN)) return { method: 'legacy_token' };
+  if (!NEON_AUTH_BASE_URL || !NEON_AUTH_JWKS_URL) {
     throw Object.assign(new Error('관리자 인증에 실패했습니다.'), { status: 401 });
   }
+  const claims = await verifyNeonAdminJwt(supplied, {
+    jwksUrl: NEON_AUTH_JWKS_URL,
+    issuer: NEON_AUTH_BASE_URL,
+    fetchImpl: fetchObject
+  });
+  if (!pool) throw Object.assign(new Error('관리자 권한 데이터베이스를 사용할 수 없습니다.'), { status: 503 });
+  const result = await pool.query(
+    `SELECT id FROM neon_auth."user"
+     WHERE id=$1::uuid AND role='admin' AND "emailVerified"=true
+       AND coalesce(banned,false)=false AND ("banExpires" IS NULL OR "banExpires" > now())
+     LIMIT 1`,
+    [claims.sub]
+  );
+  if (!result.rowCount) throw Object.assign(new Error('관리자 계정 권한이 없거나 이메일 인증이 완료되지 않았습니다.'), { status: 403 });
+  return { method: 'neon_auth', userId: claims.sub };
 }
 function validateUuid(value, label) {
   if (typeof value !== 'string' ||
@@ -191,7 +213,7 @@ function validateLicenseRef(value) {
 }
 async function listActivations(licenseId, req) {
   requireEnv();
-  requireAdmin(req);
+  await requireAdmin(req);
   const id = validateUuid(licenseId, '라이선스 ID');
   const license = await pool.query('SELECT id FROM licenses WHERE id=$1', [id]);
   if (!license.rowCount) throw Object.assign(new Error('라이선스를 찾을 수 없습니다.'), { status: 404 });
@@ -209,7 +231,7 @@ async function listActivations(licenseId, req) {
 }
 async function deactivateActivation(licenseId, activationId, req) {
   requireEnv();
-  requireAdmin(req);
+  await requireAdmin(req);
   const id = validateUuid(licenseId, '라이선스 ID');
   const activation = validateUuid(activationId, '기기 등록 ID');
   const client = await pool.connect();
@@ -419,7 +441,7 @@ async function getSupportTicket(ticketRef, token) {
 }
 async function listSupportTickets(req) {
   requireEnv();
-  requireAdmin(req);
+  await requireAdmin(req);
   const result = await pool.query(
     `SELECT id,ticket_ref,email,category,subject,message,status,admin_reply,created_at,updated_at,replied_at
      FROM support_tickets ORDER BY CASE status WHEN 'open' THEN 0 WHEN 'in_progress' THEN 1 WHEN 'answered' THEN 2 ELSE 3 END,
@@ -429,7 +451,7 @@ async function listSupportTickets(req) {
 }
 async function replySupportTicket(id, body, req) {
   requireEnv();
-  requireAdmin(req);
+  await requireAdmin(req);
   if (typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
     throw Object.assign(new Error('문의 ID 형식이 올바르지 않습니다.'), { status: 400 });
   }
@@ -445,7 +467,7 @@ async function replySupportTicket(id, body, req) {
 }
 async function createLicense(body) {
   requireEnv();
-  requireAdmin(body.req);
+  await requireAdmin(body.req);
   let customer = null;
   if (body.customer !== undefined && body.customer !== null) {
     const name = typeof body.customer.name === 'string' ? body.customer.name.trim() : '';
@@ -504,7 +526,7 @@ async function createLicense(body) {
 }
 async function listLicenses(req) {
   requireEnv();
-  requireAdmin(req);
+  await requireAdmin(req);
   const result = await pool.query(
     `SELECT l.id,l.license_ref,l.status,l.expires_at,l.max_devices,l.created_at,
       count(a.id) FILTER (WHERE a.deactivated_at IS NULL)::int AS active_devices
@@ -515,7 +537,7 @@ async function listLicenses(req) {
 }
 async function listCustomers(req, search = '') {
   requireEnv();
-  requireAdmin(req);
+  await requireAdmin(req);
   const q = String(search).trim().slice(0, 100);
   const result = await pool.query(
     `SELECT c.id,c.name,c.email,c.created_at,c.updated_at,
@@ -531,7 +553,7 @@ async function listCustomers(req, search = '') {
 }
 async function listAuditEvents(req) {
   requireEnv();
-  requireAdmin(req);
+  await requireAdmin(req);
   const result = await pool.query(
     `SELECT e.id,e.event_type,e.actor,e.metadata,e.created_at,l.license_ref
      FROM license_events e LEFT JOIN licenses l ON l.id=e.license_id
@@ -541,7 +563,7 @@ async function listAuditEvents(req) {
 }
 async function revokeLicense(id, req) {
   requireEnv();
-  requireAdmin(req);
+  await requireAdmin(req);
   if (typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
     throw Object.assign(new Error('라이선스 ID 형식이 올바르지 않습니다.'), { status: 400 });
   }
@@ -597,7 +619,7 @@ function validateUpdateMetadata(body) {
 }
 async function createUpdateUploadUrl(body, req) {
   requireDatabaseAndAdmin();
-  requireAdmin(req);
+  await requireAdmin(req);
   const metadata = validateUpdateMetadata(body);
   const objectKey = 'android/' + metadata.channel + '/' + metadata.versionCode + '-' + metadata.sha256 + '.apk';
   const signed = createPresignedObjectUrl({
@@ -608,7 +630,7 @@ async function createUpdateUploadUrl(body, req) {
 }
 async function publishUpdate(body, req) {
   requireDatabaseAndAdmin();
-  requireAdmin(req);
+  await requireAdmin(req);
   const metadata = validateUpdateMetadata(body);
   const expectedKey = 'android/' + metadata.channel + '/' + metadata.versionCode + '-' + metadata.sha256 + '.apk';
   if (body.objectKey !== expectedKey) {
@@ -673,7 +695,7 @@ async function getUpdateManifest(channel, req) {
   if (!pool) throw Object.assign(new Error('서버 데이터베이스가 구성되지 않았습니다.'), { status: 503 });
   if (channel !== 'stable') {
     requireDatabaseAndAdmin();
-    requireAdmin(req);
+    await requireAdmin(req);
   }
   const result = await pool.query(
     `SELECT channel,version_code,version_name,object_key,sha256,signer_sha256,size_bytes,
@@ -700,7 +722,7 @@ async function getUpdateManifest(channel, req) {
 }
 async function listAdminUpdates(req) {
   requireDatabaseAndAdmin();
-  requireAdmin(req);
+  await requireAdmin(req);
   const result = await pool.query(
     `SELECT channel,version_code,version_name,sha256,size_bytes,published,published_at
      FROM guardian_update_manifests ORDER BY channel,version_code DESC LIMIT 100`
@@ -740,12 +762,9 @@ async function listAdminUpdates(req) {
       }
     }
     if (req.method === 'GET' && url.pathname === '/v1/admin/auth/verify') {
-      // Credential verification is independent from database/signing readiness.
-      if (!ADMIN_TOKEN || ADMIN_TOKEN.length < 32) {
-        throw Object.assign(new Error('관리자 인증 토큰이 서버에 구성되지 않았습니다.'), { status: 503 });
-      }
-      requireAdmin(req);
-      return json(res, 200, { authenticated: true, channels: ['admin'] });
+      // Both the legacy server token and Neon Auth administrator sessions are supported.
+      const authentication = await requireAdmin(req);
+      return json(res, 200, { authenticated: true, channels: ['admin'], method: authentication.method });
     }
     if (req.method === 'GET' && url.pathname === '/health') return json(res, 200, { ok: true, service: 'guardian-license-api' });
     if (req.method === 'GET' && url.pathname === '/ready/updates') {
