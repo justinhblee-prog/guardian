@@ -282,7 +282,7 @@ jobs:
         with:
           name: guardian-graphify-regression-${{ github.sha }}
           path: graphify-regression
-      - name: Run Graphify-selected Android and Python regression tests
+      - name: Run Graphify-selected Android, Node.js and Python regression tests
         shell: bash
         run: |
           set -euo pipefail
@@ -316,6 +316,14 @@ jobs:
           PY
           )
           if (( ${#backend_tests[@]} )); then
+            mapfile -t backend_dirs < <(printf '%s\\n' "${backend_tests[@]}" | xargs -n1 dirname | sort -u)
+            for dir in "${backend_dirs[@]}"; do
+              if [ -f "$dir/package-lock.json" ]; then
+                (cd "$dir" && npm ci --ignore-scripts --no-audit --no-fund)
+              else
+                (cd "$dir" && npm install --ignore-scripts --no-audit --no-fund)
+              fi
+            done
             node --test "${backend_tests[@]}"
           else
             echo 'No graph-connected Node.js regression test; dedicated API/filter workflows own their full suites.'
