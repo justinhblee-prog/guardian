@@ -2160,8 +2160,51 @@ class MainActivity : Activity() {
         buildGooglePlaySubscriptionCard(body, apiReady)
     }
 
-tartButton: Button? = null
-    private var pr
+
+    private fun showPremiumAppSecurityScan() {
+        // Installed-app inspection is PRO-gated in release builds; DEBUG is a non-entitling preview.
+        if (LicenseEntitlementStore.current(this) == null && !BuildConfig.DEBUG) {
+            Toast.makeText(this, "설치 앱 보안 점검은 PRO 라이선스 활성화 후 이용할 수 있습니다.", Toast.LENGTH_LONG).show()
+            showTab("license-activation")
+            return
+        }
+        val progress = AlertDialog.Builder(this)
+            .setTitle("설치 앱 보안 점검")
+            .setMessage("설치된 사용자 앱의 권한과 서명 메타데이터를 기기 안에서 확인하고 있습니다.")
+            .create()
+        progress.setCancelable(false)
+        progress.show()
+        Thread({
+            val result = runCatching { PremiumAppSecurityScanner.scan(this) }
+            runOnUiThread {
+                progress.dismiss()
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                val summary = result.getOrElse {
+                    Toast.makeText(this, "설치 앱 점검을 완료하지 못했습니다. 앱 목록 권한과 Android 상태를 확인해 주세요.", Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                val details = PremiumAppSecurityReportBuilder.build(summary)
+                AlertDialog.Builder(this)
+                    .setTitle("설치 앱 보안 점검 결과")
+                    .setMessage(details)
+                    .setNeutralButton("결과 복사") { _, _ ->
+                        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Guardian App Security Scan", details))
+                        Toast.makeText(this, "점검 결과를 복사했습니다.", Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton("공유") { _, _ ->
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, "Guardian 설치 앱 보안 점검")
+                            putExtra(Intent.EXTRA_TEXT, details)
+                        }
+                        startActivity(Intent.createChooser(shareIntent, "점검 결과 공유"))
+                    }
+                    .setPositiveButton("확인", null)
+                    .show()
+            }
+        }, "guardian-premium-app-scan").start()
+    }
 
     private fun configuredPlayProductIds(): List<String> =
         parseGuardianPlayProductIds(BuildConfig.PLAY_SUBSCRIPTION_PRODUCT_IDS)
