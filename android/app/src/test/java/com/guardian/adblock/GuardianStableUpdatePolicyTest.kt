@@ -27,6 +27,15 @@ class GuardianStableUpdatePolicyTest {
             )
         )
         assertNull(GuardianStableUpdatePolicy.stableTagFromReleaseLocation(null))
+        assertTrue(GuardianStableUpdatePolicy.isGuardianReleaseTagLocation(
+            "https://github.com/justinhblee-prog/guardian/releases/tag/guardian-dev-v30"
+        ))
+        assertFalse(GuardianStableUpdatePolicy.isGuardianReleaseTagLocation(
+            "https://github.com/attacker/guardian/releases/tag/v1.0.0"
+        ))
+        assertFalse(GuardianStableUpdatePolicy.isGuardianReleaseTagLocation(
+            "https://github.com/justinhblee-prog/guardian/releases/tag/v1.0.0?token=secret"
+        ))
         assertNull(GuardianStableUpdatePolicy.stableTagFromReleaseLocation("https://github.com/justinhblee-prog/guardian/releases/tag/guardian-dev-v30"))
         assertNull(GuardianStableUpdatePolicy.stableTagFromReleaseLocation("https://github.com/attacker/guardian/releases/tag/v1.0.0"))
         assertNull(GuardianStableUpdatePolicy.stableTagFromReleaseLocation("http://github.com/justinhblee-prog/guardian/releases/tag/v1.0.0"))
