@@ -1877,7 +1877,7 @@ class MainActivity : Activity() {
             Triple("앱별 세밀한 보호 제어", "앱별 VPN 제외와 호환성 문제 앱의 일시중지·자동 재연결을 관리합니다.", "앱 제외·자동 재연결 구현 · 실기기 VPN 검증 대기"),
             Triple("실시간 위협·DNS 활동 분석", "DNS 요청과 차단 유형을 익명 집계해 보호 활동을 요약합니다.", "DNS 유형 집계·7일 익명 통계 구현 · 실시간 고급 탐지 미구현"),
             Triple("보안 프로필 및 자동화", "균형·강화·가벼운 보호 프로필을 선택하고 네트워크 상황에 따라 자동 전환합니다.", "수동 프로필 3종 · 선택형 네트워크 자동 전환 구현 · PRO 권한 필요"),
-            Triple("피싱 링크·앱 보안 점검", "URL 위험 신호와 설치 앱의 권한·서명 메타데이터를 기기 안에서 점검합니다.", "URL 휴리스틱 + 설치 앱 권한·서명 위험 신호 구현 · APK 코드 분석/악성코드 판정 미지원"),
+            Triple("피싱 URL 위험 신호 검사", "URL 위험 신호와 설치 앱의 권한·서명 메타데이터를 기기 안에서 점검합니다.", "오프라인 URL 휴리스틱 검사 연결 완료 · 앱 코드 분석 미지원"),
             Triple("프리미엄 리포트 및 통계", "누적 차단량과 최근 7일 보호 상태를 개인정보 없이 요약·내보냅니다.", "익명 DNS 리포트·7일 통계 구현 · 실기기 데이터 검증 대기")
         )
         previewFeatures.forEach { (name, description, status) ->
@@ -1886,7 +1886,23 @@ class MainActivity : Activity() {
                 addView(text(name, 14f, white, true))
                 addView(text(description, 11f, muted, false).withTop(5))
                 addView(text(status, 10f, Color.rgb(238, 176, 82), true).withTop(8))
-                if (name == "피싱 링크·앱 보안 점검") {
+                if (name == "피싱 URL 위험 신호 검사") {
+                    addView(Button(this@MainActivity).apply {
+                        text = "URL 위험 신호 검사"
+                        contentDescription = "URL 위험 신호 검사 열기"
+                        isAllCaps = false
+                        setTextColor(bg)
+                        background = shape(accent, 10)
+                        setOnClickListener { showPremiumUrlRiskScan() }
+                    }.withTop(10))
+                    addView(Button(this@MainActivity).apply {
+                        text = "설치 앱 권한·서명 점검"
+                        contentDescription = "설치 앱 권한 서명 점검 열기"
+                        isAllCaps = false
+                        setTextColor(bg)
+                        background = shape(accent, 10)
+                        setOnClickListener { showPremiumAppSecurityScan() }
+                    }.withTop(8))
                     addView(Button(this@MainActivity).apply {
                         text = "설치 앱 권한·서명 점검"
                         contentDescription = "설치 앱 권한 서명 점검 열기"
@@ -2029,63 +2045,6 @@ class MainActivity : Activity() {
 
         body.addView(card(panel, 16).apply {
             setPadding(dp(15), dp(15), dp(15), dp(15))
-            addView(text("피싱 의심 URL 검사", 15f, white, true))
-            addView(text(
-                "인터넷 조회 없이 주소 형식, 비표준 IP 표기, 국제화 도메인, URL 단축기, 브랜드 사칭 단서 등을 기기 안에서 분석합니다. 평판 조회나 악성코드 확정 판정은 아닙니다.",
-                11f, muted, false
-            ).withTop(6))
-            addView(Button(this@MainActivity).apply {
-                text = "URL 안전 신호 검사"
-                isAllCaps = false
-                setTextColor(bg)
-                typeface = Typeface.DEFAULT_BOLD
-                background = shape(accent, 12)
-                setOnClickListener {
-                    val urlInput = EditText(this@MainActivity).apply {
-                        hint = "https://example.com"
-                        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-                        setSingleLine(true)
-                        setTextColor(white)
-                        setHintTextColor(muted)
-                    }
-                    AlertDialog.Builder(this@MainActivity)
-                        .setTitle("검사할 URL 입력")
-                        .setView(urlInput)
-                        .setNegativeButton("취소", null)
-                        .setPositiveButton("검사") { _, _ ->
-                            val result = PremiumUrlRiskScanner.scan(urlInput.text.toString())
-                            val levelText = when (result.level) {
-                                UrlRiskLevel.LOW -> "낮음 · 뚜렷한 위험 신호 없음"
-                                UrlRiskLevel.REVIEW -> "주의 · 추가 확인 권장"
-                                UrlRiskLevel.HIGH -> "높음 · 열기 전 주소 확인 필요"
-                            }
-                            val details = buildString {
-                                appendLine("분석 결과: $levelText")
-                                appendLine("호스트: ${result.host ?: "확인할 수 없음"}")
-                                appendLine("입력 형식: ${if (result.valid) "해석 가능" else "잘못된 주소"}")
-                                appendLine()
-                                if (result.indicators.isEmpty()) append("탐지된 휴리스틱 신호가 없습니다.")
-                                else result.indicators.forEach { appendLine("• $it") }
-                                appendLine()
-                                append("주의: 이 결과는 오프라인 휴리스틱 참고 정보이며 안전을 보증하거나 악성 여부를 확정하지 않습니다.")
-                            }
-                            AlertDialog.Builder(this@MainActivity)
-                                .setTitle("Guardian URL 분석")
-                                .setMessage(details)
-                                .setPositiveButton("확인", null)
-                                .show()
-                        }
-                        .show()
-                        .apply {
-                            getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(accent)
-                            getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(muted)
-                        }
-                }
-            }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(12) })
-        }.withTop(14))
-
-        body.addView(card(panel, 16).apply {
-            setPadding(dp(15), dp(15), dp(15), dp(15))
             addView(text("DNS 보호 리포트", 15f, white, true))
             addView(text(
                 "기기 내 누적·일별 DNS 카운터로 보호 현황을 요약합니다. 날짜별 통계에는 도메인이나 앱 식별자를 저장하지 않습니다.",
@@ -2196,6 +2155,69 @@ class MainActivity : Activity() {
                     .show()
             }
         }, "guardian-premium-app-scan").start()
+    }
+
+    private fun showPremiumUrlRiskScan() {
+        // PRO URL analysis must never be available in a production FREE build.
+        // DEBUG preview is intentionally retained for development and does not grant entitlement.
+        if (LicenseEntitlementStore.current(this) == null && !BuildConfig.DEBUG) {
+            Toast.makeText(this, "URL 위험 신호 검사는 PRO 라이선스 활성화 후 이용할 수 있습니다.", Toast.LENGTH_LONG).show()
+            showTab("license-activation")
+            return
+        }
+        val input = EditText(this).apply {
+            hint = "https://example.com"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            setSingleLine(true)
+        }
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+            addView(input, LinearLayout.LayoutParams(-1, dp(52)))
+            addView(text(
+                "기기 내 규칙 기반 1차 점검입니다. 입력한 주소는 외부 서버로 전송하지 않습니다. 실시간 평판 조회, 악성코드 판정 또는 자동 차단 기능은 아닙니다.",
+                11f, muted, false
+            ).withTop(8))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("URL 위험 신호 검사")
+            .setView(container)
+            .setNegativeButton("취소", null)
+            .setPositiveButton("검사") { _, _ ->
+                val result = PremiumUrlRiskScanner.scan(input.text?.toString().orEmpty())
+                val level = when (result.level) {
+                    UrlRiskLevel.LOW -> "낮음"
+                    UrlRiskLevel.REVIEW -> "주의"
+                    UrlRiskLevel.HIGH -> "높음"
+                }
+                val details = buildString {
+                    appendLine("위험 신호 수준: $level")
+                    result.host?.let { appendLine("호스트: $it") }
+                    if (result.indicators.isEmpty()) appendLine("탐지된 휴리스틱 위험 신호가 없습니다.")
+                    else result.indicators.forEach { appendLine("• $it") }
+                    appendLine()
+                    append("이 결과는 휴리스틱 참고 정보이며 안전을 보증하지 않습니다.")
+                }
+                AlertDialog.Builder(this)
+                    .setTitle("URL 검사 결과")
+                    .setMessage(details)
+                    .setNeutralButton("결과 복사") { _, _ ->
+                        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Guardian URL Scan", details))
+                        Toast.makeText(this, "검사 결과를 복사했습니다.", Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton("공유") { _, _ ->
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, "Guardian URL 위험 신호 검사")
+                            putExtra(Intent.EXTRA_TEXT, details)
+                        }
+                        startActivity(Intent.createChooser(shareIntent, "검사 결과 공유"))
+                    }
+                    .setPositiveButton("확인", null)
+                    .show()
+            }
+            .show()
     }
 
     private fun configuredPlayProductIds(): List<String> =
