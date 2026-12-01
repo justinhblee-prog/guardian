@@ -154,6 +154,9 @@ jobs:
               android/app/src/main/java/com/guardian/adblock/BundledFilterRules.kt|\
               android/app/src/main/java/com/guardian/adblock/PremiumSecurityProfile.kt|\
               android/app/src/main/java/com/guardian/adblock/PremiumProfileAutomationManager.kt|\
+              android/app/src/main/java/com/guardian/adblock/AdminChannelAuthClient.kt|\
+              android/app/src/main/java/com/guardian/adblock/GuardianAdminApiClient.kt|\
+              android/app/src/main/java/com/guardian/adblock/GuardianAdminSessionStore.kt|\
               android/app/src/main/assets/*|shared/*|\
               android/app/src/main/AndroidManifest.xml|android/app/build.gradle.kts|\
               android/core-checks/*|scripts/verify_android_emulator.sh|\
