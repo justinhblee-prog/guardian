@@ -63,6 +63,7 @@ internal object GuardianAdminApiClient {
         path: String,
         body: JSONObject?
     ): JSONObject {
+        val activeToken = AdminChannelAuthClient.currentAccessToken(context, token)
         val base = parseLicenseApiBaseUrl(LicenseApiClient.configuredBaseUrl(context))
         val connection = (URL(base, path).openConnection() as HttpURLConnection).apply {
             requestMethod = method
@@ -70,7 +71,7 @@ internal object GuardianAdminApiClient {
             readTimeout = READ_TIMEOUT_MS
             instanceFollowRedirects = false
             setRequestProperty("Accept", "application/json")
-            setRequestProperty("Authorization", "Bearer $token")
+            setRequestProperty("Authorization", "Bearer $activeToken")
             setRequestProperty("Cache-Control", "no-store")
             if (body != null) {
                 doOutput = true
