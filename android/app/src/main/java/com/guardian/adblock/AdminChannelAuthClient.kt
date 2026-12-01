@@ -12,6 +12,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
+/** Native Neon Auth OTP flow shared by license administration and private update channels. */
 internal object AdminChannelAuthClient {
     private const val PREFS = "guardian_admin_channel_auth_v1"
     private const val TOKEN = "encrypted_admin_token"
