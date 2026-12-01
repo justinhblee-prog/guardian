@@ -1591,7 +1591,7 @@ class MainActivity : Activity() {
                         .setNegativeButton("취소", null)
                         .setPositiveButton("로그인") { _, _ ->
                             val email = emailInput.text?.toString()?.trim().orEmpty()
-                            val password = passwordInput.text?.toString().orEmpty()
+                            val otp = otpInput.text?.toString()?.trim().orEmpty()
                             if (email.isBlank() || password.isBlank()) {
                                 feedback.text = "관리자 이메일과 비밀번호를 입력하세요."
                             } else {
@@ -1599,7 +1599,7 @@ class MainActivity : Activity() {
                                 feedback.text = "Neon Auth 계정 및 관리자 권한 확인 중…"
                                 thread(name = "guardian-update-admin-auth") {
                                     try {
-                                        AdminChannelAuthClient.signInWithNeonAuth(this@MainActivity, email, password)
+                                        AdminChannelAuthClient.signInWithAdminEmailOtp(this@MainActivity, email, otp)
                                         val token = GuardianAdminSessionStore.read(this@MainActivity)
                                             ?: error("관리자 세션을 안전하게 저장하지 못했습니다.")
                                         GuardianPrivateUpdateManager.authorize(this@MainActivity, token)
@@ -2345,35 +2345,65 @@ class MainActivity : Activity() {
                 contentDescription = "관리자 이메일"
             }
             addView(emailInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(9) })
-            val passwordInput = EditText(this@MainActivity).apply {
-                hint = "관리자 비밀번호"
+            val otpInput = EditText(this@MainActivity).apply {
+                hint = "이메일 인증번호"
                 setHintTextColor(muted)
                 setTextColor(white)
                 textSize = 13f
                 setSingleLine(true)
-                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                inputType = InputType.TYPE_CLASS_NUMBER
                 setPadding(dp(12), dp(12), dp(12), dp(12))
                 background = shape(panel2, 11)
-                contentDescription = "관리자 비밀번호"
+                contentDescription = "관리자 이메일 인증번호"
             }
-            addView(passwordInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+            addView(otpInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+            val sendOtpButton = Button(this@MainActivity).apply {
+                text = "인증번호 이메일로 받기"
+                isAllCaps = false
+                setTextColor(white)
+                background = shape(panel2, 12)
+                setOnClickListener {
+                    val email = emailInput.text?.toString()?.trim().orEmpty()
+                    if (email.isBlank()) {
+                        authFeedback.text = "관리자 이메일을 먼저 입력하세요."
+                        return@setOnClickListener
+                    }
+                    isEnabled = false
+                    authFeedback.text = "인증번호 발송을 요청하고 있습니다."
+                    Thread({
+                        try {
+                            AdminChannelAuthClient.sendAdminEmailOtp(this@MainActivity, email)
+                            runOnUiThread {
+                                authFeedback.text = "등록된 이메일로 인증번호를 요청했습니다. 메일을 확인하세요."
+                                isEnabled = true
+                            }
+                        } catch (error: Exception) {
+                            runOnUiThread {
+                                authFeedback.text = "인증번호 발송 실패: " + SafeFailureSummary.describe(error)
+                                isEnabled = true
+                            }
+                        }
+                    }, "guardian-admin-otp-send").start()
+                }
+            }
+            addView(sendOtpButton, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
             val authFeedback = text(
                 if (GuardianAdminSessionStore.read(this@MainActivity) == null)
-                    "Neon Auth 관리자 계정으로 로그인하세요."
-                else "암호화된 관리자 세션이 저장되어 있습니다. 인증이 만료되면 다시 로그인하세요.",
+                    "Neon Auth 이메일 인증번호로 관리자 로그인하세요."
+                else "암호화된 관리자 세션이 저장되어 있습니다. 인증이 만료되면 이메일 인증을 다시 받으세요.",
                 10f, muted, false
             ).withTop(8) as TextView
             addView(authFeedback)
             val authButton = Button(this@MainActivity).apply {
-                text = "관리자 계정 로그인 및 연결"
+                text = "인증번호로 관리자 로그인"
                 isAllCaps = false
                 setTextColor(bg)
                 background = shape(accent, 12)
                 setOnClickListener {
                     val email = emailInput.text?.toString()?.trim().orEmpty()
                     val password = passwordInput.text?.toString().orEmpty()
-                    if (email.isBlank() || password.isBlank()) {
-                        authFeedback.text = "관리자 이메일과 비밀번호를 입력하세요."
+                    if (email.isBlank() || otp.isBlank()) {
+                        authFeedback.text = "관리자 이메일과 이메일 인증번호를 입력하세요."
                         return@setOnClickListener
                     }
                     isEnabled = false
@@ -2386,8 +2416,8 @@ class MainActivity : Activity() {
                             GuardianAdminApiClient.authenticate(this@MainActivity, token)
                             runOnUiThread {
                                 authFeedback.text = "관리자 계정 인증 성공 · 라이선스 발급 기능을 사용할 수 있습니다."
-                                passwordInput.setText("")
-                                passwordInput.clearFocus()
+                                otpInput.setText("")
+                                otpInput.clearFocus()
                                 body.findViewWithTag<View>("guardian_admin_license_panel")?.let { body.removeView(it) }
                                 renderAdminLicensePanel(body)
                                 isEnabled = true
