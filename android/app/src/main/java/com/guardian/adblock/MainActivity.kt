@@ -2311,16 +2311,28 @@ class MainActivity : Activity() {
         body.addView(text("지문 센서가 없거나 Samsung 휴대폰이 아니어도 되나요?", 12f, white, true).withTop(8))
         body.addView(text("지문·얼굴 센서와 Samsung 전용 서비스는 필요하지 않습니다.", 11f, muted, false).withTop(4))
         body.addView(text(
-            "공통 관리자 API 토큰은 서버 운영자가 안전한 경로로 전달합니다. 라이선스 관리자와 비공개 Beta/Dev 업데이트 채널에서 함께 사용하며, 한 번 인증하면 Android Keystore로 암호화해 이 기기에 저장됩니다. 고객용 PRO 라이선스 키와는 별개입니다.",
+            "Neon Auth 계정으로 로그인하며, 서버에서 이메일 인증 상태와 관리자 권한을 확인합니다. 로그인 세션과 접근 토큰은 Android Keystore로 암호화해 저장하고 만료 시 갱신합니다. 고객용 PRO 라이선스 키와는 별개입니다.",
             12f, muted, false
         ).withTop(6))
 
         val credentialCard = card(panel, 14).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(14), dp(14), dp(14))
-            addView(text("관리자 API 비밀키", 14f, white, true))
-            val credentialInput = EditText(this@MainActivity).apply {
-                hint = "관리자 비밀키 입력"
+            addView(text("관리자 계정 로그인", 14f, white, true))
+            val emailInput = EditText(this@MainActivity).apply {
+                hint = "관리자 이메일"
+                setHintTextColor(muted)
+                setTextColor(white)
+                textSize = 13f
+                setSingleLine(true)
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                background = shape(panel2, 11)
+                contentDescription = "관리자 이메일"
+            }
+            addView(emailInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(9) })
+            val passwordInput = EditText(this@MainActivity).apply {
+                hint = "관리자 비밀번호"
                 setHintTextColor(muted)
                 setTextColor(white)
                 textSize = 13f
@@ -2328,49 +2340,51 @@ class MainActivity : Activity() {
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
                 setPadding(dp(12), dp(12), dp(12), dp(12))
                 background = shape(panel2, 11)
-                contentDescription = "관리자 인증 비밀키"
+                contentDescription = "관리자 비밀번호"
             }
-            addView(credentialInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(9) })
+            addView(passwordInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
             val authFeedback = text(
                 if (GuardianAdminSessionStore.read(this@MainActivity) == null)
-                    "관리자 비밀키를 입력하고 인증하세요."
-                else "이 기기에 암호화된 관리자 인증 정보가 있습니다. 비밀키를 다시 입력하지 않고 인증할 수 있습니다.",
+                    "Neon Auth 관리자 계정으로 로그인하세요."
+                else "암호화된 관리자 세션이 저장되어 있습니다. 인증이 만료되면 다시 로그인하세요.",
                 10f, muted, false
             ).withTop(8) as TextView
             addView(authFeedback)
             val authButton = Button(this@MainActivity).apply {
-                text = "관리자 인증 및 연결"
+                text = "관리자 계정 로그인 및 연결"
                 isAllCaps = false
                 setTextColor(bg)
                 background = shape(accent, 12)
                 setOnClickListener {
-                    val supplied = credentialInput.text?.toString()?.trim().orEmpty()
-                    val token = supplied.ifBlank { GuardianAdminSessionStore.read(this@MainActivity).orEmpty() }
-                    if (token.length < 32) {
-                        authFeedback.text = "관리자 비밀키를 입력하세요."
+                    val email = emailInput.text?.toString()?.trim().orEmpty()
+                    val password = passwordInput.text?.toString().orEmpty()
+                    if (email.isBlank() || password.isBlank()) {
+                        authFeedback.text = "관리자 이메일과 비밀번호를 입력하세요."
                         return@setOnClickListener
                     }
                     isEnabled = false
-                    authFeedback.text = "서버에서 관리자 권한을 확인하고 있습니다."
+                    authFeedback.text = "계정 로그인과 서버 관리자 권한을 확인하고 있습니다."
                     Thread({
                         try {
+                            AdminChannelAuthClient.signInWithNeonAuth(this@MainActivity, email, password)
+                            val token = GuardianAdminSessionStore.read(this@MainActivity)
+                                ?: throw IllegalStateException("관리자 세션을 안전하게 저장하지 못했습니다.")
                             GuardianAdminApiClient.authenticate(this@MainActivity, token)
-                            GuardianAdminSessionStore.save(this@MainActivity, token)
                             runOnUiThread {
-                                authFeedback.text = "관리자 인증 성공 · 라이선스 발급 기능을 사용할 수 있습니다."
-                                credentialInput.setText("")
-                                credentialInput.clearFocus()
+                                authFeedback.text = "관리자 계정 인증 성공 · 라이선스 발급 기능을 사용할 수 있습니다."
+                                passwordInput.setText("")
+                                passwordInput.clearFocus()
                                 body.findViewWithTag<View>("guardian_admin_license_panel")?.let { body.removeView(it) }
                                 renderAdminLicensePanel(body)
                                 isEnabled = true
                             }
                         } catch (error: Exception) {
                             runOnUiThread {
-                                authFeedback.text = "관리자 인증 실패: ${SafeFailureSummary.describe(error)}"
+                                authFeedback.text = "관리자 로그인 실패: " + SafeFailureSummary.describe(error)
                                 isEnabled = true
                             }
                         }
-                    }, "guardian-admin-auth").start()
+                    }, "guardian-neon-admin-auth").start()
                 }
             }
             addView(authButton, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(10) })
