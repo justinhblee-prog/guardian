@@ -289,7 +289,7 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertLess(disable_private_dns, launch_first_app)
         for host in ("example.com", "adguardteam.github.io", "raw.githubusercontent.com", "cdn.jsdelivr.net"):
             self.assertIn(host, emulator_script)
-        self.assertIn("ping -c 1 -W 3 example.com", emulator_script)
+        self.assertIn("ping -c 1 -W 2 example.com", emulator_script)
         self.assertIn('<string name="upstream_dns">10.0.2.3</string>', emulator_script)
         self.assertIn('<string name="upstream_transport">udp</string>', emulator_script)
 
