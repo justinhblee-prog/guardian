@@ -27,6 +27,7 @@ concurrency:
 
 jobs:
   android:
+    needs: [graphify-impact]
     name: Android build, unit tests and lint
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -67,6 +68,33 @@ jobs:
             --github-output "$GITHUB_OUTPUT"
       - name: Validate development version resolver contract
         run: python3 -m unittest scripts/test_resolve_guardian_dev_version.py
+      - name: Download Graphify regression scope
+        uses: actions/download-artifact@v4
+        with:
+          name: guardian-graphify-regression-${{ github.sha }}
+          path: graphify-regression
+      - name: Run Graphify-selected Android regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t tests < <(python3 - <<'PY'
+          import json
+          from pathlib import Path
+          data = json.loads(Path('graphify-regression/regression-scope.json').read_text())
+          for path in data['selected_regression_tests']:
+              if path.startswith('android/app/src/test/') and path.endswith(('.kt', '.java')):
+                  rel = path.split('/src/test/', 1)[1]
+                  print(rel.rsplit('.', 1)[0].replace('/', '.'))
+          PY
+          )
+          if ((${#tests[@]})); then
+            for test_class in "${tests[@]}"; do
+              echo "Graphify-selected Android test: $test_class"
+              gradle -p android --no-daemon testDebugUnitTest --tests "$test_class"
+            done
+          else
+            echo "No directly connected Android test files; full Android unit suite remains mandatory."
+          fi
       - name: Unit tests
         run: gradle -p android --no-daemon clean testDebugUnitTest
       - name: Lint
@@ -197,6 +225,7 @@ jobs:
           retention-days: 14
 
   mobile-contracts:
+    needs: [graphify-impact]
     name: Mobile feature and regression contract audit
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -221,12 +250,36 @@ jobs:
           done
           bash -n scripts/verify_android_vpn_emulator.sh
           bash -n scripts/verify_android_emulator.sh
+      - name: Download Graphify regression scope
+        uses: actions/download-artifact@v4
+        with:
+          name: guardian-graphify-regression-${{ github.sha }}
+          path: graphify-regression
+      - name: Run Graphify-selected Python regression tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t modules < <(python3 - <<'PY'
+          import json
+          from pathlib import Path
+          data = json.loads(Path('graphify-regression/regression-scope.json').read_text())
+          for path in data['selected_regression_tests']:
+              if path.startswith('scripts/') and path.endswith('.py') and ('test_' in path.rsplit('/', 1)[-1] or path.endswith('_test.py')):
+                  print(path[:-3].replace('/', '.'))
+          PY
+          )
+          if ((${#modules[@]})); then
+            python3 -m unittest "${modules[@]}"
+          else
+            echo "No directly connected Python test modules selected; baseline automation tests remain mandatory."
+          fi
       - name: Run standalone automation regression tests
         run: |
           python3 -m unittest \
             scripts/test_resolve_guardian_dev_version.py \
             scripts/test_verify_guardian_crash_log.py \
-            scripts/test_resolve_android_dialog_row.py
+            scripts/test_resolve_android_dialog_row.py \
+            scripts/test_graphify_regression_scope.py
       - name: Record mobile contract evidence
         if: always()
         run: |
@@ -241,6 +294,11 @@ jobs:
 
   graphify-impact:
     name: Graphify dependency and change impact analysis
+    outputs:
+      android_unit: ${{ steps.regression.outputs.android_unit }}
+      android_vpn_runtime: ${{ steps.regression.outputs.android_vpn_runtime }}
+      backend: ${{ steps.regression.outputs.backend }}
+      python: ${{ steps.regression.outputs.python }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -296,6 +354,15 @@ jobs:
             --report graphify-out/IMPACT_REPORT.md \
             --json-output graphify-out/impact.json
           cat graphify-out/IMPACT_REPORT.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Select regression tests from Graphify dependency impact
+        id: regression
+        run: |
+          python3 scripts/graphify_regression_scope.py \
+            --graph graphify-out/graph.json \
+            --changed-files changed-files.txt \
+            --output graphify-out/regression-scope.json \
+            --github-output "$GITHUB_OUTPUT"
+          cat graphify-out/regression-scope.json >> "$GITHUB_STEP_SUMMARY"
       - name: Upload Graphify impact evidence
         uses: actions/upload-artifact@v4
         with:
@@ -304,6 +371,13 @@ jobs:
             graphify-out/graph.json
             graphify-out/IMPACT_REPORT.md
             graphify-out/impact.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload Graphify-selected regression scope
+        uses: actions/upload-artifact@v4
+        with:
+          name: guardian-graphify-regression-${{ github.sha }}
+          path: graphify-out/regression-scope.json
           if-no-files-found: error
           retention-days: 14
 
