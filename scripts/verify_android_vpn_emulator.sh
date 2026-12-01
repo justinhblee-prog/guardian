@@ -2532,20 +2532,34 @@ adb_cmd shell uiautomator dump /sdcard/guardian-support-faq-answer.xml >/dev/nul
 support_faq_answer_xml="$(adb_cmd exec-out cat /sdcard/guardian-support-faq-answer.xml | tr -d '\r')"
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
-texts=[n.attrib.get("text","") for n in root.iter("node")]
-if not any(t.startswith("⌃") and "광고 차단이 되지 않아요" in t for t in texts):
-    raise SystemExit("Expanded FAQ question must show the upward collapse arrow.")
-if not any("앱 내부에 포함된 광고" in t for t in texts):
+nodes=list(root.iter("node"))
+question="광고 차단이 되지 않아요"
+header=next((n for n in nodes if n.attrib.get("content-desc")==question+" 답변 접기"),None)
+if header is None:
+    raise SystemExit("Expanded FAQ header did not expose its accessible collapse label.")
+children=list(header.iter("node"))
+if not any(n.attrib.get("text","").strip()==question for n in children):
+    raise SystemExit("Expanded FAQ question text is missing from its header.")
+if not any(n.attrib.get("text","").strip()=="⌃" for n in children):
+    raise SystemExit("Expanded FAQ header must expose the separate upward collapse arrow.")
+if not any("앱 내부에 포함된 광고" in n.attrib.get("text","") for n in nodes):
     raise SystemExit("Customer support FAQ answer did not render inline.")' <<<"$support_faq_answer_xml"
 tap_text_row "광고 차단이 되지 않아요"
 sleep 1
 support_faq_collapsed_xml="$(dump_ui_hierarchy /sdcard/guardian-support-faq-collapsed.xml)"
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
-texts=[n.attrib.get("text","") for n in root.iter("node")]
-if not any(t.startswith("⌄") and "광고 차단이 되지 않아요" in t for t in texts):
-    raise SystemExit("Collapsed FAQ question must show the downward expand arrow.")
-if any("앱 내부에 포함된 광고" in t for t in texts):
+nodes=list(root.iter("node"))
+question="광고 차단이 되지 않아요"
+header=next((n for n in nodes if n.attrib.get("content-desc")==question+" 답변 펼치기"),None)
+if header is None:
+    raise SystemExit("Collapsed FAQ header did not expose its accessible expand label.")
+children=list(header.iter("node"))
+if not any(n.attrib.get("text","").strip()==question for n in children):
+    raise SystemExit("Collapsed FAQ question text is missing from its header.")
+if not any(n.attrib.get("text","").strip()=="⌄" for n in children):
+    raise SystemExit("Collapsed FAQ header must expose the separate downward expand arrow.")
+if any("앱 내부에 포함된 광고" in n.attrib.get("text","") for n in nodes):
     raise SystemExit("FAQ answer remained visible after collapsing the question.")
 print("FAQ inline answer and up/down arrow toggle passed.")' <<<"$support_faq_collapsed_xml"
 tap_text_row "광고 차단이 되지 않아요"
