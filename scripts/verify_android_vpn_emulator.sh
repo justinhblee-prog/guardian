@@ -95,6 +95,28 @@ for node in root.iter("node"):
   adb_cmd shell input tap "$x" "$y"
 }
 
+dismiss_faq_dialog() {
+  local hierarchy="$1"
+  local bounds x y after_xml
+  bounds="$(python3 scripts/android_navigation_compat.py dismiss <<<"$hierarchy")" || {
+    echo "Could not resolve the FAQ dialog close-button coordinates."
+    return 1
+  }
+  read -r x y <<<"$bounds"
+  if [[ -z "${x:-}" || -z "${y:-}" ]]; then
+    echo "FAQ dialog close-button coordinates were empty."
+    return 1
+  fi
+  adb_cmd shell input tap "$x" "$y"
+  sleep 0.8
+  after_xml="$(dump_ui_hierarchy /sdcard/guardian-faq-dismissed.xml)"
+  if grep -Fq 'Guardian 자주 묻는 질문' <<<"$after_xml"; then
+    echo "FAQ dialog remained visible after tapping its primary close button."
+    echo "$after_xml"
+    return 1
+  fi
+}
+
 
 tap_clickable_parent_of_text() {
   local wanted="$1" xml bounds
@@ -2523,8 +2545,7 @@ tap_text_row "광고 차단이 되지 않아요"
 sleep 1
 adb_cmd shell uiautomator dump /sdcard/guardian-support-faq-answer.xml >/dev/null 2>&1
 support_faq_answer_xml="$(adb_cmd exec-out cat /sdcard/guardian-support-faq-answer.xml | tr -d '\r')"
-faq_dismiss_label="$(python3 scripts/android_navigation_compat.py dismiss <<<"$support_faq_answer_xml")"
-tap_text "$faq_dismiss_label"
+dismiss_faq_dialog "$support_faq_answer_xml"
 # The Settings support card is taller than the phone viewport; scroll its
 # remaining actions into view before tapping the inquiry form entry.
 scroll_to_text "문의 및 의견 보내기"
@@ -3526,8 +3547,7 @@ tap_text_row "광고 차단이 되지 않아요"
 sleep 1
 adb_cmd shell uiautomator dump /sdcard/guardian-support-faq-answer.xml >/dev/null 2>&1
 support_faq_answer_xml="$(adb_cmd exec-out cat /sdcard/guardian-support-faq-answer.xml | tr -d '\r')"
-faq_dismiss_label="$(python3 scripts/android_navigation_compat.py dismiss <<<"$support_faq_answer_xml")"
-tap_text "$faq_dismiss_label"
+dismiss_faq_dialog "$support_faq_answer_xml"
 # The Settings support card is taller than the phone viewport; scroll its
 # remaining actions into view before tapping the inquiry form entry.
 scroll_to_text "문의 및 의견 보내기"
