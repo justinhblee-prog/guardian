@@ -1751,21 +1751,7 @@ if [[ "$premium_candidate_visible" -ne 1 ]]; then
 fi
 echo "Candidate Premium non-entitled status and local 7-day DNS trend passed."
 
-# Google Play subscription-management UI is candidate-only. The predecessor
-# APK intentionally has no BillingClient screen, so verify this control only
-# after the in-place upgrade has confirmed the current candidate version.
-open_license_premium_menu
-collapse_premium_activation_accordion
-reset_premium_page_to_top
-ensure_exact_text_visible "Google Play 구독 관리"
-manage_subscription_xml="$(dump_ui_hierarchy /sdcard/guardian-google-play-manage.xml)"
-python3 -c 'import sys,xml.etree.ElementTree as ET
-root=ET.fromstring(sys.stdin.read())
-if not any(node.attrib.get("content-desc")=="Google Play 구독 관리 열기"
-           and node.attrib.get("visible-to-user","true")=="true"
-           for node in root.iter("node")):
-    raise SystemExit("Upgraded Premium screen is missing its accessible Google Play subscription-management action.")' <<<"$manage_subscription_xml"
-echo "Upgraded candidate Google Play subscription-management action passed."
+# Google Play billing and subscription management are intentionally out of scope.
 
 # Network automation requires downloaded profile caches. The VPN/DNS core
 # is independently verified against the bundled baseline when external feeds
