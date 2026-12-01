@@ -42,6 +42,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
+          GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
           REF_NAME: ${{ github.ref_name }}
           EVENT_NAME: ${{ github.event_name }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -53,8 +54,11 @@ jobs:
           set -euo pipefail
           mkdir -p release-readiness
           admin_auth=blocked
-          if grep -Rqs 'NEON_AUTH_JWKS_URL' server/license-api --include='*.mjs' --include='*.js' --include='*.ts'; then
-            admin_auth=implemented_candidate
+          AUTH_CONFIG="$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
+            -H "Accept: application/json" -H "Cache-Control: no-store" \
+            "$GUARDIAN_LICENSE_API_BASE_URL/v1/admin/auth/config")"
+          if python3 -c 'import json,sys; d=json.load(sys.stdin); sys.exit(0 if d.get("enabled") is True and isinstance(d.get("authBaseUrl"),str) and d["authBaseUrl"].startswith("https://") else 1)' <<<"$AUTH_CONFIG"; then
+            admin_auth=runtime_config_ready_account_verification_pending
           fi
 
           public_update=not_published
@@ -166,7 +170,7 @@ jobs:
           GRAPHIFY: ${{ needs.inventory.outputs.graphify }}
         run: |
           printf 'Admin auth=%s Public update=%s Production signing=%s Android runtime=%s License API=%s Engineering=%s Graphify=%s\n' "$ADMIN_AUTH" "$PUBLIC_UPDATE" "$PRODUCTION_SIGNING" "$ANDROID_RUNTIME" "$LICENSE_API" "$ENGINEERING" "$GRAPHIFY"
-          test "$ADMIN_AUTH" = implemented_candidate
+          test "$ADMIN_AUTH" = account_auth_e2e_verified
           test "$PUBLIC_UPDATE" = release_exists_verify_manifest
           test "$PRODUCTION_SIGNING" = signed_production_apk_verified
           test "$ANDROID_RUNTIME" = success
