@@ -1699,27 +1699,30 @@ if [[ "$current_version" != "$expected_version" ]]; then
   exit 1
 fi
 
-echo "Verifying candidate-only Premium 7-day DNS trend after the in-place upgrade."
+echo "Verifying candidate-only Premium status and 7-day DNS trend after the in-place upgrade."
 open_license_premium_menu
 sleep 1
-# The previous license-focus assertion may leave the activation accordion expanded.
-# Collapse it only when needed; the persisted state may already be collapsed.
-collapse_premium_activation_accordion
-sleep 1
+# The non-entitled preview badge and daily trend are separate scroll sections.
+# Assert them in separate snapshots rather than requiring both to be on-screen.
+reset_premium_page_to_top
+premium_status_xml="$(dump_ui_hierarchy /sdcard/guardian-premium-preview-status.xml)"
+python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+if not any(n.attrib.get("visible-to-user","true")=="true" and
+           ("PRO PREVIEW" in n.attrib.get("text","") or
+            "PRO PREVIEW" in n.attrib.get("content-desc",""))
+           for n in root.iter("node")):
+    raise SystemExit("The upgraded candidate did not expose its non-entitled PRO PREVIEW status.")' <<<"$premium_status_xml"
 premium_candidate_visible=0
 for attempt in $(seq 1 8); do
   adb_cmd shell input swipe 972 1500 972 650 450
   sleep 1
-  adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-  premium_candidate_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
+  premium_candidate_xml="$(dump_ui_hierarchy /sdcard/guardian-premium-dns-trend.xml)"
   if python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
-visible={node.attrib.get("text","") for node in root.iter("node")
-         if node.attrib.get("visible-to-user","true")=="true"}
-if all(item in visible for item in (
-    "최근 7일 DNS 추이",
-    "개발 미리보기 · 프리미엄 전체 화면 열림"
-)):
+if any(n.attrib.get("text","").strip()=="최근 7일 DNS 추이" and
+       n.attrib.get("visible-to-user","true")=="true"
+       for n in root.iter("node")):
     raise SystemExit(0)
 raise SystemExit(1)' <<<"$premium_candidate_xml"; then
     premium_candidate_visible=1
@@ -1731,7 +1734,7 @@ if [[ "$premium_candidate_visible" -ne 1 ]]; then
   echo "$premium_candidate_xml"
   exit 1
 fi
-echo "Candidate Premium 7-day DNS trend and non-entitlement debug preview passed."
+echo "Candidate Premium non-entitled status and local 7-day DNS trend passed."
 
 # Google Play subscription-management UI is candidate-only. The predecessor
 # APK intentionally has no BillingClient screen, so verify this control only
