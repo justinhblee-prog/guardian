@@ -72,7 +72,7 @@
 
 ## 5. 이전 Emulator 실패 기록
 
-[이전 Android runtime run #46450631700](https://github.com/justinhblee-prog/guardian/actions/runs/46450631700)은 전체 실패입니다. 통과한 세부 시나리오(VPN/DNS, 앱 제외, 일부 Premium 동작, 업데이트 후 VPN 복구 등)는 개별 통과 기록으로 보존합니다. 최종 Stable 업데이트 확인과 이후 종료 확인 흐름에서 실패했으므로 전체 E2E 성공으로 기록하지 않습니다. 이후 수정한 스크립트는 종료 확인창 진입 전 emulator가 첫 Back 이벤트를 소비하는 상황을 고려해 한 번 더 Back 이벤트를 보내도록 조정했습니다. 최신 runtime 결과를 기다립니다.
+[이전 Android runtime run #46450631700](https://github.com/justinhblee-prog/guardian/actions/runs/46450631700)은 전체 실패입니다. 통과한 세부 시나리오(VPN/DNS, 앱 제외, 일부 Premium 동작, 업데이트 후 VPN 복구 등)는 개별 통과 기록으로 보존합니다. 최종 Stable 업데이트 확인과 이후 종료 확인 흐름에서 실패했으므로 전체 E2E 성공으로 기록하지 않습니다. 진단 artifact에서 실제 화면이 FAQ AlertDialog에 남아 있음을 확인했습니다. 원인은 앱의 종료 UI가 아니라 테스트 helper가 `dismiss` 명령을 지원하지 않아 FAQ의 `닫기` 버튼을 누르지 못한 것입니다. `android_navigation_compat.py dismiss`를 구현하고 AlertDialog button1 우선 선택 단위 테스트 3개를 추가했습니다. 최신 runtime에서 이 테스트 수정 후 종료 확인 흐름을 재검증합니다.
 
 ## 6. 남은 1.0 출시 관문
 
