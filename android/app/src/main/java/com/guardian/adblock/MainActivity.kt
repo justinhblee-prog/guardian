@@ -157,10 +157,17 @@ class MainActivity : Activity() {
         }
         val restoreLicenseFocus = savedInstanceState?.getBoolean(STATE_FOCUS_LICENSE_ACTIVATION, false) == true
         showTab(restoredTab, focusLicenseActivation = restoreLicenseFocus)
-        if (restoredTab == "rules") {
-            retainedRuleDraft?.let { draft ->
-                blockRulesInput.setText(draft.blockRules)
-                allowRulesInput.setText(draft.allowRules)
+        if (restoredTab == "rules" || restoredTab == "settings") {
+            when {
+                savedInstanceState?.containsKey(STATE_RULE_BLOCK_DRAFT) == true &&
+                    savedInstanceState.containsKey(STATE_RULE_ALLOW_DRAFT) -> {
+                    blockRulesInput.setText(savedInstanceState.getString(STATE_RULE_BLOCK_DRAFT).orEmpty())
+                    allowRulesInput.setText(savedInstanceState.getString(STATE_RULE_ALLOW_DRAFT).orEmpty())
+                }
+                retainedRuleDraft != null -> {
+                    blockRulesInput.setText(retainedRuleDraft.blockRules)
+                    allowRulesInput.setText(retainedRuleDraft.allowRules)
+                }
             }
         }
         if (restoredScrollY > 0 && !restoreLicenseFocus) {
@@ -168,7 +175,12 @@ class MainActivity : Activity() {
                 scroll.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
                     override fun onGlobalLayout() {
                         scroll.viewTreeObserver.removeOnGlobalLayoutListener(this)
-                        if (restoredTab == "rules" && retainedRuleDraft != null) {
+                        val hasRestoredRuleDraft =
+                            (savedInstanceState?.containsKey(STATE_RULE_BLOCK_DRAFT) == true &&
+                                savedInstanceState.containsKey(STATE_RULE_ALLOW_DRAFT)) ||
+                                retainedRuleDraft != null
+                        if ((restoredTab == "rules" || restoredTab == "settings") && hasRestoredRuleDraft &&
+                            ::blockRulesInput.isInitialized) {
                             val editorBounds = android.graphics.Rect()
                             blockRulesInput.getDrawingRect(editorBounds)
                             scroll.offsetDescendantRectToMyCoords(blockRulesInput, editorBounds)
@@ -296,6 +308,10 @@ class MainActivity : Activity() {
         outState.putString(STATE_CURRENT_TAB, currentTab)
         outState.putBoolean(STATE_FOCUS_LICENSE_ACTIVATION, focusLicenseActivationOnBuild)
         outState.putBoolean(STATE_RULE_EDITOR_EXPANDED, ruleEditorExpandedOnBuild)
+        if (::blockRulesInput.isInitialized && ::allowRulesInput.isInitialized) {
+            outState.putString(STATE_RULE_BLOCK_DRAFT, blockRulesInput.text.toString())
+            outState.putString(STATE_RULE_ALLOW_DRAFT, allowRulesInput.text.toString())
+        }
         outState.putInt(STATE_SCROLL_Y, savedScrollY)
         super.onSaveInstanceState(outState)
     }
@@ -307,7 +323,8 @@ class MainActivity : Activity() {
     )
 
     override fun onRetainNonConfigurationInstance(): Any? {
-        if (currentTab != "rules" || !::blockRulesInput.isInitialized || !::allowRulesInput.isInitialized) return null
+        if (currentTab != "rules" && currentTab != "settings") return null
+        if (!::blockRulesInput.isInitialized || !::allowRulesInput.isInitialized) return null
         val draft = RuleEditorDraft(
             blockRulesInput.text.toString(),
             allowRulesInput.text.toString(),
@@ -5117,6 +5134,8 @@ class MainActivity : Activity() {
         private const val PREF_LAST_SELECTED_TAB = "last_selected_tab"
         private const val STATE_FOCUS_LICENSE_ACTIVATION = "guardian.ui.focus_license_activation"
         private const val STATE_RULE_EDITOR_EXPANDED = "guardian.ui.rule_editor_expanded"
+        private const val STATE_RULE_BLOCK_DRAFT = "guardian.ui.rule_block_draft"
+        private const val STATE_RULE_ALLOW_DRAFT = "guardian.ui.rule_allow_draft"
         private const val STATE_SCROLL_Y = "guardian.ui.scroll_y"
     }
 }
