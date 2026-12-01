@@ -110,10 +110,7 @@ internal object AdminChannelAuthClient {
         }
     }
 
-    fun signInWithNeonAuth(context: Context, email: String, password: String) {
-        require(email.isNotBlank() && email.length <= 254 && password.length >= 8) {
-            "관리자 이메일과 비밀번호를 확인하세요."
-        }
+    private fun authBaseUrl(context: Context): Pair<String, String> {
         val apiBase = parseLicenseApiBaseUrl(LicenseApiClient.configuredBaseUrl(context)).toExternalForm().trimEnd('/')
         val discovery = requestJson(URL(apiBase + "/v1/admin/auth/config"), "GET", null, null)
         require(discovery.optBoolean("enabled", false)) {
@@ -121,11 +118,32 @@ internal object AdminChannelAuthClient {
         }
         val authBase = discovery.optString("authBaseUrl").trimEnd('/')
         require(authBase.startsWith("https://")) { "관리자 인증 서버 주소가 올바르지 않습니다." }
+        return apiBase to authBase
+    }
 
-        val signIn = requestJsonWithCookies(
-            URL(authBase + "/sign-in/email"),
+    fun sendAdminEmailOtp(context: Context, email: String) {
+        require(email.isNotBlank() && email.length <= 254 && android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+            "관리자 이메일 주소를 확인하세요."
+        }
+        val (_, authBase) = authBaseUrl(context)
+        requestJson(
+            URL(authBase + "/email-otp/send-verification-otp"),
             "POST",
-            JSONObject().put("email", email.trim()).put("password", password),
+            JSONObject().put("email", email.trim()).put("type", "sign-in"),
+            null
+        )
+    }
+
+    fun signInWithAdminEmailOtp(context: Context, email: String, otp: String) {
+        require(email.isNotBlank() && android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+            "관리자 이메일 주소를 확인하세요."
+        }
+        require(otp.matches(Regex("^[0-9]{6,8}$"))) { "이메일 인증번호를 확인하세요." }
+        val (apiBase, authBase) = authBaseUrl(context)
+        val signIn = requestJsonWithCookies(
+            URL(authBase + "/sign-in/email-otp"),
+            "POST",
+            JSONObject().put("email", email.trim()).put("otp", otp),
             null
         )
         val cookie = signIn.second
