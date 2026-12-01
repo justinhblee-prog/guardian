@@ -357,6 +357,8 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("GuardianAdminSessionStore.readNeonCookie(context)", auth_client)
         self.assertIn('setRequestProperty("Origin", "${url.protocol}://${url.authority}")', auth_client)
         self.assertIn('URL(authBase + "/token"), "GET", null, cookie, authBase', auth_client)
+        self.assertIn("private fun authOrigin(authBase: String)", auth_client)
+        self.assertIn("authOrigin(authBase)", auth_client)
         self.assertIn("fun updateNeonAccessToken(context: Context, accessToken: String)", admin_store)
         self.assertIn("GuardianAdminSessionStore.updateNeonAccessToken(context, token)", private_updates)
         self.assertIn("AdminChannelAuthClient.currentAccessToken(context, token)", admin_api)
