@@ -2382,8 +2382,9 @@ fi
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 texts=[n.attrib.get("text","") for n in root.iter("node")]
-if not any(t.startswith("⌃") and "프로그램 업데이트 확인 접기" in t for t in texts):
-    raise SystemExit("Expanded updater control must show the upward collapse arrow.")' <<<"$updater_expanded_xml"
+# Android renders the arrow and its clickable label as sibling TextViews.
+if "⌃" not in texts or "프로그램 업데이트 확인 접기" not in texts:
+    raise SystemExit("Expanded updater control must expose both the upward arrow and collapse label.")' <<<"$updater_expanded_xml"
 tap_text "프로그램 업데이트 확인 접기"
 sleep 1
 updater_collapsed_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates-collapsed.xml)"
