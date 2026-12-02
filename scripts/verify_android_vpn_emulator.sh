@@ -3068,13 +3068,25 @@ sleep 1
 # The redesigned filter editor exposes a stable accessibility description;
 # the short visible label "편집" is not a reliable clickable selector after
 # reboot because it may be nested in a non-clickable text view.
-rule_editor_toggle_xml="$(dump_ui_hierarchy /sdcard/guardian-rule-editor-toggle.xml)"
+# The filter editor card is below the profile/update controls inside the
+# independently scrolling right-hand detail pane. Scroll that pane into view
+# before querying accessibility; otherwise the UI dump only contains the
+# currently visible viewport and falsely reports the editor as missing.
+rule_editor_toggle_xml=""
+for attempt in 1 2 3 4; do
+  rule_editor_toggle_xml="$(dump_ui_hierarchy /sdcard/guardian-rule-editor-toggle.xml)"
+  if grep -Eq 'content-desc="전체 필터 규칙 편집 (펼치기|접기)"' <<<"$rule_editor_toggle_xml"; then
+    break
+  fi
+  adb_cmd shell input swipe 800 1510 800 690 450
+  sleep 1
+done
 if grep -Fq 'content-desc="전체 필터 규칙 편집 펼치기"' <<<"$rule_editor_toggle_xml"; then
   tap_content_description "전체 필터 규칙 편집 펼치기"
 elif grep -Fq 'content-desc="전체 필터 규칙 편집 접기"' <<<"$rule_editor_toggle_xml"; then
   echo "Full filter-rule editor is already expanded; preserving its current state."
 else
-  echo "The filter settings page does not expose the full filter-rule editor toggle."
+  echo "The filter editor toggle was not found after scrolling the Settings detail pane."
   echo "$rule_editor_toggle_xml"
   exit 1
 fi
