@@ -5146,28 +5146,30 @@ class MainActivity : Activity() {
         private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = white
-            textSize = dp(11).toFloat()
+            textSize = dp(10).toFloat()
             typeface = Typeface.DEFAULT
         }
-        private val values = LongArray(4)
-        private val labels = arrayOf("광고 차단", "추적 차단", "기타 차단", "정상 전달")
-        private val colors = intArrayOf(Color.rgb(255, 166, 94), Color.rgb(116, 167, 255), accent, muted)
+        private val values = LongArray(6)
+        private val labels = arrayOf("광고 차단", "추적 차단", "분석 차단", "텔레메트리 차단", "핑거프린팅 차단", "소셜 차단")
+        private val colors = intArrayOf(Color.rgb(255, 166, 94), Color.rgb(116, 167, 255), Color.rgb(164, 132, 255), Color.rgb(75, 196, 176), Color.rgb(238, 112, 154), Color.rgb(120, 190, 135))
 
-        fun update(ads: Long, trackers: Long, other: Long, forwarded: Long) {
+        fun update(ads: Long, trackers: Long, analytics: Long, telemetry: Long, fingerprinting: Long, social: Long) {
             values[0] = ads.coerceAtLeast(0L)
             values[1] = trackers.coerceAtLeast(0L)
-            values[2] = other.coerceAtLeast(0L)
-            values[3] = forwarded.coerceAtLeast(0L)
+            values[2] = analytics.coerceAtLeast(0L)
+            values[3] = telemetry.coerceAtLeast(0L)
+            values[4] = fingerprinting.coerceAtLeast(0L)
+            values[5] = social.coerceAtLeast(0L)
             invalidate()
         }
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val maxValue = values.maxOrNull()?.coerceAtLeast(1L) ?: 1L
-            val labelWidth = dp(76).toFloat()
+            val labelWidth = dp(104).toFloat()
             val rightPadding = dp(38).toFloat()
             val barWidth = (width - labelWidth - rightPadding).coerceAtLeast(dp(20).toFloat())
-            val rowHeight = height / 4f
+            val rowHeight = height / 6f
             for (i in values.indices) {
                 val top = i * rowHeight + dp(7)
                 textPaint.color = muted
