@@ -675,18 +675,35 @@ class GuardianVpnService : VpnService() {
                 }
             }
             // Android may briefly reject VPN tunnel creation while rebuilding VPN ownership after BOOT_COMPLETED.
-            // Preserve the durable restore intent and retry transient null descriptors; explicit user starts fail fast.
+            // Retry only while the durable restore intent and this start generation are still current.
             var established = builder.setBlocking(true).establish()
-            if (established == null && prefs.getBoolean(KEY_RESTORE_REQUESTED, false)) {
-                for (attempt in 1..3) {
-                    android.util.Log.w(
+            var retriesPerformed = 0
+            while (VpnRestoreRetryPolicy.shouldRetry(
+                    tunnelEstablished = established != null,
+                    restoreRequested = prefs.getBoolean(KEY_RESTORE_REQUESTED, false),
+                    startRequestCurrent = startCancellation.isCurrent(requestGeneration),
+                    retriesPerformed = retriesPerformed
+                )
+            ) {
+                retriesPerformed += 1
+                android.util.Log.w(
+                    "GuardianProtection",
+                    "VPN establish returned null during system restore; retry=" +
+                        retriesPerformed + "/" + VpnRestoreRetryPolicy.MAX_RETRIES
+                )
+                SystemClock.sleep(1500L)
+                // The user may stop protection while this worker is sleeping. Do not
+                // establish a tunnel after the start generation has been cancelled.
+                if (!startCancellation.isCurrent(requestGeneration) ||
+                    !prefs.getBoolean(KEY_RESTORE_REQUESTED, false)
+                ) {
+                    android.util.Log.i(
                         "GuardianProtection",
-                        "VPN establish returned null during boot restore; retry=$attempt/3"
+                        "VPN restore retry cancelled before the next establish attempt"
                     )
-                    SystemClock.sleep(1500L)
-                    established = builder.setBlocking(true).establish()
-                    if (established != null) break
+                    break
                 }
+                established = builder.setBlocking(true).establish()
             }
             if (established != null) {
                 prefs.edit()
