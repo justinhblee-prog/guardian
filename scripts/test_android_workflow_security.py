@@ -414,7 +414,7 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         workflow = (ROOT / ".github/workflows/android-apk.yml").read_text(encoding="utf-8")
         vpn_script = (ROOT / "scripts/verify_android_vpn_emulator.sh").read_text(encoding="utf-8")
         start = vpn_script.index("install_available_dev_update() {")
-        end = vpn_script.index("\\n}\\n", start)
+        end = vpn_script.index("\n}\n", start)
         helper = vpn_script[start:end]
         self.assertIn('candidates.sort(key=lambda item: item[0])', workflow)
         self.assertIn('previous_code, previous_release, previous_manifest, previous_apk_url = candidates[-2]', workflow)
