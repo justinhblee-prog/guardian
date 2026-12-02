@@ -11,7 +11,7 @@ on:
         default: dev
   push:
     # Only main may publish development updates. Feature branches use PR validation.
-    branches: [main]
+    branches: [main, 'integrate/**']
     paths:
       - 'android/**'
       - 'shared/**'
@@ -115,7 +115,7 @@ jobs:
       actions: read
       contents: read
     # Pull requests are build-and-runtime validation only. Publishing is main-only.
-    if: (github.event_name != 'push' || github.ref == 'refs/heads/main') && (github.event_name != 'pull_request' || github.event.pull_request.number != 351)
+    if: (github.event_name != 'push' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/integrate/')) && (github.event_name != 'pull_request' || github.event.pull_request.number != 351)
     name: Test and assemble debug APK
     # Pin the stable Ubuntu 24.04 image: ubuntu-latest moved to 26.04,
     # whose Android Emulator runtime is missing libpulse.so.0.
