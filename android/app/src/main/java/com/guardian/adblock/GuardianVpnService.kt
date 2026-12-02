@@ -55,6 +55,10 @@ class GuardianVpnService : VpnService() {
         const val KEY_DNS_AD_BLOCKED = "dns_ad_blocked"
         const val KEY_DNS_TRACKER_BLOCKED = "dns_tracker_blocked"
         const val KEY_DNS_OTHER_BLOCKED = "dns_other_blocked"
+        const val KEY_DNS_ANALYTICS_BLOCKED = "dns_analytics_blocked"
+        const val KEY_DNS_TELEMETRY_BLOCKED = "dns_telemetry_blocked"
+        const val KEY_DNS_FINGERPRINTING_BLOCKED = "dns_fingerprinting_blocked"
+        const val KEY_DNS_SOCIAL_BLOCKED = "dns_social_blocked"
         const val KEY_DNS_DIAGNOSTIC = "dns_diagnostic"
         const val KEY_FILTER_READINESS = "filter_readiness_diagnostic"
         const val KEY_DNS_RECENT = "dns_recent"
@@ -819,6 +823,22 @@ class GuardianVpnService : VpnService() {
                 prefs.getLong(KEY_DNS_OTHER_BLOCKED, 0L),
                 category == DomainFilter.BlockCategory.OTHER
             )
+            val analyticsBlocked = PremiumDailyStatsStore.incrementCounter(
+                prefs.getLong(KEY_DNS_ANALYTICS_BLOCKED, 0L),
+                category == DomainFilter.BlockCategory.ANALYTICS
+            )
+            val telemetryBlocked = PremiumDailyStatsStore.incrementCounter(
+                prefs.getLong(KEY_DNS_TELEMETRY_BLOCKED, 0L),
+                category == DomainFilter.BlockCategory.TELEMETRY
+            )
+            val fingerprintingBlocked = PremiumDailyStatsStore.incrementCounter(
+                prefs.getLong(KEY_DNS_FINGERPRINTING_BLOCKED, 0L),
+                category == DomainFilter.BlockCategory.FINGERPRINTING
+            )
+            val socialBlocked = PremiumDailyStatsStore.incrementCounter(
+                prefs.getLong(KEY_DNS_SOCIAL_BLOCKED, 0L),
+                category == DomainFilter.BlockCategory.SOCIAL
+            )
             val dailyDate = java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.ROOT)
                 .format(java.util.Date())
             val dailyKey = PremiumDailyStatsStore.KEY_PREFIX + dailyDate
@@ -854,6 +874,10 @@ class GuardianVpnService : VpnService() {
                 .putLong(KEY_DNS_AD_BLOCKED, adBlocked)
                 .putLong(KEY_DNS_TRACKER_BLOCKED, trackerBlocked)
                 .putLong(KEY_DNS_OTHER_BLOCKED, otherBlocked)
+                .putLong(KEY_DNS_ANALYTICS_BLOCKED, analyticsBlocked)
+                .putLong(KEY_DNS_TELEMETRY_BLOCKED, telemetryBlocked)
+                .putLong(KEY_DNS_FINGERPRINTING_BLOCKED, fingerprintingBlocked)
+                .putLong(KEY_DNS_SOCIAL_BLOCKED, socialBlocked)
                 .putString(KEY_DNS_RECENT, lines.joinToString("\n"))
                 .putString(dailyKey, PremiumDailyStatsStore.encode(dailyStats))
                 .also { editor -> expiredDailyKeys.forEach { editor.remove(it) } }
