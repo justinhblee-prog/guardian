@@ -1878,11 +1878,21 @@ echo "Verifying Premium profile cards remain aligned and selection stays in plac
 open_license_premium_menu
 reset_premium_page_to_top
 ensure_exact_text_visible "보안 프로필"
+profile_display_size="$(adb_cmd shell wm size | awk -F': ' '/Physical size/ {print $2; exit}')"
+profile_display_width="${profile_display_size%x*}"
+profile_display_height="${profile_display_size#*x}"
+if [[ -z "$profile_display_width" || -z "$profile_display_height" || "$profile_display_width" == "$profile_display_height" ]]; then
+  echo "Could not determine emulator dimensions for the Premium profile layout check: $profile_display_size"
+  exit 1
+fi
+profile_scroll_x=$((profile_display_width * 3 / 4))
+profile_swipe_start=$((profile_display_height * 4 / 5))
+profile_swipe_end=$((profile_display_height / 5))
 profile_xml="$(dump_ui_hierarchy /sdcard/guardian-premium-profile-layout.xml)"
 profile_positions="$(premium_profile_button_positions <<<"$profile_xml" 2>/dev/null || true)"
 for attempt in $(seq 1 12); do
   if [[ -n "$profile_positions" ]]; then break; fi
-  adb_cmd shell input swipe 972 1500 972 650 450
+  adb_cmd shell input swipe "$profile_scroll_x" "$profile_swipe_start" "$profile_scroll_x" "$profile_swipe_end" 450
   sleep 0.4
   profile_xml="$(dump_ui_hierarchy /sdcard/guardian-premium-profile-layout.xml)"
   profile_positions="$(premium_profile_button_positions <<<"$profile_xml" 2>/dev/null || true)"
