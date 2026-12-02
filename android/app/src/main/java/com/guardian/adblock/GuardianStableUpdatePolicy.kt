@@ -27,10 +27,15 @@ internal object GuardianStableUpdatePolicy {
     }
 
     private fun compareStableTags(left: String, right: String): Int {
-        val leftParts = left.removePrefix("v").split(".").map { it.toLong() }
-        val rightParts = right.removePrefix("v").split(".").map { it.toLong() }
+        val leftParts = left.removePrefix("v").split(".")
+        val rightParts = right.removePrefix("v").split(".")
         for (index in 0..2) {
-            val comparison = leftParts[index].compareTo(rightParts[index])
+            // Compare decimal components without parsing to Long: a valid tag
+            // must never crash update discovery merely because a component is large.
+            val leftPart = leftParts[index].trimStart('0').ifEmpty { "0" }
+            val rightPart = rightParts[index].trimStart('0').ifEmpty { "0" }
+            val comparison = leftPart.length.compareTo(rightPart.length)
+                .takeIf { it != 0 } ?: leftPart.compareTo(rightPart)
             if (comparison != 0) return comparison
         }
         return 0
