@@ -42,15 +42,15 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 
-# Each PR has its own concurrency group, so a new commit only supersedes
-# an older run for that same PR; unrelated PRs never cancel one another.
-# New commits supersede stale runs for both PRs and main.
+# Each PR commit has its own concurrency group. This lets a newer commit
+# validate in parallel instead of waiting behind a wedged emulator run.
+# The main-branch publisher remains a single serialized release lane.
 concurrency:
   # Keep PR acceptance independent from manual private-channel publishing.
   # The main-branch publisher remains serialized as a single release lane.
-  group: ${{ github.ref == 'refs/heads/main' && 'guardian-android-v2-dev-release' || format('guardian-android-v2-{0}-{1}', github.event_name, github.event.pull_request.head.ref && format('refs/heads/{0}', github.event.pull_request.head.ref) || github.ref) }}
-  # Keep the full runtime/emulator acceptance job alive. Superseding
-  # commits may queue behind it, but must not cancel the only end-to-end proof.
+  group: ${{ github.ref == 'refs/heads/main' && 'guardian-android-v2-dev-release' || format('guardian-android-v2-{0}-{1}-{2}', github.event_name, github.event.pull_request.head.ref && format('refs/heads/{0}', github.event.pull_request.head.ref) || github.ref, github.sha) }}
+  # Keep each commit's runtime/emulator acceptance job alive. A later commit
+  # uses a separate group and is not blocked by an older stalled emulator.
   cancel-in-progress: false
 
 permissions:
