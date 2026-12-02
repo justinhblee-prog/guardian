@@ -890,7 +890,9 @@ class MainActivity : Activity() {
         val chartCard = card(panel, 16).apply {
             setPadding(dp(15), dp(15), dp(15), dp(15))
             addView(text("차단 활동 그래프", 14f, white, true))
-            activityChart = ActivityStatsChart()
+            activityChart = ActivityStatsChart().apply {
+                contentDescription = "차단 활동 그래프: 광고 차단, 추적 차단, 분석 차단, 텔레메트리 차단, 핑거프린팅 차단, 소셜 차단"
+            }
             addView(activityChart, LinearLayout.LayoutParams(-1, dp(276)).apply { topMargin = dp(12) })
             activityChart?.update(adCount, trackerCount, analyticsCount, telemetryCount, fingerprintingCount, socialCount)
             val categories = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL }
