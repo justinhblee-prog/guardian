@@ -12,7 +12,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** Native Neon Auth magic-link flow shared by license administration and private update channels. */
+/** Native Neon Auth email-verification flow shared by license administration and private update channels. */
 internal object AdminChannelAuthClient {
     private const val PREFS = "guardian_admin_channel_auth_v1"
     private const val TOKEN = "encrypted_admin_token"
@@ -127,51 +127,49 @@ internal object AdminChannelAuthClient {
         return apiBase to authBase
     }
 
-    fun sendAdminMagicLink(context: Context, email: String) {
+    fun sendAdminEmailVerificationOtp(context: Context, email: String) {
         require(email.isNotBlank() && email.length <= 254 && android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
             "관리자 이메일 주소를 확인하세요."
         }
         val (apiBase, authBase) = authBaseUrl(context)
         requestJson(
-            URL(authBase + "/sign-in/magic-link"),
+            URL(authBase + "/email-otp/send-verification-otp"),
             "POST",
-            JSONObject().put("email", email.trim()),
+            JSONObject().put("email", email.trim()).put("type", "email-verification"),
             null,
             authOrigin(apiBase)
         )
     }
 
-    fun signInWithAdminMagicLink(context: Context, email: String, magicLinkOrToken: String) {
-        require(email.isNotBlank() && android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+    fun verifyAdminEmailVerificationOtp(context: Context, email: String, otp: String) {
+        require(email.isNotBlank() && email.length <= 254 && android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
             "관리자 이메일 주소를 확인하세요."
         }
+        val code = otp.trim()
+        require(code.matches(Regex("[0-9]{4,8}"))) {
+            "이메일로 받은 4~8자리 인증 코드를 입력하세요."
+        }
         val (apiBase, authBase) = authBaseUrl(context)
-        val supplied = magicLinkOrToken.trim()
-        val token = if (supplied.startsWith("https://", ignoreCase = true)) {
-            val link = android.net.Uri.parse(supplied)
-            require(link.host == URL(authBase).host && link.path?.endsWith("/magic-link/verify") == true) {
-                "Guardian 관리자 인증 메일에서 받은 링크를 입력하세요."
-            }
-            link.getQueryParameter("token").orEmpty()
-        } else {
-            supplied
-        }
-        require(token.length in 24..4096 && token.none(Char::isWhitespace)) {
-            "이메일 인증 링크 또는 토큰을 확인하세요."
-        }
-        val encodedToken = java.net.URLEncoder.encode(token, Charsets.UTF_8.name())
-        val cookie = verifyMagicLinkAndCaptureSession(
-            URL(authBase + "/magic-link/verify?token=" + encodedToken),
+        val (verificationResponse, sessionCookie) = requestJsonWithCookies(
+            URL(authBase + "/email-otp/verify-email"),
+            "POST",
+            JSONObject().put("email", email.trim()).put("otp", code),
+            null,
             authOrigin(apiBase)
         )
-        require(cookie.isNotBlank()) {
-            "인증 링크가 만료되었거나 이미 사용되었습니다. 새 링크를 요청하세요."
+        require(verificationResponse.optBoolean("status", true)) {
+            "이메일 인증 서버가 인증 완료를 확인하지 못했습니다."
+        }
+        require(sessionCookie.isNotBlank()) {
+            "이메일 인증은 완료됐지만 관리자 로그인 세션을 받지 못했습니다. 새 인증 코드를 요청하세요."
         }
         val (jwtResponse, refreshedCookie) = requestJsonWithCookies(
-            URL(authBase + "/token"), "GET", null, cookie, authOrigin(apiBase)
+            URL(authBase + "/token"), "GET", null, sessionCookie, authOrigin(apiBase)
         )
         val jwt = jwtResponse.optString("token")
-        require(jwt.length in 32..16_384) { "인증 서버에서 유효한 관리자 세션 토큰을 받지 못했습니다." }
+        require(jwt.length in 32..16_384) {
+            "인증 서버에서 유효한 관리자 세션 토큰을 받지 못했습니다."
+        }
         verifyJwtAndStore(context, apiBase, jwt, refreshedCookie)
     }
 
@@ -215,45 +213,6 @@ internal object AdminChannelAuthClient {
             }
             GuardianAdminSessionStore.saveNeonSession(context, jwt, cookie)
             clearLegacy(context)
-        } finally {
-            connection.disconnect()
-        }
-    }
-
-    private fun verifyMagicLinkAndCaptureSession(url: URL, trustedOrigin: String): String {
-        require(url.protocol == "https") { "관리자 인증은 HTTPS 연결만 허용합니다." }
-        val connection = (url.openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 10_000
-            readTimeout = 10_000
-            instanceFollowRedirects = false
-            setRequestProperty("Accept", "application/json, text/html")
-            setRequestProperty("Cache-Control", "no-store")
-            setRequestProperty("User-Agent", "Guardian-AdBlock-Android")
-            setRequestProperty("Origin", trustedOrigin)
-        }
-        try {
-            val status = connection.responseCode
-            require(status in 200..399) {
-                val stream = connection.errorStream
-                val detail = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText().take(2048) }.orEmpty()
-                "관리자 인증 링크 검증에 실패했습니다. (HTTP $status) " +
-                    runCatching { JSONObject(detail).optString("message") }.getOrDefault("")
-            }
-            val location = connection.getHeaderField("Location")
-            if (status in 300..399 && !location.isNullOrBlank()) {
-                val redirect = URL(url, location)
-                require(redirect.protocol == "https" && redirect.host.equals(url.host, true)) {
-                    "인증 서버가 허용되지 않은 주소로 이동을 요청했습니다."
-                }
-            }
-            val cookies = connection.headerFields.entries
-                .filter { it.key.equals("Set-Cookie", true) }
-                .flatMap { it.value.orEmpty() }
-                .mapNotNull { it.substringBefore(';').trim().takeIf(String::isNotBlank) }
-            val sessionCookies = linkedMapOf<String, String>()
-            cookies.forEach { sessionCookies[it.substringBefore('=')] = it }
-            return sessionCookies.values.joinToString("; ")
         } finally {
             connection.disconnect()
         }
