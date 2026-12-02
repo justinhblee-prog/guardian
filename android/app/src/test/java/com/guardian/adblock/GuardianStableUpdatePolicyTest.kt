@@ -65,6 +65,9 @@ class GuardianStableUpdatePolicyTest {
     }
     @Test fun identifiesOnlyExplicitGitHubApiRateLimitResponsesAsRecoverable() {
         assertTrue(GuardianStableUpdatePolicy.isRateLimitedHttpResponse(
+            429, null, null, """{"message":"Too Many Requests"}"""
+        ))
+        assertTrue(GuardianStableUpdatePolicy.isRateLimitedHttpResponse(
             403, "0", null, """{"message":"API rate limit exceeded"}"""
         ))
         assertTrue(GuardianStableUpdatePolicy.isRateLimitedHttpResponse(
