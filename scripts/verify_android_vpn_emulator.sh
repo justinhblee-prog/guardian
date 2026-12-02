@@ -531,8 +531,9 @@ ensure_exact_text_visible() {
           x1,y1=map(int,a.split(",")); x2,y2=map(int,b.split(","))
           return x1,y1,x2,y2
       except Exception: return None
-  screen=bounds(root)
-  if screen is None: raise SystemExit("UIAutomator root bounds are unavailable.")
+  screen_node=next((n for n in root.iter("node") if n.attrib.get("bounds")),None)
+  screen=bounds(screen_node) if screen_node is not None else None
+  if screen is None: raise SystemExit("UIAutomator root-node bounds are unavailable.")
   _,_,width,height=screen
   panes=[n for n in root.iter("node")
          if n.attrib.get("class")=="android.widget.ScrollView"
