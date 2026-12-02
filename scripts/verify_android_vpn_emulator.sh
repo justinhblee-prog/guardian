@@ -2304,7 +2304,7 @@ if [[ "${GUARDIAN_CURRENT_VERSION_NAME:-}" == *-dev ]]; then
       break
     fi
     if grep -Eq '업데이트 실패|업데이트 확인에 실패|업데이트를 확인할 수 없습니다|오류' <<<"$updates_xml"; then
-      if grep -Eq '네트워크 연결 시간 초과|연결 시간 초과|NETWORK_TIMEOUT|GitHub 공개 Release API 요청 한도에 도달' <<<"$updates_xml"; then
+      if grep -Eq '네트워크 연결 시간 초과|연결 시간 초과|NETWORK_TIMEOUT' <<<"$updates_xml"; then
         echo "Stable updater surfaced its explicit recoverable network-timeout state; continuing independent VPN, DNS, and navigation acceptance checks."
         update_check_ready=1
         break
