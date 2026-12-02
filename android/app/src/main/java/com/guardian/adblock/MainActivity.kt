@@ -169,17 +169,17 @@ class MainActivity : Activity() {
                 }
             }
         }
-        if (restoredScrollY > 0 && !restoreLicenseFocus) {
+        val hasRestoredRuleDraft =
+            (savedInstanceState?.containsKey(STATE_RULE_BLOCK_DRAFT) == true &&
+                savedInstanceState.containsKey(STATE_RULE_ALLOW_DRAFT)) || retainedRuleDraft != null
+        val shouldRestoreRuleEditorPosition =
+            (restoredTab == "rules" || restoredTab == "settings") && hasRestoredRuleDraft
+        if ((restoredScrollY > 0 || shouldRestoreRuleEditorPosition) && !restoreLicenseFocus) {
             contentScrollView?.let { scroll ->
                 scroll.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
                     override fun onGlobalLayout() {
                         scroll.viewTreeObserver.removeOnGlobalLayoutListener(this)
-                        val hasRestoredRuleDraft =
-                            (savedInstanceState?.containsKey(STATE_RULE_BLOCK_DRAFT) == true &&
-                                savedInstanceState.containsKey(STATE_RULE_ALLOW_DRAFT)) ||
-                                retainedRuleDraft != null
-                        if ((restoredTab == "rules" || restoredTab == "settings") && hasRestoredRuleDraft &&
-                            ::blockRulesInput.isInitialized) {
+                        if (shouldRestoreRuleEditorPosition && ::blockRulesInput.isInitialized) {
                             val editorBounds = android.graphics.Rect()
                             blockRulesInput.getDrawingRect(editorBounds)
                             scroll.offsetDescendantRectToMyCoords(blockRulesInput, editorBounds)
