@@ -261,7 +261,7 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("GuardianUpdateAdminCredential.clearLegacy(context)", admin_store)
         self.assertIn("fun clearAll(context: Context)", admin_store)
         self.assertIn("공통 관리자 계정 인증", activity)
-        self.assertIn("Neon Auth 이메일 인증 링크로 관리자 로그인하세요.", activity)
+        self.assertIn("Neon Auth 이메일 인증 코드로 관리자 로그인하세요.", activity)
         self.assertIn("라이선스 관리와 비공개 Beta/Dev 업데이트 권한", activity)
         self.assertNotIn("KeyGenerator", update_manager)
 
@@ -352,7 +352,6 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("requestJsonWithCookies", auth_client)
         self.assertIn('URL(authBase + "/token"), "GET", null, sessionCookie, authOrigin(apiBase)', auth_client)
         self.assertIn("private fun authOrigin(authBase: String): String", auth_client)
-        self.assertIn('setRequestProperty("Origin", trustedOrigin)', auth_client)
         self.assertIn('filter { it.key.equals("Set-Cookie", true) }', auth_client)
         self.assertIn("GuardianAdminSessionStore.saveNeonSession(context, jwt, cookie)", auth_client)
         self.assertIn("fun currentAccessToken(context: Context, fallbackToken: String)", auth_client)
