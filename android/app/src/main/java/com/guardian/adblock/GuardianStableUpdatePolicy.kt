@@ -11,6 +11,10 @@ internal object GuardianStableUpdatePolicy {
         val prefix = "/justinhblee-prog/guardian/releases/tag/"
         return uri.path.startsWith(prefix) && uri.path.removePrefix(prefix).isNotBlank()
     }
+    fun stableTagFromReleaseMetadata(draft: Boolean, prerelease: Boolean, tag: String?): String? {
+        val value = tag?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        return value.takeIf { isStableRelease(draft, prerelease, value) }
+    }
     fun stableTagFromReleaseLocation(location: String?): String? {
         if (!isGuardianReleaseTagLocation(location)) return null
         val uri = java.net.URI(location!!)
