@@ -6,6 +6,9 @@ VPN_SCRIPT = (ROOT / "scripts/verify_android_vpn_emulator.sh").read_text(encodin
 MAIN_ACTIVITY = (
     ROOT / "android/app/src/main/java/com/guardian/adblock/MainActivity.kt"
 ).read_text(encoding="utf-8")
+NAVIGATION = (
+    ROOT / "android/app/src/main/java/com/guardian/adblock/GuardianNavigation.kt"
+).read_text(encoding="utf-8")
 
 
 class AndroidExitNavigationTests(unittest.TestCase):
@@ -21,9 +24,11 @@ class AndroidExitNavigationTests(unittest.TestCase):
         self.assertNotIn('tap_content_description "종료 설정"', navigation)
         self.assertNotIn('scroll_to_text "종료"', navigation)
 
-        self.assertIn('"settings-general", "settings-support", "settings-info", "rules", "premium" -> "settings"', MAIN_ACTIVITY)
-        self.assertIn('"settings" -> "home"', MAIN_ACTIVITY)
-        self.assertIn("settingsBackTarget(currentTab)?.let { target ->", MAIN_ACTIVITY)
+        # Back-stack ownership moved from MainActivity into GuardianNavigation.
+        self.assertIn('"settings" -> "home"', NAVIGATION)
+        self.assertIn('"settings-general", "settings-support", "settings-info", "rules", "premium" -> "settings"', NAVIGATION)
+        self.assertIn('"updates" -> "settings-general"', NAVIGATION)
+        self.assertIn("GuardianNavigation.backTarget(currentTab)?.let { target ->", MAIN_ACTIVITY)
         self.assertIn('.setTitle("Guardian 종료")', MAIN_ACTIVITY)
         self.assertIn('.setMessage("앱을 종료하시겠습니까?', MAIN_ACTIVITY)
 
