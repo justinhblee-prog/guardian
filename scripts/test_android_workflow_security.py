@@ -262,7 +262,8 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("fun clearAll(context: Context)", admin_store)
         self.assertIn("공통 관리자 계정 인증", activity)
         self.assertIn("Neon Auth 이메일 인증 링크로 관리자 로그인하세요.", activity)
-        self.assertIn("라이선스 관리와 비공개 Beta/Dev 업데이트 권한", activity)
+        self.assertIn("GuardianAdminApiClient.authenticate(this, token)", activity)
+        self.assertIn("GuardianPrivateUpdateManager.authorize(this, token)", activity)
         self.assertNotIn("KeyGenerator", update_manager)
 
 
