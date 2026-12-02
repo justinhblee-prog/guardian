@@ -2022,6 +2022,8 @@ class MainActivity : Activity() {
                     setPadding(dp(9), dp(12), dp(9), dp(11))
                     addView(text(profile.title, 13f, white, true))
                     addView(text(profile.description, 10f, muted, false).withTop(6))
+                    // Keep all three selection controls on the same bottom baseline.
+                    addView(View(this@MainActivity), LinearLayout.LayoutParams(1, 0, 1f))
                     addView(text(
                         if (activeProfile == profile) "적용 중" else "선택 가능",
                         9f, if (activeProfile == profile) accent else muted, true
@@ -2058,7 +2060,11 @@ class MainActivity : Activity() {
                                 reloadProtectionRulesIfActive(filterPrefs)
                                 Toast.makeText(this@MainActivity, "${profile.title}을 적용했습니다.", Toast.LENGTH_SHORT).show()
                             }
+                            val previousScrollY = contentScrollView?.scrollY ?: 0
                             showTab("settings")
+                            contentScrollView?.post {
+                                contentScrollView?.scrollTo(0, previousScrollY)
+                            }
                         }
                     }, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(9) })
                 }
@@ -3391,11 +3397,20 @@ class MainActivity : Activity() {
             }
             list.addView(item, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         }
-        AlertDialog.Builder(this)
+        scroll.setBackgroundColor(panel)
+        val dialog = AlertDialog.Builder(this)
             .setTitle("Guardian 자주 묻는 질문")
             .setView(scroll)
             .setPositiveButton("닫기", null)
-            .show()
+            .create()
+        dialog.setOnShowListener {
+            dialog.window?.setBackgroundDrawable(shape(panel, 18))
+            dialog.findViewById<android.widget.TextView>(androidx.appcompat.R.id.alertTitle)
+                ?.setTextColor(white)
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(accent)
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isAllCaps = false
+        }
+        dialog.show()
     }
 
     private fun showSupportSubmitDialog() {
