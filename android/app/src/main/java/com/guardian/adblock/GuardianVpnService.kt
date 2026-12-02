@@ -617,6 +617,7 @@ class GuardianVpnService : VpnService() {
         }
 
         var establishError: Exception? = null
+        var restoreRetryCancelled = false
         val descriptor = try {
             val builder = Builder()
                 .setSession("Guardian AdBlock")
@@ -701,6 +702,7 @@ class GuardianVpnService : VpnService() {
                         "GuardianProtection",
                         "VPN restore retry cancelled before the next establish attempt"
                     )
+                    restoreRetryCancelled = true
                     break
                 }
                 established = builder.setBlocking(true).establish()
@@ -716,7 +718,30 @@ class GuardianVpnService : VpnService() {
             establishError = e
             null
         }
-        if (descriptor == null) {
+        val startRequestCurrent = startCancellation.isCurrent(requestGeneration)
+        if (!startRequestCurrent) restoreRetryCancelled = true
+        if (restoreRetryCancelled) {
+            // The user stopped protection or a newer start superseded this worker
+            // while establish() was waiting. Do not publish a stale failure over
+            // the newer UI/service state, and close any descriptor acquired meanwhile.
+            try { descriptor?.close() } catch (closeError: Exception) {
+                android.util.Log.w(
+                    "GuardianProtection",
+                    "Could not close a cancelled VPN descriptor: ${SafeFailureSummary.codeFor(closeError)}"
+                )
+            }
+            if (startRequestCurrent) {
+                try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) { }
+            }
+            stopSelf(startId)
+            return
+        }
+        if (VpnRestoreRetryPolicy.shouldReportEstablishFailure(
+                tunnelEstablished = descriptor != null,
+                retryCancelled = restoreRetryCancelled,
+                startRequestCurrent = startRequestCurrent
+            )
+        ) {
             try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) { }
             val restoreRequested = getSharedPreferences(PREFS, MODE_PRIVATE)
                 .getBoolean(KEY_RESTORE_REQUESTED, false)
