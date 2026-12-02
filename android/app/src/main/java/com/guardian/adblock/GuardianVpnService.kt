@@ -11,6 +11,7 @@ import android.net.NetworkCapabilities
 import android.net.Network
 import android.net.ConnectivityManager
 import android.os.Build
+import android.os.SystemClock
 import android.os.ParcelFileDescriptor
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -676,7 +677,23 @@ class GuardianVpnService : VpnService() {
                     )
                 }
             }
-            val established = builder.setBlocking(true).establish()
+            // Android can transiently return null from establish() while the
+            // system is rebuilding VPN ownership immediately after BOOT_COMPLETED.
+            // Keep the durable restore request alive and retry the same fully
+            // configured Builder briefly instead of abandoning protection on the
+            // first null descriptor. Explicit user starts still fail immediately.
+            var established = builder.setBlocking(true).establish()
+            if (established == null && prefs.getBoolean(KEY_RESTORE_REQUESTED, false)) {
+                for (attempt in 1..3) {
+                    android.util.Log.w(
+                        "GuardianProtection",
+                        "VPN establish returned null during system restore; retry=$attempt/3"
+                    )
+                    SystemClock.sleep(1500L)
+                    established = builder.setBlocking(true).establish()
+                    if (established != null) break
+                }
+            }
             if (established != null) {
                 prefs.edit()
                     .putStringSet(KEY_EXCLUDED_APPS_APPLIED, appliedExclusions)
