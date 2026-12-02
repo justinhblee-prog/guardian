@@ -17,4 +17,15 @@ internal object VpnRestoreRetryPolicy {
             restoreRequested &&
             startRequestCurrent &&
             retriesPerformed in 0 until MAX_RETRIES
+
+    /**
+     * A cancelled or superseded start must not overwrite the stop/new-start
+     * state with a misleading VPN-establish failure.
+     */
+    fun shouldReportEstablishFailure(
+        tunnelEstablished: Boolean,
+        retryCancelled: Boolean,
+        startRequestCurrent: Boolean
+    ): Boolean =
+        !tunnelEstablished && !retryCancelled && startRequestCurrent
 }
