@@ -30,6 +30,9 @@ function createRuntime({ isAdmin = true } = {}) {
   const pool = {
     async query(sql, params) {
       assert.match(sql, /neon_auth\."user"/);
+      // OTP sign-in proves mailbox control; Better Auth's separate
+      // email-verification flow is not part of this passwordless login.
+      assert.doesNotMatch(sql, /emailVerified/);
       assert.deepEqual(params, [subject]);
       return isAdmin ? { rowCount: 1, rows: [{ id: subject }] } : { rowCount: 0, rows: [] };
     }
