@@ -20,6 +20,7 @@ function makeJwt() {
   const header = encode({ alg: 'EdDSA', typ: 'JWT', kid: 'admin-test-key' });
   const claims = encode({
     iss: issuer, aud: issuer, sub: subject,
+    email: 'admin@example.test', emailVerified: false, role: 'authenticated',
     iat: Math.floor(Date.now() / 1000),
     exp: Math.floor(Date.now() / 1000) + 300
   });
