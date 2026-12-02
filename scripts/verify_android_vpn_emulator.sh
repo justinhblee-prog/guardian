@@ -3073,13 +3073,25 @@ sleep 1
 # before querying accessibility; otherwise the UI dump only contains the
 # currently visible viewport and falsely reports the editor as missing.
 rule_editor_toggle_xml=""
-for attempt in 1 2 3 4; do
+display_size="$(adb_cmd shell wm size | awk -F': ' '/Physical size/ {print $2; exit}')"
+display_width="${display_size%x*}"
+display_height="${display_size#*x}"
+if [[ -z "$display_width" || -z "$display_height" || "$display_width" == "$display_height" ]]; then
+  echo "Could not determine emulator display size for filter editor scroll: $display_size"
+  exit 1
+fi
+# Match scroll_to_text's right-edge gesture so the swipe is inside the
+# independently scrollable detail pane on both compact and expanded layouts.
+scroll_x=$((display_width * 9 / 10))
+scroll_start_y=$((display_height * 4 / 5))
+scroll_end_y=$((display_height / 5))
+for attempt in $(seq 1 10); do
   rule_editor_toggle_xml="$(dump_ui_hierarchy /sdcard/guardian-rule-editor-toggle.xml)"
   if grep -Eq 'content-desc="전체 필터 규칙 편집 (펼치기|접기)"' <<<"$rule_editor_toggle_xml"; then
     break
   fi
-  adb_cmd shell input swipe 800 1510 800 690 450
-  sleep 1
+  adb_cmd shell input swipe "$scroll_x" "$scroll_start_y" "$scroll_x" "$scroll_end_y" 450
+  sleep 0.5
 done
 if grep -Fq 'content-desc="전체 필터 규칙 편집 펼치기"' <<<"$rule_editor_toggle_xml"; then
   tap_content_description "전체 필터 규칙 편집 펼치기"
