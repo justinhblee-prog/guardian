@@ -56,7 +56,7 @@ function createRuntime({ isAdmin = true } = {}) {
 
 test('Neon Auth discovery endpoint exposes only the public base URL', async () => {
   const runtime = createLicenseApiRuntime({
-    NEON_AUTH_BASE_URL: issuer,
+    NEON_AUTH_BASE_URL: authBaseUrl,
     NEON_AUTH_JWKS_URL: jwksUrl
   });
   const response = await handleFetchRequest(new Request('https://guardian.test/v1/admin/auth/config'), runtime);
