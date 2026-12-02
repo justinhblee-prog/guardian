@@ -545,7 +545,7 @@ class GuardianVpnService : VpnService() {
         var preflightAttempt = 0
         while (preflightAttempt < 5 && startCancellation.isCurrent(requestGeneration)) {
             preflightAttempt += 1
-            preflightResponse = forwardDns(preflightQuery, requireSuccessfulResolution = true)
+            preflightResponse = forwardDns(preflightQuery, requireSuccessfulResolution = true, bindToUnderlyingNetwork = true)
             if (DnsUpstreamProbe.isSuccessfulResolution(preflightQuery, preflightResponse)) break
             if (preflightAttempt < 5) {
                 // Immediately after BOOT_COMPLETED Android may deliver the
@@ -1188,7 +1188,29 @@ class GuardianVpnService : VpnService() {
             .getString(KEY_UPSTREAM_TLS_HOST, DEFAULT_UPSTREAM_TLS_HOST)
             ?: DEFAULT_UPSTREAM_TLS_HOST
 
-    private fun forwardDns(query: ByteArray, requireSuccessfulResolution: Boolean = false): ByteArray? {
+    private fun bindSocketToValidatedPhysicalNetwork(socket: java.net.Socket): Boolean {
+        val connectivity = getSystemService(ConnectivityManager::class.java) ?: return false
+        val network = connectivity.allNetworks.firstOrNull { candidate ->
+            val capabilities = connectivity.getNetworkCapabilities(candidate) ?: return@firstOrNull false
+            !capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        } ?: return false
+        return runCatching { network.bindSocket(socket); true }.getOrDefault(false)
+    }
+
+    private fun bindSocketToValidatedPhysicalNetwork(socket: DatagramSocket): Boolean {
+        val connectivity = getSystemService(ConnectivityManager::class.java) ?: return false
+        val network = connectivity.allNetworks.firstOrNull { candidate ->
+            val capabilities = connectivity.getNetworkCapabilities(candidate) ?: return@firstOrNull false
+            !capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) &&
+                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        } ?: return false
+        return runCatching { network.bindSocket(socket); true }.getOrDefault(false)
+    }
+
+    private fun forwardDns(query: ByteArray, requireSuccessfulResolution: Boolean = false, bindToUnderlyingNetwork: Boolean = false): ByteArray? {
         lastUpstreamFailure = null
         val configured = configuredUpstreamDns()
         val transport = configuredUpstreamTransport()
@@ -1204,10 +1226,10 @@ class GuardianVpnService : VpnService() {
         }
         for (address in candidates) {
             val response = when (transport) {
-                "tcp" -> forwardDnsTcp(query, address)
-                "dot" -> forwardDnsOverTls(query, address)
-                "doh" -> forwardDnsOverHttps(query, address)
-                else -> forwardDnsUdp(query, address)
+                "tcp" -> forwardDnsTcp(query, address, bindToUnderlyingNetwork)
+                "dot" -> forwardDnsOverTls(query, address, bindToUnderlyingNetwork)
+                "doh" -> forwardDnsOverHttps(query, address, bindToUnderlyingNetwork)
+                else -> forwardDnsUdp(query, address, bindToUnderlyingNetwork)
             }
             if (response != null && DomainFilter.isMatchingResponse(query, response)) {
                 val usable = if (requireSuccessfulResolution) {
@@ -1228,11 +1250,16 @@ class GuardianVpnService : VpnService() {
         return null
     }
 
-    private fun forwardDnsUdp(query: ByteArray, upstreamAddress: String): ByteArray? {
+    private fun forwardDnsUdp(query: ByteArray, upstreamAddress: String, bindToUnderlyingNetwork: Boolean = false): ByteArray? {
         var socket: DatagramSocket? = null
         return try {
             socket = DatagramSocket()
-            if (!protect(socket)) {
+            if (bindToUnderlyingNetwork) {
+                if (!bindSocketToValidatedPhysicalNetwork(socket)) {
+                    lastUpstreamFailure = "UDP: 검증된 물리 네트워크 바인딩 실패"
+                    return null
+                }
+            } else if (!protect(socket)) {
                 lastUpstreamFailure = "UDP: VPN 소켓 우회 설정 실패"
                 return null
             }
@@ -1261,11 +1288,16 @@ class GuardianVpnService : VpnService() {
         }
     }
 
-    private fun forwardDnsTcp(query: ByteArray, upstreamAddress: String): ByteArray? {
+    private fun forwardDnsTcp(query: ByteArray, upstreamAddress: String, bindToUnderlyingNetwork: Boolean = false): ByteArray? {
         var socket: Socket? = null
         return try {
             socket = Socket()
-            if (!protect(socket)) {
+            if (bindToUnderlyingNetwork) {
+                if (!bindSocketToValidatedPhysicalNetwork(socket)) {
+                    lastUpstreamFailure = "TCP: 검증된 물리 네트워크 바인딩 실패"
+                    return null
+                }
+            } else if (!protect(socket)) {
                 lastUpstreamFailure = "TCP: VPN 소켓 우회 설정 실패"
                 return null
             }
@@ -1327,7 +1359,7 @@ class GuardianVpnService : VpnService() {
         }
     }
 
-    private fun forwardDnsOverTls(query: ByteArray, upstreamAddress: String): ByteArray? {
+    private fun forwardDnsOverTls(query: ByteArray, upstreamAddress: String, bindToUnderlyingNetwork: Boolean = false): ByteArray? {
         if (query.size !in 17..4096) return null
         val tlsHost = DnsTlsHostValidator.normalize(configuredUpstreamTlsHost()) ?: return null
         var socket: SSLSocket? = null
@@ -1335,7 +1367,12 @@ class GuardianVpnService : VpnService() {
             val address = InetAddress.getByName(upstreamAddress)
             val factory = SSLSocketFactory.getDefault() as SSLSocketFactory
             socket = factory.createSocket() as SSLSocket
-            if (!protect(socket)) {
+            if (bindToUnderlyingNetwork) {
+                if (!bindSocketToValidatedPhysicalNetwork(socket)) {
+                    lastUpstreamFailure = "DoT: 검증된 물리 네트워크 바인딩 실패"
+                    return null
+                }
+            } else if (!protect(socket)) {
                 lastUpstreamFailure = "DoT: VPN 소켓 우회 설정 실패"
                 return null
             }
@@ -1366,7 +1403,7 @@ class GuardianVpnService : VpnService() {
         }
     }
 
-    private fun forwardDnsOverHttps(query: ByteArray, upstreamAddress: String): ByteArray? {
+    private fun forwardDnsOverHttps(query: ByteArray, upstreamAddress: String, bindToUnderlyingNetwork: Boolean = false): ByteArray? {
         if (query.size !in 17..4096) return null
         val tlsHost = DnsTlsHostValidator.normalize(configuredUpstreamTlsHost()) ?: return null
         val request = DnsDohHttpCodec.buildPostRequest(tlsHost, "/dns-query", query) ?: return null
@@ -1375,7 +1412,12 @@ class GuardianVpnService : VpnService() {
             val address = InetAddress.getByName(upstreamAddress)
             val factory = SSLSocketFactory.getDefault() as SSLSocketFactory
             socket = factory.createSocket() as SSLSocket
-            if (!protect(socket)) {
+            if (bindToUnderlyingNetwork) {
+                if (!bindSocketToValidatedPhysicalNetwork(socket)) {
+                    lastUpstreamFailure = "DoH: 검증된 물리 네트워크 바인딩 실패"
+                    return null
+                }
+            } else if (!protect(socket)) {
                 lastUpstreamFailure = "DoH: VPN 소켓 우회 설정 실패"
                 return null
             }
