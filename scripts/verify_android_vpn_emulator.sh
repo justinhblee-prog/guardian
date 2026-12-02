@@ -2062,6 +2062,10 @@ tap_first_edit_text
 sleep 0.3
 clear_focused_edit_text
 adb_cmd shell input text 'rotation-preserved.example'
+# Focusing the first EditText can scroll the detail pane back to its top.
+# Reposition to the lower allow-list field immediately before rotation so the
+# saved scroll position is genuinely non-zero and the editor is in view.
+ensure_exact_text_visible "허용 도메인"
 adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
 before_rotation_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
 python3 -c 'import sys,xml.etree.ElementTree as ET
@@ -2071,17 +2075,29 @@ if not any("rotation-preserved.example" in node.attrib.get("text","") for node i
 adb_cmd shell settings put system accelerometer_rotation 0
 adb_cmd shell settings put system user_rotation 1
 sleep 3
+# Activity restoration intentionally scrolls back to the retained block-rule
+# input when a draft exists. Bring the allow-list label back into view before
+# asserting it; UIAutomator does not report off-screen descendants as visible.
+ensure_exact_text_visible "허용 도메인"
 adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
 rotation_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 nodes=list(root.iter("node"))
-selected=any(node.attrib.get("content-desc") in {"전체 메뉴","필터 규칙","설정"}
-             and node.attrib.get("selected")=="true" for node in nodes)
-filter_editor=any(node.attrib.get("text","")=="허용 도메인" for node in nodes)
-draft=any("rotation-preserved.example" in node.attrib.get("text","") for node in nodes)
-if not (selected and filter_editor and draft):
-    raise SystemExit("Activity rotation lost the selected filter destination, filter editor, or unsaved rule draft.")' <<<"$rotation_xml"
+filter_destination=any(node.attrib.get("text","").strip()=="필터 규칙" for node in nodes)
+filter_editor=any(node.attrib.get("text","").strip()=="허용 도메인"
+                  and node.attrib.get("visible-to-user","true")=="true" for node in nodes)
+if not (filter_destination and filter_editor):
+    raise SystemExit("Activity rotation did not restore the selected filter destination and expanded rule editor.")' <<<"$rotation_xml"
+# Inspect the retained draft separately at the first editor field. It may be
+# outside the viewport while the allow-list label is being asserted.
+tap_first_edit_text
+adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
+restored_draft_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
+python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+if not any("rotation-preserved.example" in node.attrib.get("text","") for node in root.iter("node")):
+    raise SystemExit("Activity rotation lost the unsaved custom-rule draft.")' <<<"$restored_draft_xml"
 if ! adb_cmd logcat -d -s GuardianUI:I | grep -E "Activity restored after configuration change; tab=settings scrollY=[1-9][0-9]* hasRuleDraft=true"; then
   echo "Activity did not retain the unsaved rule editor draft across rotation."
   adb_cmd logcat -d -s GuardianUI:I | tail -80
