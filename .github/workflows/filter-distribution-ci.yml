@@ -7,7 +7,7 @@ on:
       - 'server/filter-distribution/**'
       - '.github/workflows/filter-distribution-ci.yml'
   push:
-    branches: [main]
+    branches: [main, 'integrate/**']
     paths:
       - 'android/**'
       - 'server/filter-distribution/**'
