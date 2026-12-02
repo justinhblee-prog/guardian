@@ -1275,7 +1275,7 @@ class GuardianVpnService : VpnService() {
             }
             val received = response.copyOf(packet.length)
             if (received.size >= 4 && (received[2].toInt() and 0x02) != 0) {
-                forwardDnsTcp(query, upstreamAddress)
+                forwardDnsTcp(query, upstreamAddress, bindToUnderlyingNetwork)
             } else if (DomainFilter.isMatchingResponse(query, received)) received else {
                 lastUpstreamFailure = "UDP: DNS 트랜잭션 ID 또는 질문이 일치하지 않는 응답"
                 null
