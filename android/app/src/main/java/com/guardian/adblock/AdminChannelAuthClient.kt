@@ -12,8 +12,11 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-/** Native Neon Auth email-verification flow shared by license administration and private update channels. */
+/** Native Neon Auth sign-in OTP flow shared by license administration and private update channels. */
 internal object AdminChannelAuthClient {
+    internal const val ADMIN_SIGN_IN_OTP_SEND_PATH = "/email-otp/send-verification-otp"
+    internal const val ADMIN_SIGN_IN_OTP_VERIFY_PATH = "/sign-in/email-otp"
+    internal const val ADMIN_SIGN_IN_OTP_TYPE = "sign-in"
     private const val PREFS = "guardian_admin_channel_auth_v1"
     private const val TOKEN = "encrypted_admin_token"
     private const val KEY_ALIAS = "guardian_admin_channel_aes_v1"
@@ -127,21 +130,21 @@ internal object AdminChannelAuthClient {
         return apiBase to authBase
     }
 
-    fun sendAdminEmailVerificationOtp(context: Context, email: String) {
+    fun sendAdminSignInOtp(context: Context, email: String) {
         require(email.isNotBlank() && email.length <= 254 && android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
             "관리자 이메일 주소를 확인하세요."
         }
         val (apiBase, authBase) = authBaseUrl(context)
         requestJson(
-            URL(authBase + "/email-otp/send-verification-otp"),
+            URL(authBase + ADMIN_SIGN_IN_OTP_SEND_PATH),
             "POST",
-            JSONObject().put("email", email.trim()).put("type", "email-verification"),
+            JSONObject().put("email", email.trim()).put("type", ADMIN_SIGN_IN_OTP_TYPE),
             null,
             authOrigin(apiBase)
         )
     }
 
-    fun verifyAdminEmailVerificationOtp(context: Context, email: String, otp: String) {
+    fun verifyAdminSignInOtp(context: Context, email: String, otp: String) {
         require(email.isNotBlank() && email.length <= 254 && android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
             "관리자 이메일 주소를 확인하세요."
         }
@@ -150,18 +153,15 @@ internal object AdminChannelAuthClient {
             "이메일로 받은 4~8자리 인증 코드를 입력하세요."
         }
         val (apiBase, authBase) = authBaseUrl(context)
-        val (verificationResponse, sessionCookie) = requestJsonWithCookies(
-            URL(authBase + "/email-otp/verify-email"),
+        val (signInResponse, sessionCookie) = requestJsonWithCookies(
+            URL(authBase + ADMIN_SIGN_IN_OTP_VERIFY_PATH),
             "POST",
             JSONObject().put("email", email.trim()).put("otp", code),
             null,
             authOrigin(apiBase)
         )
-        require(verificationResponse.optBoolean("status", true)) {
-            "이메일 인증 서버가 인증 완료를 확인하지 못했습니다."
-        }
         require(sessionCookie.isNotBlank()) {
-            "이메일 인증은 완료됐지만 관리자 로그인 세션을 받지 못했습니다. 새 인증 코드를 요청하세요."
+            "관리자 로그인 OTP는 승인됐지만 로그인 세션 쿠키를 받지 못했습니다. 새 로그인 코드를 요청하세요."
         }
         val (jwtResponse, refreshedCookie) = requestJsonWithCookies(
             URL(authBase + "/token"), "GET", null, sessionCookie, authOrigin(apiBase)
