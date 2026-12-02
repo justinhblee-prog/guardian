@@ -59,7 +59,7 @@ test('Neon Auth discovery endpoint exposes only the public base URL', async () =
   assert.deepEqual(await response.json(), { enabled: true, authBaseUrl: issuer });
 });
 
-test('Neon Auth administrator JWT passes the protected verify endpoint with a live admin role', async () => {
+test('Neon Auth sign-in OTP session is accepted for an unverified email when the live admin role is valid', async () => {
   clearNeonAuthJwksCacheForTests();
   const runtime = createRuntime();
   const response = await handleFetchRequest(new Request('https://guardian.test/v1/admin/auth/verify', {
@@ -78,7 +78,7 @@ test('Neon Auth user without the live admin role is denied', async () => {
     headers: { authorization: 'Bearer ' + makeJwt() }
   }), runtime, '127.0.0.1');
   assert.equal(response.status, 403);
-  assert.equal((await response.json()).error, '관리자 계정 권한이 없거나 이메일 인증이 완료되지 않았습니다.');
+  assert.equal((await response.json()).error, '관리자 계정 권한이 없거나 계정이 차단되었습니다.');
 });
 
 test('legacy static admin token remains supported during migration', async () => {
