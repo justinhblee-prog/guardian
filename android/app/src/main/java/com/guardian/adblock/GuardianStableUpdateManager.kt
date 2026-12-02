@@ -20,7 +20,7 @@ internal data class GuardianStableUpdate(
 )
 
 internal class GuardianNoStableReleaseAvailableException : Exception("정식 업데이트가 아직 게시되지 않았습니다.")
-internal class GuardianStableUpdateHttpException(val statusCode: Int) : Exception("HTTP $statusCode")
+internal class GuardianStableUpdateHttpException(val statusCode: Int, val rateLimited: Boolean = false) : Exception("HTTP $statusCode")
 
 internal object GuardianStableUpdateManager {
     // GitHub's latest-release API excludes prereleases and returns 404 when
@@ -70,7 +70,25 @@ internal object GuardianStableUpdateManager {
             connection.connect()
             val responseCode = connection.responseCode
             if (responseCode == 404) throw GuardianNoStableReleaseAvailableException()
-            if (responseCode !in 200..299) throw GuardianStableUpdateHttpException(responseCode)
+            if (responseCode !in 200..299) {
+                val errorBody = connection.errorStream?.use { input ->
+                    val output = ByteArrayOutputStream()
+                    val buffer = ByteArray(2048)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0 || output.size() + count > 8192) break
+                        output.write(buffer, 0, count)
+                    }
+                    output.toString("UTF-8")
+                }.orEmpty()
+                val rateLimited = GuardianStableUpdatePolicy.isRateLimitedHttpResponse(
+                    statusCode = responseCode,
+                    remainingRequests = connection.getHeaderField("X-RateLimit-Remaining"),
+                    retryAfter = connection.getHeaderField("Retry-After"),
+                    responseBody = errorBody
+                )
+                throw GuardianStableUpdateHttpException(responseCode, rateLimited)
+            }
             val body = connection.inputStream.use { input ->
                 val output = ByteArrayOutputStream()
                 val buffer = ByteArray(8192)
