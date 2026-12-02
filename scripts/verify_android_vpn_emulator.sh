@@ -3065,6 +3065,11 @@ fi
 echo "Verifying filter-screen and unsaved rule state survive device rotation."
 open_settings_menu_item "필터링"
 sleep 1
+# After a full reboot the Filter Rules pane restores at its top. Scroll the
+# inline full-rule editor row into view before tapping its Edit action; otherwise
+# UIAutomator sees no clickable "편집" node even though the editor is present.
+ensure_exact_text_visible "전체 필터 규칙"
+sleep 1
 tap_text "편집"
 sleep 1
 editor_modal_after_reboot=0
