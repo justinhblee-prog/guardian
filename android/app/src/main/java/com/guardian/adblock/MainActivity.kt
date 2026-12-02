@@ -165,12 +165,17 @@ class MainActivity : Activity() {
                 allowRulesInput.setText(draft.allowRules)
             }
         }
-        if (restoredScrollY > 0 && !restoreLicenseFocus) {
+        val shouldRestoreRuleEditorPosition = restoredTab == "rules" &&
+            retainedRuleDraft != null && ::blockRulesInput.isInitialized
+        // A focused rule EditText can make Android report outer scrollY=0 even
+        // when the editor was scrolled into view. Restore the draft's editor
+        // position independently from that unreliable saved offset.
+        if ((restoredScrollY > 0 || shouldRestoreRuleEditorPosition) && !restoreLicenseFocus) {
             contentScrollView?.let { scroll ->
                 scroll.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
                     override fun onGlobalLayout() {
                         scroll.viewTreeObserver.removeOnGlobalLayoutListener(this)
-                        if (restoredTab == "rules" && retainedRuleDraft != null) {
+                        if (shouldRestoreRuleEditorPosition) {
                             val editorBounds = android.graphics.Rect()
                             blockRulesInput.getDrawingRect(editorBounds)
                             scroll.offsetDescendantRectToMyCoords(blockRulesInput, editorBounds)
@@ -181,7 +186,7 @@ class MainActivity : Activity() {
                         val maximumScroll = (scroll.getChildAt(0)?.height ?: 0) - scroll.height
                         android.util.Log.i(
                             "GuardianUI",
-                            "Restored Activity scroll position; requested=$restoredScrollY actual=${scroll.scrollY} max=${maximumScroll.coerceAtLeast(0)}"
+                            "Restored Activity scroll position; requested=$restoredScrollY actual=${scroll.scrollY} max=${maximumScroll.coerceAtLeast(0)} ruleEditor=$shouldRestoreRuleEditorPosition"
                         )
                     }
                 })
