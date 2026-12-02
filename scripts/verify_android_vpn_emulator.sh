@@ -280,7 +280,9 @@ open_license_premium_menu() {
     # category (often the DNS report). Tap the resolved category explicitly,
     # then require a Premium-only heading before callers inspect its controls.
     scroll_to_text "$category"
-    tap_content_description "$category"
+    # The label is a non-clickable TextView; the containing settings card
+    # is the actionable parent. Tap the parent resolved from the visible text.
+    tap_clickable_parent_of_text "$category"
     sleep 1
     ensure_exact_text_visible "보안 프로필"
   fi
@@ -699,16 +701,25 @@ install_available_dev_update() {
     return 1
   fi
 
-  echo "Testing the real in-app public Dev update: ${GUARDIAN_PREVIOUS_VERSION_NAME} -> $target_name."
-  xml="$(dump_ui_hierarchy /sdcard/guardian-inapp-updater-before.xml)"
-  # Older published Dev builds perform a startup update check and present a
-  # native Guardian confirmation dialog after downloading/verifying the APK.
-  # That is already the real in-app update route; do not mistake its modal
-  # hierarchy for a missing Settings destination.
-  if grep -Fq "새 버전 $target_name" <<<"$xml" &&
-     grep -Fq 'text="업데이트 설치"' <<<"$xml" &&
-     grep -Fq 'text="나중에"' <<<"$xml"; then
-    echo "The installed predecessor exposed its verified startup update dialog for $target_name."
+  echo "Testing the real in-app public Dev update: ${GUARDIAN_PREVIOUS_VERSION_NAME} (${GUARDIAN_PREVIOUS_VERSION_CODE:-unknown}) -> $target_name ($target_code)."
+  # Startup release checks run asynchronously. A one-shot hierarchy dump races
+  # the network lookup: the Settings navigation can begin just before the native
+  # Guardian install prompt appears and then mistake that modal for a missing
+  # Settings destination. Wait for the real prompt before falling back to the
+  # explicit Settings > General updater path.
+  local startup_dialog=0
+  for attempt in $(seq 1 30); do
+    xml="$(dump_ui_hierarchy /sdcard/guardian-inapp-updater-before.xml)"
+    if grep -Fq "새 버전 $target_name" <<<"$xml" &&
+       grep -Fq 'text="업데이트 설치"' <<<"$xml" &&
+       grep -Fq 'text="나중에"' <<<"$xml"; then
+      startup_dialog=1
+      break
+    fi
+    sleep 1
+  done
+  if [[ "$startup_dialog" -eq 1 ]]; then
+    echo "The installed predecessor exposed its verified startup update dialog for $target_name ($target_code)."
     adb_cmd shell appops set "$PACKAGE" REQUEST_INSTALL_PACKAGES allow
     tap_text "업데이트 설치"
     ready=1
