@@ -537,6 +537,29 @@ class GuardianVpnService : VpnService() {
             return
         }
 
+        // VpnService consent is app-scoped and may be revoked independently of
+        // the durable restore intent. A BOOT_COMPLETED receiver cannot launch the
+        // system consent UI, so detect this state before DNS preflight/establish and
+        // expose an actionable status instead of retrying a tunnel Android cannot grant.
+        val vpnConsentRequired = VpnService.prepare(this) != null
+        android.util.Log.i(
+            "GuardianProtection",
+            "VPN consent check during service start; consentRequired=$vpnConsentRequired"
+        )
+        if (vpnConsentRequired) {
+            android.util.Log.w(
+                "GuardianProtection",
+                "Automatic VPN restore paused because Android VPN consent is required"
+            )
+            publishState(
+                false,
+                "Android VPN 권한 재승인이 필요합니다. Guardian을 열고 보호 시작을 눌러 권한을 허용해 주세요."
+            )
+            try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) { }
+            stopSelf(startId)
+            return
+        }
+
         // Never install a DNS-only VPN route until its upstream resolver has
         // answered a real DNS query. If every configured/fallback resolver is
         // unreachable, leaving the device's normal network untouched is safer
