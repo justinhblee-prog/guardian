@@ -137,7 +137,7 @@ internal object AdminChannelAuthClient {
             "POST",
             JSONObject().put("email", email.trim()),
             null,
-            authOrigin(authBase)
+            authOrigin(apiBase)
         )
     }
 
@@ -162,13 +162,13 @@ internal object AdminChannelAuthClient {
         val encodedToken = java.net.URLEncoder.encode(token, Charsets.UTF_8.name())
         val cookie = verifyMagicLinkAndCaptureSession(
             URL(authBase + "/magic-link/verify?token=" + encodedToken),
-            authOrigin(authBase)
+            authOrigin(apiBase)
         )
         require(cookie.isNotBlank()) {
             "인증 링크가 만료되었거나 이미 사용되었습니다. 새 링크를 요청하세요."
         }
         val (jwtResponse, refreshedCookie) = requestJsonWithCookies(
-            URL(authBase + "/token"), "GET", null, cookie, authOrigin(authBase)
+            URL(authBase + "/token"), "GET", null, cookie, authOrigin(apiBase)
         )
         val jwt = jwtResponse.optString("token")
         require(jwt.length in 32..16_384) { "인증 서버에서 유효한 관리자 세션 토큰을 받지 못했습니다." }
@@ -182,7 +182,7 @@ internal object AdminChannelAuthClient {
         require(discovery.optBoolean("enabled", false)) { "계정 기반 관리자 인증 설정을 확인할 수 없습니다." }
         val authBase = discovery.optString("authBaseUrl").trimEnd('/')
         val (tokenResponse, refreshedCookie) = requestJsonWithCookies(
-            URL(authBase + "/token"), "GET", null, cookie, authOrigin(authBase)
+            URL(authBase + "/token"), "GET", null, cookie, authOrigin(apiBase)
         )
         val refreshed = tokenResponse.optString("token")
         require(refreshed.length in 32..16_384) { "관리자 세션이 만료되었습니다. 다시 로그인하세요." }
