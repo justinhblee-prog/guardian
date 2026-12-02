@@ -189,13 +189,17 @@ async function requireAdmin(req) {
   });
   if (!pool) throw Object.assign(new Error('관리자 권한 데이터베이스를 사용할 수 없습니다.'), { status: 503 });
   const result = await pool.query(
+    // A successful Neon Auth sign-in OTP proves control of the account email.
+    // Do not additionally require Better Auth's emailVerified flag: sign-in OTP
+    // and email-verification OTP are separate flows, and sign-in OTP does not
+    // mutate that flag. Keep the server-side admin-role and ban checks mandatory.
     `SELECT id FROM neon_auth."user"
-     WHERE id=$1::uuid AND role='admin' AND "emailVerified"=true
+     WHERE id=$1::uuid AND role='admin'
        AND coalesce(banned,false)=false AND ("banExpires" IS NULL OR "banExpires" > now())
      LIMIT 1`,
     [claims.sub]
   );
-  if (!result.rowCount) throw Object.assign(new Error('관리자 계정 권한이 없거나 이메일 인증이 완료되지 않았습니다.'), { status: 403 });
+  if (!result.rowCount) throw Object.assign(new Error('관리자 계정 권한이 없거나 계정이 차단되었습니다.'), { status: 403 });
   return { method: 'neon_auth', userId: claims.sub };
 }
 function validateUuid(value, label) {
