@@ -466,6 +466,53 @@ scroll_to_text() {
   return 1
 }
 
+premium_profile_button_positions() {
+  python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+nodes=[n for n in root.iter("node")
+       if n.attrib.get("class")=="android.widget.Button"
+       and n.attrib.get("visible-to-user","true")=="true"
+       and (n.attrib.get("content-desc","").startswith("보안 프로필 ")
+            or n.attrib.get("content-desc","").startswith("현재 보안 프로필 "))]
+if len(nodes)!=3:
+    raise SystemExit(1)
+positions=[]
+for node in nodes:
+    bounds=node.attrib.get("bounds","").strip("[]").split("][")
+    if len(bounds)!=2:
+        raise SystemExit(1)
+    x1,y1=map(int,bounds[0].split(",")); x2,y2=map(int,bounds[1].split(","))
+    positions.append((x1,y1,y2))
+positions.sort()
+print(",".join(f"{top}:{bottom}" for _,top,bottom in positions))'
+}
+
+assert_premium_profile_buttons_aligned() {
+  local positions="$1"
+  python3 -c 'import sys
+pairs=[tuple(map(int,item.split(":"))) for item in sys.argv[1].split(",") if item]
+if len(pairs)!=3:
+    raise SystemExit("Expected exactly three visible Premium profile choice buttons.")
+tops=[item[0] for item in pairs]
+bottoms=[item[1] for item in pairs]
+if max(tops)-min(tops)>4 or max(bottoms)-min(bottoms)>4:
+    raise SystemExit("Premium profile choice buttons are not aligned on one shared baseline: "+repr(pairs))
+print("Premium profile buttons share a stable baseline: "+repr(pairs))' "$positions"
+}
+
+assert_premium_profile_position_stable() {
+  local before="$1" after="$2"
+  python3 -c 'import sys
+def parse(value):
+    return [tuple(map(int,item.split(":"))) for item in value.split(",") if item]
+before=parse(sys.argv[1]); after=parse(sys.argv[2])
+if len(before)!=3 or len(after)!=3:
+    raise SystemExit("Premium profile row was not fully visible before and after selection.")
+if any(abs(a[0]-b[0])>20 or abs(a[1]-b[1])>20 for a,b in zip(before,after)):
+    raise SystemExit("Selecting a Premium profile moved its choice buttons away from their original position: before="+repr(before)+" after="+repr(after))
+print("Premium profile selection preserved the original on-screen button positions.")' "$before" "$after"
+}
+
 # Find an exact visible text node rather than a substring. This matters for
 # "업데이트 확인", which is also contained in the accordion header label.
 ensure_exact_text_visible() {
@@ -1809,6 +1856,7 @@ echo "Candidate Premium non-entitled status and local 7-day DNS trend passed."
 # Network automation requires downloaded profile caches. The VPN/DNS core
 # is independently verified against the bundled baseline when external feeds
 # are unavailable in the hosted emulator.
+premium_profile_cache_ready=0
 if [[ "$REMOTE_FILTER_FEEDS_READY" -eq 1 ]]; then
   # netpolicy can retain a configured emulator Wi-Fi SSID even when no Wi-Fi
   # NetworkAgent is connected. In that state the VPN is backed by cellular,
@@ -1818,11 +1866,74 @@ if [[ "$REMOTE_FILTER_FEEDS_READY" -eq 1 ]]; then
   connectivity_snapshot="$(adb_cmd shell dumpsys connectivity 2>/dev/null | tr -d '\r')"
   if grep -Eq 'NetworkAgentInfo.*ni\\{WIFI[^}]*CONNECTED' <<<"$connectivity_snapshot"; then
     run_premium_network_profile_e2e
+    premium_profile_cache_ready=1
   else
     echo "SKIP: Premium live Wi-Fi metered/unmetered transition is unavailable because this emulator has no connected Wi-Fi NetworkAgent; its active VPN uses cellular. Premium network classification and profile policy unit tests remain mandatory."
   fi
 else
   echo "SKIP: Premium network-profile automation needs remote filter caches; hosted emulator has no reachable filter CDN. Bundled baseline and DNS packet filtering remain mandatory below."
+fi
+
+echo "Verifying Premium profile cards remain aligned and selection stays in place."
+open_license_premium_menu
+reset_premium_page_to_top
+ensure_exact_text_visible "보안 프로필"
+profile_xml="$(dump_ui_hierarchy /sdcard/guardian-premium-profile-layout.xml)"
+profile_positions="$(premium_profile_button_positions <<<"$profile_xml" 2>/dev/null || true)"
+for attempt in $(seq 1 12); do
+  if [[ -n "$profile_positions" ]]; then break; fi
+  adb_cmd shell input swipe 972 1500 972 650 450
+  sleep 0.4
+  profile_xml="$(dump_ui_hierarchy /sdcard/guardian-premium-profile-layout.xml)"
+  profile_positions="$(premium_profile_button_positions <<<"$profile_xml" 2>/dev/null || true)"
+done
+if [[ -z "$profile_positions" ]]; then
+  echo "The Premium workspace did not expose all three profile choice buttons together."
+  echo "$profile_xml"
+  exit 1
+fi
+assert_premium_profile_buttons_aligned "$profile_positions"
+if [[ "$premium_profile_cache_ready" -eq 1 ]]; then
+  # The live network-profile test has already populated both Balanced and Light
+  # caches, so this exercises the actual tap/rebuild path without triggering a
+  # second external download.
+  tap_content_description "보안 프로필 가벼운 보호 선택"
+  light_profile_xml=""
+  for attempt in $(seq 1 20); do
+    light_profile_xml="$(dump_ui_hierarchy /sdcard/guardian-premium-profile-light.xml)"
+    if grep -Fq 'content-desc="현재 보안 프로필 가벼운 보호"' <<<"$light_profile_xml"; then break; fi
+    sleep 0.4
+  done
+  if ! grep -Fq 'content-desc="현재 보안 프로필 가벼운 보호"' <<<"$light_profile_xml"; then
+    echo "Selecting Light did not keep the user in the Premium profile workspace."
+    echo "$light_profile_xml"
+    exit 1
+  fi
+  light_positions="$(premium_profile_button_positions <<<"$light_profile_xml" 2>/dev/null || true)"
+  if [[ -z "$light_positions" ]]; then
+    echo "The Premium profile choices moved out of view after selecting Light."
+    echo "$light_profile_xml"
+    exit 1
+  fi
+  assert_premium_profile_buttons_aligned "$light_positions"
+  assert_premium_profile_position_stable "$profile_positions" "$light_positions"
+  tap_content_description "보안 프로필 균형 보호 선택"
+  balanced_profile_xml=""
+  for attempt in $(seq 1 20); do
+    balanced_profile_xml="$(dump_ui_hierarchy /sdcard/guardian-premium-profile-balanced.xml)"
+    if grep -Fq 'content-desc="현재 보안 프로필 균형 보호"' <<<"$balanced_profile_xml"; then break; fi
+    sleep 0.4
+  done
+  if ! grep -Fq 'content-desc="현재 보안 프로필 균형 보호"' <<<"$balanced_profile_xml"; then
+    echo "The Premium profile could not be restored to Balanced after the selection-position test."
+    echo "$balanced_profile_xml"
+    exit 1
+  fi
+  balanced_positions="$(premium_profile_button_positions <<<"$balanced_profile_xml" 2>/dev/null || true)"
+  assert_premium_profile_buttons_aligned "$balanced_positions"
+  assert_premium_profile_position_stable "$profile_positions" "$balanced_positions"
+else
+  echo "SKIP: Premium profile tap/rebuild check needs both remote Balanced and Light caches; shared-baseline layout assertion passed."
 fi
 
 echo "Verifying the local installed-app permission/signature review and its privacy limits."
