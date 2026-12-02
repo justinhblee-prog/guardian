@@ -49,6 +49,23 @@ class GuardianStableUpdatePolicyTest {
         assertNull(GuardianStableUpdatePolicy.stableTagFromReleaseMetadata(false, false, "guardian-dev-v30"))
         assertNull(GuardianStableUpdatePolicy.stableTagFromReleaseMetadata(false, false, null))
     }
+    @Test fun identifiesOnlyExplicitGitHubApiRateLimitResponsesAsRecoverable() {
+        assertTrue(GuardianStableUpdatePolicy.isRateLimitedHttpResponse(
+            403, "0", null, """{"message":"API rate limit exceeded"}"""
+        ))
+        assertTrue(GuardianStableUpdatePolicy.isRateLimitedHttpResponse(
+            403, null, "60", """{"message":"secondary rate limit"}"""
+        ))
+        assertTrue(GuardianStableUpdatePolicy.isRateLimitedHttpResponse(
+            403, null, null, """{"message":"You have exceeded a secondary rate limit"}"""
+        ))
+        assertFalse(GuardianStableUpdatePolicy.isRateLimitedHttpResponse(
+            403, "12", null, """{"message":"Resource not accessible by integration"}"""
+        ))
+        assertFalse(GuardianStableUpdatePolicy.isRateLimitedHttpResponse(
+            401, "0", "60", """{"message":"Bad credentials"}"""
+        ))
+    }
     @Test fun updateMustHaveStrictlyHigherVersionCode() {
         assertTrue(GuardianStableUpdatePolicy.isNewerVersion(30, 31))
         assertFalse(GuardianStableUpdatePolicy.isNewerVersion(30, 30))
