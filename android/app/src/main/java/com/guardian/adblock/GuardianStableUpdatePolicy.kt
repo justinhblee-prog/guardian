@@ -18,7 +18,7 @@ internal object GuardianStableUpdatePolicy {
 
     /** Select the highest canonical Stable tag from GitHub's public releases Atom feed. */
     fun latestStableTagFromAtom(payload: String): String? {
-        val pattern = Regex("""https://github\\.com/justinhblee-prog/guardian/releases/tag/(v[0-9]+\\.[0-9]+\\.[0-9]+)[\"'<\\s]""")
+        val pattern = Regex("""https://github\.com/justinhblee-prog/guardian/releases/tag/(v[0-9]+\.[0-9]+\.[0-9]+)["'<\s]""")
         val tags = pattern.findAll(payload)
             .map { it.groupValues[1] }
             .distinct()
