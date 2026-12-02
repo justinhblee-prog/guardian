@@ -6,6 +6,21 @@ import org.junit.Test
 
 class GuardianAutoUpdateCheckPolicyTest {
     @Test
+    fun dismissedDevelopmentVersionIsNotPromptedAgain() {
+        assertFalse(GuardianAutoUpdateCheckPolicy.shouldPromptForAvailableVersion(3944, 3944))
+    }
+
+    @Test
+    fun aNewerDevelopmentVersionIsPromptedAfterThePreviousOneWasDismissed() {
+        assertTrue(GuardianAutoUpdateCheckPolicy.shouldPromptForAvailableVersion(3944, 3945))
+    }
+
+    @Test
+    fun availableVersionBelowDismissedVersionIsNotPrompted() {
+        assertFalse(GuardianAutoUpdateCheckPolicy.shouldPromptForAvailableVersion(3945, 3944))
+    }
+
+    @Test
     fun firstSettingsEntryChecksImmediately() {
         assertTrue(
             GuardianAutoUpdateCheckPolicy.shouldCheck(
@@ -17,7 +32,7 @@ class GuardianAutoUpdateCheckPolicyTest {
     }
 
     @Test
-    fun developmentAutoCheckIsSuppressedWithinSixHours() {
+    fun developmentAutoCheckIsSuppressedWithinOneMinute() {
         val interval = GuardianAutoUpdateCheckPolicy.DEVELOPMENT_INTERVAL_MILLIS
         assertFalse(
             GuardianAutoUpdateCheckPolicy.shouldCheck(
@@ -29,7 +44,7 @@ class GuardianAutoUpdateCheckPolicyTest {
     }
 
     @Test
-    fun developmentAutoCheckRunsAtSixHourBoundary() {
+    fun developmentAutoCheckRunsAtOneMinuteBoundary() {
         val interval = GuardianAutoUpdateCheckPolicy.DEVELOPMENT_INTERVAL_MILLIS
         assertTrue(
             GuardianAutoUpdateCheckPolicy.shouldCheck(

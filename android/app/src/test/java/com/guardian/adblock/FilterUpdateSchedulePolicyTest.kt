@@ -6,6 +6,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FilterUpdateSchedulePolicyTest {
+    @Test fun explicitProfileRefreshRunsEvenWhenAutomaticUpdatesAreDisabled() {
+        assertTrue(FilterUpdatePolicy.shouldRun(automaticUpdatesEnabled = false, forceRefresh = true))
+        assertFalse(FilterUpdatePolicy.shouldRun(automaticUpdatesEnabled = false, forceRefresh = false))
+        assertTrue(FilterUpdatePolicy.shouldRun(automaticUpdatesEnabled = true, forceRefresh = false))
+    }
+
     @Test fun firstRunFilterSetupRunsEvenWhenAutomaticUpdatesAreDisabled() {
         assertTrue(
             FilterStartupPolicy.shouldRefresh(

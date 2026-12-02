@@ -13,7 +13,8 @@ class FilterUpdateWorker(
 
     override fun doWork(): Result {
         val prefs = applicationContext.getSharedPreferences(GuardianVpnService.PREFS, Context.MODE_PRIVATE)
-        if (!prefs.getBoolean(FilterListManager.KEY_AUTO_UPDATE, true)) return Result.success()
+        val forceRefresh = inputData.getBoolean(KEY_FORCE_REFRESH, false)
+        if (!FilterUpdatePolicy.shouldRun(prefs.getBoolean(FilterListManager.KEY_AUTO_UPDATE, true), forceRefresh)) return Result.success()
 
         return try {
             val now = System.currentTimeMillis()
@@ -27,7 +28,7 @@ class FilterUpdateWorker(
 
             // A retry caused by an optional list failure must not download the
             // already successful base list again. Each source has its own age.
-            val baseUpdateDue = FilterUpdatePolicy.isDue(
+            val baseUpdateDue = forceRefresh || FilterUpdatePolicy.isDue(
                 baseCacheReady, FilterListManager.lastUpdatedAt(applicationContext), interval, now
             )
             var baseUpdateSucceeded = false
@@ -113,12 +114,16 @@ class FilterUpdateWorker(
     }
 
     companion object {
+        const val KEY_FORCE_REFRESH = "force_refresh"
         const val ACTION_FILTERS_CHANGED = "com.guardian.adblock.FILTERS_CHANGED"
     }
 }
 
 /** Pure per-source refresh policy, also used to verify retry behavior. */
 internal object FilterUpdatePolicy {
+    fun shouldRun(automaticUpdatesEnabled: Boolean, forceRefresh: Boolean): Boolean =
+        automaticUpdatesEnabled || forceRefresh
+
     /** Disable an optional source only when its first download failed and no trusted cache exists. */
     fun shouldDisableOptionalFilter(wasEnabled: Boolean, hadValidCache: Boolean): Boolean =
         wasEnabled && !hadValidCache

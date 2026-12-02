@@ -3,11 +3,13 @@ name: Guardian Signed Filter Distribution CI
 on:
   pull_request:
     paths:
+      - 'android/**'
       - 'server/filter-distribution/**'
       - '.github/workflows/filter-distribution-ci.yml'
   push:
-    branches: [main]
+    branches: [main, 'integrate/**']
     paths:
+      - 'android/**'
       - 'server/filter-distribution/**'
       - '.github/workflows/filter-distribution-ci.yml'
 

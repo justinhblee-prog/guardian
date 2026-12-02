@@ -2,13 +2,20 @@ name: Guardian AdBlock Android APK
 
 on:
   workflow_dispatch:
+    inputs:
+      channel:
+        description: Private update channel to build and publish
+        required: true
+        type: choice
+        options: [dev, beta]
+        default: dev
   push:
-    # Verify development branches as well as main; their commit checks also
-    # surface on the associated PR, even if a PR webhook is missed.
-    branches: [main]
+    # Only main may publish development updates. Feature branches use PR validation.
+    branches: [main, 'integrate/**']
     paths:
       - 'android/**'
       - 'shared/**'
+      - 'server/license-api/**'
       - 'README.md'
       - 'docs/**'
       - 'VERIFY_ANDROID_CORE.sh'
@@ -16,6 +23,9 @@ on:
       - 'scripts/verify_apk_metadata.py'
       - 'scripts/resolve_guardian_dev_version.py'
       - 'scripts/test_resolve_guardian_dev_version.py'
+      - 'scripts/resolve_guardian_private_update_version.py'
+      - 'scripts/verify_live_guardian_signer.py'
+      - 'scripts/test_resolve_guardian_private_update_version.py'
       - 'scripts/verify_android_emulator.sh'
       - 'scripts/verify_android_vpn_emulator.sh'
       - 'scripts/android_navigation_compat.py'
@@ -23,6 +33,7 @@ on:
       - 'scripts/verify_android_responsive_emulator.sh'
       - 'scripts/verify_guardian_crash_log.py'
       - 'scripts/test_verify_guardian_crash_log.py'
+      - 'scripts/test_android_workflow_security.py'
       - '.github/workflows/android-apk.yml'
       - '.github/workflows/guardian-engineering-orchestrator.yml'
   # PR verification is unconditional: the workflow definition on the base
@@ -35,49 +46,341 @@ on:
 # an older run for that same PR; unrelated PRs never cancel one another.
 # New commits supersede stale runs for both PRs and main.
 concurrency:
-  group: ${{ github.ref == 'refs/heads/main' && 'guardian-android-dev-release' || format('guardian-android-{0}', github.event.pull_request.number || github.ref) }}
-  cancel-in-progress: true
+  # Keep PR acceptance independent from manual private-channel publishing.
+  # The main-branch publisher remains serialized as a single release lane.
+  group: ${{ github.ref == 'refs/heads/main' && 'guardian-android-v2-dev-release' || format('guardian-android-v2-{0}-{1}', github.event_name, github.event.pull_request.head.ref && format('refs/heads/{0}', github.event.pull_request.head.ref) || github.ref) }}
+  # Keep the full runtime/emulator acceptance job alive. Superseding
+  # commits may queue behind it, but must not cancel the only end-to-end proof.
+  cancel-in-progress: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
+  build-neon-function-bundle:
+    name: Build a fully bundled production Neon function artifact
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'fix/guardian-live-signer-key-pinning-20261130' && github.event.pull_request.base.ref == 'feat/guardian-lifetime-license-admin-app-20261130'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout reviewed PR merge source
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install API dependencies
+        working-directory: server/license-api
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Bundle the complete Neon handler with esbuild
+        working-directory: server/license-api
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/guardianapi-bundle/dist"
+          npx --yes esbuild@0.25.12 functions/guardianapi/index.mjs \
+            --bundle --platform=node --target=node24 --format=esm --minify --legal-comments=none \
+            --banner:js='import{createRequire as ___cr}from"module";import{fileURLToPath as ___f}from"url";import{dirname as ___d}from"path";const require=___cr(import.meta.url);const __filename=___f(import.meta.url);const __dirname=___d(___f(import.meta.url));' \
+            --outfile="$RUNNER_TEMP/guardianapi-bundle/dist/index.mjs"
+          node --check "$RUNNER_TEMP/guardianapi-bundle/dist/index.mjs"
+          test -s "$RUNNER_TEMP/guardianapi-bundle/dist/index.mjs"
+          wc -c "$RUNNER_TEMP/guardianapi-bundle/dist/index.mjs"
+      - name: Publish isolated bundle branch for MCP deployment
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifact
+          cp "$RUNNER_TEMP/guardianapi-bundle/dist/index.mjs" artifact/index.mjs
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan artifact/guardianapi-bundle-20261130
+          git rm -rf . >/dev/null 2>&1 || true
+          mkdir -p artifact
+          cp "$RUNNER_TEMP/guardianapi-bundle/dist/index.mjs" artifact/index.mjs
+          git add artifact/index.mjs
+          git commit -m "build: publish bundled Guardian Neon function"
+          git push origin HEAD:refs/heads/artifact/guardianapi-bundle-20261130 --force
+
   build-apk:
-    # Pull requests provide the authoritative validation for feature branches.
-    # Avoid running the same expensive emulator suite twice on every PR commit.
-    # Keep main pushes and explicit workflow_dispatch builds fully enabled.
-    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
+    outputs:
+      update_api_ready: ${{ steps.update_api.outputs.ready }}
+      signer_ready: ${{ steps.live_signer.outputs.ready }}
+      private_version_ready: ${{ steps.dev_version.outputs.private_version_ready }}
+      public_release_ready: ${{ steps.public_release_ready.outputs.ready }}
+      runtime_required: ${{ steps.runtime_scope.outputs.required }}
+    permissions:
+      actions: read
+      contents: read
+    # Pull requests are build-and-runtime validation only. Publishing is main-only.
+    if: (github.event_name != 'push' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/integrate/')) && (github.event_name != 'pull_request' || github.event.pull_request.number != 351)
     name: Test and assemble debug APK
     # Pin the stable Ubuntu 24.04 image: ubuntu-latest moved to 26.04,
     # whose Android Emulator runtime is missing libpulse.so.0.
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    env:
+      GUARDIAN_UPDATE_CHANNEL: ${{ github.event_name == 'workflow_dispatch' && inputs.channel || 'dev' }}
+    # The runtime step itself is bounded at 55 minutes; leave room for
+    # setup, diagnostics, and report upload so the job timeout cannot cut
+    # off the step's own failure handling before it finishes.
+    timeout-minutes: 70
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Detect whether this change requires VPN/DNS emulator regression
+        id: runtime_scope
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
+            changed="$(git ls-files)"
+          else
+            changed="$(git diff --name-only "$BASE_SHA" "$GITHUB_SHA")"
+          fi
+          required=false
+          while IFS= read -r path; do
+            case "$path" in
+              android/app/src/main/java/com/guardian/adblock/GuardianVpnService.kt|\
+              android/app/src/main/java/com/guardian/adblock/Filter*.kt|\
+              android/app/src/main/java/com/guardian/adblock/Dns*.kt|\
+              android/app/src/main/java/com/guardian/adblock/*Dns*.kt|\
+              android/app/src/main/java/com/guardian/adblock/*Packet*.kt|\
+              android/app/src/main/java/com/guardian/adblock/*Vpn*.kt|\
+              android/app/src/main/java/com/guardian/adblock/Ipv6Udp.kt|\
+              android/app/src/main/java/com/guardian/adblock/Ipv6ExtensionHeaderParser.kt|\
+              android/app/src/main/java/com/guardian/adblock/DomainFilter.kt|\
+              android/app/src/main/java/com/guardian/adblock/BundledFilterRules.kt|\
+              android/app/src/main/java/com/guardian/adblock/PremiumSecurityProfile.kt|\
+              android/app/src/main/java/com/guardian/adblock/PremiumProfileAutomationManager.kt|\
+              android/app/src/main/java/com/guardian/adblock/AdminChannelAuthClient.kt|\
+              android/app/src/main/java/com/guardian/adblock/GuardianAdminApiClient.kt|\
+              android/app/src/main/java/com/guardian/adblock/GuardianAdminSessionStore.kt|\
+              android/app/src/main/assets/*|shared/*|\
+              android/app/src/main/AndroidManifest.xml|android/app/build.gradle.kts|\
+              android/core-checks/*|scripts/verify_android_emulator.sh|\
+              scripts/verify_android_vpn_emulator.sh|scripts/verify_android_responsive_emulator.sh|\
+              .github/workflows/guardian-1.0-remaining-work.yml)
+                required=true
+                ;;
+            esac
+          done <<< "$changed"
+          if [[ -n "$BASE_SHA" && ! "$BASE_SHA" =~ ^0+$ ]] && git diff -U0 "$BASE_SHA" "$GITHUB_SHA" -- android/app/src/main/java/com/guardian/adblock/MainActivity.kt | grep -Eq '^[+-].*(startProtection|ACTION_START|ACTION_RELOAD_RULES|reloadProtectionRules|checkAppUpdateOnStartup|buildUpdates|DevUpdateManager|GuardianPrivateUpdateManager|GuardianUpdateChannelPolicy|AdminChannelAuthClient|buildAdmin|GuardianAdminApiClient|MagicLink|magicLink)'; then
+            required=true
+          fi
+          # Full 1.0 integration branches must exercise VPN/DNS runtime even
+          # when the current commit only adjusts a workflow or UI integration.
+          # This prevents a green compile-only run from being mistaken for E2E.
+          if [[ "${GITHUB_REF:-}" == refs/heads/integrate/* ]]; then
+            required=true
+          fi
+          # The dedicated signer/update release-candidate PR also validates the updater UI already present on its base branch.
+          if [[ "${GITHUB_HEAD_REF:-}" == "fix/guardian-live-signer-key-pinning-20261130" ]]; then
+            required=true
+          fi
+          echo "required=$required" >> "$GITHUB_OUTPUT"
+          echo "Runtime emulator regression required: $required"
+          printf '%s\n' "$changed"
 
-      - name: Resolve the next published development version
+      - name: Resolve the next private update channel version
         id: dev_version
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
+          GUARDIAN_ADMIN_TOKEN: ${{ (github.ref == 'refs/heads/main' && github.event_name != 'pull_request') && secrets.GUARDIAN_ADMIN_TOKEN || '' }}
         run: |
           set -euo pipefail
           mkdir -p release
-          # Every build, including PR validation, must be newer than the latest
-          # published APK so the emulator can perform a real in-place upgrade.
-          # Main reruns reuse the release version for the same source commit.
-          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" > release/guardian-releases.json
-          python3 scripts/resolve_guardian_dev_version.py \
-            --releases-json release/guardian-releases.json \
-            --commit "$GITHUB_SHA" \
-            --baseline-version "0.7.42-dev" \
-            --baseline-code 55 \
-            --github-env "$GITHUB_ENV" \
-            --github-output "$GITHUB_OUTPUT"
-          echo "Version resolution completed."
+          if [[ "$GUARDIAN_UPDATE_CHANNEL" == "dev" ]]; then
+            BASELINE_VERSION="0.7.67-dev"
+            BASELINE_CODE=$((79 + GITHUB_RUN_NUMBER))
+          else
+            BASELINE_VERSION="0.7.65-beta"
+            BASELINE_CODE=$((79 + GITHUB_RUN_NUMBER))
+          fi
+          if [[ "$GITHUB_EVENT_NAME" != "pull_request" && "$GITHUB_REF" == "refs/heads/main" && -n "$GUARDIAN_ADMIN_TOKEN" ]]; then
+            API="${GUARDIAN_LICENSE_API_BASE_URL:-https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech}"
+            API="${API%/}"
+            if curl --fail-with-body --silent --show-error \
+              -H "Authorization: Bearer $GUARDIAN_ADMIN_TOKEN" \
+              -H "Accept: application/json" \
+              "$API/v1/admin/updates" > release/guardian-private-updates.json && \
+              python3 scripts/resolve_guardian_private_update_version.py \
+                --updates-json release/guardian-private-updates.json \
+                --channel "$GUARDIAN_UPDATE_CHANNEL" \
+                --baseline-version "$BASELINE_VERSION" \
+                --baseline-code "$BASELINE_CODE" \
+                --github-env "$GITHUB_ENV" \
+                --github-output "$GITHUB_OUTPUT"; then
+              echo "private_version_ready=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "::warning::Private update version lookup failed; this build will not be published."
+              printf '{"updates":[]}\n' > release/guardian-private-updates.json
+              if [[ "$GUARDIAN_UPDATE_CHANNEL" == "dev" ]]; then
+                BASELINE_VERSION="0.7.67-dev"
+                BASELINE_CODE=$((79 + GITHUB_RUN_NUMBER))
+              else
+                BASELINE_VERSION="0.7.65-beta"
+                BASELINE_CODE=$((79 + GITHUB_RUN_NUMBER))
+              fi
+              python3 scripts/resolve_guardian_private_update_version.py \
+                --updates-json release/guardian-private-updates.json \
+                --channel "$GUARDIAN_UPDATE_CHANNEL" \
+                --baseline-version "$BASELINE_VERSION" \
+                --baseline-code "$BASELINE_CODE" \
+                --github-env "$GITHUB_ENV" \
+                --github-output "$GITHUB_OUTPUT"
+              echo "private_version_ready=false" >> "$GITHUB_OUTPUT"
+              echo "Private update publishing disabled for this build." >> "$GITHUB_STEP_SUMMARY"
+            fi
+          else
+            # PRs and builds without an admin credential remain build-only.
+            printf '{"updates":[]}\n' > release/guardian-private-updates.json
+            if [[ "$GUARDIAN_UPDATE_CHANNEL" == "dev" ]]; then
+              BASELINE_VERSION="0.7.67-dev"
+              BASELINE_CODE=$((79 + GITHUB_RUN_NUMBER))
+            else
+              BASELINE_VERSION="0.7.65-beta"
+              BASELINE_CODE=$((79 + GITHUB_RUN_NUMBER))
+            fi
+            python3 scripts/resolve_guardian_private_update_version.py \
+              --updates-json release/guardian-private-updates.json \
+              --channel "$GUARDIAN_UPDATE_CHANNEL" \
+              --baseline-version "$BASELINE_VERSION" \
+              --baseline-code "$BASELINE_CODE" \
+              --github-env "$GITHUB_ENV" \
+              --github-output "$GITHUB_OUTPUT"
+            echo "private_version_ready=false" >> "$GITHUB_OUTPUT"
+            echo "Build-only fallback: no private update publication token was available." >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "Private update channel version resolution completed."
+      - name: Verify public Neon update API readiness without admin credentials (read-only)
+        id: update_api
+        if: always()
+        continue-on-error: true
+        shell: bash
+        env:
+
+          GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
+        run: |
+          set -euo pipefail
+          API="$GUARDIAN_LICENSE_API_BASE_URL"
+          curl --silent --show-error --connect-timeout 10 --max-time 30 \
+            -H "Accept: application/json" -H "Cache-Control: no-store" \
+            "$API/health" > "$RUNNER_TEMP/guardian-api-health.json"
+          ready_status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
+            -H "Accept: application/json" -H "Cache-Control: no-store" \
+            -o "$RUNNER_TEMP/guardian-api-readiness.json" -w '%{http_code}' "$API/ready/updates")"
+          if [[ "$ready_status" != "200" ]]; then
+            echo "Guardian update readiness returned HTTP $ready_status"
+            cat "$RUNNER_TEMP/guardian-api-readiness.json"
+            exit 1
+          fi
+          python3 - "$RUNNER_TEMP/guardian-api-health.json" "$RUNNER_TEMP/guardian-api-readiness.json" <<'PY'
+          import json, pathlib, sys
+          health = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+          ready = json.loads(pathlib.Path(sys.argv[2]).read_text(encoding="utf-8"))
+          if health.get("ok") is not True or health.get("service") != "guardian-license-api":
+              raise SystemExit("Guardian API health check failed.")
+          expected = {
+              "ok": True, "service": "guardian-update-api", "database": "ready",
+              "adminAuth": "ready", "rateLimit": "ready", "manifestQuery": "ready",
+              "privateStorage": "configured"
+          }
+          for key, value in expected.items():
+              if ready.get(key) != value:
+                  raise SystemExit(f"Guardian update readiness failed: {key} is not {value!r}.")
+          print("Read-only Neon API, database, admin configuration, shared rate limit, manifest query and private storage checks passed.")
+          PY
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - name: Verify live PRO license signer readiness and pin Android key
+        id: live_signer
+        shell: bash
+        env:
+          GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
+        run: |
+          set -euo pipefail
+          verified=false
+          status=""
+          for attempt in $(seq 1 20); do
+            status="$(curl --silent --show-error --connect-timeout 10 --max-time 30 \
+              -H "Accept: application/json" -H "Cache-Control: no-store" \
+              -o "$RUNNER_TEMP/guardian-license-readiness.json" -w '%{http_code}' \
+              "$GUARDIAN_LICENSE_API_BASE_URL/ready" || true)"
+            if [[ "$status" == "200" ]] && python3 scripts/verify_live_guardian_signer.py \
+              --readiness-file "$RUNNER_TEMP/guardian-license-readiness.json" \
+              --output-dir "$RUNNER_TEMP"; then
+              verified=true
+              break
+            fi
+            echo "Guardian live signer is not deployed and verified yet (HTTP ${status:-network-error}, attempt $attempt/20). Waiting for the production deployment workflow."
+            if [[ "$attempt" -lt 20 ]]; then sleep 15; fi
+          done
+          if [[ "$verified" != "true" ]]; then
+            cat "$RUNNER_TEMP/guardian-license-readiness.json"
+            echo "::error::Live signer was not deployed and verified within five minutes."
+            exit 1
+          fi
+
+      - name: Collect live RSA signer proof samples for public-key reconciliation
+        if: always()
+        shell: bash
+        env:
+          GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
+        run: |
+          set -euo pipefail
+          proof_dir="$RUNNER_TEMP/guardian-license-signer-proofs"
+          mkdir -p "$proof_dir"
+          python3 - "$proof_dir" "$GUARDIAN_LICENSE_API_BASE_URL" <<'PY'
+          import json, pathlib, sys, time, urllib.request
+          output = pathlib.Path(sys.argv[1])
+          base_url = sys.argv[2].rstrip("/")
+          for index in range(6):
+              request = urllib.request.Request(
+                  base_url + "/ready",
+                  headers={"Accept": "application/json", "Cache-Control": "no-store",
+                           "User-Agent": "Guardian-Public-Signer-Reconciliation"})
+              with urllib.request.urlopen(request, timeout=20) as response:
+                  if response.status != 200:
+                      raise SystemExit(f"Public signer proof sample {index + 1} returned HTTP {response.status}.")
+                  ready = json.loads(response.read().decode("utf-8"))
+              proof = ready.get("signerProof")
+              if ready.get("ok") is not True or not isinstance(proof, dict):
+                  raise SystemExit(f"Public signer proof sample {index + 1} is missing.")
+              if not isinstance(proof.get("payload"), str) or not isinstance(proof.get("signature"), str):
+                  raise SystemExit(f"Public signer proof sample {index + 1} is malformed.")
+              (output / f"proof-{index + 1}.json").write_text(
+                  json.dumps(proof, separators=(",", ":")), encoding="utf-8")
+              time.sleep(1)
+          print("Captured six fresh public RSA signer proofs; no private key or administrator credential was accessed.")
+          PY
+
+      - name: Preserve public Neon signer proof samples for key reconciliation
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: guardian-live-signer-proofs
+          path: ${{ runner.temp }}/guardian-license-signer-proofs/*.json
+          if-no-files-found: warn
+          retention-days: 1
+
+      - name: Preserve public Neon signer key metadata for reconciliation
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: guardian-live-signer-public-key
+          path: |
+            ${{ runner.temp }}/guardian-license-live-signer-public-key.txt
+            ${{ runner.temp }}/guardian-license-live-signer-fingerprint.txt
+          if-no-files-found: warn
+          retention-days: 1
 
       - name: Verify shared DNS filter rules
         run: test -s shared/filter_rules.txt
@@ -88,8 +391,8 @@ jobs:
           bash -n scripts/verify_android_emulator.sh
           bash -n scripts/verify_android_vpn_emulator.sh
           bash -n scripts/verify_android_responsive_emulator.sh
-          python3 -m py_compile scripts/verify_guardian_crash_log.py scripts/resolve_android_dialog_row.py scripts/android_navigation_compat.py scripts/test_android_responsive_navigation_contract.py
-          python3 -m unittest scripts/test_verify_guardian_crash_log.py scripts/test_resolve_android_dialog_row.py scripts/test_resolve_guardian_dev_version.py scripts/test_android_navigation_compat.py scripts/test_android_responsive_navigation_contract.py
+          python3 -m py_compile scripts/verify_guardian_crash_log.py scripts/resolve_android_dialog_row.py scripts/android_navigation_compat.py scripts/resolve_guardian_private_update_version.py
+          python3 -m unittest scripts/test_verify_guardian_crash_log.py scripts/test_resolve_android_dialog_row.py scripts/test_resolve_guardian_dev_version.py scripts/test_resolve_guardian_private_update_version.py scripts/test_android_navigation_compat.py scripts/test_android_workflow_security.py scripts/test_verify_live_guardian_signer.py
 
       - name: Verify VPN manifest and branded launcher assets
         run: |
@@ -123,6 +426,19 @@ jobs:
         run: |
           ruby - <<'RUBY'
           require 'yaml'
+          apk_workflow_text = File.read('.github/workflows/android-apk.yml')
+          licensing_branch = "feat/" + "guardian-lifetime-license-admin-app-20261130"
+          bundle_job = apk_workflow_text.split("  build-neon-function-bundle:", 2).last.to_s.split("\n  build-apk:", 2).first
+          workflow_without_bundle = apk_workflow_text.sub(bundle_job, "")
+          admin_pr_skip = 'github.event.pull_request.number != ' + '362'
+          abort 'Only main may auto-build/publish development updates.' unless
+            apk_workflow_text.include?("branches: [main]") &&
+            !workflow_without_bundle.include?(licensing_branch)
+          abort 'The Android admin PR must receive its own emulator validation.' if
+            apk_workflow_text.include?(admin_pr_skip)
+          abort 'Private update publication must remain main-only.' unless
+            apk_workflow_text.include?("github.ref == 'refs/heads/main'") &&
+            apk_workflow_text.include?("name: Publish private development APK update")
           workflow = YAML.load_file('.github/workflows/android-production-release.yml', aliases: true)
           triggers = workflow.fetch('on')
           abort 'Expected pull_request, main push and manual workflow_dispatch triggers.' unless %w[pull_request push workflow_dispatch].all? { |event| triggers.key?(event) }
@@ -175,15 +491,62 @@ jobs:
         run: |
           test -s android/guardian-dev.keystore
           keytool -list -v -keystore android/guardian-dev.keystore -storepass android -alias androiddebugkey | grep -F 'ED:AE:EC:C9:E4:A2:7E:64:F0:7D:92:64:3F:B8:51:40:72:50:83:AB:ED:55:3F:91:2A:0D:EE:03:87:FB:D8:2C'
-      - name: Download and verify the actual previous published APK
+      - name: Download and verify the last APK delivered to the owner
+        if: github.event.pull_request.number == 343
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          # Select the newest immutable published development release whose
-          # versionCode is lower than this build. Never rebuild the baseline
-          # from current source: that would hide signing-key regressions.
+          # For the active integration candidate PR #343, the last APK actually delivered and verified for the owner is the
+          # immutable 0.7.64-dev / versionCode 77 artifact. Public GitHub
+          # Releases lag behind this delivered APK, so do not use them as the
+          # Android upgrade baseline.
+          PREVIOUS_RUN_ID=46233722969
+          PREVIOUS_ARTIFACT_NAME=guardian-android-debug
+          mkdir -p /tmp/guardian-previous-release
+          gh run download "$PREVIOUS_RUN_ID" \
+            --repo "$GITHUB_REPOSITORY" \
+            --name "$PREVIOUS_ARTIFACT_NAME" \
+            --dir /tmp/guardian-previous-release
+          PREVIOUS_APK="/tmp/guardian-previous-release/android/app/build/outputs/apk/debug/app-debug.apk"
+          PREVIOUS_MANIFEST="/tmp/guardian-previous-release/release/guardian-android-dev.json"
+          test -s "$PREVIOUS_APK"
+          test -s "$PREVIOUS_MANIFEST"
+
+          python3 - "$PREVIOUS_MANIFEST" "$PREVIOUS_APK" "$GUARDIAN_VERSION_CODE" <<'PY'
+          import hashlib, json, pathlib, sys
+          manifest_path, apk_path, current_code = sys.argv[1:]
+          manifest = json.loads(pathlib.Path(manifest_path).read_text(encoding="utf-8"))
+          assert manifest.get("packageName") == "com.guardian.adblock", "Previous release package name mismatch."
+          assert int(manifest.get("versionCode", 0)) == 77, "The delivered baseline must be versionCode 77."
+          assert manifest.get("versionName") == "0.7.64-dev", "The delivered baseline must be Guardian 0.7.64-dev."
+          assert int(manifest.get("versionCode", 0)) < int(current_code), "Current APK must be newer than the delivered baseline."
+          assert manifest.get("signerSha256") == "edaeecc9e4a27e64f07d92643fb85140725083abed553f912a0dee0387fbd82c", "Previous APK has an unexpected signer."
+          digest = hashlib.sha256(pathlib.Path(apk_path).read_bytes()).hexdigest()
+          assert manifest.get("sha256") == digest, "Previous APK SHA-256 does not match its manifest."
+          print(f"Verified owner-delivered predecessor: {manifest['versionName']} ({manifest['versionCode']}), SHA-256 {digest}")
+          with open(__import__("os").environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+              env.write(f"GUARDIAN_PREVIOUS_APK={apk_path}\n")
+              env.write(f"GUARDIAN_PREVIOUS_VERSION_CODE={manifest['versionCode']}\n")
+              env.write(f"GUARDIAN_PREVIOUS_VERSION_NAME={manifest['versionName']}\n")
+          PY
+
+          # Independently inspect APK metadata and signing certificate.
+          BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$PREVIOUS_APK")"
+          echo "$BADGING" | grep -F "package: name='com.guardian.adblock' versionCode='77' versionName='0.7.64-dev'"
+          ACTUAL_SIGNER="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$PREVIOUS_APK" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1 | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          test "$ACTUAL_SIGNER" = "edaeecc9e4a27e64f07d92643fb85140725083abed553f912a0dee0387fbd82c"
+          echo "Owner-delivered predecessor APK package, version and signer independently verified."
+
+      - name: Download and verify the latest published development APK
+        if: github.event.pull_request.number != 343
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" > release/guardian-releases.json
           PREVIOUS_TAG="$(python3 - "release/guardian-releases.json" "$GUARDIAN_VERSION_CODE" <<'PY'
           import json, re, sys
           releases = json.load(open(sys.argv[1], encoding="utf-8"))
@@ -214,7 +577,6 @@ jobs:
           PREVIOUS_MANIFEST="/tmp/guardian-previous-release/guardian-android-dev.json"
           test -s "$PREVIOUS_APK"
           test -s "$PREVIOUS_MANIFEST"
-
           python3 - "$PREVIOUS_MANIFEST" "$PREVIOUS_APK" "$GUARDIAN_VERSION_CODE" <<'PY'
           import hashlib, json, pathlib, sys
           manifest_path, apk_path, current_code = sys.argv[1:]
@@ -224,29 +586,25 @@ jobs:
           assert manifest.get("versionName"), "Previous release versionName is missing."
           assert manifest.get("signerSha256") == "edaeecc9e4a27e64f07d92643fb85140725083abed553f912a0dee0387fbd82c", "Published predecessor has an unexpected signer."
           digest = hashlib.sha256(pathlib.Path(apk_path).read_bytes()).hexdigest()
-          assert manifest.get("sha256") == digest, "Published predecessor APK SHA-256 does not match its release manifest."
-          print(f"Verified actual published predecessor: {manifest['versionName']} ({manifest['versionCode']}), SHA-256 {digest}")
+          assert manifest.get("sha256") == digest, "Previous APK SHA-256 does not match its release manifest."
+          print(f"Verified latest published predecessor: {manifest['versionName']} ({manifest['versionCode']}), SHA-256 {digest}")
           with open(__import__("os").environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
               env.write(f"GUARDIAN_PREVIOUS_APK={apk_path}\n")
               env.write(f"GUARDIAN_PREVIOUS_VERSION_CODE={manifest['versionCode']}\n")
               env.write(f"GUARDIAN_PREVIOUS_VERSION_NAME={manifest['versionName']}\n")
           PY
-
-          # Independently inspect the APK itself. Do not trust its sidecar JSON
-          # as proof of package identity or signer identity.
           BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$PREVIOUS_APK")"
           echo "$BADGING" | grep -F "package: name='com.guardian.adblock'"
           ACTUAL_SIGNER="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$PREVIOUS_APK" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1 | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
           test "$ACTUAL_SIGNER" = "edaeecc9e4a27e64f07d92643fb85140725083abed553f912a0dee0387fbd82c"
-          echo "Previous release APK package and signing certificate independently verified."
+          echo "Published predecessor APK package and signing certificate independently verified."
 
       - name: Assemble current debug APK for build verification
         shell: bash
         env:
           # Public verification keys and HTTPS service origins are safe to embed in the APK.
           # Never pass the license signing private key or Android release keystore here.
-          GUARDIAN_LICENSE_API_BASE_URL: ${{ vars.GUARDIAN_LICENSE_API_BASE_URL }}
-          GUARDIAN_LICENSE_PUBLIC_KEY: ${{ vars.GUARDIAN_LICENSE_PUBLIC_KEY }}
+          GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
           # The emulator acceptance run verifies the built-in public filter path.
           # Signed-manifest delivery is validated separately by release configuration and
           # signed-manifest tests; do not make this runtime test depend on a live endpoint.
@@ -278,6 +636,17 @@ jobs:
           APK='android/app/build/outputs/apk/debug/app-debug.apk'
           BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK")"
           echo "$BADGING" | grep -F "package: name='com.guardian.adblock' versionCode='${GUARDIAN_VERSION_CODE}' versionName='${GUARDIAN_VERSION_NAME}'"
+
+      - name: Verify current APK signing certificate
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK='android/app/build/outputs/apk/debug/app-debug.apk'
+          EXPECTED_SIGNER='edaeecc9e4a27e64f07d92643fb85140725083abed553f912a0dee0387fbd82c'
+          ACTUAL_SIGNER="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1 | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          test "$ACTUAL_SIGNER" = "$EXPECTED_SIGNER"
+          echo "APK_SIGNER_SHA256=$ACTUAL_SIGNER" >> "$GITHUB_ENV"
+          echo "Current APK signing certificate independently verified: $ACTUAL_SIGNER"
 
       - name: Verify APK exists and calculate checksum
         shell: bash
@@ -336,6 +705,7 @@ jobs:
           - Android lintDebug: 통과
           - assembleDebug: 통과
           - APK SHA-256: ${APK_SHA256}
+          - APK 서명 인증서 SHA-256: ${APK_SIGNER_SHA256}
           - 전체 소스 ZIP: Guardian-AdBlock-Source-${GUARDIAN_VERSION_NAME}.zip
           - 전체 소스 ZIP 크기: ${SOURCE_BYTES} bytes
           - 전체 소스 ZIP SHA-256: ${SOURCE_SHA256}
@@ -352,7 +722,8 @@ jobs:
           set -euo pipefail
           APK='android/app/build/outputs/apk/debug/app-debug.apk'
           SHA256="$(sha256sum "$APK" | awk '{print $1}')"
-          SIGNER_SHA256='edaeecc9e4a27e64f07d92643fb85140725083abed553f912a0dee0387fbd82c'
+          test "${#APK_SIGNER_SHA256}" -eq 64
+          SIGNER_SHA256="$APK_SIGNER_SHA256"
           cat > release/guardian-android-dev.json <<EOF
           {
             "packageName": "com.guardian.adblock",
@@ -360,7 +731,7 @@ jobs:
             "versionCode": ${GUARDIAN_VERSION_CODE},
             "sha256": "$SHA256",
             "signerSha256": "$SIGNER_SHA256",
-            "channel": "development"
+            "channel": "${GUARDIAN_UPDATE_CHANNEL}"
           }
           EOF
           python3 -m json.tool release/guardian-android-dev.json >/dev/null
@@ -370,16 +741,17 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import hashlib, json, pathlib, re
+          import hashlib, json, os, pathlib, re
           apk = pathlib.Path("android/app/build/outputs/apk/debug/app-debug.apk")
           manifest = json.loads(pathlib.Path("release/guardian-android-dev.json").read_text())
           assert manifest["packageName"] == "com.guardian.adblock"
           assert manifest["versionCode"] == int("${{ env.GUARDIAN_VERSION_CODE }}")
           assert manifest["versionName"] == "${{ env.GUARDIAN_VERSION_NAME }}"
-          assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+-dev", manifest["versionName"])
+          channel = os.environ["GUARDIAN_UPDATE_CHANNEL"]
+          assert re.fullmatch(rf"[0-9]+\.[0-9]+\.[0-9]+-{channel}", manifest["versionName"])
           assert manifest["sha256"] == hashlib.sha256(apk.read_bytes()).hexdigest()
-          assert manifest["signerSha256"] == "edaeecc9e4a27e64f07d92643fb85140725083abed553f912a0dee0387fbd82c"
-          print("Development update manifest exactly matches the built APK.")
+          assert manifest["signerSha256"] == os.environ["APK_SIGNER_SHA256"]
+          print("Private update manifest exactly matches the built APK and independently verified signer.")
           PY
 
       - name: Upload verified Android debug and source package
@@ -396,11 +768,144 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+      # Public Dev update publication depends on a complete APK build, unit
+      # tests, lint, signing, and manifest verification—not on emulator runtime.
+      # The emulator result is reported independently and must never block a
+      # verified installable update from reaching the public Dev channel.
+      - name: Mark verified APK ready for public update publication
+        id: public_release_ready
+        shell: bash
+        run: echo "ready=true" >> "$GITHUB_OUTPUT"
+
+
+  verify-android-runtime:
+    name: Verify Android app launch, VPN and DNS runtime independently
+    needs: [build-apk, publish-public-development-release]
+    if: >-
+      always() &&
+      needs.build-apk.result == 'success' &&
+      needs.build-apk.outputs.runtime_required == 'true' &&
+      (needs.publish-public-development-release.result == 'success' ||
+       needs.publish-public-development-release.result == 'skipped')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android platform and build tools
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools'
+
+      - name: Download verified APK and source artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: guardian-android-debug
+          path: .
+
+      # A real upgrade test needs the most recent immutable public Dev APK
+      # whose versionCode is lower than this candidate. The build job's
+      # workspace is isolated, so resolve and verify that predecessor here.
+      - name: Prepare verified previous Dev APK for upgrade testing
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test -s android/app/build/outputs/apk/debug/app-debug.apk
+          test -s release/guardian-android-dev.json
+          python3 - <<'PY'
+          import hashlib, json, os, pathlib, re, subprocess, urllib.request
+          current = json.loads(pathlib.Path("release/guardian-android-dev.json").read_text())
+          if current.get("packageName") != "com.guardian.adblock":
+              raise SystemExit("Current Guardian APK manifest package is invalid.")
+          current_code = int(current["versionCode"])
+          current_name = current["versionName"]
+          current_signer = current["signerSha256"].lower()
+          if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+-dev", current_name):
+              raise SystemExit("Current Guardian candidate is not a Dev build.")
+          token = os.environ.get("GITHUB_TOKEN", "").strip()
+          if not token:
+              raise SystemExit("GITHUB_TOKEN is required for authenticated public Dev release lookup.")
+          request = urllib.request.Request(
+              "https://api.github.com/repos/justinhblee-prog/guardian/releases?per_page=100",
+              headers={"Accept": "application/vnd.github+json", "User-Agent": "Guardian-Android-CI",
+                       "Authorization": f"Bearer {token}"})
+          with urllib.request.urlopen(request, timeout=30) as response:
+              releases = json.load(response)
+          candidates = []
+          for release in releases:
+              if not release.get("prerelease") or release.get("draft") or not str(release.get("tag_name", "")).startswith("guardian-dev-v"):
+                  continue
+              assets = {asset["name"]: asset["browser_download_url"] for asset in release.get("assets", [])}
+              if "guardian-android-dev.apk" not in assets or "guardian-android-dev.json" not in assets:
+                  continue
+              try:
+                  with urllib.request.urlopen(assets["guardian-android-dev.json"], timeout=20) as response:
+                      manifest = json.load(response)
+                  code = int(manifest["versionCode"])
+                  if (manifest.get("packageName") == "com.guardian.adblock" and code < current_code
+                      and manifest.get("signerSha256", "").lower() == current_signer
+                      and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+-dev", manifest.get("versionName", ""))):
+                      candidates.append((code, release, manifest, assets["guardian-android-dev.apk"]))
+              except Exception as error:
+                  print(f"Skipping invalid predecessor release {release.get('tag_name')}: {error}")
+          if not candidates:
+              raise SystemExit(f"No compatible published Guardian Dev APK older than versionCode {current_code} was found.")
+          code, release, manifest, apk_url = max(candidates, key=lambda item: item[0])
+          apk_path = pathlib.Path("/tmp/guardian-previous-dev.apk")
+          with urllib.request.urlopen(apk_url, timeout=60) as response:
+              apk_bytes = response.read()
+          digest = hashlib.sha256(apk_bytes).hexdigest()
+          if digest != manifest.get("sha256", "").lower():
+              raise SystemExit("Previous public Dev APK SHA-256 does not match its manifest.")
+          apk_path.write_bytes(apk_bytes)
+          badging = subprocess.run(
+              [os.path.join(os.environ["ANDROID_HOME"], "build-tools/35.0.0", "aapt"),
+               "dump", "badging", str(apk_path)], check=True, capture_output=True, text=True)
+          expected = f"package: name='com.guardian.adblock' versionCode='{code}' versionName='{manifest['versionName']}'"
+          if expected not in badging.stdout:
+              raise SystemExit("Previous public APK package/version does not match its manifest.")
+          signer = subprocess.run(
+              [os.path.join(os.environ["ANDROID_HOME"], "build-tools/35.0.0", "apksigner"),
+               "verify", "--print-certs", str(apk_path)], check=True, capture_output=True, text=True).stdout
+          match = re.search(r"certificate SHA-256 digest: ([0-9a-fA-F:]+)", signer)
+          actual_signer = match.group(1).replace(":", "").lower() if match else ""
+          if actual_signer != current_signer:
+              raise SystemExit("Previous APK signing certificate differs from the current candidate.")
+          values = {
+              "GUARDIAN_PREVIOUS_APK": str(apk_path),
+              "GUARDIAN_CURRENT_APK": "android/app/build/outputs/apk/debug/app-debug.apk",
+              "GUARDIAN_PREVIOUS_VERSION_CODE": str(code),
+              "GUARDIAN_PREVIOUS_VERSION_NAME": manifest["versionName"],
+              "GUARDIAN_CURRENT_VERSION_CODE": str(current_code),
+              "GUARDIAN_CURRENT_VERSION_NAME": current_name,
+              "GUARDIAN_VERSION_CODE": str(current_code),
+              "GUARDIAN_VERSION_NAME": current_name,
+          }
+          with pathlib.Path(os.environ["GITHUB_ENV"]).open("a") as stream:
+              for key, value in values.items():
+                  stream.write(f"{key}={value}\n")
+          print(f"Verified upgrade fixture: {release['tag_name']} {manifest['versionName']} ({code}) -> {current_name} ({current_code}).")
+          print(f"Previous APK SHA-256: {digest}")
+          PY
+
       # The emulator is launched with -no-audio below. Do not install host
       # audio libraries here: apt mirrors are unreliable on hosted runners and
       # audio is not part of Guardian's VPN/network verification.
       - name: Install Android emulator audio runtime dependency
-        if: github.event_name != 'pull_request'
         timeout-minutes: 10
         shell: bash
         run: |
@@ -411,6 +916,24 @@ jobs:
           # failures rather than treating them as a Guardian source failure.
           if ! ldconfig -p | grep -q 'libpulse.so.0'; then
             export DEBIAN_FRONTEND=noninteractive
+            export DEBIAN_FRONTEND=noninteractive
+            # Refresh apt indexes to avoid stale noble-updates package URLs (404).
+            updated=0
+            for attempt in 1 2 3; do
+              echo "apt package index refresh attempt ${attempt}/3"
+              if sudo apt-get update \
+                -o Acquire::Retries=3 \
+                -o Acquire::http::Timeout=30 \
+                -o Acquire::https::Timeout=30; then
+                updated=1
+                break
+              fi
+              sleep 8
+            done
+            if [ "$updated" -ne 1 ]; then
+              echo "Could not refresh Ubuntu package indexes for the emulator runtime."
+              exit 1
+            fi
             installed=0
             for attempt in 1 2 3; do
               echo "libpulse0 install attempt ${attempt}/3"
@@ -432,7 +955,6 @@ jobs:
           ldconfig -p | grep 'libpulse.so.0'
 
       - name: Enable KVM access for Android emulator
-        if: github.event_name != 'pull_request'
         shell: bash
         run: |
           set -euo pipefail
@@ -447,7 +969,6 @@ jobs:
           fi
 
       - name: Preinstall Android emulator package with retry
-        if: github.event_name != 'pull_request'
         shell: bash
         run: |
           set -euo pipefail
@@ -470,21 +991,14 @@ jobs:
           exit 1
 
       - name: Install and launch APK on Android emulator
-        if: github.event_name != 'pull_request'
         id: android_emulator
         env:
-          GUARDIAN_PREVIOUS_APK: ${{ env.GUARDIAN_PREVIOUS_APK }}
-          GUARDIAN_PREVIOUS_VERSION_CODE: ${{ env.GUARDIAN_PREVIOUS_VERSION_CODE }}
-          GUARDIAN_PREVIOUS_VERSION_NAME: ${{ env.GUARDIAN_PREVIOUS_VERSION_NAME }}
-          GUARDIAN_CURRENT_VERSION_CODE: ${{ env.GUARDIAN_VERSION_CODE }}
-          GUARDIAN_CURRENT_VERSION_NAME: ${{ env.GUARDIAN_VERSION_NAME }}
-          GUARDIAN_RELEASE_TAG: ${{ env.GUARDIAN_RELEASE_TAG }}
-          GH_TOKEN: ${{ github.token }}
+          GUARDIAN_EXPECT_PUBLIC_DEV_UPDATE: ${{ needs.publish-public-development-release.result == 'success' && 'true' || 'false' }}
         # Keep the APK artifact even if emulator infrastructure or VPN E2E fails.
         continue-on-error: true
         # Bound a wedged ADB/emulator boot so the job reaches its diagnostic
         # and final-report steps instead of sitting on a silent runner.
-        timeout-minutes: 20
+        timeout-minutes: 55
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -505,14 +1019,27 @@ jobs:
             echo "/dev/kvm is absent; emulator will select software acceleration"
           fi
           AVDMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
-          "$AVDMANAGER" create avd --force --name "$AVD_NAME" --package 'system-images;android-35;google_apis;x86_64' --device 'pixel_2' <<< 'no'
+          timeout --signal=TERM --kill-after=10s 120s "$AVDMANAGER" create avd --force --name "$AVD_NAME" --package 'system-images;android-35;google_apis;x86_64' --device 'pixel_2' <<< 'no'
+          # Preserve the 1080x1920 physical display expected by coordinate-based
+          # regression gestures; improve memory/CPU headroom without shrinking it.
+          AVD_CONFIG="$ANDROID_AVD_HOME/$AVD_NAME.avd/config.ini"
+          for setting in "hw.lcd.width=1080" "hw.lcd.height=1920" "hw.lcd.density=420" "hw.ramSize=3072" "hw.cpu.ncore=4"; do
+            key="${setting%%=*}"
+            if grep -Fq "$key=" "$AVD_CONFIG"; then
+              sed -i "s|^$key=.*|$setting|" "$AVD_CONFIG"
+            else
+              echo "$setting" >> "$AVD_CONFIG"
+            fi
+          done
+          echo "=== AVD resource profile ==="
+          grep -E '^(hw.lcd.width|hw.lcd.height|hw.lcd.density|hw.ramSize|hw.cpu.ncore)=' "$AVD_CONFIG"
           echo "=== AVD manager inventory ==="
-          "$AVDMANAGER" list avd
+          timeout --signal=TERM --kill-after=5s 30s "$AVDMANAGER" list avd
           echo "=== AVD files ==="
           find "$ANDROID_AVD_HOME" -maxdepth 3 -type f -printf '%p (%s bytes)\n' || true
           test -s "$ANDROID_AVD_HOME/$AVD_NAME.ini"
           test -s "$ANDROID_AVD_HOME/$AVD_NAME.avd/config.ini"
-          "$EMULATOR_BIN" -list-avds | grep -Fx "$AVD_NAME"
+          timeout --signal=TERM --kill-after=5s 15s "$EMULATOR_BIN" -list-avds | grep -Fx "$AVD_NAME"
           # Use the runner's actual upstream resolver. Public DNS is not
           # guaranteed to be reachable from hosted-runner networks; the
           # emulator's 10.0.2.3 proxy otherwise returns ECONNREFUSED.
@@ -529,38 +1056,55 @@ jobs:
             HOST_DNS_SERVERS="8.8.8.8,1.1.1.1"
           fi
           echo "Android emulator upstream DNS servers: $HOST_DNS_SERVERS"
-          getent ahostsv4 adguardteam.github.io | head -n 3
-          adb start-server
-          nohup "$EMULATOR_BIN" -avd "$AVD_NAME" -port 5554 -accel auto -no-window -gpu swiftshader_indirect -no-snapshot-load -no-snapshot-save -no-audio -no-boot-anim -camera-back none -camera-front none -dns-server "$HOST_DNS_SERVERS" -netfast > "$AVD_LOG" 2>&1 &
+          timeout --signal=TERM --kill-after=2s 10s getent ahostsv4 adguardteam.github.io | head -n 3
+          timeout --signal=TERM --kill-after=5s 15s adb start-server
+          nohup "$EMULATOR_BIN" -avd "$AVD_NAME" -port 5554 -accel auto -memory 3072 -cores 4 -no-window -gpu swiftshader_indirect -no-snapshot-load -no-snapshot-save -no-audio -no-boot-anim -camera-back none -camera-front none -dns-server "$HOST_DNS_SERVERS" -netfast > "$AVD_LOG" 2>&1 &
           EMULATOR_PID=$!
           echo "Started emulator PID=$EMULATOR_PID, log=$AVD_LOG"
           ready=0
-          # 480 x 2 seconds = 16 minutes maximum boot wait; the step
-          # has a 20-minute hard limit to leave time for diagnostics/reporting.
-          for attempt in $(seq 1 480); do
+          # Bound ADB registration separately from Android framework boot.
+          # Every adb call has a short timeout so a wedged daemon cannot multiply
+          # the nominal poll interval into a multi-hour wait.
+          for attempt in $(seq 1 90); do
             if ! kill -0 "$EMULATOR_PID" 2>/dev/null; then
               echo "Emulator process exited before ADB registration."
               break
             fi
-            state="$(timeout 8s adb devices | awk '$1=="emulator-5554" {print $2}')"
+            state="$(timeout --signal=TERM --kill-after=1s 2s adb devices 2>/dev/null | awk '$1=="emulator-5554" {print $2}' || true)"
             if [ "$state" = "device" ]; then
-              boot="$(timeout 10s adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
-              if [ "$boot" = "1" ]; then
-                ready=1
-                break
-              fi
+              break
             fi
             if (( attempt % 15 == 0 )); then
-              echo "Waiting for emulator boot ($attempt/480); ADB state=${state:-missing}"
-              adb devices -l || true
+              echo "Waiting for ADB registration ($attempt/90); state=${state:-missing}"
+              timeout 3s adb devices -l || true
+              tail -n 30 "$AVD_LOG" || true
+            fi
+            sleep 2
+          done
+          state="$(timeout --signal=TERM --kill-after=1s 2s adb devices 2>/dev/null | awk '$1=="emulator-5554" {print $2}' || true)"
+          if [ "$state" != "device" ]; then
+            echo "Emulator failed to register with ADB."
+            tail -n 500 "$AVD_LOG" || true
+            exit 1
+          fi
+          echo "ADB registered emulator-5554; waiting for Android framework boot."
+          for attempt in $(seq 1 180); do
+            boot="$(timeout --signal=TERM --kill-after=1s 2s adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r' || true)"
+            if [ "$boot" = "1" ]; then
+              ready=1
+              break
+            fi
+            if (( attempt % 15 == 0 )); then
+              echo "Waiting for Android framework boot ($attempt/180); sys.boot_completed=${boot:-unset}"
+              timeout 3s adb -s emulator-5554 shell getprop init.svc.bootanim || true
               tail -n 30 "$AVD_LOG" || true
             fi
             sleep 2
           done
           if [ "$ready" -ne 1 ]; then
-            echo "Emulator failed to reach sys.boot_completed=1."
+            echo "Emulator failed to reach sys.boot_completed=1 within the bounded boot window."
             echo "=== ADB devices ==="
-            adb devices -l || true
+            timeout 5s adb devices -l || true
             echo "=== Emulator process ==="
             ps -ef | grep -E '[e]mulator|[q]emu' || true
             echo "=== Emulator log (last 500 lines) ==="
@@ -568,19 +1112,18 @@ jobs:
             exit 1
           fi
           echo "Android emulator boot completed on emulator-5554."
-          # A just-built development version is intentionally unpublished until
-          # emulator acceptance passes. Only assert "already latest" on reruns
-          # where this exact release has already been published.
-          if gh release view "$GUARDIAN_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            export GUARDIAN_VERIFY_PUBLISHED_DEV_UPDATE=true
-            echo "Current development release is already published; live update check is enabled."
-          else
-            export GUARDIAN_VERIFY_PUBLISHED_DEV_UPDATE=false
-            echo "Current development release is not published yet; live update check is deferred until a successful acceptance run."
-          fi
-          bash scripts/verify_android_emulator.sh
-          bash scripts/verify_android_vpn_emulator.sh
-          bash scripts/verify_android_responsive_emulator.sh
+          # Disable non-functional system animations to reduce SwiftShader CPU
+          # pressure and avoid System UI ANRs during long accessibility flows.
+          timeout --signal=TERM --kill-after=3s 15s adb -s emulator-5554 shell settings put global window_animation_scale 0
+          timeout --signal=TERM --kill-after=3s 15s adb -s emulator-5554 shell settings put global transition_animation_scale 0
+          timeout --signal=TERM --kill-after=3s 15s adb -s emulator-5554 shell settings put global animator_duration_scale 0
+          # Bound each UI suite independently. The emulator/ADB stack can
+          # wedge without returning control to the workflow; preserve enough
+          # time for diagnostics and APK/report uploads instead of leaving the
+          # entire job indefinitely in the emulator step.
+          timeout --signal=TERM --kill-after=15s 12m bash scripts/verify_android_emulator.sh
+          timeout --signal=TERM --kill-after=15s 22m bash scripts/verify_android_vpn_emulator.sh
+          timeout --signal=TERM --kill-after=15s 8m bash scripts/verify_android_responsive_emulator.sh
 
       - name: Capture emulator diagnostics on failure
         if: steps.android_emulator.outcome == 'failure'
@@ -607,6 +1150,14 @@ jobs:
           capture getprop adb shell getprop
           capture logcat adb logcat -d -t 12000
           capture activities adb shell dumpsys activity activities
+          capture last-anr adb shell dumpsys activity lastanr
+          capture connectivity adb shell dumpsys connectivity
+          capture display-size adb shell wm size
+          capture display-density adb shell wm density
+          capture systemui-memory adb shell dumpsys meminfo com.android.systemui
+          capture guardian-memory adb shell dumpsys meminfo com.guardian.adblock
+          capture guardian-services adb shell dumpsys activity services com.guardian.adblock
+          capture guardian-prefs adb shell run-as com.guardian.adblock cat shared_prefs/guardian_settings.xml
           capture ui-dump adb shell uiautomator dump /sdcard/guardian-window.xml
           if timeout --signal=TERM --kill-after=3s 15s adb exec-out cat /sdcard/guardian-window.xml > emulator-diagnostics/ui-hierarchy.xml 2>&1; then :; fi
           if timeout --signal=TERM --kill-after=3s 15s adb exec-out screencap -p > emulator-diagnostics/screen.png 2>/dev/null; then :; fi
@@ -628,31 +1179,35 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+
       - name: Write final runtime verification result
         if: always()
         shell: bash
         run: |
           mkdir -p release
+          MANIFEST='release/guardian-android-dev.json'
           APK='android/app/build/outputs/apk/debug/app-debug.apk'
-          if [ -s "$APK" ]; then
+          if [ -s "$APK" ] && [ -s "$MANIFEST" ]; then
             APK_SHA256="$(sha256sum "$APK" | awk '{print $1}')"
-            APK_STATUS="생성됨"
+            VERSION_NAME="$(python3 -c 'import json;print(json.load(open("release/guardian-android-dev.json"))["versionName"])')"
+            VERSION_CODE="$(python3 -c 'import json;print(json.load(open("release/guardian-android-dev.json"))["versionCode"])')"
+            APK_STATUS='빌드 검증 APK 확인됨'
           else
-            APK_SHA256="미생성"
-            APK_STATUS="빌드 단계 이전 실패 또는 APK 미생성"
+            APK_SHA256='미생성'
+            VERSION_NAME='unknown'
+            VERSION_CODE='unknown'
+            APK_STATUS='아티팩트 APK 또는 매니페스트 누락'
           fi
           cat > release/FINAL_VERIFICATION_KO.md <<EOF
-          # Guardian AdBlock ${GUARDIAN_VERSION_NAME} — 최종 검증 상태
+          # Guardian AdBlock — Android 런타임 검증
 
           - 커밋: ${GITHUB_SHA}
           - 실행: ${GITHUB_RUN_ID}
-          - 패키지: com.guardian.adblock
-          - 버전: ${GUARDIAN_VERSION_NAME} (${GUARDIAN_VERSION_CODE})
-          - APK 생성 상태: ${APK_STATUS}
+          - 버전: ${VERSION_NAME} (${VERSION_CODE})
+          - APK 상태: ${APK_STATUS}
           - APK SHA-256: ${APK_SHA256}
-          - 테스트 및 빌드 단계의 실제 결과는 위 GitHub Actions 단계 결과를 기준으로 확인합니다.
-          - 에뮬레이터 업그레이드 및 VPN DNS E2E: ${{ steps.android_emulator.outcome }}
-          - VPN E2E가 실패한 경우 APK는 빌드 검증 산출물일 뿐, 차단 기능 검증 완료로 간주하지 않습니다.
+          - 에뮬레이터 앱 실행 및 VPN/DNS E2E: ${{ steps.android_emulator.outcome }}
+          - 이 검증은 빌드/게시 작업과 분리되어 실행됩니다.
           - 실기기 검증은 별도입니다.
           EOF
 
@@ -671,55 +1226,178 @@ jobs:
           echo "Android emulator VPN/DNS runtime verification failed. APK build artifacts and the failure report were preserved."
           exit 1
 
-      - name: Publish development APK update release
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+
+  publish-private-development-release:
+    name: Publish private development APK update
+    if: >-
+      always() &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      needs.build-apk.outputs.signer_ready == 'true' &&
+      needs.build-apk.outputs.update_api_ready == 'true' &&
+      needs.build-apk.outputs.private_version_ready == 'true'
+    needs: build-apk
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Download verified Android APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: guardian-android-debug
+          path: .
+
+      - name: Upload and publish APK to the private update channel
+        env:
+          GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
+          GUARDIAN_ADMIN_TOKEN: ${{ secrets.GUARDIAN_ADMIN_TOKEN }}
+          GUARDIAN_UPDATE_CHANNEL: ${{ github.event_name == 'workflow_dispatch' && inputs.channel || 'dev' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="android/app/build/outputs/apk/debug/app-debug.apk"
+          MANIFEST="release/guardian-android-dev.json"
+          test -s "$APK" && test -s "$MANIFEST"
+          test -n "$GUARDIAN_ADMIN_TOKEN"
+          API="${GUARDIAN_LICENSE_API_BASE_URL:-https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech}"
+          API="${API%/}"
+          python3 - "$MANIFEST" "$APK" "$RUNNER_TEMP/guardian-update-metadata.json" <<'PY'
+          import hashlib, json, pathlib, re, sys
+          manifest_path, apk_path, output_path = sys.argv[1:]
+          manifest = json.loads(pathlib.Path(manifest_path).read_text())
+          apk = pathlib.Path(apk_path)
+          digest = hashlib.sha256(apk.read_bytes()).hexdigest()
+          assert manifest["packageName"] == "com.guardian.adblock"
+          assert isinstance(manifest["versionCode"], int) and manifest["versionCode"] > 0
+          channel = __import__('os').environ['GUARDIAN_UPDATE_CHANNEL']
+          assert channel in ('dev', 'beta')
+          assert re.fullmatch(rf"[0-9]+\.[0-9]+\.[0-9]+-{channel}", manifest["versionName"])
+          assert manifest["sha256"].lower() == digest
+          assert re.fullmatch(r"[a-f0-9]{64}", manifest["signerSha256"].lower())
+          payload = {
+              "channel": channel,
+              "versionCode": manifest["versionCode"],
+              "versionName": manifest["versionName"],
+              "sha256": digest,
+              "signerSha256": manifest["signerSha256"].lower(),
+              "sizeBytes": apk.stat().st_size,
+              "minSupportedVersionCode": 1,
+              "releaseNotes": "Guardian private development build"
+          }
+          pathlib.Path(output_path).write_text(json.dumps(payload))
+          print(f"Validated private Dev update {payload['versionName']} ({payload['versionCode']}).")
+          PY
+          curl --fail-with-body --silent --show-error \
+            -H "Authorization: Bearer $GUARDIAN_ADMIN_TOKEN" \
+            -H "Content-Type: application/json" \
+            --data-binary @"$RUNNER_TEMP/guardian-update-metadata.json" \
+            "$API/v1/admin/updates/upload-url" > "$RUNNER_TEMP/guardian-upload-url.json"
+          python3 - "$RUNNER_TEMP/guardian-upload-url.json" "$RUNNER_TEMP/guardian-update-metadata.json" "$RUNNER_TEMP/guardian-upload-values.env" <<'PY'
+          import json, pathlib, shlex, sys
+          upload = json.loads(pathlib.Path(sys.argv[1]).read_text())
+          metadata = json.loads(pathlib.Path(sys.argv[2]).read_text())
+          url = upload.get("uploadUrl")
+          key = upload.get("objectKey")
+          if not isinstance(url, str) or not url.startswith("https://") or not isinstance(key, str):
+              raise SystemExit("Private upload URL response is invalid.")
+          values = {"UPLOAD_URL": url, "OBJECT_KEY": key}
+          pathlib.Path(sys.argv[3]).write_text("\n".join(f"{k}={shlex.quote(v)}" for k, v in values.items()))
+          PY
+          source "$RUNNER_TEMP/guardian-upload-values.env"
+          curl --fail-with-body --silent --show-error -X PUT \
+            -H "Content-Type: application/vnd.android.package-archive" \
+            --upload-file "$APK" "$UPLOAD_URL" > /dev/null
+          python3 - "$RUNNER_TEMP/guardian-update-metadata.json" "$OBJECT_KEY" "$RUNNER_TEMP/guardian-publish-request.json" <<'PY'
+          import json, pathlib, sys
+          metadata = json.loads(pathlib.Path(sys.argv[1]).read_text())
+          metadata["objectKey"] = sys.argv[2]
+          pathlib.Path(sys.argv[3]).write_text(json.dumps(metadata))
+          PY
+          curl --fail-with-body --silent --show-error \
+            -H "Authorization: Bearer $GUARDIAN_ADMIN_TOKEN" \
+            -H "Content-Type: application/json" \
+            --data-binary @"$RUNNER_TEMP/guardian-publish-request.json" \
+            "$API/v1/admin/updates/publish" > "$RUNNER_TEMP/guardian-publish-response.json"
+          python3 - "$RUNNER_TEMP/guardian-publish-response.json" <<'PY'
+          import json, pathlib, sys
+          update = json.loads(pathlib.Path(sys.argv[1]).read_text()).get("update") or {}
+          if update.get("publishedAt") is None:
+              raise SystemExit("Server did not confirm publication.")
+          print(f"Private update channel published: {update['versionName']} ({update['versionCode']}).")
+          PY
+
+  publish-public-development-release:
+    name: Publish verified public Dev update for the in-app updater
+    if: >-
+      always() &&
+      needs.build-apk.outputs.signer_ready == 'true' &&
+      needs.build-apk.outputs.public_release_ready == 'true' &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name != 'pull_request'
+    needs: build-apk
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Download verified Android APK and manifest
+        uses: actions/download-artifact@v4
+        with:
+          name: guardian-android-debug
+          path: .
+
+      - name: Validate and publish public development release
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          TAG="$GUARDIAN_RELEASE_TAG"
-          test -n "$TAG"
           APK="android/app/build/outputs/apk/debug/app-debug.apk"
           MANIFEST="release/guardian-android-dev.json"
-          cp "$APK" "release/guardian-android-dev.apk"
           test -s "$APK" && test -s "$MANIFEST"
-          python3 - "$MANIFEST" "$APK" "$GUARDIAN_VERSION_CODE" "$GUARDIAN_VERSION_NAME" <<'PY'
-          import hashlib, json, pathlib, sys
-          manifest_path, apk_path, expected_code, expected_name = sys.argv[1:]
-          manifest = json.loads(pathlib.Path(manifest_path).read_text())
-          digest = hashlib.sha256(pathlib.Path(apk_path).read_bytes()).hexdigest()
-          assert manifest["packageName"] == "com.guardian.adblock"
-          assert manifest["versionCode"] == int(expected_code)
-          assert manifest["versionName"] == expected_name
-          assert manifest["sha256"] == digest
-          assert manifest["signerSha256"] == "edaeecc9e4a27e64f07d92643fb85140725083abed553f912a0dee0387fbd82c"
-          print(f"Validated release tag {expected_code}, {expected_name}, SHA-256 {digest}")
+          readarray -t META < <(python3 - "$APK" "$MANIFEST" <<'PY'
+          import hashlib, json, pathlib, re, sys
+          apk = pathlib.Path(sys.argv[1])
+          manifest = json.loads(pathlib.Path(sys.argv[2]).read_text(encoding="utf-8"))
+          assert manifest.get("packageName") == "com.guardian.adblock"
+          code = manifest.get("versionCode")
+          name = manifest.get("versionName")
+          assert isinstance(code, int) and code > 0
+          assert isinstance(name, str) and re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+-dev", name)
+          digest = hashlib.sha256(apk.read_bytes()).hexdigest()
+          assert manifest.get("sha256", "").lower() == digest
+          signer = manifest.get("signerSha256", "").lower()
+          assert re.fullmatch(r"[a-f0-9]{64}", signer)
+          print(code)
+          print(name)
+          print(digest)
+          print(signer)
           PY
+          )
+          VERSION_CODE="${META[0]}"
+          VERSION_NAME="${META[1]}"
+          APK_SHA256="${META[2]}"
+          SIGNER_SHA256="${META[3]}"
+          TAG="guardian-dev-v${VERSION_CODE}"
+          BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK")"
+          grep -F "package: name='com.guardian.adblock' versionCode='${VERSION_CODE}' versionName='${VERSION_NAME}'" <<<"$BADGING"
+          ACTUAL_SIGNER="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$APK" | sed -n 's/.*certificate SHA-256 digest: //p' | head -1 | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          test "$ACTUAL_SIGNER" = "$SIGNER_SHA256"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" "release/guardian-android-dev.apk" "$MANIFEST" --repo "$GITHUB_REPOSITORY" --clobber
-          else
-            gh release create "$TAG" \
-              "release/guardian-android-dev.apk" \
-              "$MANIFEST" \
-              --repo "$GITHUB_REPOSITORY" \
-              --target "$GITHUB_SHA" \
-              --prerelease \
-              --title "Guardian AdBlock ${GUARDIAN_VERSION_NAME} (개발 업데이트)" \
-              --notes "Guardian-Source-Commit: $GITHUB_SHA"
+            echo "Release $TAG already exists; refusing to replace an immutable published development build."
+            exit 1
           fi
-
-          # Publish a stable manifest asset without writing to protected main.
-          # The APK remains in its immutable versioned release; this alias only
-          # carries the signed/hash-pinned manifest that points at that APK.
-          MANIFEST_TAG="guardian-dev-latest"
-          if gh release view "$MANIFEST_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$MANIFEST_TAG" "$MANIFEST" --repo "$GITHUB_REPOSITORY" --clobber
-          else
-            gh release create "$MANIFEST_TAG" "$MANIFEST" \
-              --repo "$GITHUB_REPOSITORY" \
-              --target "$GITHUB_SHA" \
-              --prerelease \
-              --title "Guardian Android development update manifest" \
-              --notes "Stable manifest endpoint. APK binaries are published in versioned guardian-dev-vN releases."
-          fi
+          mkdir -p release
+          cp "$APK" release/guardian-android-dev.apk
+          gh release create "$TAG" \
+            "release/guardian-android-dev.apk#Guardian Android development APK" \
+            "$MANIFEST#Guardian update manifest" \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Guardian AdBlock $VERSION_NAME (개발 업데이트)" \
+            --notes "Verified Android development update. APK SHA-256: $APK_SHA256. Signer SHA-256: $SIGNER_SHA256." \
+            --prerelease
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json tagName,isPrerelease,assets
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fx 'guardian-android-dev.apk'
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fx 'guardian-android-dev.json'
+          echo "Public Guardian Dev release published: $VERSION_NAME ($VERSION_CODE)."

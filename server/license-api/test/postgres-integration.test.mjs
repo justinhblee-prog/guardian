@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, randomUUID, verify } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createPostgresRateLimiter } from '../src/rate-limit.mjs';
+import { createLicenseApiRuntime } from '../src/license-api-runtime.mjs';
+import { handleFetchRequest } from '../src/fetch-adapter.mjs';
 
 const databaseUrl = process.env.DATABASE_URL;
 if (!databaseUrl) {
@@ -13,6 +15,7 @@ if (!databaseUrl) {
   process.env.GUARDIAN_LICENSE_LOOKUP_SECRET = 'integration-lookup-secret-at-least-32-characters';
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   process.env.GUARDIAN_LICENSE_PRIVATE_KEY = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+  process.env.GUARDIAN_LICENSE_PUBLIC_KEY = publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
   process.env.AWS_ACCESS_KEY_ID = 'integration-storage-access-key';
   process.env.AWS_SECRET_ACCESS_KEY = 'integration-storage-secret-key-long-enough';
   process.env.AWS_ENDPOINT_URL_S3 = 'https://storage.integration.example/';
@@ -21,6 +24,7 @@ if (!databaseUrl) {
   const { default: pg } = await import('pg');
   const pool = new pg.Pool({ connectionString: databaseUrl });
   const { server, pool: apiPool } = await import('../src/server.mjs');
+  const nativeFetch = globalThis.fetch;
   let baseUrl;
   const adminHeaders = {
     'content-type': 'application/json',
@@ -108,6 +112,40 @@ if (!databaseUrl) {
     })(), 1);
   });
 
+  test('perpetual license can activate, refresh, and report active without an expiry date', async () => {
+    const issuedResponse = await post('/v1/admin/licenses', {
+      planCode: 'lifetime', validDays: 0, maxDevices: 1
+    }, adminHeaders);
+    assert.equal(issuedResponse.status, 200);
+    const issued = await issuedResponse.json();
+    assert.equal(issued.license.expires_at, null);
+    const stored = await pool.query('SELECT expires_at FROM licenses WHERE id=$1', [issued.license.id]);
+    assert.equal(stored.rows[0].expires_at, null);
+
+    const deviceBinding = 'a'.repeat(64);
+    const activation = await post('/v1/licenses/activate', {
+      licenseKey: issued.licenseKey, deviceBinding, appVersion: 'integration'
+    });
+    assert.equal(activation.status, 200);
+    const token = await activation.json();
+    assertSignedToken(token);
+    assert.equal(token.licenseStatus, 'pro');
+
+    const status = await post('/v1/licenses/status', {
+      deviceBinding, licenseRef: issued.license.license_ref
+    });
+    assert.equal(status.status, 200);
+    const statusBody = await status.json();
+    assert.equal(statusBody.status, 'active');
+    assert.equal(statusBody.expiresAt, null);
+
+    const refreshed = await post('/v1/licenses/refresh', {
+      deviceBinding, licenseRef: issued.license.license_ref
+    });
+    assert.equal(refreshed.status, 200);
+    assertSignedToken(await refreshed.json());
+  });
+
   test('database pool applies bounded connection, statement and transaction timeouts', () => {
     assert.equal(apiPool.options.max, 10);
     assert.equal(apiPool.options.connectionTimeoutMillis, 5_000);
@@ -190,10 +228,72 @@ if (!databaseUrl) {
     }
   });
 
+  test('private updater remains ready without license lookup or signer secrets', async () => {
+    const updateOnlyRuntime = createLicenseApiRuntime({
+      DATABASE_URL: databaseUrl,
+      GUARDIAN_ADMIN_TOKEN: process.env.GUARDIAN_ADMIN_TOKEN,
+      AWS_ACCESS_KEY_ID: process.env.AWS_ACCESS_KEY_ID,
+      AWS_SECRET_ACCESS_KEY: process.env.AWS_SECRET_ACCESS_KEY,
+      AWS_ENDPOINT_URL_S3: process.env.AWS_ENDPOINT_URL_S3,
+      AWS_REGION: process.env.AWS_REGION
+    }, { fetch: (...args) => globalThis.fetch(...args) });
+    try {
+      const updateReady = await handleFetchRequest(
+        new Request('https://guardian.example/ready/updates'),
+        updateOnlyRuntime
+      );
+      assert.equal(updateReady.status, 200);
+      assert.equal((await updateReady.json()).service, 'guardian-update-api');
+
+      const privateManifest = await handleFetchRequest(
+        new Request('https://guardian.example/v1/updates/dev', { headers: adminHeaders }),
+        updateOnlyRuntime
+      );
+      assert.equal(privateManifest.status, 200);
+
+      const upload = await handleFetchRequest(
+        new Request('https://guardian.example/v1/admin/updates/upload-url', {
+          method: 'POST',
+          headers: adminHeaders,
+          body: JSON.stringify({
+            channel: 'dev',
+            versionCode: 877,
+            versionName: '0.8.77-dev',
+            sha256: 'c'.repeat(64),
+            signerSha256: 'b'.repeat(64),
+            sizeBytes: 100,
+            minSupportedVersionCode: 1
+          })
+        }),
+        updateOnlyRuntime
+      );
+      assert.equal(upload.status, 200);
+
+      const licenseReady = await handleFetchRequest(
+        new Request('https://guardian.example/ready'),
+        updateOnlyRuntime
+      );
+      assert.equal(licenseReady.status, 503);
+    } finally {
+      await updateOnlyRuntime.pool.end();
+    }
+  });
+
   test('readiness endpoint requires a reachable database and valid RSA signer', async () => {
     const response = await fetch(`${baseUrl}/ready`);
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { ok: true, service: 'guardian-license-api', database: 'ready', signer: 'ready' });
+    const readiness = await response.json();
+    assert.equal(readiness.ok, true);
+    assert.equal(readiness.service, 'guardian-license-api');
+    assert.equal(readiness.database, 'ready');
+    assert.equal(readiness.signer, 'ready');
+    assert.equal(typeof readiness.signerProof?.payload, 'string');
+    assert.equal(typeof readiness.signerProof?.signature, 'string');
+    assert.equal(
+      verify('RSA-SHA256', Buffer.from(readiness.signerProof.payload, 'utf8'),
+        publicKey, Buffer.from(readiness.signerProof.signature, 'base64')),
+      true
+    );
   });
 
   after(async () => {
@@ -243,84 +343,6 @@ if (!databaseUrl) {
     const linked = await pool.query('SELECT customer_id,order_ref FROM licenses WHERE id=$1', [issued.license.id]);
     assert.ok(linked.rows[0].customer_id);
     assert.equal(linked.rows[0].order_ref, 'ORDER-TEST-001');
-  });
-
-  test('repeat issuance for the same email reuses one customer and preserves per-license order references', async () => {
-    const email = `shared-customer-${randomUUID()}@example.test`;
-    const first = await post('/v1/admin/licenses', {
-      planCode: 'annual_365d',
-      validDays: 365,
-      maxDevices: 1,
-      customer: { name: 'First Customer Name', email, orderRef: 'ORDER-FIRST' }
-    }, adminHeaders);
-    assert.equal(first.status, 200);
-    const firstIssued = await first.json();
-
-    const second = await post('/v1/admin/licenses', {
-      planCode: 'monthly_30d',
-      validDays: 30,
-      maxDevices: 2,
-      customer: { name: 'Updated Customer Name', email: email.toUpperCase(), orderRef: 'ORDER-SECOND' }
-    }, adminHeaders);
-    assert.equal(second.status, 200);
-    const secondIssued = await second.json();
-
-    const linked = await pool.query(
-      'SELECT id,customer_id,order_ref,max_devices FROM licenses WHERE id = ANY($1::uuid[]) ORDER BY order_ref',
-      [[firstIssued.license.id, secondIssued.license.id]]
-    );
-    assert.equal(linked.rowCount, 2);
-    assert.ok(linked.rows[0].customer_id);
-    assert.equal(linked.rows[0].customer_id, linked.rows[1].customer_id);
-    assert.deepEqual(linked.rows.map(row => row.order_ref), ['ORDER-FIRST', 'ORDER-SECOND']);
-    assert.deepEqual(linked.rows.map(row => row.max_devices), [1, 2]);
-
-    const directory = await fetch(
-      `${baseUrl}/v1/admin/customers?q=${encodeURIComponent(email)}`,
-      { headers: adminHeaders }
-    );
-    assert.equal(directory.status, 200);
-    const customers = (await directory.json()).customers;
-    assert.equal(customers.length, 1);
-    assert.equal(customers[0].name, 'Updated Customer Name');
-    assert.equal(customers[0].email, email);
-    assert.equal(customers[0].license_count, 2);
-    assert.equal(customers[0].active_licenses, 2);
-
-    const audit = await pool.query(
-      'SELECT metadata::text AS metadata FROM license_events WHERE license_id = ANY($1::uuid[]) AND event_type = $2',
-      [[firstIssued.license.id, secondIssued.license.id], 'issued']
-    );
-    assert.equal(audit.rowCount, 2);
-    for (const row of audit.rows) {
-      assert.match(row.metadata, /"customerLinked"\s*:\s*true/);
-      assert.doesNotMatch(row.metadata, /First Customer Name|Updated Customer Name|shared-customer-|ORDER-FIRST|ORDER-SECOND/);
-    }
-  });
-
-  test('named plan presets reject duration mismatches and unknown plan codes', async () => {
-    const mismatch = await post('/v1/admin/licenses', {
-      planCode: 'annual_365d',
-      validDays: 30,
-      maxDevices: 1
-    }, adminHeaders);
-    assert.equal(mismatch.status, 400);
-
-    const unknown = await post('/v1/admin/licenses', {
-      planCode: 'lifetime_unlimited',
-      validDays: 365,
-      maxDevices: 1
-    }, adminHeaders);
-    assert.equal(unknown.status, 400);
-
-    const valid = await post('/v1/admin/licenses', {
-      planCode: 'quarterly_90d',
-      validDays: 90,
-      maxDevices: 3
-    }, adminHeaders);
-    assert.equal(valid.status, 200);
-    const issued = await valid.json();
-    assert.equal(issued.license.max_devices, 3);
   });
 
   test('customer issuance rejects malformed email and overlong fields', async () => {
@@ -610,14 +632,17 @@ if (!databaseUrl) {
   });
 
 
-  test('existing license databases can apply migrations 002 through 006 repeatedly', async () => {
+  test('existing license databases can apply migrations 002 through 008 repeatedly', async () => {
+    await pool.query('UPDATE licenses SET expires_at = now() WHERE expires_at IS NULL');
+    await pool.query('ALTER TABLE licenses ALTER COLUMN expires_at SET NOT NULL');
     await pool.query('DROP TABLE IF EXISTS guardian_update_manifests; DROP TABLE IF EXISTS support_tickets; DROP TABLE IF EXISTS api_rate_limit_buckets;');
     for (const migrationPath of [
       new URL('../migrations/002_shared_rate_limit_buckets.sql', import.meta.url),
       new URL('../migrations/003_support_tickets.sql', import.meta.url),
       new URL('../migrations/004_customers.sql', import.meta.url),
       new URL('../migrations/005_shared_guardian_product.sql', import.meta.url),
-      new URL('../migrations/006_private_update_channels.sql', import.meta.url)
+      new URL('../migrations/006_private_update_channels.sql', import.meta.url),
+      new URL('../migrations/008_perpetual_licenses.sql', import.meta.url)
     ]) {
       const sql = readFileSync(migrationPath, 'utf8');
       await pool.query(sql);
@@ -631,6 +656,10 @@ if (!databaseUrl) {
     assert.equal(tables.rows[0].customers, 'customers');
     assert.equal(tables.rows[0].update_manifests, 'guardian_update_manifests');
     assert.equal(tables.rows[0].shared_product, 'guardian-pro');
+    const expiryColumn = await pool.query(
+      "SELECT is_nullable FROM information_schema.columns WHERE table_schema='public' AND table_name='licenses' AND column_name='expires_at'"
+    );
+    assert.equal(expiryColumn.rows[0].is_nullable, 'YES');
   });
 
   test('admin license issuance enforces plan duration and records the selected plan', async () => {

@@ -12,6 +12,10 @@ import android.graphics.BitmapFactory
 import android.util.Base64
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.drawable.shapes.PathShape
+import android.graphics.drawable.ShapeDrawable
+import android.graphics.drawable.LayerDrawable
+import android.graphics.Path
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.VpnService
@@ -152,10 +156,17 @@ class MainActivity : Activity() {
         }
         val restoreLicenseFocus = savedInstanceState?.getBoolean(STATE_FOCUS_LICENSE_ACTIVATION, false) == true
         showTab(restoredTab, focusLicenseActivation = restoreLicenseFocus)
-        if (restoredTab == "rules") {
-            retainedRuleDraft?.let { draft ->
-                blockRulesInput.setText(draft.blockRules)
-                allowRulesInput.setText(draft.allowRules)
+        if (restoredTab == "rules" || restoredTab == "settings") {
+            when {
+                savedInstanceState?.containsKey(STATE_RULE_BLOCK_DRAFT) == true &&
+                    savedInstanceState.containsKey(STATE_RULE_ALLOW_DRAFT) -> {
+                    blockRulesInput.setText(savedInstanceState.getString(STATE_RULE_BLOCK_DRAFT).orEmpty())
+                    allowRulesInput.setText(savedInstanceState.getString(STATE_RULE_ALLOW_DRAFT).orEmpty())
+                }
+                retainedRuleDraft != null -> {
+                    blockRulesInput.setText(retainedRuleDraft.blockRules)
+                    allowRulesInput.setText(retainedRuleDraft.allowRules)
+                }
             }
         }
         if (restoredScrollY > 0 && !restoreLicenseFocus) {
@@ -163,7 +174,12 @@ class MainActivity : Activity() {
                 scroll.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
                     override fun onGlobalLayout() {
                         scroll.viewTreeObserver.removeOnGlobalLayoutListener(this)
-                        if (restoredTab == "rules" && retainedRuleDraft != null) {
+                        val hasRestoredRuleDraft =
+                            (savedInstanceState?.containsKey(STATE_RULE_BLOCK_DRAFT) == true &&
+                                savedInstanceState.containsKey(STATE_RULE_ALLOW_DRAFT)) ||
+                                retainedRuleDraft != null
+                        if ((restoredTab == "rules" || restoredTab == "settings") && hasRestoredRuleDraft &&
+                            ::blockRulesInput.isInitialized) {
                             val editorBounds = android.graphics.Rect()
                             blockRulesInput.getDrawingRect(editorBounds)
                             scroll.offsetDescendantRectToMyCoords(blockRulesInput, editorBounds)
@@ -291,6 +307,10 @@ class MainActivity : Activity() {
         outState.putString(STATE_CURRENT_TAB, currentTab)
         outState.putBoolean(STATE_FOCUS_LICENSE_ACTIVATION, focusLicenseActivationOnBuild)
         outState.putBoolean(STATE_RULE_EDITOR_EXPANDED, ruleEditorExpandedOnBuild)
+        if (::blockRulesInput.isInitialized && ::allowRulesInput.isInitialized) {
+            outState.putString(STATE_RULE_BLOCK_DRAFT, blockRulesInput.text.toString())
+            outState.putString(STATE_RULE_ALLOW_DRAFT, allowRulesInput.text.toString())
+        }
         outState.putInt(STATE_SCROLL_Y, savedScrollY)
         super.onSaveInstanceState(outState)
     }
@@ -302,7 +322,8 @@ class MainActivity : Activity() {
     )
 
     override fun onRetainNonConfigurationInstance(): Any? {
-        if (currentTab != "rules" || !::blockRulesInput.isInitialized || !::allowRulesInput.isInitialized) return null
+        if (currentTab != "rules" && currentTab != "settings") return null
+        if (!::blockRulesInput.isInitialized || !::allowRulesInput.isInitialized) return null
         val draft = RuleEditorDraft(
             blockRulesInput.text.toString(),
             allowRulesInput.text.toString(),
@@ -319,17 +340,6 @@ class MainActivity : Activity() {
         "app-exclusions" -> "home"
         else -> null
     }
-
-    private fun settingsBackButton(target: String): View = Button(this).apply {
-        text = "←  뒤로"
-        isAllCaps = false
-        textSize = 13f
-        gravity = Gravity.CENTER_VERTICAL
-        setTextColor(accent)
-        background = shape(panel2, 10)
-        contentDescription = "이전 화면으로 돌아가기"
-        setOnClickListener { showTab(target) }
-    }.also { it.layoutParams = LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(12) } }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
@@ -428,6 +438,10 @@ class MainActivity : Activity() {
                 .putString(GuardianVpnService.KEY_STATUS, "업데이트 후 VPN 자동 복구 요청에 실패했습니다. 다시 시도합니다.")
                 .commit()
         }
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
     }
 
     override fun onStop() {
@@ -555,7 +569,10 @@ class MainActivity : Activity() {
             }
             insets
         }
-        val scroll = ScrollView(this).apply { isFillViewport = true }
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            contentDescription = "설정 세부 항목 스크롤 영역"
+        }
         contentScrollView = scroll
         val screenWidthDp = resources.configuration.screenWidthDp.coerceAtLeast(1)
         val horizontalPadding = dp(ResponsiveLayoutPolicy.horizontalPaddingDp(screenWidthDp))
@@ -564,9 +581,6 @@ class MainActivity : Activity() {
             setPadding(horizontalPadding, dp(20), horizontalPadding, dp(24))
         }
         body.addView(header())
-        settingsBackTarget(tab)?.let { target ->
-            body.addView(settingsBackButton(target))
-        }
         when (tab) {
             "home" -> buildHome(body)
             "protection" -> buildProtection(body)
@@ -589,11 +603,15 @@ class MainActivity : Activity() {
             ResponsiveLayoutPolicy.contentAreaWidthDp(screenWidthDp),
             resources.displayMetrics.density
         )
+        // Settings contains the full License/Premium workspace and can be much
+        // taller than the available viewport. Keep it inside the same accessible
+        // scroll container as every other destination instead of clipping the
+        // detail pane in a fixed-height FrameLayout.
         scroll.addView(
             body,
             FrameLayout.LayoutParams(
                 contentWidth,
-                if (tab == "settings") ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP or Gravity.CENTER_HORIZONTAL
             )
         )
@@ -872,12 +890,18 @@ class MainActivity : Activity() {
 
         val adCount = prefs.getLong(GuardianVpnService.KEY_DNS_AD_BLOCKED, 0L)
         val trackerCount = prefs.getLong(GuardianVpnService.KEY_DNS_TRACKER_BLOCKED, 0L)
-        val otherCount = prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_BLOCKED, 0L)
+        val analyticsCount = prefs.getLong(GuardianVpnService.KEY_DNS_ANALYTICS_BLOCKED, 0L)
+        val telemetryCount = prefs.getLong(GuardianVpnService.KEY_DNS_TELEMETRY_BLOCKED, 0L)
+        val fingerprintingCount = prefs.getLong(GuardianVpnService.KEY_DNS_FINGERPRINTING_BLOCKED, 0L)
+        val socialCount = prefs.getLong(GuardianVpnService.KEY_DNS_SOCIAL_BLOCKED, 0L)
         val chartCard = card(panel, 16).apply {
             setPadding(dp(15), dp(15), dp(15), dp(15))
             addView(text("차단 활동 그래프", 14f, white, true))
-            activityChart = ActivityStatsChart()
-            addView(activityChart, LinearLayout.LayoutParams(-1, dp(178)).apply { topMargin = dp(12) })
+            activityChart = ActivityStatsChart().apply {
+                contentDescription = "차단 활동 그래프: 광고 차단, 추적 차단, 분석 차단, 텔레메트리 차단, 핑거프린팅 차단, 소셜 차단"
+            }
+            addView(activityChart, LinearLayout.LayoutParams(-1, dp(276)).apply { topMargin = dp(12) })
+            activityChart?.update(adCount, trackerCount, analyticsCount, telemetryCount, fingerprintingCount, socialCount)
             val categories = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL }
             adBlockedValue = text(String.format(Locale.getDefault(), "%,d", adCount), 17f, Color.rgb(255, 166, 94), true)
             trackerBlockedValue = text(String.format(Locale.getDefault(), "%,d", trackerCount), 17f, Color.rgb(116, 167, 255), true)
@@ -888,7 +912,8 @@ class MainActivity : Activity() {
             addView(text("예상 절약 데이터", 11f, muted, false).withTop(14))
             savedDataValue = text(estimatedSavedDataLabel(prefs.getLong(GuardianVpnService.KEY_DNS_BLOCKED, 0L)), 18f, accent, true).withTop(4) as TextView
             addView(savedDataValue!!)
-            addView(text("광고/추적 구분은 도메인 이름 기반 추정 분류입니다. 절약 데이터는 차단 1건당 24KB를 가정한 추정치이며 실제 전송량 측정값이 아닙니다.", 10f, muted, false).withTop(8))
+            addView(text("광고·추적·분석·텔레메트리·핑거프린팅·소셜은 차단 도메인 이름을 바탕으로 한 추정 분류입니다. 실제 필터 차단 여부와 분류 결과는 별개이며, 분류되지 않은 차단 건은 세부 항목에 표시하지 않습니다.", 10f, muted, false).withTop(8))
+            addView(text("예상 절약 데이터는 차단 1건당 24KB를 가정한 추정치이며 실제 전송량 측정값이 아닙니다.", 10f, muted, false).withTop(5))
         }
         body.addView(chartCard.withTop(12))
         body.addView(Button(this).apply {
@@ -942,6 +967,10 @@ class MainActivity : Activity() {
                             .putLong(GuardianVpnService.KEY_DNS_AD_BLOCKED, 0L)
                             .putLong(GuardianVpnService.KEY_DNS_TRACKER_BLOCKED, 0L)
                             .putLong(GuardianVpnService.KEY_DNS_OTHER_BLOCKED, 0L)
+                            .putLong(GuardianVpnService.KEY_DNS_ANALYTICS_BLOCKED, 0L)
+                            .putLong(GuardianVpnService.KEY_DNS_TELEMETRY_BLOCKED, 0L)
+                            .putLong(GuardianVpnService.KEY_DNS_FINGERPRINTING_BLOCKED, 0L)
+                            .putLong(GuardianVpnService.KEY_DNS_SOCIAL_BLOCKED, 0L)
                             .putString(GuardianVpnService.KEY_DNS_RECENT, "")
                             .putString(GuardianVpnService.KEY_DNS_DIAGNOSTIC, "")
                             .apply()
@@ -1435,105 +1464,354 @@ class MainActivity : Activity() {
         } catch (_: Exception) { "확인 불가" }
         body.addView(infoRow("설치 버전", "Guardian AdBlock", versionName, accent).withTop(14))
 
-        val developmentBuild = BuildConfig.DEBUG
+        // CI validation APKs can be non-debuggable while still carrying a -dev version.
+        // Use the published version identity as well as DEBUG so the public Dev channel
+        // is not accidentally hidden from development builds installed by testers.
+        val developmentBuild = BuildConfig.DEBUG || versionName.endsWith("-dev", ignoreCase = true)
         val stableUpdaterEnabled = BuildConfig.GUARDIAN_STABLE_UPDATER_ENABLED
-        val feedback = text(
-            when {
-                developmentBuild -> "개발 버전 업데이트 확인 전"
-                stableUpdaterEnabled -> "정식 업데이트 확인 전"
-                else -> "이 배포 유형에서는 인앱 업데이트가 비활성화되어 있습니다."
-            },
-            12f, Color.WHITE, false
-        ).withTop(12) as TextView
+        val adminUnlocked = GuardianUpdateAdminCredential.load(this) != null
+        // The platform's default Spinner text can inherit a dark theme color
+        // on Guardian's dark settings surface. Render both selected and
+        // dropdown channel labels explicitly in high-contrast white.
+        fun channelAdapter(channels: List<String>) =
+            object : ArrayAdapter<String>(this@MainActivity, android.R.layout.simple_spinner_item, channels) {
+                init {
+                    setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+                }
+
+                override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
+                    (super.getView(position, convertView, parent) as TextView).apply {
+                        setTextColor(Color.WHITE)
+                        textSize = 14f
+                        // Reserve space for the explicit white dropdown chevron.
+                        setPadding(dp(14), 0, dp(40), 0)
+                    }
+
+                override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View =
+                    (super.getDropDownView(position, convertView, parent) as TextView).apply {
+                        setTextColor(Color.WHITE)
+                        textSize = 14f
+                        setPadding(dp(14), dp(10), dp(14), dp(10))
+                        setBackgroundColor(panel2)
+                    }
+            }
+        body.addView(text(
+            if (adminUnlocked) "안정 및 공개 개발 채널은 모든 사용자에게 제공됩니다. Beta와 비공개 Dev는 공통 관리자 토큰으로 인증한 이 기기에서만 표시됩니다."
+            else "안정 채널은 모든 사용자에게 제공됩니다. 개발 빌드에서는 공개 Dev도 사용할 수 있으며, 관리자 인증 후 Beta와 비공개 Dev가 추가됩니다.",
+            12f, accent, false
+        ).withTop(9))
+
+        val channelNames = mutableListOf("안정 (Stable)")
+        if (developmentBuild) channelNames += "개발 (공개 Dev)"
+        if (adminUnlocked) channelNames += listOf("베타 (Beta)", "개발 (비공개 Dev)")
+        val channelSpinner = Spinner(this).apply {
+            adapter = channelAdapter(channelNames)
+            isEnabled = true
+            contentDescription = "Guardian 업데이트 채널 선택"
+            // Draw the dropdown chevron explicitly: tinting the platform Spinner
+            // background does not reliably recolor its native indicator across OEMs.
+            val arrowPath = Path().apply {
+                moveTo(0f, 0f)
+                lineTo(16f, 0f)
+                lineTo(8f, 8f)
+                close()
+            }
+            val whiteArrow = ShapeDrawable(PathShape(arrowPath, 16f, 8f)).apply {
+                paint.color = Color.WHITE
+                paint.style = Paint.Style.FILL
+            }
+            background = LayerDrawable(arrayOf(shape(panel2, 12), whiteArrow)).apply {
+                setLayerGravity(1, Gravity.END or Gravity.CENTER_VERTICAL)
+                setLayerSize(1, dp(16), dp(8))
+                setLayerInsetEnd(1, dp(14))
+            }
+        }
+        body.addView(text("업데이트 채널", 13f, white, true).withTop(14))
+        body.addView(channelSpinner, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(5) })
+        channelSpinner.setSelection(
+            GuardianUpdateChannelPolicy.defaultIndex(channelNames, developmentBuild)
+        )
+
+        // Keep the status line below the channel selector readable on the dark settings surface.
+        val feedback = text("업데이트 확인 전", 12f, Color.WHITE, false).withTop(12) as TextView
         body.addView(feedback)
         var downloaded: File? = null
-        fun setUpdateActionState(button: Button, enabled: Boolean) {
-            button.isEnabled = enabled
-            button.alpha = if (enabled) 1f else 0.48f
-            button.setTextColor(if (enabled) bg else muted)
-            button.background = shape(if (enabled) accent else panel2, 12)
-        }
         val installButton = Button(this).apply {
             text = "업데이트 설치"
             isAllCaps = false
             isEnabled = false
             setTextColor(muted)
             background = shape(panel2, 12)
-            alpha = 0.48f
+            alpha = 0.78f
+            contentDescription = "검증된 업데이트 파일이 준비되면 활성화되는 업데이트 설치"
         }
+        setUpdateInstallButtonReady(installButton, false)
+
         val checkButton = Button(this).apply {
-            text = if (developmentBuild) "개발 업데이트 확인" else "정식 업데이트 확인"
+            text = "업데이트 확인"
             isAllCaps = false
-            val actionButton = this
+            isEnabled = developmentBuild || stableUpdaterEnabled || adminUnlocked
             setTextColor(bg)
             background = shape(accent, 12)
-            setUpdateActionState(actionButton, developmentBuild || stableUpdaterEnabled)
+        }
+        val adminButton = Button(this).apply {
+            text = if (adminUnlocked) "공통 관리자 인증 해제" else "공통 관리자 인증"
+            isAllCaps = false
+            setTextColor(white)
+            background = shape(panel2, 12)
             setOnClickListener {
-                setUpdateActionState(actionButton, false)
-                setUpdateActionState(installButton, false)
-                downloaded = null
-                feedback.text = if (developmentBuild) "공식 개발 릴리스 확인 중…" else "공식 정식 릴리스 확인 중…"
-                thread(name = "guardian-app-update-menu") {
-                    try {
-                        if (developmentBuild) {
-                            val update = DevUpdateManager.checkForUpdate()
-                            if (update == null) {
-                                runOnUiThread {
-                                    feedback.text = "현재 설치된 개발 버전이 최신입니다."
-                                    setUpdateActionState(actionButton, true)
-                                }
+                if (GuardianUpdateAdminCredential.load(this@MainActivity) != null) {
+                    GuardianUpdateAdminCredential.clear(this@MainActivity)
+                    channelSpinner.adapter = channelAdapter(
+                        listOf("안정 (Stable)") +
+                            (if (developmentBuild) listOf("개발 (공개 Dev)") else emptyList())
+                    )
+                    text = "공통 관리자 인증"
+                    checkButton.isEnabled = developmentBuild || stableUpdaterEnabled
+                    feedback.text = "공통 관리자 인증이 해제되었습니다. 라이선스 관리자와 Beta/Dev 업데이트 인증도 함께 해제되었습니다."
+                } else {
+                    val authForm = LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(20), dp(8), dp(20), dp(4))
+                    }
+                    val emailInput = EditText(this@MainActivity).apply {
+                        hint = "관리자 이메일"
+                        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+                        maxLines = 1
+                    }
+                    val otpInput = EditText(this@MainActivity).apply {
+                        hint = "이메일로 받은 로그인 코드 4~8자리"
+                        inputType = InputType.TYPE_CLASS_NUMBER
+                        maxLines = 1
+            }
+                    val sendOtpButton = Button(this@MainActivity).apply {
+                        text = "로그인 코드 이메일로 받기"
+                        isAllCaps = false
+                        setOnClickListener {
+                            val email = emailInput.text?.toString()?.trim().orEmpty()
+                            if (email.isBlank()) {
+                                feedback.text = "관리자 이메일을 먼저 입력하세요."
                             } else {
-                                runOnUiThread {
-                                    feedback.text = "새 개발 버전 ${update.versionName} 발견 · APK 다운로드 및 검증 중…"
+                                isEnabled = false
+                                feedback.text = "인증 코드 발송을 요청하고 있습니다."
+                                thread(name = "guardian-update-admin-magic-link") {
+                                    try {
+                                        AdminChannelAuthClient.sendAdminSignInOtp(this@MainActivity, email)
+                                        runOnUiThread {
+                                            feedback.text = "등록된 이메일로 인증 코드를 요청했습니다. 메일에서 받은 4~8자리 코드를 입력하세요."
+                                            isEnabled = true
+                                        }
+                                    } catch (error: Exception) {
+                                        runOnUiThread {
+                                            feedback.text = "인증 코드 발송 실패: " + SafeFailureSummary.describe(error)
+                                            isEnabled = true
+                                        }
+                                    }
                                 }
-                                val apk = DevUpdateManager.download(this@MainActivity, update)
-                                runOnUiThread {
-                                    downloaded = apk
-                                    feedback.text = "${update.versionName} 다운로드 완료 · SHA-256, 패키지 및 개발 서명 인증서 검증 통과."
-                                    setUpdateActionState(installButton, true)
-                                    setUpdateActionState(actionButton, true)
+                            }
+                        }
+                    }
+                    authForm.addView(emailInput)
+                    authForm.addView(sendOtpButton)
+                    authForm.addView(otpInput)
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("공통 관리자 계정 인증")
+                        .setMessage(
+                            "Neon Auth 로그인 OTP로 관리자 세션을 생성합니다. 미인증 계정은 로그인 OTP 성공 시 이메일도 확인되며, 서버가 관리자 권한을 검증한 뒤 라이선스 관리와 비공개 Beta/Dev 업데이트 권한을 연결합니다. 세션은 Android Keystore로 암호화해 저장합니다."
+                        )
+                        .setView(authForm)
+                        .setNegativeButton("취소", null)
+                        .setPositiveButton("로그인") { _, _ ->
+                            val email = emailInput.text?.toString()?.trim().orEmpty()
+                            val otp = otpInput.text?.toString()?.trim().orEmpty()
+                            if (email.isBlank() || otp.isBlank()) {
+                                feedback.text = "관리자 이메일과 인증 코드를 입력하세요."
+                            } else {
+                                isEnabled = false
+                                feedback.text = "Neon Auth 계정 및 관리자 권한 확인 중…"
+                                thread(name = "guardian-update-admin-auth") {
+                                    try {
+                                        AdminChannelAuthClient.verifyAdminSignInOtp(this@MainActivity, email, otp)
+                                        val token = GuardianAdminSessionStore.read(this@MainActivity)
+                                            ?: error("관리자 세션을 안전하게 저장하지 못했습니다.")
+                                        GuardianPrivateUpdateManager.authorize(this@MainActivity, token)
+                                        runOnUiThread {
+                                            channelSpinner.adapter = channelAdapter(
+                                                listOf("안정 (Stable)") +
+                                                    (if (developmentBuild) listOf("개발 (공개 Dev)") else emptyList()) +
+                                                    listOf("베타 (Beta)", "개발 (비공개 Dev)")
+                                            )
+                                            text = "관리자 채널 인증 해제"
+                                            checkButton.isEnabled = true
+                                            feedback.text = "공통 관리자 계정 인증 완료 · 라이선스 관리와 비공개 Beta/Dev 업데이트를 사용할 수 있습니다."
+                                            isEnabled = true
+                                        }
+                                    } catch (error: Exception) {
+                                        GuardianUpdateAdminCredential.clear(this@MainActivity)
+                                        runOnUiThread {
+                                            feedback.text = "관리자 인증 실패: " + SafeFailureSummary.describe(error)
+                                            isEnabled = true
+                                        }
+                                    }
                                 }
+                            }
+                        }
+                        .show()
+                }
+            }
+        }
+        body.addView(adminButton, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+
+        checkButton.setOnClickListener {
+            val selectedChannel = channelSpinner.selectedItem?.toString().orEmpty()
+            val channel = when (selectedChannel) {
+                "개발 (공개 Dev)" -> "public_dev"
+                "베타 (Beta)" -> "beta"
+                "개발 (비공개 Dev)" -> "private_dev"
+                else -> "stable"
+            }
+            val adminCredentialAvailable = GuardianUpdateAdminCredential.load(this@MainActivity) != null
+            if ((channel == "beta" || channel == "private_dev") && !adminCredentialAvailable) {
+                feedback.text = "Beta 및 비공개 Dev 채널은 관리자 인증이 필요합니다. 공개 Dev 채널은 인증 없이 사용할 수 있습니다."
+                return@setOnClickListener
+            }
+            val channelLabel = when (channel) {
+                "public_dev" -> "공개 Dev"
+                "private_dev" -> "비공개 Dev"
+                "beta" -> "Beta"
+                else -> "정식"
+            }
+            checkButton.isEnabled = false
+            setUpdateInstallButtonReady(installButton, false)
+            downloaded = null
+            feedback.text = "$channelLabel 업데이트 확인 중…"
+            thread(name = "guardian-app-update-menu") {
+                var updateStage = "업데이트 확인 준비"
+                try {
+                    if (channel == "stable") {
+                        updateStage = "정식 릴리스 확인"
+                        val update = GuardianStableUpdateManager.checkForUpdate()
+                        if (update == null) {
+                            runOnUiThread {
+                                feedback.text = "현재 설치된 정식 버전이 최신입니다."
+                                checkButton.isEnabled = true
                             }
                         } else {
-                            val update = GuardianStableUpdateManager.checkForUpdate()
-                            if (update == null) {
-                                runOnUiThread {
-                                    feedback.text = "현재 설치된 정식 버전이 최신입니다."
-                                    setUpdateActionState(actionButton, true)
-                                }
-                            } else {
-                                runOnUiThread {
-                                    feedback.text = "새 정식 버전 ${update.versionName} 발견 · APK 다운로드 및 검증 중…"
-                                }
-                                val apk = GuardianStableUpdateManager.download(this@MainActivity, update)
-                                runOnUiThread {
-                                    downloaded = apk
-                                    feedback.text = "${update.versionName} 다운로드 완료 · SHA-256, 패키지 및 운영 서명 인증서 검증 통과."
-                                    setUpdateActionState(installButton, true)
-                                    setUpdateActionState(actionButton, true)
-                                }
+                            runOnUiThread {
+                                feedback.text = "새 정식 버전 ${update.versionName} 발견 · APK 다운로드 및 검증 중…"
+                            }
+                            val apk = GuardianStableUpdateManager.download(this@MainActivity, update)
+                            runOnUiThread {
+                                downloaded = apk
+                                feedback.text = "${update.versionName} 다운로드 완료 · SHA-256, 패키지 및 운영 서명 인증서 검증 통과."
+                                setUpdateInstallButtonReady(installButton, true)
+                                checkButton.isEnabled = false
                             }
                         }
-                    } catch (error: Exception) {
-                        runOnUiThread {
-                            downloaded = null
-                            setUpdateActionState(installButton, false)
-                            feedback.text = "업데이트 확인 또는 다운로드 실패: " + SafeFailureSummary.describe(error)
-                            setUpdateActionState(actionButton, true)
+                    } else if (channel == "public_dev") {
+                        updateStage = "공개 Dev 릴리스 확인"
+                        val update = DevUpdateManager.checkForUpdate { stage ->
+                            updateStage = stage
+                            runOnUiThread { feedback.text = stage }
                         }
+                        if (update == null) {
+                            runOnUiThread {
+                                feedback.text = "공개 Dev 채널에 현재 설치 버전보다 새로운 업데이트가 없습니다."
+                                checkButton.isEnabled = true
+                            }
+                        } else {
+                            updateStage = "공개 Dev APK 다운로드 및 검증"
+                            runOnUiThread {
+                                feedback.text = "새 공개 Dev 버전 ${update.versionName} 발견 · APK 다운로드 및 검증 중…"
+                            }
+                            val apk = DevUpdateManager.download(this@MainActivity, update)
+                            runOnUiThread {
+                                downloaded = apk
+                                feedback.text = "${update.versionName} 다운로드 완료 · SHA-256, 패키지 및 운영 서명 인증서 검증 통과."
+                                setUpdateInstallButtonReady(installButton, true)
+                                checkButton.isEnabled = false
+                            }
+                        }
+                    } else {
+                        val privateChannel = if (channel == "private_dev") "dev" else channel
+                        val update = GuardianPrivateUpdateManager.checkForUpdate(this@MainActivity, privateChannel) { stage ->
+                            updateStage = stage
+                            runOnUiThread { feedback.text = stage }
+                        }
+                        if (update == null) {
+                            runOnUiThread {
+                                feedback.text = "${privateChannel.uppercase()} 채널에 현재 설치 버전보다 새로운 업데이트가 없습니다."
+                                checkButton.isEnabled = true
+                            }
+                        } else {
+                            updateStage = "비공개 APK 다운로드 및 검증"
+                            runOnUiThread {
+                                feedback.text = "새 ${privateChannel.uppercase()} 버전 ${update.versionName} 발견 · 비공개 APK 검증 중…"
+                            }
+                            val apk = GuardianPrivateUpdateManager.download(this@MainActivity, update) { stage ->
+                                runOnUiThread { feedback.text = stage }
+                            }
+                            runOnUiThread {
+                                downloaded = apk
+                                feedback.text = "${update.versionName} 다운로드 완료 · SHA-256, 패키지, 버전 및 서명 인증서 검증 통과."
+                                setUpdateInstallButtonReady(installButton, true)
+                                checkButton.isEnabled = false
+                            }
+                        }
+                    }
+                } catch (error: GuardianNoStableReleaseAvailableException) {
+                    runOnUiThread {
+                        downloaded = null
+                        setUpdateInstallButtonReady(installButton, false)
+                        feedback.text = error.message ?: "정식 업데이트가 아직 게시되지 않았습니다."
+                        checkButton.isEnabled = true
+                    }
+                } catch (error: GuardianStableUpdateHttpException) {
+                    android.util.Log.w(
+                        "GuardianUpdater",
+                        "Stable update endpoint returned HTTP ${error.statusCode}."
+                    )
+                    runOnUiThread {
+                        downloaded = null
+                        setUpdateInstallButtonReady(installButton, false)
+                        feedback.text = "정식 업데이트 서버 응답 오류 (HTTP ${error.statusCode}). 잠시 후 다시 시도하세요."
+                        checkButton.isEnabled = true
+                    }
+                } catch (error: Exception) {
+                    val stableFailureDetail = if (channel == "stable" && error is IllegalStateException) {
+                        error.message?.take(160) ?: "no-message"
+                    } else {
+                        "redacted"
+                    }
+                    android.util.Log.e(
+                        "GuardianUpdater",
+                        "Update flow failed at stage='$updateStage'; code=${SafeFailureSummary.codeFor(error)}; causes=${SafeFailureSummary.diagnosticTypeChain(error)}; stableDetail=$stableFailureDetail"
+                    )
+                    runOnUiThread {
+                        downloaded = null
+                        setUpdateInstallButtonReady(installButton, false)
+                        feedback.text = if (channel == "stable") {
+                            "정식 업데이트 확인에 실패했습니다. 네트워크 연결을 확인하고 다시 시도하세요."
+                        } else {
+                            "업데이트 실패 [$updateStage]: " + SafeFailureSummary.describe(error)
+                        }
+                        checkButton.isEnabled = true
                     }
                 }
             }
         }
         body.addView(checkButton, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(14) })
+        // Opening the in-app updater checks the appropriate channel immediately.
+        // Development builds prefer the public Dev feed; production builds prefer Stable.
+        if (checkButton.isEnabled) {
+            checkButton.post {
+                if (checkButton.isEnabled) checkButton.performClick()
+            }
+        }
         installButton.setOnClickListener {
             val apk = downloaded ?: return@setOnClickListener
             try {
-                val launched = if (developmentBuild) {
-                    DevUpdateManager.install(this@MainActivity, apk)
-                } else {
-                    GuardianStableUpdateManager.install(this@MainActivity, apk)
-                }
+                val launched = GuardianStableUpdateManager.install(this@MainActivity, apk)
                 feedback.text = if (launched) {
                     "Android 시스템 설치 확인 화면을 열었습니다."
                 } else {
@@ -1544,75 +1822,8 @@ class MainActivity : Activity() {
             }
         }
         body.addView(installButton, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
-
-        body.addView(text("비공개 업데이트 채널 인증", 16f, white, true).withTop(24))
         body.addView(text(
-            "이 기능은 비공개 관리자 업데이트 채널 전용입니다. 라이선스 관리자 화면의 인증번호/PIN 및 Pro 라이선스 활성화와는 별개이며, 서버에서 발급한 32~512자 관리자 토큰이 필요합니다. 인증 정보는 이 기기의 Android Keystore로 암호화해 보관합니다.",
-            12f, Color.WHITE, false
-        ).withTop(5))
-        val adminTokenInput = EditText(this).apply {
-            hint = "관리자 인증 토큰"
-            setHintTextColor(Color.LTGRAY)
-            setTextColor(Color.WHITE)
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
-            isSingleLine = true
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = shape(panel, 10)
-        }
-        body.addView(adminTokenInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
-        val adminAuthStatus = text(
-            if (AdminChannelAuthClient.hasStoredToken(this)) "저장된 관리자 인증 정보가 있습니다." else "관리자 인증 전 · 일반 업데이트만 사용 가능",
-            12f, Color.WHITE, false
-        ).withTop(8) as TextView
-        body.addView(adminAuthStatus)
-        val adminAuthButton = Button(this).apply {
-            text = "관리자 채널 인증"
-            isAllCaps = false
-            setTextColor(bg)
-            background = shape(accent, 12)
-            setOnClickListener {
-                val token = adminTokenInput.text?.toString()?.trim().orEmpty()
-                if (!AdminChannelAuthClient.isValidTokenFormat(token)) {
-                    adminAuthStatus.text = "관리자 토큰 형식을 확인하세요. (32~512자, 공백 없음)"
-                    return@setOnClickListener
-                }
-                isEnabled = false
-                adminAuthStatus.text = "관리자 인증 서버에 확인 중…"
-                thread(name = "guardian-admin-channel-auth") {
-                    try {
-                        AdminChannelAuthClient.verifyAndStore(this@MainActivity, token)
-                        runOnUiThread {
-                            adminTokenInput.text?.clear()
-                            adminAuthStatus.text = "관리자 인증 성공 · 이 기기에 암호화해 저장했습니다."
-                            isEnabled = true
-                        }
-                    } catch (error: Exception) {
-                        runOnUiThread {
-                            adminAuthStatus.text = "관리자 인증 실패: " + SafeFailureSummary.describe(error)
-                            isEnabled = true
-                        }
-                    }
-                }
-            }
-        }
-        body.addView(adminAuthButton, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
-        body.addView(Button(this).apply {
-            text = "관리자 인증 해제"
-            isAllCaps = false
-            setTextColor(Color.WHITE)
-            background = shape(panel, 12)
-            setOnClickListener {
-                AdminChannelAuthClient.clear(this@MainActivity)
-                adminAuthStatus.text = "관리자 인증이 해제되었습니다."
-            }
-        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(6) })
-
-        body.addView(text(
-            if (developmentBuild) {
-                "개발판은 공식 개발 릴리스의 APK SHA-256, 패키지 ID, 버전 및 개발 서명 인증서를 검증합니다. 업데이트는 사용자가 직접 확인하고 설치합니다."
-            } else {
-                "정식판은 공식 HTTPS Release manifest, APK SHA-256, 패키지 ID, 버전 및 운영 서명 인증서를 검증한 뒤 Android 설치 화면을 엽니다."
-            },
+            "Stable은 공식 정식 Release, Beta는 관리자 인증 기반 비공개 채널을 확인합니다. Dev는 관리자 인증이 있으면 비공개 채널을, 없으면 공개 개발 Release를 확인합니다. 모든 APK는 SHA-256·패키지 ID·버전·설치 서명 인증서를 검증한 뒤 설치 화면을 엽니다.",
             11f, muted, false
         ).withTop(14))
     }
@@ -1665,7 +1876,7 @@ class MainActivity : Activity() {
             if (proActive && entitlement != null) {
                 val expiry = SimpleDateFormat("yyyy.MM.dd HH:mm", Locale.getDefault())
                     .format(Date(entitlement.expiresAt * 1000L))
-                addView(text("라이선스 유효 기간 · $expiry 까지", 11f, white, false).withTop(6))
+                addView(text("기기 서명 토큰 만료 · $expiry (서버에서 자동 갱신)", 11f, white, false).withTop(6))
             }
             addView(Button(this@MainActivity).apply {
                 text = if (proActive || retainedLicense != null) "PRO 라이선스 관리" else "PRO 라이선스 활성화"
@@ -1699,21 +1910,13 @@ class MainActivity : Activity() {
             if (proActive) accent else muted
         ))
 
+        body.addView(text("기기 서명 토큰은 24시간 유효하며 앱이 네트워크 연결 시 12시간 주기로 갱신을 시도합니다. 실제 라이선스 만료·영구 여부는 서버에서 관리됩니다.", 11f, muted, false).withTop(8))
         body.addView(text("PRO 기능 미리보기", 18f, white, true).withTop(24))
         body.addView(text(
             if (developmentPreview) "개발 미리보기 모드 · 라이선스 권한을 부여하지 않으며, 실제 엔진 연결 상태를 각 항목에 표시합니다."
             else "라이선스 활성화 후 이용할 수 있는 프리미엄 기능입니다.",
             11f, muted, false
         ).withTop(5))
-        body.addView(card(panel, 16).apply {
-            setPadding(dp(15), dp(15), dp(15), dp(15))
-            addView(text("앱 코드 피싱 보호", 15f, white, true))
-            addView(text(
-                "PRO 전용 기능으로 분류할 수 있도록 메뉴를 마련했습니다. 다만 현재 앱에는 앱 코드·링크를 판별하는 검사 엔진이 연결되어 있지 않아 아직 실제 탐지나 차단은 수행하지 않습니다.",
-                11f, muted, false
-            ).withTop(6))
-            addView(text("검사 엔진 연동 필요", 10f, Color.rgb(238, 176, 82), true).withTop(9))
-        }.withTop(10))
         body.addView(card(panel, 16).apply {
             setPadding(dp(15), dp(15), dp(15), dp(15))
             addView(text("서명 기반 PRO 라이선스", 15f, white, true))
@@ -1728,12 +1931,12 @@ class MainActivity : Activity() {
         }.withTop(8))
 
         val previewFeatures = listOf(
-            Triple("고급 광고·추적 차단", "필터 엔진 기반 차단 정책과 사용자 규칙을 확장하는 기능", "필터 엔진 기반 · 적용 범위 검증 필요"),
-            Triple("앱별 세밀한 보호 제어", "앱 단위 보호 제외와 예외 정책을 관리하는 기능", "현재 개발 중 · 기기별 VPN 검증 필요"),
-            Triple("DNS 활동 요약·분석", "차단 이벤트 요약, 누적·일별 통계 및 최근 차단 도메인 확인", "로컬 분석 엔진 연결 완료 · 실기기 정확도 검증 필요"),
-            Triple("보안 프로필 및 자동화", "상황별 보호 정책과 자동 전환을 관리하는 기능", "화면 미리보기 · 자동화 엔진 미구현"),
-            Triple("피싱 링크·앱 코드 검사", "오프라인 URL 위험 신호 분석과 향후 앱 코드 검사 확장", "URL 휴리스틱 엔진 연결 완료 · 앱 코드 검사는 미구현"),
-            Triple("프리미엄 리포트 및 통계", "기기 누적 DNS 통계와 최근 7일 DNS 추이를 요약하는 기능", "누적 리포트 · 일별 통계 연결 완료")
+            Triple("고급 광고·추적 차단", "다중 DNS 필터 소스와 사용자 정의 규칙을 결합해 광고·추적 요청을 차단합니다.", "다중 필터 소스·사용자 규칙 연결 완료 · 서명 배포 검증 대기"),
+            Triple("앱별 세밀한 보호 제어", "앱별 VPN 제외와 호환성 문제 앱의 일시중지·자동 재연결을 관리합니다.", "앱 제외·자동 재연결 구현 · 실기기 VPN 검증 대기"),
+            Triple("실시간 위협·DNS 활동 분석", "DNS 요청을 기기 안에서 실시간 분석해 의심 도메인 신호를 기록하고 보호 활동을 요약합니다.", "DNS 휴리스틱 탐지·최근 50개 로컬 신호 기록 연결 완료 · 실기기 검증 대기"),
+            Triple("보안 프로필 및 자동화", "균형·강화·가벼운 보호 프로필을 선택하고 네트워크 상황에 따라 자동 전환합니다.", "수동 프로필 3종 · 선택형 네트워크 자동 전환 구현 · PRO 권한 필요"),
+            Triple("피싱 URL 위험 신호 검사", "URL 위험 신호와 설치 앱의 권한·서명·APK DEX 위험 API 참조를 기기 안에서 점검합니다.", "오프라인 URL 휴리스틱·설치 앱 DEX 정적 코드 분석 연결 완료 · 실기기 검증 대기"),
+            Triple("프리미엄 리포트 및 통계", "누적 차단량과 최근 7일 보호 상태를 개인정보 없이 요약·내보냅니다.", "익명 DNS 리포트·7일 통계 구현 · 실기기 데이터 검증 대기")
         )
         previewFeatures.forEach { (name, description, status) ->
             body.addView(card(panel, 14).apply {
@@ -1741,7 +1944,206 @@ class MainActivity : Activity() {
                 addView(text(name, 14f, white, true))
                 addView(text(description, 11f, muted, false).withTop(5))
                 addView(text(status, 10f, Color.rgb(238, 176, 82), true).withTop(8))
+                if (name == "피싱 URL 위험 신호 검사") {
+                    addView(Button(this@MainActivity).apply {
+                        text = "URL 위험 신호 검사"
+                        contentDescription = "URL 위험 신호 검사 열기"
+                        isAllCaps = false
+                        setTextColor(bg)
+                        background = shape(accent, 10)
+                        setOnClickListener { showPremiumUrlRiskScan() }
+                    }.withTop(10))
+                    addView(Button(this@MainActivity).apply {
+                        text = "설치 앱 권한·서명·코드 점검"
+                        contentDescription = "설치 앱 권한 서명 코드 점검 열기"
+                        isAllCaps = false
+                        setTextColor(bg)
+                        background = shape(accent, 10)
+                        setOnClickListener { showPremiumAppSecurityScan() }
+                    }.withTop(8))
+                }
             }.withTop(8))
+        }
+
+        if (proActive || developmentPreview) {
+            val threatEvents = PremiumDnsThreatEventStore.recent(this, 5)
+            body.addView(text("실시간 DNS 위협 신호", 18f, white, true).withTop(22))
+            body.addView(card(panel, 14).apply {
+                setPadding(dp(15), dp(14), dp(15), dp(14))
+                addView(text(
+                    "최근 로컬 기록 ${PremiumDnsThreatEventStore.total(this@MainActivity)}개 · 최대 50개 보관",
+                    10f, muted, false
+                ))
+                if (threatEvents.isEmpty()) {
+                    addView(text(
+                        "현재 저장된 의심 DNS 신호가 없습니다. 신호가 탐지되면 이 기기에만 기록됩니다.",
+                        11f, muted, false
+                    ).withTop(8))
+                } else {
+                    threatEvents.forEach { event ->
+                        val level = if (event.level == PremiumDnsThreatLevel.HIGH) "높은 주의" else "검토 필요"
+                        val outcome = if (event.blocked) "필터 차단" else "DNS 전달 후 신호 기록"
+                        val at = SimpleDateFormat("MM.dd HH:mm", Locale.getDefault())
+                            .format(Date(event.timestampMillis))
+                        addView(text(
+                            "$level · ${event.domain}",
+                            12f, if (event.level == PremiumDnsThreatLevel.HIGH) Color.rgb(238, 126, 105) else Color.rgb(238, 176, 82), true
+                        ).withTop(10))
+                        addView(text(
+                            "$outcome · ${at} · ${event.occurrences}회",
+                            10f, muted, false
+                        ).withTop(3))
+                        addView(text(event.indicators.joinToString(" · "), 10f, muted, false).withTop(3))
+                    }
+                }
+                addView(text(
+                    "기기 내부 DNS 질의의 도메인 형태와 차단 규칙을 분석하는 휴리스틱입니다. 자동 차단 결정을 변경하지 않으며, 악성 도메인 확정 판정이 아닙니다.",
+                    10f, muted, false
+                ).withTop(10))
+            }.withTop(8))
+        }
+
+        // Manual protection presets remain available in development preview and
+        // for active PRO entitlements. Every preset keeps the security and Android
+        // app-ad lists enabled while changing only the primary community list.
+        if (proActive || developmentPreview) {
+            val filterPrefs = getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE)
+            val activeProfile = PremiumSecurityProfile.fromFilterProfileKey(
+                filterPrefs.getString(FilterListManager.KEY_FILTER_PROFILE, "adguard")
+            )
+            body.addView(text("보안 프로필", 18f, white, true).withTop(22))
+            body.addView(text(
+                "균형·강화·가벼운 보호 중 하나를 직접 선택합니다. 악성코드·피싱 및 Android 앱 광고 SDK 보호는 계속 유지됩니다.",
+                11f, muted, false
+            ).withTop(5))
+            val profileRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.TOP
+                weightSum = PremiumSecurityProfile.entries.size.toFloat()
+                // Measure all three cards before exposing them so their action
+                // buttons never jump to different vertical positions.
+                visibility = View.INVISIBLE
+            }
+            val profileCards = mutableListOf<LinearLayout>()
+            PremiumSecurityProfile.entries.forEachIndexed { index, profile ->
+                val profileCard = card(panel, 13).apply {
+                    setPadding(dp(9), dp(12), dp(9), dp(11))
+                    addView(text(profile.title, 13f, white, true))
+                    addView(text(profile.description, 10f, muted, false).withTop(6))
+                    // Keep all three selection controls on the same bottom baseline.
+                    addView(View(this@MainActivity), LinearLayout.LayoutParams(1, 0, 1f))
+                    addView(text(
+                        if (activeProfile == profile) "적용 중" else "선택 가능",
+                        9f, if (activeProfile == profile) accent else muted, true
+                    ).withTop(8))
+                    addView(Button(this@MainActivity).apply {
+                        text = if (activeProfile == profile) "선택됨" else "선택"
+                        contentDescription = if (activeProfile == profile) {
+                            "현재 보안 프로필 ${profile.title}"
+                        } else {
+                            "보안 프로필 ${profile.title} 선택"
+                        }
+                        isAllCaps = false
+                        textSize = 11f
+                        isEnabled = activeProfile != profile
+                        setTextColor(if (isEnabled) bg else muted)
+                        background = shape(if (isEnabled) accent else panel2, 10)
+                        setOnClickListener {
+                            val saved = filterPrefs.edit()
+                                .putString(FilterListManager.KEY_FILTER_PROFILE, profile.filterProfileKey)
+                                .putBoolean(FilterListManager.KEY_SECURITY_ENABLED, true)
+                                .putBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, true)
+                                .commit()
+                            if (!saved) {
+                                Toast.makeText(this@MainActivity, "보안 프로필을 저장하지 못했습니다.", Toast.LENGTH_LONG).show()
+                                return@setOnClickListener
+                            }
+                            val cachesReady = FilterListManager.hasCachedList(this@MainActivity) &&
+                                FilterListManager.hasCachedSecurityList(this@MainActivity) &&
+                                FilterListManager.hasCachedAndroidAdsList(this@MainActivity)
+                            if (!cachesReady) {
+                                startFilterUpdate()
+                                Toast.makeText(this@MainActivity, "${profile.title}을 선택했습니다. 필요한 필터를 다운로드합니다.", Toast.LENGTH_LONG).show()
+                            } else {
+                                reloadProtectionRulesIfActive(filterPrefs)
+                                Toast.makeText(this@MainActivity, "${profile.title}을 적용했습니다.", Toast.LENGTH_SHORT).show()
+                            }
+                            val previousScrollY = contentScrollView?.scrollY ?: 0
+                            // Keep the user in the Premium workspace after selecting
+                            // a preset; rebuilding Settings here caused the profile
+                            // cards to jump away from their original scroll position.
+                            showTab("premium")
+                            contentScrollView?.post {
+                                contentScrollView?.scrollTo(0, previousScrollY)
+                            }
+                        }
+                    }, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(9) })
+                }
+                val params = LinearLayout.LayoutParams(0, -2, 1f).apply {
+                    if (index > 0) leftMargin = dp(6)
+                }
+                profileRow.addView(profileCard, params)
+                profileCards += profileCard
+            }
+            profileRow.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
+                override fun onLayoutChange(
+                    view: View,
+                    left: Int,
+                    top: Int,
+                    right: Int,
+                    bottom: Int,
+                    oldLeft: Int,
+                    oldTop: Int,
+                    oldRight: Int,
+                    oldBottom: Int
+                ) {
+                    val sharedHeight = profileCards.maxOfOrNull { it.measuredHeight } ?: 0
+                    if (sharedHeight <= 0) return
+                    profileRow.removeOnLayoutChangeListener(this)
+                    profileCards.forEach { profileCard ->
+                        val params = profileCard.layoutParams as LinearLayout.LayoutParams
+                        params.height = sharedHeight
+                        profileCard.layoutParams = params
+                    }
+                    profileRow.post { profileRow.visibility = View.VISIBLE }
+                }
+            })
+            body.addView(profileRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(9) })
+            body.addView(card(panel, 14).apply {
+                setPadding(dp(15), dp(14), dp(15), dp(14))
+                val automationSwitch = Switch(this@MainActivity).apply {
+                    text = "네트워크 상황별 자동 전환"
+                    contentDescription = "네트워크 상황별 자동 전환"
+                    textSize = 14f
+                    setTextColor(white)
+                    isChecked = filterPrefs.getBoolean(PremiumProfileAutomationManager.KEY_ENABLED, false)
+                    setOnCheckedChangeListener { _, enabled ->
+                        val saved = filterPrefs.edit()
+                            .putBoolean(PremiumProfileAutomationManager.KEY_ENABLED, enabled)
+                            .commit()
+                        if (!saved) {
+                            Toast.makeText(this@MainActivity, "자동 전환 설정을 저장하지 못했습니다.", Toast.LENGTH_LONG).show()
+                            return@setOnCheckedChangeListener
+                        }
+                        if (GuardianVpnService.isTunnelActive()) {
+                            startService(
+                                Intent(this@MainActivity, GuardianVpnService::class.java)
+                                    .setAction(GuardianVpnService.ACTION_RELOAD_RULES)
+                            )
+                        }
+                        Toast.makeText(
+                            this@MainActivity,
+                            if (enabled) "네트워크 상황별 자동 전환을 켰습니다." else "네트워크 상황별 자동 전환을 껐습니다.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+                addView(automationSwitch)
+                addView(text(
+                    "VPN 보호가 실행 중일 때 Android가 종량제로 판단한 인터넷 연결에서는 가벼운 보호, 비종량제로 판단한 연결에서는 균형 보호로 전환합니다. 켜면 네트워크가 바뀔 때 수동 프로필보다 자동 프로필이 우선합니다. 악성코드·피싱 및 Android 앱 광고 보호는 항상 유지됩니다. 기본값은 꺼짐입니다.",
+                    11f, muted, false
+                ).withTop(6))
+            }.withTop(12))
         }
 
         // Production access is granted only by a currently verified signed
@@ -1765,63 +2167,6 @@ class MainActivity : Activity() {
             }.withTop(14))
             return
         }
-
-        body.addView(card(panel, 16).apply {
-            setPadding(dp(15), dp(15), dp(15), dp(15))
-            addView(text("피싱 의심 URL 검사", 15f, white, true))
-            addView(text(
-                "인터넷 조회 없이 주소 형식, 비표준 IP 표기, 국제화 도메인, URL 단축기, 브랜드 사칭 단서 등을 기기 안에서 분석합니다. 평판 조회나 악성코드 확정 판정은 아닙니다.",
-                11f, muted, false
-            ).withTop(6))
-            addView(Button(this@MainActivity).apply {
-                text = "URL 안전 신호 검사"
-                isAllCaps = false
-                setTextColor(bg)
-                typeface = Typeface.DEFAULT_BOLD
-                background = shape(accent, 12)
-                setOnClickListener {
-                    val urlInput = EditText(this@MainActivity).apply {
-                        hint = "https://example.com"
-                        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-                        setSingleLine(true)
-                        setTextColor(white)
-                        setHintTextColor(muted)
-                    }
-                    AlertDialog.Builder(this@MainActivity)
-                        .setTitle("검사할 URL 입력")
-                        .setView(urlInput)
-                        .setNegativeButton("취소", null)
-                        .setPositiveButton("검사") { _, _ ->
-                            val result = PremiumUrlRiskScanner.scan(urlInput.text.toString())
-                            val levelText = when (result.level) {
-                                UrlRiskLevel.LOW -> "낮음 · 뚜렷한 위험 신호 없음"
-                                UrlRiskLevel.REVIEW -> "주의 · 추가 확인 권장"
-                                UrlRiskLevel.HIGH -> "높음 · 열기 전 주소 확인 필요"
-                            }
-                            val details = buildString {
-                                appendLine("분석 결과: $levelText")
-                                appendLine("호스트: ${result.host ?: "확인할 수 없음"}")
-                                appendLine("입력 형식: ${if (result.valid) "해석 가능" else "잘못된 주소"}")
-                                appendLine()
-                                if (result.indicators.isEmpty()) append("탐지된 휴리스틱 신호가 없습니다.")
-                                else result.indicators.forEach { appendLine("• $it") }
-                                appendLine()
-                                append("주의: 이 결과는 오프라인 휴리스틱 참고 정보이며 안전을 보증하거나 악성 여부를 확정하지 않습니다.")
-                            }
-                            AlertDialog.Builder(this@MainActivity)
-                                .setTitle("Guardian URL 분석")
-                                .setMessage(details)
-                                .setPositiveButton("확인", null)
-                                .show()
-                        }
-                        .show()
-                        .apply {
-                            getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(accent)
-                            getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(muted)
-                        }
-                }
-            }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(12) })
-        }.withTop(14))
 
         body.addView(card(panel, 16).apply {
             setPadding(dp(15), dp(15), dp(15), dp(15))
@@ -1890,11 +2235,122 @@ class MainActivity : Activity() {
         ).withTop(14))
     }
 
+
+    private fun showPremiumAppSecurityScan() {
+        // Installed-app inspection is PRO-gated in release builds; DEBUG is a non-entitling preview.
+        if (LicenseEntitlementStore.current(this) == null && !BuildConfig.DEBUG) {
+            Toast.makeText(this, "설치 앱 보안 점검은 PRO 라이선스 활성화 후 이용할 수 있습니다.", Toast.LENGTH_LONG).show()
+            showTab("license-activation")
+            return
+        }
+        val progress = AlertDialog.Builder(this)
+            .setTitle("설치 앱 보안 점검")
+            .setMessage("설치된 사용자 앱의 권한·서명 메타데이터와 APK DEX 위험 API 참조를 기기 안에서 확인하고 있습니다.")
+            .create()
+        progress.setCancelable(false)
+        progress.show()
+        Thread({
+            val result = runCatching { PremiumAppSecurityScanner.scan(this) }
+            runOnUiThread {
+                progress.dismiss()
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                val summary = result.getOrElse {
+                    Toast.makeText(this, "설치 앱 점검을 완료하지 못했습니다. 앱 목록 권한과 Android 상태를 확인해 주세요.", Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                val details = PremiumAppSecurityReportBuilder.build(summary)
+                AlertDialog.Builder(this)
+                    .setTitle("설치 앱 보안 점검 결과")
+                    .setMessage(details)
+                    .setNeutralButton("결과 복사") { _, _ ->
+                        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Guardian App Security Scan", details))
+                        Toast.makeText(this, "점검 결과를 복사했습니다.", Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton("공유") { _, _ ->
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, "Guardian 설치 앱 보안 점검")
+                            putExtra(Intent.EXTRA_TEXT, details)
+                        }
+                        startActivity(Intent.createChooser(shareIntent, "점검 결과 공유"))
+                    }
+                    .setPositiveButton("확인", null)
+                    .show()
+            }
+        }, "guardian-premium-app-scan").start()
+    }
+
+    private fun showPremiumUrlRiskScan() {
+        // PRO URL analysis must never be available in a production FREE build.
+        // DEBUG preview is intentionally retained for development and does not grant entitlement.
+        if (LicenseEntitlementStore.current(this) == null && !BuildConfig.DEBUG) {
+            Toast.makeText(this, "URL 위험 신호 검사는 PRO 라이선스 활성화 후 이용할 수 있습니다.", Toast.LENGTH_LONG).show()
+            showTab("license-activation")
+            return
+        }
+        val input = EditText(this).apply {
+            hint = "https://example.com"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            setSingleLine(true)
+        }
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+            addView(input, LinearLayout.LayoutParams(-1, dp(52)))
+            addView(text(
+                "기기 내 규칙 기반 1차 점검입니다. 입력한 주소는 외부 서버로 전송하지 않습니다. 실시간 평판 조회, 악성코드 판정 또는 자동 차단 기능은 아닙니다.",
+                11f, muted, false
+            ).withTop(8))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("URL 위험 신호 검사")
+            .setView(container)
+            .setNegativeButton("취소", null)
+            .setPositiveButton("검사") { _, _ ->
+                val result = PremiumUrlRiskScanner.scan(input.text?.toString().orEmpty())
+                val level = when (result.level) {
+                    UrlRiskLevel.LOW -> "낮음"
+                    UrlRiskLevel.REVIEW -> "주의"
+                    UrlRiskLevel.HIGH -> "높음"
+                }
+                val details = buildString {
+                    appendLine("위험 신호 수준: $level")
+                    result.host?.let { appendLine("호스트: $it") }
+                    if (result.indicators.isEmpty()) appendLine("탐지된 휴리스틱 위험 신호가 없습니다.")
+                    else result.indicators.forEach { appendLine("• $it") }
+                    appendLine()
+                    append("이 결과는 휴리스틱 참고 정보이며 안전을 보증하지 않습니다.")
+                }
+                AlertDialog.Builder(this)
+                    .setTitle("URL 검사 결과")
+                    .setMessage(details)
+                    .setNeutralButton("결과 복사") { _, _ ->
+                        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Guardian URL Scan", details))
+                        Toast.makeText(this, "검사 결과를 복사했습니다.", Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton("공유") { _, _ ->
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, "Guardian URL 위험 신호 검사")
+                            putExtra(Intent.EXTRA_TEXT, details)
+                        }
+                        startActivity(Intent.createChooser(shareIntent, "검사 결과 공유"))
+                    }
+                    .setPositiveButton("확인", null)
+                    .show()
+            }
+            .show()
+    }
+
     private fun buildSettings(body: LinearLayout) {
         val sections = listOf(
             Triple("general", "⚙", "일반"),
             Triple("filtering", "⛨", "필터링"),
             Triple("premium", "◇", "라이선스 및 프리미엄"),
+            Triple("admin", "♙", "관리자"),
+            Triple("sources", "⌫", "소스 삭제"),
             Triple("support", "?", "고객 지원"),
             Triple("info", "ⓘ", "정보")
         )
@@ -1940,7 +2396,12 @@ class MainActivity : Activity() {
                 }
             }.withTop(5), LinearLayout.LayoutParams(-1, dp(66)))
         }
-        workspace.addView(rail, LinearLayout.LayoutParams(dp(104), -1))
+        val railScroll = ScrollView(this).apply {
+            isFillViewport = false
+            contentDescription = "설정 카테고리 탐색 영역"
+            addView(rail, android.widget.FrameLayout.LayoutParams(-1, -2))
+        }
+        workspace.addView(railScroll, LinearLayout.LayoutParams(dp(104), -1))
 
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -1950,6 +2411,8 @@ class MainActivity : Activity() {
         when (selected) {
             "filtering" -> buildRules(content)
             "premium" -> buildPremium(content)
+            "admin" -> buildAdmin(content)
+            "sources" -> buildSettingsSourceDeletion(content)
             "support" -> buildSettingsSupport(content)
             "info" -> buildSettingsInfo(content)
             else -> buildSettingsGeneral(content)
@@ -1960,14 +2423,423 @@ class MainActivity : Activity() {
         val detailScroll = ScrollView(this).apply {
             isFillViewport = true
             clipToPadding = false
+            contentDescription = "설정 세부 항목 스크롤 영역"
             addView(content, FrameLayout.LayoutParams(-1, -2))
         }
+        contentScrollView = detailScroll
         workspace.addView(detailScroll, LinearLayout.LayoutParams(0, -1, 1f).apply {
             leftMargin = dp(8)
         })
         body.addView(workspace, LinearLayout.LayoutParams(-1, 0, 1f).apply {
             topMargin = dp(12)
         })
+    }
+
+    private fun buildAdmin(body: LinearLayout) {
+        body.addView(text("관리자 인증", 25f, white, true))
+        body.addView(text("지문 센서가 없거나 Samsung 휴대폰이 아니어도 되나요?", 12f, white, true).withTop(8))
+        body.addView(text("지문·얼굴 센서와 Samsung 전용 서비스는 필요하지 않습니다.", 11f, muted, false).withTop(4))
+        body.addView(text(
+            "Neon Auth 계정으로 로그인하며, 서버에서 이메일 인증 상태와 관리자 권한을 확인합니다. 로그인 세션과 접근 토큰은 Android Keystore로 암호화해 저장하고 만료 시 갱신합니다. 고객용 PRO 라이선스 키와는 별개입니다.",
+            12f, muted, false
+        ).withTop(6))
+
+        val credentialCard = card(panel, 14).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            addView(text("관리자 계정 로그인", 14f, white, true))
+            val emailInput = EditText(this@MainActivity).apply {
+                hint = "관리자 이메일"
+                setHintTextColor(muted)
+                setTextColor(white)
+                textSize = 13f
+                setSingleLine(true)
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                background = shape(panel2, 11)
+                contentDescription = "관리자 이메일"
+            }
+            addView(emailInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(9) })
+            val otpInput = EditText(this@MainActivity).apply {
+                hint = "이메일로 받은 로그인 코드 4~8자리"
+                setHintTextColor(muted)
+                setTextColor(white)
+                textSize = 12f
+                maxLines = 1
+                inputType = InputType.TYPE_CLASS_NUMBER
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                background = shape(panel2, 11)
+                contentDescription = "관리자 이메일 인증 코드"
+            }
+            addView(otpInput, LinearLayout.LayoutParams(-1, dp(64)).apply { topMargin = dp(8) })
+            val authFeedback = text(
+                if (GuardianAdminSessionStore.read(this@MainActivity) == null)
+                    "Neon Auth 로그인 코드로 관리자 로그인하세요."
+                else "암호화된 관리자 세션이 저장되어 있습니다. 인증이 만료되면 새 인증 코드를 요청하세요.",
+                10f, muted, false
+            ).withTop(8) as TextView
+            addView(authFeedback)
+            val sendOtpButton = Button(this@MainActivity).apply {
+                text = "로그인 코드 이메일로 받기"
+                isAllCaps = false
+                setTextColor(white)
+                background = shape(panel2, 12)
+                setOnClickListener {
+                    val email = emailInput.text?.toString()?.trim().orEmpty()
+                    if (email.isBlank()) {
+                        authFeedback.text = "관리자 이메일을 먼저 입력하세요."
+                        return@setOnClickListener
+                    }
+                    isEnabled = false
+                    authFeedback.text = "인증 코드 발송을 요청하고 있습니다."
+                    Thread({
+                        try {
+                            AdminChannelAuthClient.sendAdminSignInOtp(this@MainActivity, email)
+                            runOnUiThread {
+                                authFeedback.text = "등록된 이메일로 인증 코드를 요청했습니다. 메일에서 받은 4~8자리 코드를 입력하세요."
+                                isEnabled = true
+                            }
+                        } catch (error: Exception) {
+                            runOnUiThread {
+                                authFeedback.text = "인증 코드 발송 실패: " + SafeFailureSummary.describe(error)
+                                isEnabled = true
+                            }
+                        }
+                    }, "guardian-admin-magic-link-send").start()
+                }
+            }
+            addView(sendOtpButton, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
+            val authButton = Button(this@MainActivity).apply {
+                text = "인증 코드로 관리자 로그인"
+                isAllCaps = false
+                setTextColor(bg)
+                background = shape(accent, 12)
+                setOnClickListener {
+                    val email = emailInput.text?.toString()?.trim().orEmpty()
+                    val otp = otpInput.text?.toString()?.trim().orEmpty()
+                    if (email.isBlank() || otp.isBlank()) {
+                        authFeedback.text = "관리자 이메일과 인증 코드를 입력하세요."
+                        return@setOnClickListener
+                    }
+                    isEnabled = false
+                    authFeedback.text = "로그인 세션과 서버 관리자 권한을 확인하고 있습니다."
+                    Thread({
+                        try {
+                            AdminChannelAuthClient.verifyAdminSignInOtp(this@MainActivity, email, otp)
+                            val token = GuardianAdminSessionStore.read(this@MainActivity)
+                                ?: throw IllegalStateException("관리자 세션을 안전하게 저장하지 못했습니다.")
+                            GuardianAdminApiClient.authenticate(this@MainActivity, token)
+                            runOnUiThread {
+                                authFeedback.text = "관리자 계정 인증 성공 · 라이선스 발급 기능을 사용할 수 있습니다."
+                                otpInput.setText("")
+                                otpInput.clearFocus()
+                                body.findViewWithTag<View>("guardian_admin_license_panel")?.let { body.removeView(it) }
+                                renderAdminLicensePanel(body)
+                                isEnabled = true
+                            }
+                        } catch (error: Exception) {
+                            runOnUiThread {
+                                authFeedback.text = "관리자 로그인 실패: " + SafeFailureSummary.describe(error)
+                                isEnabled = true
+                            }
+                        }
+                    }, "guardian-neon-admin-auth").start()
+                }
+            }
+            addView(authButton, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(10) })
+        }
+        body.addView(credentialCard.withTop(14))
+        if (GuardianAdminSessionStore.read(this) != null) {
+            renderAdminLicensePanel(body)
+        }
+    }
+
+    private fun renderAdminLicensePanel(body: LinearLayout) {
+        if (body.findViewWithTag<View>("guardian_admin_license_panel") != null) return
+        val token = GuardianAdminSessionStore.read(this) ?: return
+        val licenseList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val panel = card(panel, 16).apply {
+            tag = "guardian_admin_license_panel"
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            addView(text("라이선스 발급", 18f, white, true))
+            addView(text("고객 정보는 선택 사항입니다. 고객 정보를 입력할 경우 이름과 이메일을 함께 입력해야 합니다.", 11f, muted, false).withTop(4))
+
+            fun field(hintText: String, type: Int = InputType.TYPE_CLASS_TEXT): EditText =
+                EditText(this@MainActivity).apply {
+                    hint = hintText
+                    setHintTextColor(muted)
+                    setTextColor(white)
+                    textSize = 13f
+                    setSingleLine(true)
+                    inputType = type
+                    setPadding(dp(11), dp(10), dp(11), dp(10))
+                    background = shape(panel2, 10)
+                }
+
+            val customerName = field("고객 이름")
+            val customerEmail = field("고객 이메일", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+            val orderRef = field("주문 번호 (선택)")
+            addView(customerName, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(10) })
+            addView(customerEmail, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(7) })
+            addView(orderRef, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(7) })
+
+            val planSpinner = Spinner(this@MainActivity).apply {
+                adapter = android.widget.ArrayAdapter(
+                    this@MainActivity,
+                    android.R.layout.simple_spinner_dropdown_item,
+                    listOf("7일", "30일", "90일", "365일", "영구", "직접 입력")
+                )
+                setSelection(3)
+            }
+            val daysInput = field("유효 기간 (일)", InputType.TYPE_CLASS_NUMBER).apply { setText("365") }
+            val devicesInput = field("최대 등록 기기 수", InputType.TYPE_CLASS_NUMBER).apply { setText("1") }
+            addView(text("라이선스 기간", 12f, white, true).withTop(12))
+            addView(planSpinner, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(5) })
+            addView(daysInput, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(7) })
+            addView(text("기기 수 제한 (1~20대)", 11f, muted, false).withTop(8))
+            addView(devicesInput, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(5) })
+            planSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    val fixed = listOf(7, 30, 90, 365, 0).getOrNull(position)
+                    if (fixed != null) daysInput.setText(fixed.toString())
+                    daysInput.isEnabled = position == 5
+                    daysInput.alpha = if (position == 5) 1f else 0.65f
+                }
+            }
+
+            val issuedCard = card(panel2, 12).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                visibility = View.GONE
+            }
+            val issuedKey = text("", 15f, accent, true)
+            val copyButton = Button(this@MainActivity).apply {
+                text = "발급 키 복사"
+                isAllCaps = false
+                setTextColor(white)
+                background = shape(panel, 10)
+                setOnClickListener {
+                    val key = issuedKey.text.toString()
+                    if (key.isNotBlank()) {
+                        val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Guardian license key", key))
+                        Toast.makeText(this@MainActivity, "라이선스 키를 복사했습니다.", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            issuedCard.addView(text("발급된 라이선스 키 · 이 화면에서만 표시", 11f, muted, false))
+            issuedCard.addView(issuedKey.withTop(8))
+            issuedCard.addView(copyButton, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
+            addView(issuedCard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+
+            val feedback = text("발급 키는 생성 직후 한 번만 표시됩니다. 안전한 곳에 보관하세요.", 10f, muted, false).withTop(9) as TextView
+            addView(Button(this@MainActivity).apply {
+                text = "PRO 라이선스 발급"
+                isAllCaps = false
+                setTextColor(bg)
+                background = shape(accent, 12)
+                setOnClickListener {
+                    val activeToken = GuardianAdminSessionStore.read(this@MainActivity)
+                    if (activeToken == null) {
+                        feedback.text = "관리자 인증이 만료되었습니다. 다시 인증하세요."
+                        return@setOnClickListener
+                    }
+                    val days = daysInput.text.toString().toIntOrNull()
+                    val devices = devicesInput.text.toString().toIntOrNull()
+                    val lifetime = planSpinner.selectedItemPosition == 4
+                    if (days == null || (lifetime && days != 0) || (!lifetime && days !in 1..36500) ||
+                        devices == null || devices !in 1..20) {
+                        feedback.text = "영구 라이선스는 기간 0일, 기간제는 1~36500일이며 기기 수는 1~20대입니다."
+                        return@setOnClickListener
+                    }
+                    val name = customerName.text.toString().trim()
+                    val email = customerEmail.text.toString().trim()
+                    val order = orderRef.text.toString().trim()
+                    if ((name.isNotEmpty() || email.isNotEmpty() || order.isNotEmpty()) &&
+                        (name.isEmpty() || email.isEmpty() || !android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches())) {
+                        feedback.text = "고객 정보를 입력할 때는 이름과 올바른 이메일을 함께 입력하세요."
+                        return@setOnClickListener
+                    }
+                    val planCode = when (planSpinner.selectedItemPosition) {
+                        0 -> "short_7d"
+                        1 -> "monthly_30d"
+                        2 -> "quarterly_90d"
+                        3 -> "annual_365d"
+                        4 -> "lifetime"
+                        else -> "custom"
+                    }
+                    isEnabled = false
+                    feedback.text = "서버에서 라이선스 키를 생성하고 있습니다."
+                    Thread({
+                        try {
+                            val result = GuardianAdminApiClient.issueLicense(
+                                this@MainActivity, activeToken, name, email, order, days, devices, planCode
+                            )
+                            val licenseKey = result.optString("licenseKey")
+                            if (licenseKey.isBlank()) throw IllegalStateException("서버가 발급 키를 반환하지 않았습니다.")
+                            runOnUiThread {
+                                issuedKey.text = licenseKey
+                                issuedCard.visibility = View.VISIBLE
+                                feedback.text = "발급 완료 · 키는 한 번만 표시됩니다."
+                                isEnabled = true
+                                loadAdminLicenses(token, licenseList, feedback)
+                            }
+                        } catch (error: Exception) {
+                            runOnUiThread {
+                                feedback.text = "라이선스 발급 실패: ${SafeFailureSummary.describe(error)}"
+                                isEnabled = true
+                            }
+                        }
+                    }, "guardian-license-issue").start()
+                }
+            }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(12) })
+            addView(feedback)
+        }
+
+        val listHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(text("발급 내역", 18f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(Button(this@MainActivity).apply {
+                text = "새로고침"
+                isAllCaps = false
+                setTextColor(white)
+                background = shape(panel2, 10)
+                setOnClickListener { loadAdminLicenses(token, licenseList, null) }
+            }, LinearLayout.LayoutParams(dp(88), dp(38)))
+        }
+        panel.addView(listHeader.withTop(18))
+        panel.addView(licenseList.withTop(8))
+        panel.addView(Button(this).apply {
+            text = "관리자 로그아웃"
+            isAllCaps = false
+            setTextColor(white)
+            background = shape(panel2, 11)
+            setOnClickListener {
+                GuardianAdminSessionStore.clearAll(this@MainActivity)
+                Toast.makeText(this@MainActivity, "관리자 인증을 종료했습니다.", Toast.LENGTH_SHORT).show()
+                showTab("admin")
+            }
+        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(16) })
+        body.addView(panel.withTop(14))
+        loadAdminLicenses(token, licenseList, null)
+    }
+
+    private fun loadAdminLicenses(token: String, container: LinearLayout, feedback: TextView?) {
+        Thread({
+            try {
+                val items = GuardianAdminApiClient.listLicenses(this, token)
+                runOnUiThread {
+                    container.removeAllViews()
+                    if (items.length() == 0) {
+                        container.addView(text("발급된 라이선스가 없습니다.", 11f, muted, false))
+                    }
+                    for (index in 0 until items.length()) {
+                        val item = items.optJSONObject(index) ?: continue
+                        val id = item.optString("id")
+                        val ref = item.optString("license_ref")
+                        val expiresAt = if (item.isNull("expires_at")) "" else item.optString("expires_at")
+                        val expiry = if (expiresAt.isBlank()) "영구" else expiresAt.take(10).ifBlank { "정보 없음" }
+                        val status = item.optString("status", "unknown")
+                        val isExpired = status == "active" && expiresAt.isNotBlank() &&
+                            runCatching { !java.time.Instant.parse(expiresAt).isAfter(java.time.Instant.now()) }.getOrDefault(false)
+                        val displayStatus = if (isExpired) "expired" else status
+                        val row = card(panel2, 11).apply {
+                            orientation = LinearLayout.VERTICAL
+                            setPadding(dp(11), dp(10), dp(11), dp(10))
+                            addView(text(ref, 11f, white, true))
+                            addView(text(
+                                "${when (displayStatus) { "active" -> "사용 가능"; "expired" -> "만료"; "revoked" -> "정지"; else -> displayStatus }} · 만료: $expiry · 기기: ${item.optInt("active_devices")}/${item.optInt("max_devices", 1)}",
+                                10f, muted, false
+                            ).withTop(5))
+                            if (displayStatus == "active") {
+                                addView(Button(this@MainActivity).apply {
+                                    text = "라이선스 정지"
+                                    isAllCaps = false
+                                    setTextColor(Color.WHITE)
+                                    background = shape(Color.rgb(145, 54, 61), 9)
+                                    setOnClickListener {
+                                        AlertDialog.Builder(this@MainActivity)
+                                            .setTitle("라이선스를 정지할까요?")
+                                            .setMessage("이 라이선스와 등록된 모든 기기의 PRO 권한이 해제됩니다.")
+                                            .setNegativeButton("취소", null)
+                                            .setPositiveButton("정지") { _, _ ->
+                                                isEnabled = false
+                                                Thread({
+                                                    try {
+                                                        GuardianAdminApiClient.revokeLicense(this@MainActivity, token, id)
+                                                        loadAdminLicenses(token, container, feedback)
+                                                    } catch (error: Exception) {
+                                                        runOnUiThread {
+                                                            feedback?.text = "라이선스 정지 실패: ${SafeFailureSummary.describe(error)}"
+                                                            isEnabled = true
+                                                        }
+                                                    }
+                                                }, "guardian-license-revoke").start()
+                                            }.show()
+                                    }
+                                }, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(7) })
+                            }
+                        }
+                        container.addView(row)
+                    }
+                }
+            } catch (error: Exception) {
+                if (error is GuardianAdminApiException && error.statusCode in 401..403) {
+                    GuardianAdminSessionStore.clearAll(this)
+                }
+                runOnUiThread {
+                    feedback?.text = "발급 내역 조회 실패: ${SafeFailureSummary.describe(error)}"
+                    if (container.childCount == 0) container.addView(text("관리자 인증이 만료되었거나 권한이 없습니다. 상단에서 다시 인증하세요.", 11f, muted, false))
+                }
+            }
+        }, "guardian-admin-license-list").start()
+    }
+
+    private fun buildSettingsSourceDeletion(body: LinearLayout) {
+        body.addView(text("보호 및 필터 소스 삭제", 23f, white, true))
+        body.addView(text(
+            "다운로드한 광고·추적, 보안, Android 앱 광고 필터 파일과 서명 캐시 정보를 삭제합니다.",
+            12f, muted, false
+        ).withTop(6))
+        body.addView(card(panel, 14).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(15), dp(15), dp(15), dp(15))
+            addView(text("삭제 범위", 15f, white, true))
+            addView(text(
+                "• 다운로드한 필터 파일 및 임시·백업 파일\\n• 필터 소스의 서명 버전·해시·갱신 시각\\n\\n앱에 포함된 기본 보호 규칙과 직접 추가한 차단·허용 규칙, 보호 설정은 삭제하지 않습니다. 삭제 후 VPN은 기본 규칙으로 계속 보호하며, 필터 목록을 다시 업데이트하면 소스를 다시 받을 수 있습니다.",
+                11f, muted, false
+            ).withTop(7))
+            val feedback = text("필터 소스는 아직 삭제되지 않았습니다.", 11f, muted, false).withTop(10) as TextView
+            addView(feedback)
+            addView(Button(this@MainActivity).apply {
+                text = "다운로드된 필터 소스 삭제"
+                isAllCaps = false
+                setTextColor(Color.WHITE)
+                background = shape(Color.rgb(155, 65, 65), 12)
+                setOnClickListener {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("필터 소스를 삭제할까요?")
+                        .setMessage("다운로드된 필터 파일과 서명 캐시 정보가 이 기기에서 삭제됩니다. 기본 보호 규칙과 나만의 규칙은 유지됩니다.")
+                        .setNegativeButton("취소", null)
+                        .setPositiveButton("삭제") { _, _ ->
+                            try {
+                                val removed = FilterListManager.clearCachedSources(this@MainActivity)
+                                startService(
+                                    Intent(this@MainActivity, GuardianVpnService::class.java)
+                                        .setAction(GuardianVpnService.ACTION_RELOAD_RULES)
+                                )
+                                feedback.text = "삭제 완료 · 필터 파일 " + removed + "개를 정리했습니다. 기본 보호 규칙은 계속 적용됩니다."
+                            } catch (error: Exception) {
+                                feedback.text = "필터 소스 삭제 실패: " + SafeFailureSummary.describe(error)
+                            }
+                        }
+                        .show()
+                }
+            }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(10) })
+        }.withTop(14))
     }
 
     private fun buildSettingsSupport(body: LinearLayout) {
@@ -2507,7 +3379,8 @@ class MainActivity : Activity() {
             "Samsung Wallet에서 VPN 경고가 나와요",
             "필터 업데이트는 어떻게 하나요?",
             "Pro 라이선스는 어떻게 활성화하나요?",
-            "기기 변경 또는 라이선스 만료"
+            "기기 변경 또는 라이선스 만료",
+            "지문 센서가 없거나 Samsung 휴대폰이 아니어도 되나요?"
         )
         val answers = arrayOf(
             "Guardian은 DNS 기반 광고·추적 도메인을 차단합니다. 앱 내부 광고, 자체 DNS 암호화(DoH/DoT), 이미 내려받은 콘텐츠 광고는 차단되지 않을 수 있습니다. 먼저 홈에서 보호 상태가 '보호 중'인지 확인하고, 필터링에서 선택한 목록의 다운로드 완료 여부와 마지막 업데이트 시각을 확인하세요. 특정 도메인이 계속 표시되면 사용자 차단 규칙에 도메인을 추가한 뒤 보호 규칙을 다시 적용하세요.",
@@ -2516,7 +3389,8 @@ class MainActivity : Activity() {
             "앱별 트래픽 제외와 기기 전체 VPN 연결 해제는 다릅니다. 금융 앱이 VPN 연결 자체를 감지하면 호환성 설정의 자동 일시중지를 사용할 수 있습니다. 이 기능이 동작하는 동안에는 다른 앱도 DNS 보호를 받지 못합니다.",
             "설정의 필터링에서 필터 업데이트를 실행할 수 있습니다. 자동 업데이트를 켜면 선택한 주기에 따라 네트워크 연결 시 갱신합니다. 업데이트 실패 시에는 마지막으로 정상 적용된 캐시가 유지됩니다.",
             "설정의 '라이선스 및 프리미엄'에서 발급받은 라이선스 키를 입력하고 활성화하세요. 활성화와 기기 등록에는 운영 라이선스 서버 연결이 필요합니다.",
-            "라이선스 관리자에게 기존 기기 등록 해제 또는 키 상태 확인을 요청하세요. 만료·정지된 키는 서버 정책에 따라 갱신 또는 재발급이 필요할 수 있습니다."
+            "라이선스 관리자에게 기존 기기 등록 해제 또는 키 상태 확인을 요청하세요. 만료·정지된 키는 서버 정책에 따라 갱신 또는 재발급이 필요할 수 있습니다.",
+            "네. Guardian은 Samsung 전용 지문 API를 사용하지 않습니다. 관리자 인증은 Android Keystore AES-GCM 암호화로 저장되며 생체인증이나 지문 센서가 필요하지 않습니다. 일반 라이선스 키 활성화는 생체인증 없이 지원되는 Android 기기에서 사용할 수 있습니다."
         )
 
         val scroll = ScrollView(this).apply {
@@ -2561,11 +3435,18 @@ class MainActivity : Activity() {
             }
             list.addView(item, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         }
-        AlertDialog.Builder(this)
-            .setTitle("Guardian 자주 묻는 질문")
+        scroll.setBackgroundColor(panel)
+        val dialog = AlertDialog.Builder(this)
+            .setCustomTitle(text("Guardian 자주 묻는 질문", 18f, white, true))
             .setView(scroll)
             .setPositiveButton("닫기", null)
-            .show()
+            .create()
+        dialog.setOnShowListener {
+            dialog.window?.setBackgroundDrawable(shape(panel, 18))
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(accent)
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isAllCaps = false
+        }
+        dialog.show()
     }
 
     private fun showSupportSubmitDialog() {
@@ -2754,6 +3635,28 @@ class MainActivity : Activity() {
                 nav.addView(item, LinearLayout.LayoutParams(-1, dp(68)))
             } else {
                 nav.addView(item, LinearLayout.LayoutParams(0, dp(48), 1f))
+            }
+        }
+        // Back navigation belongs in the navigation area, not above the Settings
+        // workspace. Compact layouts append it to the bottom bar; expanded layouts
+        // anchor it at the bottom of the vertical navigation rail.
+        settingsBackTarget(selected)?.let { target ->
+            val backItem = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(if (asRail) dp(4) else 0, if (asRail) dp(10) else dp(4), if (asRail) dp(4) else 0, if (asRail) dp(10) else dp(4))
+                contentDescription = "이전 화면으로 돌아가기"
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { showTab(target) }
+            }
+            backItem.addView(text("←", if (asRail) 24f else 21f, accent, true).apply { gravity = Gravity.CENTER })
+            backItem.addView(text("뒤로", if (asRail) 11f else 10f, white, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(2), 0, 0) })
+            if (asRail) {
+                nav.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
+                nav.addView(backItem, LinearLayout.LayoutParams(-1, dp(68)))
+            } else {
+                nav.addView(backItem, LinearLayout.LayoutParams(0, dp(48), 1f))
             }
         }
         return nav
@@ -4086,11 +4989,14 @@ class MainActivity : Activity() {
         queryCountValue?.text = String.format(Locale.getDefault(), "%,d", totalQueries)
         val adCount = prefs.getLong(GuardianVpnService.KEY_DNS_AD_BLOCKED, 0L)
         val trackerCount = prefs.getLong(GuardianVpnService.KEY_DNS_TRACKER_BLOCKED, 0L)
-        val otherCount = prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_BLOCKED, 0L)
+        val analyticsCount = prefs.getLong(GuardianVpnService.KEY_DNS_ANALYTICS_BLOCKED, 0L)
+        val telemetryCount = prefs.getLong(GuardianVpnService.KEY_DNS_TELEMETRY_BLOCKED, 0L)
+        val fingerprintingCount = prefs.getLong(GuardianVpnService.KEY_DNS_FINGERPRINTING_BLOCKED, 0L)
+        val socialCount = prefs.getLong(GuardianVpnService.KEY_DNS_SOCIAL_BLOCKED, 0L)
         adBlockedValue?.text = String.format(Locale.getDefault(), "%,d", adCount)
         trackerBlockedValue?.text = String.format(Locale.getDefault(), "%,d", trackerCount)
         savedDataValue?.text = estimatedSavedDataLabel(blockedQueries)
-        activityChart?.update(adCount, trackerCount, otherCount, prefs.getLong(GuardianVpnService.KEY_DNS_FORWARDED, 0L))
+        activityChart?.update(adCount, trackerCount, analyticsCount, telemetryCount, fingerprintingCount, socialCount)
         recentText?.text = prefs.getString(GuardianVpnService.KEY_DNS_RECENT, null) ?: "아직 기록된 DNS 활동이 없습니다."
         diagnosticText?.text = "마지막 패킷 진단: ${prefs.getString(GuardianVpnService.KEY_DNS_DIAGNOSTIC, "아직 기록 없음")}"
         updateCompatibilityPauseStatus()
@@ -4240,28 +5146,30 @@ class MainActivity : Activity() {
         private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = white
-            textSize = dp(11).toFloat()
+            textSize = dp(10).toFloat()
             typeface = Typeface.DEFAULT
         }
-        private val values = LongArray(4)
-        private val labels = arrayOf("광고 차단", "추적 차단", "기타 차단", "정상 전달")
-        private val colors = intArrayOf(Color.rgb(255, 166, 94), Color.rgb(116, 167, 255), accent, muted)
+        private val values = LongArray(6)
+        private val labels = arrayOf("광고 차단", "추적 차단", "분석 차단", "텔레메트리 차단", "핑거프린팅 차단", "소셜 차단")
+        private val colors = intArrayOf(Color.rgb(255, 166, 94), Color.rgb(116, 167, 255), Color.rgb(164, 132, 255), Color.rgb(75, 196, 176), Color.rgb(238, 112, 154), Color.rgb(120, 190, 135))
 
-        fun update(ads: Long, trackers: Long, other: Long, forwarded: Long) {
+        fun update(ads: Long, trackers: Long, analytics: Long, telemetry: Long, fingerprinting: Long, social: Long) {
             values[0] = ads.coerceAtLeast(0L)
             values[1] = trackers.coerceAtLeast(0L)
-            values[2] = other.coerceAtLeast(0L)
-            values[3] = forwarded.coerceAtLeast(0L)
+            values[2] = analytics.coerceAtLeast(0L)
+            values[3] = telemetry.coerceAtLeast(0L)
+            values[4] = fingerprinting.coerceAtLeast(0L)
+            values[5] = social.coerceAtLeast(0L)
             invalidate()
         }
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val maxValue = values.maxOrNull()?.coerceAtLeast(1L) ?: 1L
-            val labelWidth = dp(76).toFloat()
+            val labelWidth = dp(104).toFloat()
             val rightPadding = dp(38).toFloat()
             val barWidth = (width - labelWidth - rightPadding).coerceAtLeast(dp(20).toFloat())
-            val rowHeight = height / 4f
+            val rowHeight = height / 6f
             for (i in values.indices) {
                 val top = i * rowHeight + dp(7)
                 textPaint.color = muted
@@ -4356,6 +5264,8 @@ class MainActivity : Activity() {
         private const val PREF_LAST_SELECTED_TAB = "last_selected_tab"
         private const val STATE_FOCUS_LICENSE_ACTIVATION = "guardian.ui.focus_license_activation"
         private const val STATE_RULE_EDITOR_EXPANDED = "guardian.ui.rule_editor_expanded"
+        private const val STATE_RULE_BLOCK_DRAFT = "guardian.ui.rule_block_draft"
+        private const val STATE_RULE_ALLOW_DRAFT = "guardian.ui.rule_allow_draft"
         private const val STATE_SCROLL_Y = "guardian.ui.scroll_y"
     }
 }

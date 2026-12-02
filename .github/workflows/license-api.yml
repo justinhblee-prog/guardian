@@ -1,8 +1,9 @@
 name: Guardian License API
 on:
   push:
-    branches: [main]
+    branches: [main, 'integrate/**']
     paths:
+      - 'android/**'
       - 'server/license-api/**'
       - 'chrome-extension/**'
       - 'scripts/build_chrome_extension.mjs'
@@ -11,6 +12,7 @@ on:
       - '.github/workflows/license-api.yml'
   pull_request:
     paths:
+      - 'android/**'
       - 'server/license-api/**'
       - 'chrome-extension/**'
       - 'scripts/build_chrome_extension.mjs'
@@ -67,12 +69,13 @@ jobs:
           require 'yaml'
           workflow = YAML.load_file('../../.github/workflows/guardian-neon-production-deploy.yml', aliases: true)
           triggers = workflow.fetch('on')
-          abort 'Neon deployment must support manual dispatch and post-CI workflow_run only.' unless triggers.keys.sort == ['workflow_dispatch', 'workflow_run'].sort
-          abort 'Neon auto-deploy must follow only Guardian License API completion.' unless triggers.dig('workflow_run', 'workflows') == ['Guardian License API'] && triggers.dig('workflow_run', 'types') == ['completed']
-          abort 'Neon deployment must be restricted to successful main push runs.' unless workflow.dig('jobs', 'deploy', 'if').include?("head_branch == 'main'") && workflow.dig('jobs', 'deploy', 'if').include?("event == 'push'") && workflow.dig('jobs', 'deploy', 'if').include?("conclusion == 'success'")
-          abort 'Neon deployment must be restricted to main.' unless workflow.dig('jobs', 'deploy', 'steps').any? { |item| item['name'] == 'Require the protected main branch' }
+          abort 'Neon deployment must retain manual dispatch.' unless triggers.key?('workflow_dispatch')
+          abort 'Neon deployment push trigger must be restricted to main.' unless triggers.dig('push', 'branches') == ['main']
+          abort 'Neon deployment push trigger must be path-scoped.' unless triggers.dig('push', 'paths')&.include?('.github/workflows/guardian-neon-production-deploy.yml')
+          abort 'Neon deployment must be restricted to main and an explicit marker.' unless workflow.dig('jobs', 'deploy', 'if').include?('[guardian-neon-deploy]')
+          abort 'Neon deployment must retain its protected main guard.' unless workflow.dig('jobs', 'deploy', 'steps').any? { |item| item['name'] == 'Require the protected main branch' }
           abort 'Neon deployment must use serialized production concurrency.' unless workflow.dig('concurrency', 'cancel-in-progress') == false
-          abort 'Neon deployment must not run on a PR or push trigger directly.' if triggers.key?('pull_request') || triggers.key?('push')
+          abort 'Neon deployment must never run on a PR.' if triggers.key?('pull_request')
           puts 'Guarded Neon production deployment workflow YAML and trigger policy passed.'
           RUBY
       - name: Validate Docker Compose deployment configuration
@@ -94,7 +97,7 @@ jobs:
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f schema.sql
       - name: Apply additive API migrations
         run: |
-          for migration in migrations/002_shared_rate_limit_buckets.sql migrations/003_support_tickets.sql migrations/004_customers.sql migrations/005_shared_guardian_product.sql migrations/006_private_update_channels.sql; do
+          for migration in migrations/002_shared_rate_limit_buckets.sql migrations/003_support_tickets.sql migrations/004_customers.sql migrations/005_shared_guardian_product.sql migrations/006_private_update_channels.sql migrations/008_perpetual_licenses.sql; do
             psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
           done
       - name: Run cryptographic, HTTP, PostgreSQL and Neon Function tests

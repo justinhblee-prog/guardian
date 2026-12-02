@@ -505,6 +505,40 @@ object FilterListManager {
         )
     }
 
+    /**
+     * Remove downloaded community filter payloads and their signed-manifest metadata.
+     * Bundled baseline rules, user rules, selected profile, and protection preferences remain intact.
+     */
+    fun clearCachedSources(context: Context): Int {
+        val cacheNames = listOf(CACHE_FILE, SECURITY_CACHE_FILE, ANDROID_ADS_CACHE_FILE)
+        val files = buildList {
+            cacheNames.forEach { name ->
+                add(File(context.filesDir, name))
+                add(File(context.filesDir, name + ".bak"))
+                add(File(context.filesDir, name + ".tmp"))
+            }
+            add(File(context.filesDir, "manifest_timestamps.properties"))
+        }
+        var removed = 0
+        files.forEach { file ->
+            if (file.exists()) {
+                check(file.delete()) { "필터 캐시 파일을 삭제할 수 없습니다: " + file.name }
+                removed++
+            }
+        }
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val editor = prefs.edit()
+        prefs.all.keys.filter { it.startsWith("manifest_") }.forEach(editor::remove)
+        listOf(
+            KEY_CACHED_PROFILE,
+            KEY_UPDATED_AT, KEY_BLOCK_COUNT, KEY_IGNORED_COUNT, KEY_LAST_ERROR,
+            KEY_SECURITY_UPDATED_AT, KEY_SECURITY_BLOCK_COUNT, KEY_SECURITY_IGNORED_COUNT, KEY_SECURITY_LAST_ERROR,
+            KEY_ANDROID_ADS_UPDATED_AT, KEY_ANDROID_ADS_BLOCK_COUNT, KEY_ANDROID_ADS_IGNORED_COUNT, KEY_ANDROID_ADS_LAST_ERROR
+        ).forEach(editor::remove)
+        check(editor.commit()) { "필터 소스 메타데이터를 초기화할 수 없습니다." }
+        return removed
+    }
+
     fun lastUpdatedAt(context: Context): Long =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_UPDATED_AT, 0L)
 
