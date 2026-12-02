@@ -155,6 +155,7 @@ jobs:
               android/app/src/main/java/com/guardian/adblock/Ipv6Udp.kt|\
               android/app/src/main/java/com/guardian/adblock/Ipv6ExtensionHeaderParser.kt|\
               android/app/src/main/java/com/guardian/adblock/DomainFilter.kt|\
+              android/app/src/main/java/com/guardian/adblock/MainActivity.kt|\
               android/app/src/main/java/com/guardian/adblock/BundledFilterRules.kt|\
               android/app/src/main/java/com/guardian/adblock/PremiumSecurityProfile.kt|\
               android/app/src/main/java/com/guardian/adblock/PremiumProfileAutomationManager.kt|\
