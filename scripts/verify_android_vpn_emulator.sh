@@ -2112,6 +2112,18 @@ visible_labels={node.attrib.get("content-desc","").removesuffix(" 설정")
                 and node.attrib.get("enabled")=="true"}
 if not selected_settings or not {"일반","필터링"}.issubset(visible_labels):
     raise SystemExit("Guardian Settings rail did not expose its selected index and leading categories.")' <<<"$settings_tab_xml"
+# Verify the bottom-navigation Back item actually returns to Home, then
+# reopen Settings so the remaining rail and About checks start from a clean state.
+tap_content_description "이전 화면으로 돌아가기"
+sleep 1
+home_after_back_xml="$(dump_ui_hierarchy /sdcard/guardian-settings-back-home.xml)"
+python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+if not any(n.attrib.get("content-desc")=="홈" and n.attrib.get("selected")=="true"
+           for n in root.iter("node")):
+    raise SystemExit("Bottom-navigation Back did not return to the Home destination.")' <<<"$home_after_back_xml"
+tap_content_description "설정"
+sleep 1
 # The rail and detail pane scroll independently. Use a gesture inside the
 # left rail when opening the final About entry; swiping the right pane cannot
 # reveal a clipped navigation destination.
