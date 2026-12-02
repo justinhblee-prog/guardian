@@ -900,6 +900,12 @@ class MainActivity : Activity() {
         val otherAdult = prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_ADULT, 0L)
         val otherGambling = prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_GAMBLING, 0L)
         val otherUnclassified = prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_UNCLASSIFIED, 0L)
+        val otherTotal = prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_BLOCKED, 0L)
+        // Preserve pre-breakdown OTHER history as unclassified instead of hiding it after upgrade.
+        val otherUnclassifiedDisplay = otherUnclassified + maxOf(
+            0L,
+            otherTotal - otherMalware - otherPhishing - otherCryptomining - otherAdult - otherGambling - otherUnclassified
+        )
         val chartCard = card(panel, 16).apply {
             setPadding(dp(15), dp(15), dp(15), dp(15))
             addView(text("차단 활동 그래프", 14f, white, true))
@@ -924,7 +930,7 @@ class MainActivity : Activity() {
                 String.format(
                     Locale.getDefault(),
                     "악성코드 의심 %,d  ·  피싱 의심 %,d\n암호화폐 채굴 %,d  ·  성인 콘텐츠 %,d\n도박 %,d  ·  기타 미분류 %,d",
-                    otherMalware, otherPhishing, otherCryptomining, otherAdult, otherGambling, otherUnclassified
+                    otherMalware, otherPhishing, otherCryptomining, otherAdult, otherGambling, otherUnclassifiedDisplay
                 ),
                 11f, muted, false
             ).withTop(7))
