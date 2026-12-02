@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Build
 import androidx.core.content.FileProvider
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
@@ -71,9 +72,17 @@ internal object GuardianStableUpdateManager {
             if (responseCode == 404) throw GuardianNoStableReleaseAvailableException()
             if (responseCode !in 200..299) throw GuardianStableUpdateHttpException(responseCode)
             val body = connection.inputStream.use { input ->
-                val bytes = input.readNBytes(64 * 1024 + 1)
-                require(bytes.size <= 64 * 1024) { "정식 Release 응답이 허용 크기를 초과했습니다." }
-                bytes.toString(Charsets.UTF_8)
+                val output = ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                var total = 0
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    require(total <= 64 * 1024) { "정식 Release 응답이 허용 크기를 초과했습니다." }
+                    output.write(buffer, 0, count)
+                }
+                output.toString("UTF-8")
             }
             val release = JSONObject(body)
             return GuardianStableUpdatePolicy.stableTagFromReleaseMetadata(
