@@ -910,7 +910,7 @@ class GuardianVpnService : VpnService() {
                 if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ||
                     !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
                     !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return
-                android.util.Log.i("Guardian", "Premium profile physical network capabilities changed: network=$network transports=${capabilities.transportTypes.contentToString()} notMetered=${capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)}")
+                android.util.Log.i("Guardian", "Premium profile physical network capabilities changed: network=$network wifi=${capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)} cellular=${capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)} ethernet=${capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)} notMetered=${capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)}")
                 applyPremiumProfileForActiveNetwork(connectivity, capabilities)
             }
         }
