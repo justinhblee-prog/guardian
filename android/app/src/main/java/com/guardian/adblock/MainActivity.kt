@@ -892,6 +892,7 @@ class MainActivity : Activity() {
             addView(text("차단 활동 그래프", 14f, white, true))
             activityChart = ActivityStatsChart()
             addView(activityChart, LinearLayout.LayoutParams(-1, dp(276)).apply { topMargin = dp(12) })
+            activityChart?.update(adCount, trackerCount, analyticsCount, telemetryCount, fingerprintingCount, socialCount)
             val categories = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL }
             adBlockedValue = text(String.format(Locale.getDefault(), "%,d", adCount), 17f, Color.rgb(255, 166, 94), true)
             trackerBlockedValue = text(String.format(Locale.getDefault(), "%,d", trackerCount), 17f, Color.rgb(116, 167, 255), true)
@@ -5133,7 +5134,7 @@ class MainActivity : Activity() {
         private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = white
-            textSize = dp(11).toFloat()
+            textSize = dp(10).toFloat()
             typeface = Typeface.DEFAULT
         }
         private val values = LongArray(6)
@@ -5153,7 +5154,7 @@ class MainActivity : Activity() {
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val maxValue = values.maxOrNull()?.coerceAtLeast(1L) ?: 1L
-            val labelWidth = dp(76).toFloat()
+            val labelWidth = dp(104).toFloat()
             val rightPadding = dp(38).toFloat()
             val barWidth = (width - labelWidth - rightPadding).coerceAtLeast(dp(20).toFloat())
             val rowHeight = height / 6f
