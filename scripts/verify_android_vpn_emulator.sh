@@ -277,12 +277,42 @@ open_license_premium_menu() {
     }
     # scroll_to_text both brings the category into view and activates its
     # clickable parent. Do not tap a second time: the first tap already changes
-    # the detail pane. This helper also runs on the published predecessor APK,
-    # whose Premium page predates the Security Profiles feature. The dedicated
-    # profile layout check runs later, after the current candidate APK is
-    # installed, so it must not gate navigation on an older release.
+    # the detail pane. The tap helper's exit status only proves that Android
+    # accepted an input event; it does not prove that the requested page opened.
     scroll_to_text "$category"
-    sleep 1
+    local premium_ready=0
+    for attempt in $(seq 1 10); do
+      sleep 0.5
+      xml="$(dump_ui_hierarchy /sdcard/guardian-premium-navigation-result.xml)"
+      if python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+visible={n.attrib.get("text","").strip() for n in root.iter("node")
+         if n.attrib.get("visible-to-user","true")=="true"}
+required={"Guardian Premium","GUARDIAN  /  PRO MEMBERSHIP"}
+if required.issubset(visible):
+    raise SystemExit(0)
+raise SystemExit(1)' <<<"$xml"; then
+        premium_ready=1
+        break
+      fi
+      # If the category was not actually selected, return to the Settings
+      # index and retry through its live clickable parent rather than tapping
+      # stale coordinates or accepting whichever detail page remained open.
+      if (( attempt < 10 )); then
+        tap_content_description "설정" >/dev/null 2>&1 || true
+        sleep 0.5
+        xml="$(dump_ui_hierarchy /sdcard/guardian-settings-menu.xml)"
+        if python3 scripts/android_navigation_compat.py category <<<"$xml" >/dev/null 2>&1; then
+          scroll_to_text "$category" || true
+        fi
+      fi
+    done
+    if [[ "$premium_ready" -ne 1 ]]; then
+      echo "Settings navigation did not open the actual Guardian Premium page."
+      echo "Expected both Guardian Premium and GUARDIAN / PRO MEMBERSHIP markers; current screen:"
+      echo "$xml"
+      return 1
+    fi
   fi
   sleep 1
 }
