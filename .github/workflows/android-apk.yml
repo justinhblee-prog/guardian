@@ -46,9 +46,9 @@ on:
 # an older run for that same PR; unrelated PRs never cancel one another.
 # New commits supersede stale runs for both PRs and main.
 concurrency:
-  # PR and push runs for the same feature branch share a group so PR validation
-  # supersedes a stale branch-push run rather than racing a private publisher.
-  group: ${{ github.ref == 'refs/heads/main' && 'guardian-android-v2-dev-release' || format('guardian-android-v2-{0}', github.event.pull_request.head.ref && format('refs/heads/{0}', github.event.pull_request.head.ref) || github.ref) }}
+  # Keep PR acceptance independent from manual private-channel publishing.
+  # The main-branch publisher remains serialized as a single release lane.
+  group: ${{ github.ref == 'refs/heads/main' && 'guardian-android-v2-dev-release' || format('guardian-android-v2-{0}-{1}', github.event_name, github.event.pull_request.head.ref && format('refs/heads/{0}', github.event.pull_request.head.ref) || github.ref) }}
   # Keep the full runtime/emulator acceptance job alive. Superseding
   # commits may queue behind it, but must not cancel the only end-to-end proof.
   cancel-in-progress: false
