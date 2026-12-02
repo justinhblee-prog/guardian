@@ -3065,7 +3065,19 @@ fi
 echo "Verifying filter-screen and unsaved rule state survive device rotation."
 open_settings_menu_item "필터링"
 sleep 1
-tap_text "편집"
+# The redesigned filter editor exposes a stable accessibility description;
+# the short visible label "편집" is not a reliable clickable selector after
+# reboot because it may be nested in a non-clickable text view.
+rule_editor_toggle_xml="$(dump_ui_hierarchy /sdcard/guardian-rule-editor-toggle.xml)"
+if grep -Fq 'content-desc="전체 필터 규칙 편집 펼치기"' <<<"$rule_editor_toggle_xml"; then
+  tap_content_description "전체 필터 규칙 편집 펼치기"
+elif grep -Fq 'content-desc="전체 필터 규칙 편집 접기"' <<<"$rule_editor_toggle_xml"; then
+  echo "Full filter-rule editor is already expanded; preserving its current state."
+else
+  echo "The filter settings page does not expose the full filter-rule editor toggle."
+  echo "$rule_editor_toggle_xml"
+  exit 1
+fi
 sleep 1
 editor_modal_after_reboot=0
 reboot_editor_xml="$(dump_ui_hierarchy /sdcard/guardian-reboot-rules-opened.xml)"
