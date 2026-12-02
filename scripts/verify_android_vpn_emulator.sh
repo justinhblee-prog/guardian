@@ -2075,9 +2075,27 @@ sleep 1
 adb_cmd shell uiautomator dump /sdcard/guardian-settings-tab.xml >/dev/null 2>&1
 settings_tab_xml="$(adb_cmd shell cat /sdcard/guardian-settings-tab.xml | tr -d '\r')"
 if ! grep -Fq 'content-desc="이전 화면으로 돌아가기"' <<<"$settings_tab_xml"; then
-  echo "Settings landing page is missing its visible Back control."
+  echo "Settings landing page is missing its visible Back control in navigation."
   exit 1
 fi
+settings_display_size="$(adb_cmd shell wm size | awk -F': ' '/Physical size/ {print $2; exit}')"
+settings_display_height="${settings_display_size#*x}"
+python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+height=int(sys.argv[1])
+nodes=[n for n in root.iter("node")
+       if n.attrib.get("content-desc")=="이전 화면으로 돌아가기"
+       and n.attrib.get("clickable")=="true"
+       and n.attrib.get("enabled")=="true"
+       and n.attrib.get("visible-to-user","true")=="true"]
+if not nodes:
+    raise SystemExit("Settings Back control is not an actionable navigation item.")
+bounds=nodes[0].attrib.get("bounds","").strip("[]").split("][")
+if len(bounds)!=2:
+    raise SystemExit("Settings Back navigation item has no valid screen bounds.")
+_,top=map(int,bounds[0].split(",")); _,bottom=map(int,bounds[1].split(","))
+if top < height*0.70 or bottom > height:
+    raise SystemExit("Settings Back control must be placed in the bottom navigation area.")' "$settings_display_height" <<<"$settings_tab_xml"
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 nodes=list(root.iter("node"))
