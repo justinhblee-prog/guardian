@@ -854,13 +854,20 @@ class GuardianVpnService : VpnService() {
     private fun syncPremiumProfileAutomationCallback() {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         val enabled = prefs.getBoolean(PremiumProfileAutomationManager.KEY_ENABLED, false)
-        if (!enabled || !PremiumProfileAutomationManager.isEntitled(this)) {
+        val entitled = PremiumProfileAutomationManager.isEntitled(this)
+        val connectivity = getSystemService(ConnectivityManager::class.java) ?: return
+        if (!enabled || !entitled) {
             stopPremiumProfileAutomationCallback()
             return
         }
-        if (premiumProfileNetworkCallback != null) return
-
-        val connectivity = getSystemService(ConnectivityManager::class.java) ?: return
+        // Re-evaluate the currently active underlying network whenever the user
+        // changes the setting or requests a rule reload, even if callbacks were
+        // already registered. A prior callback can have been delivered while the
+        // VPN was reconnecting and therefore intentionally ignored.
+        if (premiumProfileNetworkCallback != null) {
+            applyPremiumProfileForActiveNetwork(connectivity)
+            return
+        }
         val callback = object : ConnectivityManager.NetworkCallback() {
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
                 if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
