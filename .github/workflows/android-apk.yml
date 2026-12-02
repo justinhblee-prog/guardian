@@ -122,7 +122,10 @@ jobs:
     runs-on: ubuntu-24.04
     env:
       GUARDIAN_UPDATE_CHANNEL: ${{ github.event_name == 'workflow_dispatch' && inputs.channel || 'dev' }}
-    timeout-minutes: 45
+    # The runtime step itself is bounded at 55 minutes; leave room for
+    # setup, diagnostics, and report upload so the job timeout cannot cut
+    # off the step's own failure handling before it finishes.
+    timeout-minutes: 70
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
