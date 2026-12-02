@@ -761,8 +761,14 @@ class GuardianVpnService : VpnService() {
             stopSelf(startId)
             return
         }
+        // The failure branch above returns for a null descriptor. Bind the
+        // successful descriptor to a non-null local before capturing it in the
+        // commit lambda, where Kotlin cannot smart-cast the outer nullable val.
+        val activeDescriptor = checkNotNull(descriptor) {
+            "VPN descriptor missing after successful establish"
+        }
         val committed = startCancellation.tryCommitStart(requestGeneration) {
-            tun = descriptor
+            tun = activeDescriptor
             running.set(true)
             tunnelActive = true
             val filterNotice = getSharedPreferences(PREFS, MODE_PRIVATE)
@@ -774,10 +780,10 @@ class GuardianVpnService : VpnService() {
                 "DNS 보호가 실행 중입니다. $filterNotice"
             }
             publishState(true, activeMessage)
-            packetWorker = thread(name = "guardian-vpn-dns") { packetLoop(descriptor) }
+            packetWorker = thread(name = "guardian-vpn-dns") { packetLoop(activeDescriptor) }
         }
         if (!committed) {
-            try { descriptor.close() } catch (_: Exception) { }
+            try { activeDescriptor.close() } catch (_: Exception) { }
             val compatibilityPaused = getSharedPreferences(PREFS, MODE_PRIVATE)
                 .getBoolean(AppForegroundPauseSettings.KEY_PAUSED, false)
             if (!compatibilityPaused) {
