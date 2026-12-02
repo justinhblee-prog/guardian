@@ -7,7 +7,7 @@ import org.junit.Test
 class DomainFilterTest {
     @Test fun classifiesSixVisibleBlockActivityCategoriesForReporting() {
         assertEquals(DomainFilter.BlockCategory.AD, DomainFilter.classifyBlockedDomain("page.doubleclick.net"))
-        assertEquals(DomainFilter.BlockCategory.TRACKER, DomainFilter.classifyBlockedDomain("tracker.example"))
+        assertEquals(DomainFilter.BlockCategory.TRACKER, DomainFilter.classifyBlockedDomain("tracking.example"))
         assertEquals(DomainFilter.BlockCategory.ANALYTICS, DomainFilter.classifyBlockedDomain("www.google-analytics.com"))
         assertEquals(DomainFilter.BlockCategory.TELEMETRY, DomainFilter.classifyBlockedDomain("telemetry.example"))
         assertEquals(DomainFilter.BlockCategory.FINGERPRINTING, DomainFilter.classifyBlockedDomain("fingerprint.example"))
