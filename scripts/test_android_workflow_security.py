@@ -495,14 +495,18 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
 
 
 
-    def test_settings_workspace_uses_a_fixed_shell_and_independently_scrollable_detail_pane(self):
+    def test_settings_workspace_keeps_detail_content_in_accessible_scroll_container(self):
         activity = (ROOT / "android/app/src/main/java/com/guardian/adblock/MainActivity.kt").read_text(encoding="utf-8")
         vpn_script = (ROOT / "scripts/verify_android_vpn_emulator.sh").read_text(encoding="utf-8")
-        self.assertIn('if (tab != "settings") {', activity)
         self.assertIn('contentDescription = "설정 세부 항목 스크롤 영역"', activity)
-        self.assertIn("contentScrollView = detailScroll", activity)
-        self.assertIn('if (tab == "settings") {', activity)
-        self.assertIn('Settings detail pane is missing or not independently scrollable', vpn_script)
+        self.assertIn("contentScrollView = scroll", activity)
+        self.assertIn("scroll.addView(", activity)
+        self.assertIn("ViewGroup.LayoutParams.WRAP_CONTENT", activity)
+        self.assertIn("workspace.addView(scroll, LinearLayout.LayoutParams(0, -1, 1f))", activity)
+        self.assertIn("root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))", activity)
+        self.assertNotIn("settingsFrame.addView(", activity)
+        self.assertIn('설정 세부 항목 스크롤 영역', vpn_script)
+        self.assertIn("Settings detail ScrollView was not present", vpn_script)
 
 
 
