@@ -3354,7 +3354,34 @@ fi
 # Verify the About submenu's version row, then navigate back through the
 # actual Settings category index before opening General. A detail-page swipe
 # cannot select a sibling category and previously left the test on About.
-scroll_to_text "정보"
+# Scroll the left navigation rail to the final About category; the right
+# detail pane has its own scroll container and cannot reveal this item.
+display_size="$(adb_cmd shell wm size | awk -F': ' '/Physical size/ {print $2; exit}')"
+display_width="${display_size%x*}"
+display_height="${display_size#*x}"
+if [[ -z "$display_width" || -z "$display_height" || "$display_width" == "$display_height" ]]; then
+  echo "Could not determine emulator display size for the Settings rail."
+  exit 1
+fi
+rail_x=$((display_width * 18 / 100))
+rail_start_y=$((display_height * 4 / 5))
+rail_end_y=$((display_height * 3 / 10))
+about_rail_visible=0
+for attempt in $(seq 1 10); do
+  rail_xml="$(dump_ui_hierarchy /sdcard/guardian-settings-rail-about.xml)"
+  if grep -Fq 'content-desc="정보 설정"' <<<"$rail_xml"; then
+    about_rail_visible=1
+    break
+  fi
+  adb_cmd shell input swipe "$rail_x" "$rail_start_y" "$rail_x" "$rail_end_y" 450
+  sleep 0.4
+done
+if [[ "$about_rail_visible" -ne 1 ]]; then
+  echo "The Settings rail did not reveal its final About category after scrolling."
+  echo "$rail_xml"
+  exit 1
+fi
+tap_content_description "정보 설정"
 sleep 1
 # The About page is taller than a phone viewport. Verify the version row
 # and company disclosure in separate snapshots: scrolling to the company block
