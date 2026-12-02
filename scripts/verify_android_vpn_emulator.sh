@@ -3098,6 +3098,22 @@ sleep 1
 # The previous compatibility test opens Settings and may leave the custom DNS
 # field focused. Dismiss its IME before tapping the bottom navigation; otherwise
 # the keyboard can cover the Home tab and the stop-control assertion targets
+# Verify the restored six-way block activity chart through its accessible description.
+tap_content_description "활동"
+sleep 1
+activity_chart_xml="$(dump_ui_hierarchy /sdcard/guardian-block-activity-chart.xml)"
+if ! python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+expected=("차단 활동 그래프: 광고 차단, 추적 차단, 분석 차단, 텔레메트리 차단, 핑거프린팅 차단, 소셜 차단")
+if not any(expected in node.attrib.get("content-desc","") for node in root.iter("node")):
+    raise SystemExit("Six-category block activity chart is missing from the Activity screen.")' <<<"$activity_chart_xml"; then
+  echo "Six-category block activity chart accessibility assertion failed."
+  echo "$activity_chart_xml"
+  exit 1
+fi
+tap_content_description "홈"
+echo "Six-category block activity chart is present and accessible."
+
 # the still-visible Settings page instead of the dashboard.
 adb_cmd shell input keyevent KEYCODE_BACK || true
 sleep 1
