@@ -182,9 +182,17 @@ async function requireAdmin(req) {
     }
     throw Object.assign(new Error('관리자 인증에 실패했습니다.'), { status: 401 });
   }
+  let neonAuthIssuer;
+  try {
+    // Managed Better Auth JWT iss/aud are the auth server origin, not the
+    // configured base URL path (for example, /guardian/auth).
+    neonAuthIssuer = new URL(NEON_AUTH_BASE_URL).origin;
+  } catch {
+    throw Object.assign(new Error('관리자 인증 발급자 주소가 올바르지 않습니다.'), { status: 503 });
+  }
   const claims = await verifyNeonAdminJwt(supplied, {
     jwksUrl: NEON_AUTH_JWKS_URL,
-    issuer: NEON_AUTH_BASE_URL,
+    issuer: neonAuthIssuer,
     fetchImpl: fetchObject
   });
   if (!pool) throw Object.assign(new Error('관리자 권한 데이터베이스를 사용할 수 없습니다.'), { status: 503 });
