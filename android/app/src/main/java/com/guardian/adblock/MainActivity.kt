@@ -273,6 +273,7 @@ class MainActivity : Activity() {
                 AdminChannelAuthClient.signInWithAdminMagicLink(this, email, uri.toString())
                 val token = GuardianAdminSessionStore.read(this)
                     ?: error("관리자 세션을 안전하게 저장하지 못했습니다.")
+                GuardianAdminApiClient.authenticate(this, token)
                 GuardianPrivateUpdateManager.authorize(this, token)
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
@@ -2479,21 +2480,9 @@ class MainActivity : Activity() {
                 contentDescription = "관리자 이메일"
             }
             addView(emailInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(9) })
-            val magicLinkInput = EditText(this@MainActivity).apply {
-                hint = "이메일 인증 링크를 붙여넣으세요"
-                setHintTextColor(muted)
-                setTextColor(white)
-                textSize = 12f
-                maxLines = 2
-                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-                setPadding(dp(12), dp(12), dp(12), dp(12))
-                background = shape(panel2, 11)
-                contentDescription = "관리자 이메일 인증 링크"
-            }
-            addView(magicLinkInput, LinearLayout.LayoutParams(-1, dp(64)).apply { topMargin = dp(8) })
             val authFeedback = text(
                 if (GuardianAdminSessionStore.read(this@MainActivity) == null)
-                    "Neon Auth 이메일 인증 링크로 관리자 로그인하세요."
+                    "이메일 인증 링크를 요청한 다음 메일에서 링크를 누르면 Guardian 앱이 자동으로 인증합니다."
                 else "암호화된 관리자 세션이 저장되어 있습니다. 인증이 만료되면 새 인증 링크를 요청하세요.",
                 10f, muted, false
             ).withTop(8) as TextView
@@ -2515,7 +2504,7 @@ class MainActivity : Activity() {
                         try {
                             AdminChannelAuthClient.sendAdminMagicLink(this@MainActivity, email)
                             runOnUiThread {
-                                authFeedback.text = "등록된 이메일로 관리자 인증 링크를 요청했습니다. 메일에서 링크를 복사해 아래에 붙여넣으세요."
+                                authFeedback.text = "등록된 이메일로 관리자 인증 링크를 요청했습니다. 메일 앱에서 링크를 누르고 Guardian을 선택하면 자동 인증됩니다."
                                 isEnabled = true
                             }
                         } catch (error: Exception) {
@@ -2528,44 +2517,10 @@ class MainActivity : Activity() {
                 }
             }
             addView(sendMagicLinkButton, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
-            val authButton = Button(this@MainActivity).apply {
-                text = "인증 링크로 관리자 로그인"
-                isAllCaps = false
-                setTextColor(bg)
-                background = shape(accent, 12)
-                setOnClickListener {
-                    val email = emailInput.text?.toString()?.trim().orEmpty()
-                    val magicLink = magicLinkInput.text?.toString()?.trim().orEmpty()
-                    if (email.isBlank() || magicLink.isBlank()) {
-                        authFeedback.text = "관리자 이메일과 인증 링크를 입력하세요."
-                        return@setOnClickListener
-                    }
-                    isEnabled = false
-                    authFeedback.text = "이메일 인증과 서버 관리자 권한을 확인하고 있습니다."
-                    Thread({
-                        try {
-                            AdminChannelAuthClient.signInWithAdminMagicLink(this@MainActivity, email, magicLink)
-                            val token = GuardianAdminSessionStore.read(this@MainActivity)
-                                ?: throw IllegalStateException("관리자 세션을 안전하게 저장하지 못했습니다.")
-                            GuardianAdminApiClient.authenticate(this@MainActivity, token)
-                            runOnUiThread {
-                                authFeedback.text = "관리자 계정 인증 성공 · 라이선스 발급 기능을 사용할 수 있습니다."
-                                magicLinkInput.setText("")
-                                magicLinkInput.clearFocus()
-                                body.findViewWithTag<View>("guardian_admin_license_panel")?.let { body.removeView(it) }
-                                renderAdminLicensePanel(body)
-                                isEnabled = true
-                            }
-                        } catch (error: Exception) {
-                            runOnUiThread {
-                                authFeedback.text = "관리자 로그인 실패: " + SafeFailureSummary.describe(error)
-                                isEnabled = true
-                            }
-                        }
-                    }, "guardian-neon-admin-auth").start()
-                }
-            }
-            addView(authButton, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(10) })
+            addView(text(
+                "인증 링크를 누르면 서버가 이메일 소유권과 관리자 권한을 확인하고 라이선스 발급 메뉴를 자동으로 엽니다.",
+                10f, muted, false
+            ).withTop(10))
         }
         body.addView(credentialCard.withTop(14))
         if (GuardianAdminSessionStore.read(this) != null) {
