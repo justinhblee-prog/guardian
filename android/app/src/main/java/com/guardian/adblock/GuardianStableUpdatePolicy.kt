@@ -1,6 +1,18 @@
 package com.guardian.adblock
 
 internal object GuardianStableUpdatePolicy {
+    fun isRateLimitedHttpResponse(
+        statusCode: Int,
+        remainingRequests: String?,
+        retryAfter: String?,
+        responseBody: String
+    ): Boolean {
+        if (statusCode != 403) return false
+        return remainingRequests == "0" ||
+            !retryAfter.isNullOrBlank() ||
+            responseBody.contains("API rate limit exceeded", ignoreCase = true) ||
+            responseBody.contains("secondary rate limit", ignoreCase = true)
+    }
     fun isStableRelease(draft: Boolean, prerelease: Boolean, tag: String): Boolean =
         !draft && !prerelease && Regex("^v[0-9]+\\.[0-9]+\\.[0-9]+$").matches(tag)
     fun isGuardianReleaseTagLocation(location: String?): Boolean {
