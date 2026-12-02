@@ -2067,6 +2067,10 @@ adb_cmd shell input text 'rotation-preserved.example'
 adb_cmd shell input keyevent KEYCODE_ESCAPE || true
 sleep 1
 scroll_to_text "허용 도메인"
+# scroll_to_text taps the matching label to guarantee it is reachable; that
+# tap may focus the associated EditText and reopen the IME. Dismiss it again
+# before rotation so the viewport is measured with the full content height.
+adb_cmd shell input keyevent KEYCODE_ESCAPE || true
 sleep 1
 adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
 before_rotation_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
