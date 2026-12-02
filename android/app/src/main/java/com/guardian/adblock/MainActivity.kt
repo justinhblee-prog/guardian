@@ -555,7 +555,10 @@ class MainActivity : Activity() {
             }
             insets
         }
-        val scroll = ScrollView(this).apply { isFillViewport = true }
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            contentDescription = "설정 세부 항목 스크롤 영역"
+        }
         contentScrollView = scroll
         val screenWidthDp = resources.configuration.screenWidthDp.coerceAtLeast(1)
         val horizontalPadding = dp(ResponsiveLayoutPolicy.horizontalPaddingDp(screenWidthDp))
@@ -589,11 +592,15 @@ class MainActivity : Activity() {
             ResponsiveLayoutPolicy.contentAreaWidthDp(screenWidthDp),
             resources.displayMetrics.density
         )
+        // Settings contains the full License/Premium workspace and can be much
+        // taller than the available viewport. Keep it inside the same accessible
+        // scroll container as every other destination instead of clipping the
+        // detail pane in a fixed-height FrameLayout.
         scroll.addView(
             body,
             FrameLayout.LayoutParams(
                 contentWidth,
-                if (tab == "settings") ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP or Gravity.CENTER_HORIZONTAL
             )
         )
@@ -872,12 +879,18 @@ class MainActivity : Activity() {
 
         val adCount = prefs.getLong(GuardianVpnService.KEY_DNS_AD_BLOCKED, 0L)
         val trackerCount = prefs.getLong(GuardianVpnService.KEY_DNS_TRACKER_BLOCKED, 0L)
-        val otherCount = prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_BLOCKED, 0L)
+        val analyticsCount = prefs.getLong(GuardianVpnService.KEY_DNS_ANALYTICS_BLOCKED, 0L)
+        val telemetryCount = prefs.getLong(GuardianVpnService.KEY_DNS_TELEMETRY_BLOCKED, 0L)
+        val fingerprintingCount = prefs.getLong(GuardianVpnService.KEY_DNS_FINGERPRINTING_BLOCKED, 0L)
+        val socialCount = prefs.getLong(GuardianVpnService.KEY_DNS_SOCIAL_BLOCKED, 0L)
         val chartCard = card(panel, 16).apply {
             setPadding(dp(15), dp(15), dp(15), dp(15))
             addView(text("차단 활동 그래프", 14f, white, true))
-            activityChart = ActivityStatsChart()
-            addView(activityChart, LinearLayout.LayoutParams(-1, dp(178)).apply { topMargin = dp(12) })
+            activityChart = ActivityStatsChart().apply {
+                contentDescription = "차단 활동 그래프: 광고 차단, 추적 차단, 분석 차단, 텔레메트리 차단, 핑거프린팅 차단, 소셜 차단"
+            }
+            addView(activityChart, LinearLayout.LayoutParams(-1, dp(276)).apply { topMargin = dp(12) })
+            activityChart?.update(adCount, trackerCount, analyticsCount, telemetryCount, fingerprintingCount, socialCount)
             val categories = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL }
             adBlockedValue = text(String.format(Locale.getDefault(), "%,d", adCount), 17f, Color.rgb(255, 166, 94), true)
             trackerBlockedValue = text(String.format(Locale.getDefault(), "%,d", trackerCount), 17f, Color.rgb(116, 167, 255), true)
@@ -888,7 +901,8 @@ class MainActivity : Activity() {
             addView(text("예상 절약 데이터", 11f, muted, false).withTop(14))
             savedDataValue = text(estimatedSavedDataLabel(prefs.getLong(GuardianVpnService.KEY_DNS_BLOCKED, 0L)), 18f, accent, true).withTop(4) as TextView
             addView(savedDataValue!!)
-            addView(text("광고/추적 구분은 도메인 이름 기반 추정 분류입니다. 절약 데이터는 차단 1건당 24KB를 가정한 추정치이며 실제 전송량 측정값이 아닙니다.", 10f, muted, false).withTop(8))
+            addView(text("광고·추적·분석·텔레메트리·핑거프린팅·소셜은 차단 도메인 이름을 바탕으로 한 추정 분류입니다. 실제 필터 차단 여부와 분류 결과는 별개이며, 분류되지 않은 차단 건은 세부 항목에 표시하지 않습니다.", 10f, muted, false).withTop(8))
+            addView(text("예상 절약 데이터는 차단 1건당 24KB를 가정한 추정치이며 실제 전송량 측정값이 아닙니다.", 10f, muted, false).withTop(5))
         }
         body.addView(chartCard.withTop(12))
         body.addView(Button(this).apply {
@@ -942,6 +956,10 @@ class MainActivity : Activity() {
                             .putLong(GuardianVpnService.KEY_DNS_AD_BLOCKED, 0L)
                             .putLong(GuardianVpnService.KEY_DNS_TRACKER_BLOCKED, 0L)
                             .putLong(GuardianVpnService.KEY_DNS_OTHER_BLOCKED, 0L)
+                            .putLong(GuardianVpnService.KEY_DNS_ANALYTICS_BLOCKED, 0L)
+                            .putLong(GuardianVpnService.KEY_DNS_TELEMETRY_BLOCKED, 0L)
+                            .putLong(GuardianVpnService.KEY_DNS_FINGERPRINTING_BLOCKED, 0L)
+                            .putLong(GuardianVpnService.KEY_DNS_SOCIAL_BLOCKED, 0L)
                             .putString(GuardianVpnService.KEY_DNS_RECENT, "")
                             .putString(GuardianVpnService.KEY_DNS_DIAGNOSTIC, "")
                             .apply()
@@ -1960,8 +1978,10 @@ class MainActivity : Activity() {
         val detailScroll = ScrollView(this).apply {
             isFillViewport = true
             clipToPadding = false
+            contentDescription = "설정 세부 항목 스크롤 영역"
             addView(content, FrameLayout.LayoutParams(-1, -2))
         }
+        contentScrollView = detailScroll
         workspace.addView(detailScroll, LinearLayout.LayoutParams(0, -1, 1f).apply {
             leftMargin = dp(8)
         })
@@ -4086,11 +4106,14 @@ class MainActivity : Activity() {
         queryCountValue?.text = String.format(Locale.getDefault(), "%,d", totalQueries)
         val adCount = prefs.getLong(GuardianVpnService.KEY_DNS_AD_BLOCKED, 0L)
         val trackerCount = prefs.getLong(GuardianVpnService.KEY_DNS_TRACKER_BLOCKED, 0L)
-        val otherCount = prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_BLOCKED, 0L)
+        val analyticsCount = prefs.getLong(GuardianVpnService.KEY_DNS_ANALYTICS_BLOCKED, 0L)
+        val telemetryCount = prefs.getLong(GuardianVpnService.KEY_DNS_TELEMETRY_BLOCKED, 0L)
+        val fingerprintingCount = prefs.getLong(GuardianVpnService.KEY_DNS_FINGERPRINTING_BLOCKED, 0L)
+        val socialCount = prefs.getLong(GuardianVpnService.KEY_DNS_SOCIAL_BLOCKED, 0L)
         adBlockedValue?.text = String.format(Locale.getDefault(), "%,d", adCount)
         trackerBlockedValue?.text = String.format(Locale.getDefault(), "%,d", trackerCount)
         savedDataValue?.text = estimatedSavedDataLabel(blockedQueries)
-        activityChart?.update(adCount, trackerCount, otherCount, prefs.getLong(GuardianVpnService.KEY_DNS_FORWARDED, 0L))
+        activityChart?.update(adCount, trackerCount, analyticsCount, telemetryCount, fingerprintingCount, socialCount)
         recentText?.text = prefs.getString(GuardianVpnService.KEY_DNS_RECENT, null) ?: "아직 기록된 DNS 활동이 없습니다."
         diagnosticText?.text = "마지막 패킷 진단: ${prefs.getString(GuardianVpnService.KEY_DNS_DIAGNOSTIC, "아직 기록 없음")}"
         updateCompatibilityPauseStatus()
@@ -4240,28 +4263,30 @@ class MainActivity : Activity() {
         private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = white
-            textSize = dp(11).toFloat()
+            textSize = dp(10).toFloat()
             typeface = Typeface.DEFAULT
         }
-        private val values = LongArray(4)
-        private val labels = arrayOf("광고 차단", "추적 차단", "기타 차단", "정상 전달")
-        private val colors = intArrayOf(Color.rgb(255, 166, 94), Color.rgb(116, 167, 255), accent, muted)
+        private val values = LongArray(6)
+        private val labels = arrayOf("광고 차단", "추적 차단", "분석 차단", "텔레메트리 차단", "핑거프린팅 차단", "소셜 차단")
+        private val colors = intArrayOf(Color.rgb(255, 166, 94), Color.rgb(116, 167, 255), Color.rgb(164, 132, 255), Color.rgb(75, 196, 176), Color.rgb(238, 112, 154), Color.rgb(120, 190, 135))
 
-        fun update(ads: Long, trackers: Long, other: Long, forwarded: Long) {
+        fun update(ads: Long, trackers: Long, analytics: Long, telemetry: Long, fingerprinting: Long, social: Long) {
             values[0] = ads.coerceAtLeast(0L)
             values[1] = trackers.coerceAtLeast(0L)
-            values[2] = other.coerceAtLeast(0L)
-            values[3] = forwarded.coerceAtLeast(0L)
+            values[2] = analytics.coerceAtLeast(0L)
+            values[3] = telemetry.coerceAtLeast(0L)
+            values[4] = fingerprinting.coerceAtLeast(0L)
+            values[5] = social.coerceAtLeast(0L)
             invalidate()
         }
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val maxValue = values.maxOrNull()?.coerceAtLeast(1L) ?: 1L
-            val labelWidth = dp(76).toFloat()
+            val labelWidth = dp(104).toFloat()
             val rightPadding = dp(38).toFloat()
             val barWidth = (width - labelWidth - rightPadding).coerceAtLeast(dp(20).toFloat())
-            val rowHeight = height / 4f
+            val rowHeight = height / 6f
             for (i in values.indices) {
                 val top = i * rowHeight + dp(7)
                 textPaint.color = muted
