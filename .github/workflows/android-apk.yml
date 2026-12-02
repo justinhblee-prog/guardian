@@ -910,6 +910,24 @@ jobs:
           # failures rather than treating them as a Guardian source failure.
           if ! ldconfig -p | grep -q 'libpulse.so.0'; then
             export DEBIAN_FRONTEND=noninteractive
+            export DEBIAN_FRONTEND=noninteractive
+            # Refresh apt indexes to avoid stale noble-updates package URLs (404).
+            updated=0
+            for attempt in 1 2 3; do
+              echo "apt package index refresh attempt ${attempt}/3"
+              if sudo apt-get update \
+                -o Acquire::Retries=3 \
+                -o Acquire::http::Timeout=30 \
+                -o Acquire::https::Timeout=30; then
+                updated=1
+                break
+              fi
+              sleep 8
+            done
+            if [ "$updated" -ne 1 ]; then
+              echo "Could not refresh Ubuntu package indexes for the emulator runtime."
+              exit 1
+            fi
             installed=0
             for attempt in 1 2 3; do
               echo "libpulse0 install attempt ${attempt}/3"
