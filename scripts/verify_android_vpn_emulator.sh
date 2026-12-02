@@ -1810,7 +1810,17 @@ echo "Candidate Premium non-entitled status and local 7-day DNS trend passed."
 # is independently verified against the bundled baseline when external feeds
 # are unavailable in the hosted emulator.
 if [[ "$REMOTE_FILTER_FEEDS_READY" -eq 1 ]]; then
-  run_premium_network_profile_e2e
+  # netpolicy can retain a configured emulator Wi-Fi SSID even when no Wi-Fi
+  # NetworkAgent is connected. In that state the VPN is backed by cellular,
+  # so changing the dormant Wi-Fi metered flag cannot exercise the app's
+  # underlying-network callback. Require a real, validated Wi-Fi agent before
+  # running this live transition test; policy/unit coverage remains mandatory.
+  connectivity_snapshot="$(adb_cmd shell dumpsys connectivity 2>/dev/null | tr -d '\r')"
+  if grep -Eq 'NetworkAgentInfo.*ni\\{WIFI[^}]*CONNECTED' <<<"$connectivity_snapshot"; then
+    run_premium_network_profile_e2e
+  else
+    echo "SKIP: Premium live Wi-Fi metered/unmetered transition is unavailable because this emulator has no connected Wi-Fi NetworkAgent; its active VPN uses cellular. Premium network classification and profile policy unit tests remain mandatory."
+  fi
 else
   echo "SKIP: Premium network-profile automation needs remote filter caches; hosted emulator has no reachable filter CDN. Bundled baseline and DNS packet filtering remain mandatory below."
 fi
