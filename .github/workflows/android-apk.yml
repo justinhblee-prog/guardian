@@ -906,7 +906,6 @@ jobs:
           # failures rather than treating them as a Guardian source failure.
           if ! ldconfig -p | grep -q 'libpulse.so.0'; then
             export DEBIAN_FRONTEND=noninteractive
-            export DEBIAN_FRONTEND=noninteractive
             # Refresh package indexes first. Hosted-runner images can retain
             # stale noble-updates metadata, causing a deterministic 404 for
             # libsndfile1 even when the package mirror is healthy.
