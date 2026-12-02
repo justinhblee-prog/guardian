@@ -5,9 +5,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PremiumDailyStatsStoreTest {
-    @Test fun encodesAndParsesCountersWithoutLosingValues() {
-        val expected = PremiumDailyDnsStats(100, 20, 75, 5, 10, 6, 4)
+    @Test fun encodesAndParsesExpandedCountersWithoutLosingValues() {
+        val expected = PremiumDailyDnsStats(100, 20, 75, 5, 10, 6, 4, 3, 2, 1, 8)
         assertEquals(expected, PremiumDailyStatsStore.parse(PremiumDailyStatsStore.encode(expected)))
+    }
+
+    @Test fun readsLegacyV1DailyCountersWithoutDiscardingHistory() {
+        assertEquals(PremiumDailyDnsStats(100, 20, 75, 5, 10, 6, 4), PremiumDailyStatsStore.parse("v1|100|20|75|5|10|6|4"))
     }
 
     @Test fun malformedAndNegativeStoredValuesAreHandledSafely() {
@@ -26,7 +30,15 @@ class PremiumDailyStatsStoreTest {
     @Test fun categoryCountersOnlyIncreaseForBlockedQueries() {
         val result = PremiumDailyStatsStore.record(PremiumDailyDnsStats(), false, true, "AD")
         assertEquals(0L, result.ads)
-        val other = PremiumDailyStatsStore.record(PremiumDailyDnsStats(), true, false, "OTHER")
+        val analytics = PremiumDailyStatsStore.record(PremiumDailyDnsStats(), true, false, "ANALYTICS")
+        assertEquals(1L, analytics.analytics)
+        val telemetry = PremiumDailyStatsStore.record(analytics, true, false, "TELEMETRY")
+        assertEquals(1L, telemetry.telemetry)
+        val fingerprinting = PremiumDailyStatsStore.record(telemetry, true, false, "FINGERPRINTING")
+        assertEquals(1L, fingerprinting.fingerprinting)
+        val social = PremiumDailyStatsStore.record(fingerprinting, true, false, "SOCIAL")
+        assertEquals(1L, social.social)
+        val other = PremiumDailyStatsStore.record(social, true, false, "OTHER")
         assertEquals(1L, other.other)
     }
 
@@ -44,7 +56,7 @@ class PremiumDailyStatsStoreTest {
 
     @Test fun countersSaturateInsteadOfOverflowing() {
         val max = Long.MAX_VALUE
-        val current = PremiumDailyDnsStats(max, max, max, max, max, max, max)
+        val current = PremiumDailyDnsStats(max, max, max, max, max, max, max, max, max, max, max)
         assertEquals(current, PremiumDailyStatsStore.record(current, true, false, "AD"))
     }
 

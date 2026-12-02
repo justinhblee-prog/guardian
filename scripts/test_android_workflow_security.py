@@ -261,8 +261,9 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("GuardianUpdateAdminCredential.clearLegacy(context)", admin_store)
         self.assertIn("fun clearAll(context: Context)", admin_store)
         self.assertIn("공통 관리자 계정 인증", activity)
-        self.assertIn("Neon Auth 이메일 인증 링크로 관리자 로그인하세요.", activity)
-        self.assertIn("라이선스 관리와 비공개 Beta/Dev 업데이트 권한", activity)
+        self.assertIn("이메일 인증 링크를 요청한 다음 메일에서 링크를 누르면 Guardian 앱이 자동으로 인증합니다.", activity)
+        self.assertIn("GuardianAdminApiClient.authenticate(this, token)", activity)
+        self.assertIn("GuardianPrivateUpdateManager.authorize(this, token)", activity)
         self.assertNotIn("KeyGenerator", update_manager)
 
 
@@ -332,7 +333,7 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn('4 -> "lifetime"', activity)
         self.assertIn('.put("validDays", validDays)', client)
         self.assertIn('.put("planCode", planCode)', client)
-        self.assertIn("AdminChannelAuthClient.signInWithAdminMagicLink(this@MainActivity, email, magicLink)", activity)
+        self.assertIn("AdminChannelAuthClient.signInWithAdminMagicLink(this, email, uri.toString())", activity)
         self.assertIn("AdminChannelAuthClient.sendAdminMagicLink(this@MainActivity, email)", activity)
         self.assertIn("GuardianAdminSessionStore.read(this@MainActivity)", activity)
         self.assertIn("GuardianAdminSessionStore.read(this)", activity)
@@ -346,10 +347,13 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("/magic-link/verify?token=", auth_client)
         self.assertIn("fun sendAdminMagicLink(context: Context, email: String)", auth_client)
         self.assertIn("verifyMagicLinkAndCaptureSession", auth_client)
-        self.assertIn("URL(authBase + \"/magic-link/verify?token=\" + encodedToken),\n            authOrigin(authBase)", auth_client)
-        self.assertIn("URL(authBase + \"/token\"), \"GET\", null, cookie, authOrigin(authBase)", auth_client)
+        self.assertIn("URL(authBase + \"/magic-link/verify?token=\" + encodedToken),\n            authOrigin(apiBase)", auth_client)
+        self.assertIn("verification.accessToken", auth_client)
+        self.assertIn("response.optString(\"token\").takeIf { it.length in 32..16_384 }", auth_client)
+        self.assertIn("verification.cookie, authOrigin(apiBase)", auth_client)
         self.assertIn("private fun authOrigin(authBase: String): String", auth_client)
         self.assertIn('setRequestProperty("Origin", trustedOrigin)', auth_client)
+        self.assertIn("GuardianAdminApiException(", auth_client)
         self.assertIn("status in 300..399", auth_client)
         self.assertIn('filter { it.key.equals("Set-Cookie", true) }', auth_client)
         self.assertIn('authBase + "/token"', auth_client)
@@ -357,13 +361,31 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("fun currentAccessToken(context: Context, fallbackToken: String)", auth_client)
         self.assertIn("GuardianAdminSessionStore.readNeonCookie(context)", auth_client)
         self.assertIn('setRequestProperty("Origin", trustedOrigin ?: "${url.protocol}://${url.authority}")', auth_client)
-        self.assertIn('URL(authBase + "/token"), "GET", null, cookie, authOrigin(authBase)', auth_client)
+        self.assertIn('URL(authBase + "/token"), "GET", null, verification.cookie, authOrigin(apiBase)', auth_client)
         self.assertIn("private fun authOrigin(authBase: String)", auth_client)
-        self.assertIn("authOrigin(authBase)", auth_client)
+        self.assertIn("authOrigin(apiBase)", auth_client)
         self.assertIn("fun updateNeonAccessToken(context: Context, accessToken: String)", admin_store)
         self.assertIn("GuardianAdminSessionStore.updateNeonAccessToken(context, token)", private_updates)
         self.assertIn("AdminChannelAuthClient.currentAccessToken(context, token)", admin_api)
         self.assertIn("AdminChannelAuthClient.currentAccessToken(context, token)", private_updates)
+
+    def test_admin_magic_link_is_opened_in_guardian_without_manual_copy_paste(self):
+        manifest = (ROOT / "android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+        activity = (ROOT / "android/app/src/main/java/com/guardian/adblock/MainActivity.kt").read_text(encoding="utf-8")
+        auth_client = (ROOT / "android/app/src/main/java/com/guardian/adblock/AdminChannelAuthClient.kt").read_text(encoding="utf-8")
+        self.assertIn('android:launchMode="singleTop"', manifest)
+        self.assertIn('android:host="ep-green-meadow-bif55cy1.neonauth.c-5.ap-southeast-1.aws.neon.tech"', manifest)
+        self.assertIn('android:path="/guardian/auth/magic-link/verify"', manifest)
+        self.assertIn("override fun onNewIntent(intent: Intent)", activity)
+        self.assertIn("handleAdminMagicLinkIntent(intent)", activity)
+        self.assertIn("AdminChannelAuthClient.pendingAdminEmail(this)", activity)
+        self.assertIn("AdminChannelAuthClient.signInWithAdminMagicLink(this, email, uri.toString())", activity)
+        self.assertIn("GuardianPrivateUpdateManager.authorize(this, token)", activity)
+        self.assertIn("fun pendingAdminEmail(context: Context): String?", auth_client)
+        self.assertIn("fun isAdminMagicLinkUri(uri: android.net.Uri): Boolean", auth_client)
+        self.assertNotIn("magicLinkInput", activity)
+        self.assertNotIn("이메일 인증 링크를 붙여넣으세요", activity)
+        self.assertNotIn("전체 URL을 복사해 아래에 붙여넣으세요", activity)
 
     def test_google_play_billing_is_excluded_from_android_1_0(self):
         manifest = (ROOT / "android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
@@ -407,17 +429,48 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
 
 
 
-    def test_emulator_installs_the_verified_dev_update_before_vpn_navigation(self):
+    def test_premium_navigation_avoids_double_tap_and_checks_profiles_only_on_candidate_apk(self):
+        vpn_script = (ROOT / "scripts/verify_android_vpn_emulator.sh").read_text(encoding="utf-8")
+        helper_start = vpn_script.index("open_license_premium_menu() {")
+        helper_end = vpn_script.index("\n}\n", helper_start)
+        helper = vpn_script[helper_start:helper_end]
+        self.assertIn('scroll_to_text "$category"', helper)
+        self.assertNotIn('tap_content_description "$category"', helper)
+        self.assertNotIn('tap_clickable_parent_of_text "$category"', helper)
+        self.assertNotIn('ensure_exact_text_visible "보안 프로필"', helper)
+        candidate_install = vpn_script.index('adb_cmd install -r -t android/app/build/outputs/apk/debug/app-debug.apk')
+        profile_layout_check = vpn_script.index('echo "Verifying Premium profile cards remain aligned and selection stays in place."')
+        self.assertLess(candidate_install, profile_layout_check)
+        self.assertIn('ensure_exact_text_visible "보안 프로필"', vpn_script[profile_layout_check:])
+
+    def test_emulator_exercises_the_real_public_dev_in_app_update_before_vpn_navigation(self):
         workflow = (ROOT / ".github/workflows/android-apk.yml").read_text(encoding="utf-8")
         vpn_script = (ROOT / "scripts/verify_android_vpn_emulator.sh").read_text(encoding="utf-8")
         start = vpn_script.index("install_available_dev_update() {")
         end = vpn_script.index("\n}\n", start)
         helper = vpn_script[start:end]
-        self.assertIn('"GUARDIAN_CURRENT_APK": "android/app/build/outputs/apk/debug/app-debug.apk"', workflow)
-        self.assertIn('text="업데이트 설치"', helper)
-        self.assertIn('appops set com.guardian.adblock REQUEST_INSTALL_PACKAGES allow', helper)
-        self.assertIn('adb_cmd install -r "$GUARDIAN_CURRENT_APK"', helper)
-        self.assertIn('versionCode=${GUARDIAN_CURRENT_VERSION_CODE}', helper)
+        self.assertIn('candidates.sort(key=lambda item: item[0])', workflow)
+        self.assertIn('previous_code, previous_release, previous_manifest, previous_apk_url = candidates[-2]', workflow)
+        self.assertIn('target_code, target_release, target_manifest, target_apk_url = candidates[-1]', workflow)
+        self.assertIn('"GUARDIAN_UPDATE_TARGET_VERSION_CODE": str(target_code)', workflow)
+        self.assertIn('"GUARDIAN_UPDATE_TARGET_VERSION_NAME": target_manifest["versionName"]', workflow)
+        self.assertIn('GUARDIAN_UPDATE_TARGET_VERSION_CODE', helper)
+        self.assertIn('grep -Fq "새 버전 $target_name" <<<"$xml"', helper)
+        self.assertIn('grep -Fq \'text="나중에"\' <<<"$xml"', helper)
+        self.assertIn('The installed predecessor exposed its verified startup update dialog', helper)
+        self.assertIn('open_settings_menu_item "일반"', helper)
+        self.assertIn('프로그램 업데이트 확인 펼치기', helper)
+        self.assertIn('프로그램 업데이트 확인 내용 펼치기', helper)
+        self.assertIn('프로그램 업데이트 확인 내용 접기', helper)
+        self.assertIn('다운로드 완료', helper)
+        self.assertIn('appops set "$PACKAGE" REQUEST_INSTALL_PACKAGES allow', helper)
+        self.assertIn('tap_text "업데이트 설치"', helper)
+        self.assertIn('packageinstaller|PackageInstaller', helper)
+        self.assertIn('tap_text "Install"', helper)
+        self.assertNotIn('adb_cmd install -r "$GUARDIAN_CURRENT_APK"', helper)
+        self.assertIn('versionCode=$target_code', helper)
+        self.assertIn('versionName=$target_name', helper)
+        self.assertIn('/tmp/guardian-inapp-update-verified.env', vpn_script)
         self.assertIn('install_available_dev_update', vpn_script)
 
     def test_emulator_checks_current_premium_phishing_url_feature_labels(self):
@@ -483,7 +536,7 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("Filter*.kt", scope)
         self.assertIn("shared/*", scope)
         path_patterns = scope[:scope.index('if [[ -n "$BASE_SHA"')]
-        self.assertNotIn("MainActivity.kt", path_patterns)
+        self.assertIn("MainActivity.kt", path_patterns)
         self.assertIn("MainActivity.kt", scope)
         self.assertIn("AdminChannelAuthClient.kt", scope)
         self.assertIn("GuardianAdminApiClient.kt", scope)
@@ -492,6 +545,33 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("buildUpdates", scope)
         self.assertIn('GITHUB_HEAD_REF:-', scope)
         self.assertIn("needs.build-apk.outputs.runtime_required == 'true'", runtime)
+
+
+
+    def test_settings_workspace_keeps_detail_content_in_accessible_scroll_container(self):
+        activity = (ROOT / "android/app/src/main/java/com/guardian/adblock/MainActivity.kt").read_text(encoding="utf-8")
+        vpn_script = (ROOT / "scripts/verify_android_vpn_emulator.sh").read_text(encoding="utf-8")
+        self.assertIn('contentDescription = "설정 세부 항목 스크롤 영역"', activity)
+        self.assertIn("contentScrollView = scroll", activity)
+        self.assertIn("scroll.addView(", activity)
+        self.assertIn("ViewGroup.LayoutParams.WRAP_CONTENT", activity)
+        self.assertIn("workspace.addView(scroll, LinearLayout.LayoutParams(0, -1, 1f))", activity)
+        self.assertIn("root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))", activity)
+        self.assertNotIn("settingsFrame.addView(", activity)
+        self.assertIn('설정 세부 항목 스크롤 영역', vpn_script)
+        self.assertIn("No scrollable Android content pane was present", vpn_script)
+
+
+
+    def test_emulator_qemu_audio_dependency_refreshes_apt_metadata_before_install(self):
+        workflow = (ROOT / ".github/workflows/android-apk.yml").read_text(encoding="utf-8")
+        start = workflow.index("- name: Install Android emulator audio runtime dependency")
+        end = workflow.index("- name: Enable KVM access for Android emulator", start)
+        dependency_step = workflow[start:end]
+        self.assertIn('apt-get "${apt_options[@]}" update', dependency_step)
+        self.assertIn('apt-get --no-install-recommends "${apt_options[@]}" install -y libpulse0', dependency_step)
+        self.assertIn("for attempt in 1 2 3", dependency_step)
+        self.assertIn("Acquire::Retries=3", dependency_step)
 
 
 if __name__ == "__main__":

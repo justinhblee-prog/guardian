@@ -26,10 +26,26 @@
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/guardian_file_paths" />
         </provider>
         <activity android:name=".GuardianBrowserActivity" android:exported="false" />
-        <activity android:name=".MainActivity" android:exported="true">
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Neon Auth email verification links open Guardian directly when
+                 Android resolves the installed app as the HTTPS link handler.
+                 The app revalidates the exact host, path, one-time token and
+                 server-side admin role before saving a session. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="ep-green-meadow-bif55cy1.neonauth.c-5.ap-southeast-1.aws.neon.tech"
+                    android:path="/guardian/auth/magic-link/verify" />
             </intent-filter>
         </activity>
         <receiver

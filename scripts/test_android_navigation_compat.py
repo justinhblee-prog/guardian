@@ -51,13 +51,27 @@ class PremiumNavigationCompatibilityTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             resolve_premium_entry(xml)
 
-    def test_english_premium_category_label_is_supported(self):
-        xml = '<hierarchy><node text="라이선스 및 Premium" /></hierarchy>'
+    def test_english_premium_category_label_resolves_to_clickable_parent(self):
+        xml = '<hierarchy><node clickable="true" enabled="true"><node text="라이선스 및 Premium" visible-to-user="true" /></node></hierarchy>'
         self.assertEqual(resolve_premium_category(xml), "라이선스 및 Premium")
 
-    def test_korean_premium_category_label_is_supported(self):
-        xml = '<hierarchy><node text="라이선스 및 프리미엄" /></hierarchy>'
+    def test_korean_premium_category_label_resolves_to_clickable_parent(self):
+        xml = '<hierarchy><node clickable="true" enabled="true"><node text="라이선스 및 프리미엄" visible-to-user="true" /></node></hierarchy>'
         self.assertEqual(resolve_premium_category(xml), "라이선스 및 프리미엄")
+
+    def test_clickable_category_label_itself_is_supported(self):
+        xml = '<hierarchy><node text="라이선스 및 프리미엄" visible-to-user="true" clickable="true" enabled="true" /></hierarchy>'
+        self.assertEqual(resolve_premium_category(xml), "라이선스 및 프리미엄")
+
+    def test_visible_non_clickable_category_without_clickable_parent_fails_closed(self):
+        xml = '<hierarchy><node text="라이선스 및 프리미엄" visible-to-user="true" clickable="false" enabled="true" /></hierarchy>'
+        with self.assertRaises(ValueError):
+            resolve_premium_category(xml)
+
+    def test_hidden_category_with_clickable_parent_fails_closed(self):
+        xml = '<hierarchy><node clickable="true" enabled="true"><node text="라이선스 및 프리미엄" visible-to-user="false" /></node></hierarchy>'
+        with self.assertRaises(ValueError):
+            resolve_premium_category(xml)
 
     def test_current_app_exclusion_settings_label_is_supported(self):
         xml = '<hierarchy><node text="앱 제외 관리" visible-to-user="true" /></hierarchy>'

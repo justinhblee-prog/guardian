@@ -40,13 +40,24 @@ def resolve_premium_entry(hierarchy: str) -> str:
 
 
 def resolve_premium_category(hierarchy: str) -> str:
-    """Return the exact Settings category label used by the current build."""
+    """Return a visible License/Premium label with a clickable parent card."""
     root = _root(hierarchy)
-    labels = [node.attrib.get("text", "").strip() for node in root.iter("node")]
-    for label in ("라이선스 및 프리미엄", "라이선스 및 Premium"):
-        if any(label == text or label in text for text in labels):
-            return label
-    raise ValueError("No supported License/Premium category is present in Settings")
+    parents = {child: parent for parent in root.iter() for child in parent}
+    candidates = ("라이선스 및 프리미엄", "라이선스 및 Premium")
+    for node in root.iter("node"):
+        label = node.attrib.get("text", "").strip()
+        if label not in candidates or node.attrib.get("visible-to-user", "true") != "true":
+            continue
+        parent = node
+        while parent is not None:
+            if (
+                parent.attrib.get("visible-to-user", "true") == "true"
+                and parent.attrib.get("enabled", "true") == "true"
+                and parent.attrib.get("clickable", "false") == "true"
+            ):
+                return label
+            parent = parents.get(parent)
+    raise ValueError("No visible clickable License/Premium category is present in Settings")
 
 
 def resolve_settings_item(hierarchy: str, requested: str) -> str:

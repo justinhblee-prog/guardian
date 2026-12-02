@@ -12,6 +12,8 @@ import javax.net.ssl.SSLException
  * Produces user-safe failure descriptions for VPN startup and DNS transport paths.
  * Throwable messages can contain resolver addresses, URLs, local paths, or response text.
  */
+internal class GuardianAdminAuthResponseException(cause: Throwable? = null) : IOException("admin_auth_response_invalid", cause)
+
 internal object SafeFailureSummary {
     fun codeFor(error: Throwable): String {
         val seen = Collections.newSetFromMap(IdentityHashMap<Throwable, Boolean>())
@@ -20,8 +22,10 @@ internal object SafeFailureSummary {
         var depth = 0
         while (current != null && depth < 8 && seen.add(current)) {
             val code = when (current) {
+                is GuardianAdminAuthResponseException -> "ADMIN_AUTH_RESPONSE_INVALID"
                 is GuardianAdminApiException -> when (current.statusCode) {
-                    401, 403 -> "ADMIN_AUTH_FAILED"
+                    403 -> "ADMIN_EMAIL_NOT_VERIFIED_OR_ROLE_MISSING"
+                    401 -> "ADMIN_AUTH_FAILED"
                     429 -> "ADMIN_RATE_LIMITED"
                     in 500..599 -> "ADMIN_SERVER_ERROR"
                     else -> "ADMIN_REQUEST_FAILED"
@@ -92,7 +96,9 @@ internal object SafeFailureSummary {
         "LICENSE_TOKEN_TIME_INVALID" -> "기기 시간 또는 라이선스 유효 기간 확인 필요"
         "LICENSE_TOKEN_KEY_INVALID" -> "앱에 포함된 라이선스 검증 키 오류"
         "LICENSE_TOKEN_PAYLOAD_INVALID" -> "라이선스 서버 응답의 필수 정보가 올바르지 않습니다"
+        "ADMIN_AUTH_RESPONSE_INVALID" -> "관리자 인증 서버 응답 형식이 올바르지 않습니다"
         "ADMIN_AUTH_FAILED" -> "관리자 인증 정보가 올바르지 않습니다"
+        "ADMIN_EMAIL_NOT_VERIFIED_OR_ROLE_MISSING" -> "관리자 이메일 인증이 완료되지 않았거나 관리자 권한이 없습니다. 이메일 인증을 마친 뒤 다시 로그인하세요"
         "ADMIN_RATE_LIMITED" -> "관리자 요청이 많습니다. 잠시 후 다시 시도하세요"
         "ADMIN_SERVER_ERROR" -> "관리자 서버에서 일시적인 오류가 발생했습니다"
         "ADMIN_REQUEST_FAILED" -> "관리자 요청을 처리하지 못했습니다"

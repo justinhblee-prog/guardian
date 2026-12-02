@@ -102,6 +102,7 @@ class MainActivity : Activity() {
     private val filterUpdateRunning = AtomicBoolean(false)
     private val startupFilterCheckStarted = AtomicBoolean(false)
     private val protectionCheckRunning = AtomicBoolean(false)
+    private val adminMagicLinkProcessing = AtomicBoolean(false)
     @Volatile private var pendingFilterStartNotice: String? = null
     private var syncingFilterOptions = false
 
@@ -236,6 +237,66 @@ class MainActivity : Activity() {
                 .onFailure { android.util.Log.e("Guardian", "License refresh scheduling failed: ${SafeFailureSummary.codeFor(it)}") }
             runCatching { FilterUpdateScheduler.sync(applicationContext) }
                 .onFailure { android.util.Log.e("Guardian", "Filter refresh scheduling failed: ${SafeFailureSummary.codeFor(it)}") }
+        }
+        handleAdminMagicLinkIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleAdminMagicLinkIntent(intent)
+    }
+
+    private fun handleAdminMagicLinkIntent(incoming: Intent?) {
+        val uri = incoming?.data ?: return
+        if (!AdminChannelAuthClient.isAdminMagicLinkUri(uri)) return
+        if (!adminMagicLinkProcessing.compareAndSet(false, true)) return
+
+        val email = AdminChannelAuthClient.pendingAdminEmail(this)
+        if (email.isNullOrBlank()) {
+            adminMagicLinkProcessing.set(false)
+            Toast.makeText(
+                this,
+                "Guardian에서 관리자 인증 이메일을 먼저 요청한 뒤 메일의 인증 링크를 다시 여세요.",
+                Toast.LENGTH_LONG
+            ).show()
+            showTab("settings")
+            return
+        }
+
+        // The email link carries the one-time verification token. Redeem it in
+        // the native app, retain the Neon session in Android Keystore, and avoid
+        // asking the administrator to copy/paste the URL into a second dialog.
+        showTab("settings")
+        thread(name = "guardian-admin-magic-link-deeplink") {
+            try {
+                AdminChannelAuthClient.signInWithAdminMagicLink(this, email, uri.toString())
+                val token = GuardianAdminSessionStore.read(this)
+                    ?: error("관리자 세션을 안전하게 저장하지 못했습니다.")
+                GuardianAdminApiClient.authenticate(this, token)
+                GuardianPrivateUpdateManager.authorize(this, token)
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    showTab("settings")
+                    Toast.makeText(
+                        this,
+                        "관리자 이메일 인증 및 서버 권한 확인이 완료되었습니다.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    showTab("settings")
+                    Toast.makeText(
+                        this,
+                        "관리자 이메일 인증 실패: ${SafeFailureSummary.describe(error)}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            } finally {
+                adminMagicLinkProcessing.set(false)
+            }
         }
     }
 
@@ -569,7 +630,10 @@ class MainActivity : Activity() {
             }
             insets
         }
-        val scroll = ScrollView(this).apply { isFillViewport = true }
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            contentDescription = "설정 세부 항목 스크롤 영역"
+        }
         contentScrollView = scroll
         val screenWidthDp = resources.configuration.screenWidthDp.coerceAtLeast(1)
         val horizontalPadding = dp(ResponsiveLayoutPolicy.horizontalPaddingDp(screenWidthDp))
@@ -600,11 +664,15 @@ class MainActivity : Activity() {
             ResponsiveLayoutPolicy.contentAreaWidthDp(screenWidthDp),
             resources.displayMetrics.density
         )
+        // Settings contains the full License/Premium workspace and can be much
+        // taller than the available viewport. Keep it inside the same accessible
+        // scroll container as every other destination instead of clipping the
+        // detail pane in a fixed-height FrameLayout.
         scroll.addView(
             body,
             FrameLayout.LayoutParams(
                 contentWidth,
-                if (tab == "settings") ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP or Gravity.CENTER_HORIZONTAL
             )
         )
@@ -883,12 +951,18 @@ class MainActivity : Activity() {
 
         val adCount = prefs.getLong(GuardianVpnService.KEY_DNS_AD_BLOCKED, 0L)
         val trackerCount = prefs.getLong(GuardianVpnService.KEY_DNS_TRACKER_BLOCKED, 0L)
-        val otherCount = prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_BLOCKED, 0L)
+        val analyticsCount = prefs.getLong(GuardianVpnService.KEY_DNS_ANALYTICS_BLOCKED, 0L)
+        val telemetryCount = prefs.getLong(GuardianVpnService.KEY_DNS_TELEMETRY_BLOCKED, 0L)
+        val fingerprintingCount = prefs.getLong(GuardianVpnService.KEY_DNS_FINGERPRINTING_BLOCKED, 0L)
+        val socialCount = prefs.getLong(GuardianVpnService.KEY_DNS_SOCIAL_BLOCKED, 0L)
         val chartCard = card(panel, 16).apply {
             setPadding(dp(15), dp(15), dp(15), dp(15))
             addView(text("차단 활동 그래프", 14f, white, true))
-            activityChart = ActivityStatsChart()
-            addView(activityChart, LinearLayout.LayoutParams(-1, dp(178)).apply { topMargin = dp(12) })
+            activityChart = ActivityStatsChart().apply {
+                contentDescription = "차단 활동 그래프: 광고 차단, 추적 차단, 분석 차단, 텔레메트리 차단, 핑거프린팅 차단, 소셜 차단"
+            }
+            addView(activityChart, LinearLayout.LayoutParams(-1, dp(276)).apply { topMargin = dp(12) })
+            activityChart?.update(adCount, trackerCount, analyticsCount, telemetryCount, fingerprintingCount, socialCount)
             val categories = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL }
             adBlockedValue = text(String.format(Locale.getDefault(), "%,d", adCount), 17f, Color.rgb(255, 166, 94), true)
             trackerBlockedValue = text(String.format(Locale.getDefault(), "%,d", trackerCount), 17f, Color.rgb(116, 167, 255), true)
@@ -899,7 +973,8 @@ class MainActivity : Activity() {
             addView(text("예상 절약 데이터", 11f, muted, false).withTop(14))
             savedDataValue = text(estimatedSavedDataLabel(prefs.getLong(GuardianVpnService.KEY_DNS_BLOCKED, 0L)), 18f, accent, true).withTop(4) as TextView
             addView(savedDataValue!!)
-            addView(text("광고/추적 구분은 도메인 이름 기반 추정 분류입니다. 절약 데이터는 차단 1건당 24KB를 가정한 추정치이며 실제 전송량 측정값이 아닙니다.", 10f, muted, false).withTop(8))
+            addView(text("광고·추적·분석·텔레메트리·핑거프린팅·소셜은 차단 도메인 이름을 바탕으로 한 추정 분류입니다. 실제 필터 차단 여부와 분류 결과는 별개이며, 분류되지 않은 차단 건은 세부 항목에 표시하지 않습니다.", 10f, muted, false).withTop(8))
+            addView(text("예상 절약 데이터는 차단 1건당 24KB를 가정한 추정치이며 실제 전송량 측정값이 아닙니다.", 10f, muted, false).withTop(5))
         }
         body.addView(chartCard.withTop(12))
         body.addView(Button(this).apply {
@@ -953,6 +1028,10 @@ class MainActivity : Activity() {
                             .putLong(GuardianVpnService.KEY_DNS_AD_BLOCKED, 0L)
                             .putLong(GuardianVpnService.KEY_DNS_TRACKER_BLOCKED, 0L)
                             .putLong(GuardianVpnService.KEY_DNS_OTHER_BLOCKED, 0L)
+                            .putLong(GuardianVpnService.KEY_DNS_ANALYTICS_BLOCKED, 0L)
+                            .putLong(GuardianVpnService.KEY_DNS_TELEMETRY_BLOCKED, 0L)
+                            .putLong(GuardianVpnService.KEY_DNS_FINGERPRINTING_BLOCKED, 0L)
+                            .putLong(GuardianVpnService.KEY_DNS_SOCIAL_BLOCKED, 0L)
                             .putString(GuardianVpnService.KEY_DNS_RECENT, "")
                             .putString(GuardianVpnService.KEY_DNS_DIAGNOSTIC, "")
                             .apply()
@@ -1561,11 +1640,6 @@ class MainActivity : Activity() {
                         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
                         maxLines = 1
                     }
-                    val magicLinkInput = EditText(this@MainActivity).apply {
-                        hint = "이메일 인증 링크를 붙여넣으세요"
-                        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-                        maxLines = 2
-                    }
                     val sendMagicLinkButton = Button(this@MainActivity).apply {
                         text = "인증 링크 이메일로 받기"
                         isAllCaps = false
@@ -1580,7 +1654,7 @@ class MainActivity : Activity() {
                                     try {
                                         AdminChannelAuthClient.sendAdminMagicLink(this@MainActivity, email)
                                         runOnUiThread {
-                                            feedback.text = "등록된 이메일로 10분 유효한 일회용 인증 링크를 요청했습니다. 메일에서 링크를 열지 말고 전체 URL을 복사해 아래에 붙여넣으세요."
+                                            feedback.text = "등록된 이메일로 10분 유효한 일회용 인증 링크를 요청했습니다. 메일 앱에서 링크를 누르고 Guardian을 선택하면 자동으로 인증됩니다."
                                             isEnabled = true
                                         }
                                     } catch (error: Exception) {
@@ -1595,49 +1669,13 @@ class MainActivity : Activity() {
                     }
                     authForm.addView(emailInput)
                     authForm.addView(sendMagicLinkButton)
-                    authForm.addView(magicLinkInput)
                     AlertDialog.Builder(this@MainActivity)
                         .setTitle("공통 관리자 계정 인증")
                         .setMessage(
-                            "Neon Auth 이메일 인증 링크로 로그인합니다. 서버가 이메일 인증 상태와 관리자 권한을 확인한 뒤 라이선스 관리와 비공개 Beta/Dev 업데이트 권한을 연결합니다. 로그인 세션은 Android Keystore로 암호화해 저장합니다."
+                            "등록된 이메일로 일회용 인증 링크를 보냅니다. 메일에서 링크를 누르고 Guardian을 선택하면 앱이 인증을 자동 처리합니다. 이메일 소유권과 관리자 권한은 서버가 직접 확인하며 세션은 Android Keystore에 안전하게 저장합니다."
                         )
                         .setView(authForm)
-                        .setNegativeButton("취소", null)
-                        .setPositiveButton("로그인") { _, _ ->
-                            val email = emailInput.text?.toString()?.trim().orEmpty()
-                            val magicLink = magicLinkInput.text?.toString()?.trim().orEmpty()
-                            if (email.isBlank() || magicLink.isBlank()) {
-                                feedback.text = "관리자 이메일과 인증 링크를 입력하세요."
-                            } else {
-                                isEnabled = false
-                                feedback.text = "Neon Auth 계정 및 관리자 권한 확인 중…"
-                                thread(name = "guardian-update-admin-auth") {
-                                    try {
-                                        AdminChannelAuthClient.signInWithAdminMagicLink(this@MainActivity, email, magicLink)
-                                        val token = GuardianAdminSessionStore.read(this@MainActivity)
-                                            ?: error("관리자 세션을 안전하게 저장하지 못했습니다.")
-                                        GuardianPrivateUpdateManager.authorize(this@MainActivity, token)
-                                        runOnUiThread {
-                                            channelSpinner.adapter = channelAdapter(
-                                                listOf("안정 (Stable)") +
-                                                    (if (developmentBuild) listOf("개발 (공개 Dev)") else emptyList()) +
-                                                    listOf("베타 (Beta)", "개발 (비공개 Dev)")
-                                            )
-                                            text = "관리자 채널 인증 해제"
-                                            checkButton.isEnabled = true
-                                            feedback.text = "공통 관리자 계정 인증 완료 · 라이선스 관리와 비공개 Beta/Dev 업데이트를 사용할 수 있습니다."
-                                            isEnabled = true
-                                        }
-                                    } catch (error: Exception) {
-                                        GuardianUpdateAdminCredential.clear(this@MainActivity)
-                                        runOnUiThread {
-                                            feedback.text = "관리자 인증 실패: " + SafeFailureSummary.describe(error)
-                                            isEnabled = true
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        .setNegativeButton("닫기", null)
                         .show()
                 }
             }
@@ -2380,6 +2418,7 @@ class MainActivity : Activity() {
         }
         val railScroll = ScrollView(this).apply {
             isFillViewport = false
+            contentDescription = "설정 카테고리 탐색 영역"
             addView(rail, android.widget.FrameLayout.LayoutParams(-1, -2))
         }
         workspace.addView(railScroll, LinearLayout.LayoutParams(dp(104), -1))
@@ -2404,8 +2443,10 @@ class MainActivity : Activity() {
         val detailScroll = ScrollView(this).apply {
             isFillViewport = true
             clipToPadding = false
+            contentDescription = "설정 세부 항목 스크롤 영역"
             addView(content, FrameLayout.LayoutParams(-1, -2))
         }
+        contentScrollView = detailScroll
         workspace.addView(detailScroll, LinearLayout.LayoutParams(0, -1, 1f).apply {
             leftMargin = dp(8)
         })
@@ -2439,21 +2480,9 @@ class MainActivity : Activity() {
                 contentDescription = "관리자 이메일"
             }
             addView(emailInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(9) })
-            val magicLinkInput = EditText(this@MainActivity).apply {
-                hint = "이메일 인증 링크를 붙여넣으세요"
-                setHintTextColor(muted)
-                setTextColor(white)
-                textSize = 12f
-                maxLines = 2
-                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-                setPadding(dp(12), dp(12), dp(12), dp(12))
-                background = shape(panel2, 11)
-                contentDescription = "관리자 이메일 인증 링크"
-            }
-            addView(magicLinkInput, LinearLayout.LayoutParams(-1, dp(64)).apply { topMargin = dp(8) })
             val authFeedback = text(
                 if (GuardianAdminSessionStore.read(this@MainActivity) == null)
-                    "Neon Auth 이메일 인증 링크로 관리자 로그인하세요."
+                    "이메일 인증 링크를 요청한 다음 메일에서 링크를 누르면 Guardian 앱이 자동으로 인증합니다."
                 else "암호화된 관리자 세션이 저장되어 있습니다. 인증이 만료되면 새 인증 링크를 요청하세요.",
                 10f, muted, false
             ).withTop(8) as TextView
@@ -2475,7 +2504,7 @@ class MainActivity : Activity() {
                         try {
                             AdminChannelAuthClient.sendAdminMagicLink(this@MainActivity, email)
                             runOnUiThread {
-                                authFeedback.text = "등록된 이메일로 관리자 인증 링크를 요청했습니다. 메일에서 링크를 복사해 아래에 붙여넣으세요."
+                                authFeedback.text = "등록된 이메일로 관리자 인증 링크를 요청했습니다. 메일 앱에서 링크를 누르고 Guardian을 선택하면 자동 인증됩니다."
                                 isEnabled = true
                             }
                         } catch (error: Exception) {
@@ -2488,44 +2517,10 @@ class MainActivity : Activity() {
                 }
             }
             addView(sendMagicLinkButton, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
-            val authButton = Button(this@MainActivity).apply {
-                text = "인증 링크로 관리자 로그인"
-                isAllCaps = false
-                setTextColor(bg)
-                background = shape(accent, 12)
-                setOnClickListener {
-                    val email = emailInput.text?.toString()?.trim().orEmpty()
-                    val magicLink = magicLinkInput.text?.toString()?.trim().orEmpty()
-                    if (email.isBlank() || magicLink.isBlank()) {
-                        authFeedback.text = "관리자 이메일과 인증 링크를 입력하세요."
-                        return@setOnClickListener
-                    }
-                    isEnabled = false
-                    authFeedback.text = "이메일 인증과 서버 관리자 권한을 확인하고 있습니다."
-                    Thread({
-                        try {
-                            AdminChannelAuthClient.signInWithAdminMagicLink(this@MainActivity, email, magicLink)
-                            val token = GuardianAdminSessionStore.read(this@MainActivity)
-                                ?: throw IllegalStateException("관리자 세션을 안전하게 저장하지 못했습니다.")
-                            GuardianAdminApiClient.authenticate(this@MainActivity, token)
-                            runOnUiThread {
-                                authFeedback.text = "관리자 계정 인증 성공 · 라이선스 발급 기능을 사용할 수 있습니다."
-                                magicLinkInput.setText("")
-                                magicLinkInput.clearFocus()
-                                body.findViewWithTag<View>("guardian_admin_license_panel")?.let { body.removeView(it) }
-                                renderAdminLicensePanel(body)
-                                isEnabled = true
-                            }
-                        } catch (error: Exception) {
-                            runOnUiThread {
-                                authFeedback.text = "관리자 로그인 실패: " + SafeFailureSummary.describe(error)
-                                isEnabled = true
-                            }
-                        }
-                    }, "guardian-neon-admin-auth").start()
-                }
-            }
-            addView(authButton, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(10) })
+            addView(text(
+                "인증 링크를 누르면 서버가 이메일 소유권과 관리자 권한을 확인하고 라이선스 발급 메뉴를 자동으로 엽니다.",
+                10f, muted, false
+            ).withTop(10))
         }
         body.addView(credentialCard.withTop(14))
         if (GuardianAdminSessionStore.read(this) != null) {
@@ -4968,11 +4963,14 @@ class MainActivity : Activity() {
         queryCountValue?.text = String.format(Locale.getDefault(), "%,d", totalQueries)
         val adCount = prefs.getLong(GuardianVpnService.KEY_DNS_AD_BLOCKED, 0L)
         val trackerCount = prefs.getLong(GuardianVpnService.KEY_DNS_TRACKER_BLOCKED, 0L)
-        val otherCount = prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_BLOCKED, 0L)
+        val analyticsCount = prefs.getLong(GuardianVpnService.KEY_DNS_ANALYTICS_BLOCKED, 0L)
+        val telemetryCount = prefs.getLong(GuardianVpnService.KEY_DNS_TELEMETRY_BLOCKED, 0L)
+        val fingerprintingCount = prefs.getLong(GuardianVpnService.KEY_DNS_FINGERPRINTING_BLOCKED, 0L)
+        val socialCount = prefs.getLong(GuardianVpnService.KEY_DNS_SOCIAL_BLOCKED, 0L)
         adBlockedValue?.text = String.format(Locale.getDefault(), "%,d", adCount)
         trackerBlockedValue?.text = String.format(Locale.getDefault(), "%,d", trackerCount)
         savedDataValue?.text = estimatedSavedDataLabel(blockedQueries)
-        activityChart?.update(adCount, trackerCount, otherCount, prefs.getLong(GuardianVpnService.KEY_DNS_FORWARDED, 0L))
+        activityChart?.update(adCount, trackerCount, analyticsCount, telemetryCount, fingerprintingCount, socialCount)
         recentText?.text = prefs.getString(GuardianVpnService.KEY_DNS_RECENT, null) ?: "아직 기록된 DNS 활동이 없습니다."
         diagnosticText?.text = "마지막 패킷 진단: ${prefs.getString(GuardianVpnService.KEY_DNS_DIAGNOSTIC, "아직 기록 없음")}"
         updateCompatibilityPauseStatus()
@@ -5122,28 +5120,30 @@ class MainActivity : Activity() {
         private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = white
-            textSize = dp(11).toFloat()
+            textSize = dp(10).toFloat()
             typeface = Typeface.DEFAULT
         }
-        private val values = LongArray(4)
-        private val labels = arrayOf("광고 차단", "추적 차단", "기타 차단", "정상 전달")
-        private val colors = intArrayOf(Color.rgb(255, 166, 94), Color.rgb(116, 167, 255), accent, muted)
+        private val values = LongArray(6)
+        private val labels = arrayOf("광고 차단", "추적 차단", "분석 차단", "텔레메트리 차단", "핑거프린팅 차단", "소셜 차단")
+        private val colors = intArrayOf(Color.rgb(255, 166, 94), Color.rgb(116, 167, 255), Color.rgb(164, 132, 255), Color.rgb(75, 196, 176), Color.rgb(238, 112, 154), Color.rgb(120, 190, 135))
 
-        fun update(ads: Long, trackers: Long, other: Long, forwarded: Long) {
+        fun update(ads: Long, trackers: Long, analytics: Long, telemetry: Long, fingerprinting: Long, social: Long) {
             values[0] = ads.coerceAtLeast(0L)
             values[1] = trackers.coerceAtLeast(0L)
-            values[2] = other.coerceAtLeast(0L)
-            values[3] = forwarded.coerceAtLeast(0L)
+            values[2] = analytics.coerceAtLeast(0L)
+            values[3] = telemetry.coerceAtLeast(0L)
+            values[4] = fingerprinting.coerceAtLeast(0L)
+            values[5] = social.coerceAtLeast(0L)
             invalidate()
         }
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val maxValue = values.maxOrNull()?.coerceAtLeast(1L) ?: 1L
-            val labelWidth = dp(76).toFloat()
+            val labelWidth = dp(104).toFloat()
             val rightPadding = dp(38).toFloat()
             val barWidth = (width - labelWidth - rightPadding).coerceAtLeast(dp(20).toFloat())
-            val rowHeight = height / 4f
+            val rowHeight = height / 6f
             for (i in values.indices) {
                 val top = i * rowHeight + dp(7)
                 textPaint.color = muted
