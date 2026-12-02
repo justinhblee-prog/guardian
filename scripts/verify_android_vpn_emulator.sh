@@ -700,56 +700,68 @@ install_available_dev_update() {
   fi
 
   echo "Testing the real in-app public Dev update: ${GUARDIAN_PREVIOUS_VERSION_NAME} -> $target_name."
-  # The updater is user-initiated from Settings > General. The previous test
-  # looked for a legacy startup dialog and then used adb install, which never
-  # exercised the app's own check/download/install path.
-  open_settings_menu_item "일반"
   xml="$(dump_ui_hierarchy /sdcard/guardian-inapp-updater-before.xml)"
-  if grep -Fq 'content-desc="프로그램 업데이트 확인 펼치기"' <<<"$xml"; then
-    tap_content_description "프로그램 업데이트 확인 펼치기"
-  elif grep -Fq 'content-desc="프로그램 업데이트 확인 내용 펼치기"' <<<"$xml"; then
-    # Previously published Dev APKs used this accessibility label.
-    tap_content_description "프로그램 업데이트 확인 내용 펼치기"
-  elif grep -Fq 'content-desc="프로그램 업데이트 확인 접기"' <<<"$xml" ||
-       grep -Fq 'content-desc="프로그램 업데이트 확인 내용 접기"' <<<"$xml"; then
-    : # The accordion is already expanded in this installation.
+  # Older published Dev builds perform a startup update check and present a
+  # native Guardian confirmation dialog after downloading/verifying the APK.
+  # That is already the real in-app update route; do not mistake its modal
+  # hierarchy for a missing Settings destination.
+  if grep -Fq "새 버전 $target_name" <<<"$xml" &&
+     grep -Fq 'text="업데이트 설치"' <<<"$xml" &&
+     grep -Fq 'text="나중에"' <<<"$xml"; then
+    echo "The installed predecessor exposed its verified startup update dialog for $target_name."
+    adb_cmd shell appops set "$PACKAGE" REQUEST_INSTALL_PACKAGES allow
+    tap_text "업데이트 설치"
+    ready=1
   else
-    echo "Settings > General did not expose the Program Updates accordion."
-    echo "$xml"
-    return 1
-  fi
+    # Newer builds expose an explicit Settings > General updater accordion.
+    open_settings_menu_item "일반"
+    xml="$(dump_ui_hierarchy /sdcard/guardian-inapp-updater-before.xml)"
+    if grep -Fq 'content-desc="프로그램 업데이트 확인 펼치기"' <<<"$xml"; then
+      tap_content_description "프로그램 업데이트 확인 펼치기"
+    elif grep -Fq 'content-desc="프로그램 업데이트 확인 내용 펼치기"' <<<"$xml"; then
+      # Previously published Dev APKs used this accessibility label.
+      tap_content_description "프로그램 업데이트 확인 내용 펼치기"
+    elif grep -Fq 'content-desc="프로그램 업데이트 확인 접기"' <<<"$xml" ||
+         grep -Fq 'content-desc="프로그램 업데이트 확인 내용 접기"' <<<"$xml"; then
+      : # The accordion is already expanded in this installation.
+    else
+      echo "Settings > General did not expose the Program Updates accordion."
+      echo "$xml"
+      return 1
+    fi
 
-  # Expanding the panel triggers the same channel check used by the app UI.
-  # Scroll the controls into the viewport and wait for the app to finish its
-  # own release lookup, download and integrity/signature checks.
-  ensure_exact_text_visible "업데이트 설치"
-  for attempt in $(seq 1 180); do
-    xml="$(dump_ui_hierarchy /sdcard/guardian-inapp-updater-download.xml)"
-    if grep -Fq "$target_name 다운로드 완료" <<<"$xml" &&
-       python3 -c 'import sys,xml.etree.ElementTree as ET
+    # Expanding the panel triggers the same channel check used by the app UI.
+    # Scroll the controls into the viewport and wait for the app to finish its
+    # own release lookup, download and integrity/signature checks.
+    ensure_exact_text_visible "업데이트 설치"
+    for attempt in $(seq 1 180); do
+      xml="$(dump_ui_hierarchy /sdcard/guardian-inapp-updater-download.xml)"
+      if grep -Fq "$target_name 다운로드 완료" <<<"$xml" &&
+         python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 raise SystemExit(0 if any(n.attrib.get("class")=="android.widget.Button"
   and n.attrib.get("text","").strip()=="업데이트 설치"
   and n.attrib.get("enabled")=="true"
   and n.attrib.get("visible-to-user","true")=="true" for n in root.iter("node")) else 1)' <<<"$xml"; then
-      ready=1
-      break
-    fi
-    if grep -Fq "업데이트 실패" <<<"$xml"; then
-      echo "Guardian's in-app update check or download reported a failure."
+        ready=1
+        break
+      fi
+      if grep -Fq "업데이트 실패" <<<"$xml"; then
+        echo "Guardian's in-app update check or download reported a failure."
+        echo "$xml"
+        return 1
+      fi
+      sleep 1
+    done
+    if [[ "$ready" -ne 1 ]]; then
+      echo "Guardian did not detect and download the expected published update within 180 seconds."
       echo "$xml"
       return 1
     fi
-    sleep 1
-  done
-  if [[ "$ready" -ne 1 ]]; then
-    echo "Guardian did not detect and download the expected published update within 180 seconds."
-    echo "$xml"
-    return 1
-  fi
 
-  adb_cmd shell appops set "$PACKAGE" REQUEST_INSTALL_PACKAGES allow
-  tap_text "업데이트 설치"
+    adb_cmd shell appops set "$PACKAGE" REQUEST_INSTALL_PACKAGES allow
+    tap_text "업데이트 설치"
+  fi
   local installer_ready=0
   for attempt in $(seq 1 40); do
     activity="$(adb_cmd shell dumpsys activity activities 2>/dev/null | grep -E 'mResumedActivity|topResumedActivity' | tail -n 1 || true)"
