@@ -707,7 +707,13 @@ install_available_dev_update() {
   xml="$(dump_ui_hierarchy /sdcard/guardian-inapp-updater-before.xml)"
   if grep -Fq 'content-desc="프로그램 업데이트 확인 펼치기"' <<<"$xml"; then
     tap_content_description "프로그램 업데이트 확인 펼치기"
-  elif ! grep -Fq 'content-desc="프로그램 업데이트 확인 접기"' <<<"$xml"; then
+  elif grep -Fq 'content-desc="프로그램 업데이트 확인 내용 펼치기"' <<<"$xml"; then
+    # Previously published Dev APKs used this accessibility label.
+    tap_content_description "프로그램 업데이트 확인 내용 펼치기"
+  elif grep -Fq 'content-desc="프로그램 업데이트 확인 접기"' <<<"$xml" ||
+       grep -Fq 'content-desc="프로그램 업데이트 확인 내용 접기"' <<<"$xml"; then
+    : # The accordion is already expanded in this installation.
+  else
     echo "Settings > General did not expose the Program Updates accordion."
     echo "$xml"
     return 1
