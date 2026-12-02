@@ -3564,17 +3564,28 @@ if ! grep -Fq '제작자 및 개발사' <<<"$about_company_xml" ||
 fi
 open_settings_menu_item "필터링"
 sleep 1
+# The filter editor is a long right-pane document. Its block/allow inputs and
+# full-rule expander are not simultaneously in the phone viewport; verify each
+# control after scrolling the detail pane to that exact item instead of treating
+# off-screen UIAutomator nodes as missing product features.
+for filtering_target in "차단 도메인" "허용 도메인" "전체 필터 규칙"; do
+  ensure_exact_text_visible "$filtering_target"
+  filtering_settings_xml="$(dump_ui_hierarchy /sdcard/guardian-filtering-settings.xml)"
+  grep -Fq "$filtering_target" <<<"$filtering_settings_xml" || {
+    echo "Filtering Settings did not expose the visible control: $filtering_target"
+    echo "$filtering_settings_xml"
+    exit 1
+  }
+done
 filtering_settings_xml="$(dump_ui_hierarchy /sdcard/guardian-filtering-settings.xml)"
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 visible={node.attrib.get("text","").strip() for node in root.iter("node")
          if node.attrib.get("visible-to-user","true")=="true"}
-required={"차단 도메인","허용 도메인","전체 필터 규칙"}
-missing=required-visible
 obsolete={"보호 및 필터 소스","앱별 제외","사용자 차단 규칙","사용자 허용 규칙"} & visible
-if missing or obsolete:
-    raise SystemExit("Filtering Settings contents mismatch; missing="+repr(sorted(missing))+" obsolete="+repr(sorted(obsolete)))' <<<"$filtering_settings_xml"
-echo "Settings > 필터링 exposes the redesigned block/allow domain editor and full filter rules without duplicate protection-source or app-exclusion entries."
+if obsolete:
+    raise SystemExit("Filtering Settings contains obsolete duplicate entries: "+repr(sorted(obsolete)))' <<<"$filtering_settings_xml"
+echo "Settings > 필터링 exposes block/allow editors and full filter rules in their respective scroll positions, without duplicate protection-source or app-exclusion entries."
 
 open_settings_menu_item "일반"
 sleep 1
