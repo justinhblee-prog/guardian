@@ -3615,6 +3615,16 @@ fi
 # full-rule expander are not simultaneously in the phone viewport; verify each
 # control after scrolling the detail pane to that exact item instead of treating
 # off-screen UIAutomator nodes as missing product features.
+# A collapsed editor hides its child inputs entirely; expand it before scrolling.
+precheck_filtering_xml="$(dump_ui_hierarchy /sdcard/guardian-filtering-precheck.xml)"
+if grep -Fq 'content-desc="전체 필터 규칙 편집 펼치기"' <<<"$precheck_filtering_xml"; then
+  tap_content_description "전체 필터 규칙 편집 펼치기"
+  sleep 1
+elif ! grep -Fq 'content-desc="전체 필터 규칙 편집 접기"' <<<"$precheck_filtering_xml"; then
+  echo "Filtering page did not expose a recognized full-rule editor state."
+  echo "$precheck_filtering_xml"
+  exit 1
+fi
 for filtering_target in "차단 도메인" "허용 도메인" "전체 필터 규칙"; do
   ensure_exact_text_visible "$filtering_target"
   filtering_settings_xml="$(dump_ui_hierarchy /sdcard/guardian-filtering-settings.xml)"
