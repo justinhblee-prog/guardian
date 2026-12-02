@@ -443,6 +443,8 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn('GUARDIAN_UPDATE_TARGET_VERSION_CODE', helper)
         self.assertIn('open_settings_menu_item "일반"', helper)
         self.assertIn('프로그램 업데이트 확인 펼치기', helper)
+        self.assertIn('프로그램 업데이트 확인 내용 펼치기', helper)
+        self.assertIn('프로그램 업데이트 확인 내용 접기', helper)
         self.assertIn('다운로드 완료', helper)
         self.assertIn('appops set "$PACKAGE" REQUEST_INSTALL_PACKAGES allow', helper)
         self.assertIn('tap_text "업데이트 설치"', helper)
