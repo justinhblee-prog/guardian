@@ -55,6 +55,43 @@ else:
 print("Adaptive navigation placement passed: "+repr(found))
 ' "$expected" <<<"$xml"
 }
+verify_settings_back_location() {
+  local mode="$1" xml
+  tap_navigation "설정"
+  xml="$(dump_ui)"
+  python3 -c '
+import sys,xml.etree.ElementTree as ET
+mode=sys.argv[1]; root=ET.fromstring(sys.stdin.read()); nodes=list(root.iter("node"))
+backs=[n for n in nodes if n.attrib.get("content-desc")=="뒤로" and n.attrib.get("clickable")=="true" and n.attrib.get("visible-to-user","true")=="true"]
+if len(backs)!=1: raise SystemExit("Expected exactly one visible back action in navigation: "+str(len(backs)))
+if any(n.attrib.get("content-desc")=="이전 화면으로 돌아가기" for n in nodes):
+    raise SystemExit("Legacy top-of-content back button must not be present.")
+def center(n):
+    p=n.attrib.get("bounds","").strip("[]").split("][")
+    if len(p)!=2: raise SystemExit("Invalid bounds for navigation item")
+    x1,y1=map(int,p[0].split(",")); x2,y2=map(int,p[1].split(","))
+    return ((x1+x2)//2,(y1+y2)//2)
+back=center(backs[0])
+home=next((n for n in nodes if n.attrib.get("content-desc")=="홈" and n.attrib.get("clickable")=="true"),None)
+settings=next((n for n in nodes if n.attrib.get("content-desc")=="설정" and n.attrib.get("clickable")=="true"),None)
+if home is None or settings is None: raise SystemExit("Primary navigation controls missing while Settings is open.")
+home_point=center(home); settings_point=center(settings)
+if mode=="rail":
+    if abs(back[0]-settings_point[0])>36 or back[1]<=settings_point[1]:
+        raise SystemExit("Back action is not below the navigation rail items: "+repr((back,settings_point)))
+else:
+    if back[0]>=home_point[0] or abs(back[1]-home_point[1])>36:
+        raise SystemExit("Back action is not in the bottom navigation row before Home: "+repr((back,home_point)))
+print("Settings back action is correctly placed in the navigation area: "+repr(back))
+' "$mode" <<<"$xml"
+  local bounds
+  bounds="$(python3 -c 'import sys,xml.etree.ElementTree as ET; r=ET.fromstring(sys.stdin.read()); n=next(n for n in r.iter("node") if n.attrib.get("content-desc")=="뒤로" and n.attrib.get("clickable")=="true"); p=n.attrib["bounds"].strip("[]").split("]["); a,b=map(int,p[0].split(",")); d,e=map(int,p[1].split(",")); print((a+d)//2,(b+e)//2)' <<<"$xml")"
+  read -r x y <<<"$bounds"
+  adb_cmd shell input tap "$x" "$y"
+  sleep 1
+  xml="$(dump_ui)"
+  python3 -c 'import sys,xml.etree.ElementTree as ET; r=ET.fromstring(sys.stdin.read()); assert any(n.attrib.get("content-desc")=="홈" and n.attrib.get("selected")=="true" for n in r.iter("node")), "Back action did not return to Home"; print("Bottom/rail back action returned to Home.")' <<<"$xml"
+}
 tap_navigation() {
   local label="$1" xml bounds
   xml="$(dump_ui)"
@@ -84,12 +121,15 @@ print("Navigation selection and destination content passed: "+label)
 }
 echo "Verify expanded tablet rail."
 verify_layout "1600x2560" 160 "rail" "expanded tablet"
+verify_settings_back_location "rail"
 tap_navigation "보호"
 echo "Resize to compact window and verify bottom navigation."
 verify_layout "700x1200" 160 "bottom" "compact window"
+verify_settings_back_location "bottom"
 tap_navigation "활동"
 echo "Resize to landscape tablet and verify state restoration."
 verify_layout "1200x700" 160 "rail" "landscape tablet"
+verify_settings_back_location "rail"
 xml="$(dump_ui)"
 python3 -c '
 import sys,xml.etree.ElementTree as ET

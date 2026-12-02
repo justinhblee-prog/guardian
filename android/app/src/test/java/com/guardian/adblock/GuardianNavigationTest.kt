@@ -6,6 +6,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GuardianNavigationTest {
+
+    @Test fun backTargetsPreserveTheSettingsHierarchy() {
+        assertEquals("home", GuardianNavigation.backTarget("settings"))
+        assertEquals("settings", GuardianNavigation.backTarget("settings-general"))
+        assertEquals("settings", GuardianNavigation.backTarget("rules"))
+        assertEquals("settings-general", GuardianNavigation.backTarget("updates"))
+        assertEquals("home", GuardianNavigation.backTarget("app-exclusions"))
+        assertEquals(null, GuardianNavigation.backTarget("home"))
+        assertEquals(null, GuardianNavigation.backTarget("protection"))
+    }
+
     @Test fun licensePremiumLabelMatchesApprovedKoreanHierarchy() {
         assertEquals("라이선스 및 프리미엄", GuardianNavigation.LICENSE_PREMIUM_LABEL)
     }

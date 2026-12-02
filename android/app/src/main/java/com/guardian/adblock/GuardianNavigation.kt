@@ -16,6 +16,14 @@ object GuardianNavigation {
 
     val settingsItems = listOf("general", "filtering", "license-premium", "support", "info", "exit")
 
+    fun backTarget(tab: String): String? = when (tab) {
+        "settings" -> "home"
+        "settings-general", "settings-support", "settings-info", "rules", "premium" -> "settings"
+        "updates" -> "settings-general"
+        "app-exclusions" -> "home"
+        else -> null
+    }
+
     fun isSettingsDestination(tab: String): Boolean =
         tab in setOf("settings", "settings-general", "settings-support", "settings-info", "updates", "rules", "premium")
 }

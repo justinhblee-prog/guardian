@@ -1,99 +1,78 @@
 # Guardian Android 1.0 — 잔여 작업 및 실행 기준
 
-> 갱신: 2026-11-20 (KST)  
-> 단일 출시 판정: [Issue #141](https://github.com/justinhblee-prog/guardian/issues/141)  
-> 세부 트랙: [#142 Android 보호 엔진](https://github.com/justinhblee-prog/guardian/issues/142) · [#143 필터/라이선스 계약](https://github.com/justinhblee-prog/guardian/issues/143) · [#144 Production 배포](https://github.com/justinhblee-prog/guardian/issues/144)
+> 갱신: 2026-12-01 (KST)  
+> 단일 출시 판정: [Issue #141](https://github.com/justinhblee-prog/guardian/issues/141)
 
-## 0. 최신 통합 실행 현황 — 2026-12-01 (KST)
+## 0. 현재 통합 실행 — 2026-12-01
 
-이 절은 아래 과거 날짜별 기록보다 우선하는 현재 기준이다. 이미 성공한 테스트는 재실행하지 않고, 실패 원인 수정 또는 통합에 의해 영향받은 범위만 재검증한다.
+이 절이 아래의 과거 날짜별 기록보다 우선한다. 성공한 검증은 동일 코드 범위에서 불필요하게 반복하지 않는다. 코드 변경으로 영향받은 영역만 새 커밋에서 재검증한다.
 
-### 업무 흐름도: 개발부터 최종 배포·검증까지
+### 개발부터 최종 검증까지 업무흐름도
 
 ```mermaid
 flowchart TD
-    A["요구사항·Issue #141 범위 고정"] --> B["Graphify 코드/의존성 그래프 갱신"]
-    B --> C["병렬 개발 트랙"]
-    C --> D["FREE: VPN·DNS·필터·UI·업데이트"]
-    C --> E["LICENSE/ADMIN: API·서명·관리자 발급·영구권"]
-    C --> F["PREMIUM: Play Billing·entitlement·결제 webhook"]
-    D --> G["파일/API 계약 통합 및 충돌 해결"]
-    E --> G
-    F --> G
-    G --> H["정적 계약·보안·저장소 무결성 검사"]
-    H --> I["Backend/API/PostgreSQL 통합 테스트"]
-    I --> J["Android unit tests + lint + APK 빌드"]
-    J --> K["APK/manifest/signature/hash 검증"]
-    K --> L["에뮬레이터 설치·업그레이드"]
-    L --> M["VPN/DNS·규칙·복구·업데이트 E2E"]
-    M --> N["운영 Neon 배포 및 /ready·signer 검증"]
-    N --> O["실제 앱 라이선스 활성화·갱신·해제"]
-    O --> P["Dev 업데이트 게시·앱 내 다운로드/설치 검증"]
-    P --> Q["실기기 호환성·Samsung 수용시험"]
-    Q --> R["Production 서명·릴리스 산출물 검증"]
-    R --> S["Android 1.0 출시 판정·문서·체크섬"]
-    S --> T["Windows 정식 버전 트랙"]
-    H -. 실패 .-> C
+    A["요구사항·Issue #141 범위 고정"] --> B["Graphify 의존성/영향 범위 분석"]
+    B --> C["FREE · LICENSE/ADMIN · PREMIUM 병렬 개발"]
+    C --> D["최신 main 기준 통합 및 충돌 해결"]
+    D --> E["정적 계약·보안·저장소 무결성"]
+    E --> F["Backend/API/PostgreSQL 테스트"]
+    F --> G["Android unit + lint + APK 빌드"]
+    G --> H["APK·manifest·서명·SHA-256 검증"]
+    H --> I["에뮬레이터 신규 설치/인플레이스 업그레이드"]
+    I --> J["VPN/DNS·필터·복구·업데이트 E2E"]
+    J --> K["Neon 배포 및 live signer proof"]
+    K --> L["앱 라이선스 발급·활성화·갱신·해제"]
+    L --> M["Dev manifest 게시 및 앱 내 APK 다운로드/설치"]
+    M --> N["Samsung·비삼성 Android 실기기 수용"]
+    N --> O["Production 서명 산출물·체크섬"]
+    O --> P["Android 1.0 출시 판정"]
+    P --> Q["Windows 후속 트랙"]
+    E -. 실패 .-> C
+    F -. 실패 .-> C
+    G -. 실패 .-> C
     I -. 실패 .-> C
     J -. 실패 .-> C
+    K -. 실패 .-> C
     L -. 실패 .-> C
     M -. 실패 .-> C
-    N -. 실패 .-> E
-    O -. 실패 .-> E
-    P -. 실패 .-> D
-    Q -. 실패 .-> D
 ```
 
-### 트랙별 현재 상태
+### 현재 트랙별 판정
 
-| 트랙 | 현재 상태 | 확인된 사실 | 다음 완료 관문 |
+| 트랙 | 상태 | 확인된 내용 | 다음 게이트 |
 |---|---|---|---|
-| FREE / Android | 빌드 검증 통과, 런타임 미완료 | PR #363에서 APK 0.7.68-dev 빌드, unit tests, lint, APK/매니페스트/서명/해시 검사 성공. 이전 런타임 run은 에뮬레이터 설치·실행 단계에서 정체 | 새 런타임 실행에서 설치·업그레이드·VPN/DNS E2E 완료 |
-| LICENSE / ADMIN | 구현 PR 통합 대기 | PR #362에 앱 내 관리자 인증/발급 화면, Keystore 암호화 세션, 기간형·영구 라이선스 및 DB/API 테스트 포함. 운영 Neon은 이전 배포 #17 | 최신 main 기준 충돌 없이 통합 → Neon 배포 → live signer proof → 앱 활성화/갱신/해제 |
-| PREMIUM | 구현 PR 통합 대기 | PR #359에 Google Play Billing, 구매 토큰 검증, RTDN 및 migration 007. PR #362와 공통 파일이 겹침 | 중복 구현 병합 방지 → backend/DB 테스트 → Play Console 설정·실제 테스트 구매/취소/갱신 |
-| Graphify | CI 성공 | PR #362 Graphify 로컬 코드 지식 그래프 job 성공 | 기능 변경 후 그래프 갱신 및 의존성/영향 범위 확인 |
-| Dev updater | 수정 구현, 실제 게시·설치 미검증 | PR #363에서 채널 선택 불일치 E2E 테스트 버그 수정. PR 검증은 공개 Dev 게시를 의도적으로 건너뜀 | main 게시 workflow에서 manifest·APK 버전/서명 일치, 앱 내 확인·다운로드·설치 |
-| Production | 미완료 | debug/dev APK는 운영 서명 산출물이 아님. 사용자 소유 Production keystore/secrets와 운영 검증 필요 | 운영키 사용 release APK/AAB, signer fingerprint, SHA-256, 신규 설치·업그레이드 |
+| FREE / Android | 통합 검증 중 | APK 빌드·단위 테스트·Lint·서명·매니페스트 검증은 이전 통합 HEAD에서 통과. 최신 브랜치에서는 불필요한 Play 결제 코드 제거 및 필터 설정 E2E 탐색 수정이 추가됨 | 최신 HEAD의 Gradle compile·unit·lint·APK·에뮬레이터 VPN/DNS E2E 통과 |
+| 앱 업데이트 | 앱 내 실설치 검증 대기 | 공개 Dev 채널 선택 UI와 APK package/version/signer/SHA 검증 로직이 통합됨. PR 검증에서는 공개 Dev 게시가 의도적으로 건너뛰어짐 | main 게시 workflow → 공개 manifest/APK 게시 → 앱에서 확인·다운로드·설치·versionCode 상승 확인 |
+| LICENSE / ADMIN | API 회귀검증 중, 관리자 로그인 미완료 | 기간형·영구 라이선스 API 및 PostgreSQL 테스트, live signer proof는 이전 HEAD에서 통과. 현재 앱 인증은 고정 Bearer 비밀값 대조 방식이며 사용자 계정 로그인/세션 발급은 없음 | 최신 API 회귀테스트 → 관리자 로그인 구조 확정·구현 → 운영 배포 → 앱 activate/status/refresh/deactivate/revoke 실증 |
+| PREMIUM | 기능 통합 중, 런타임 검증 대기 | 로컬 설치 앱 권한·서명 검사, 보안 프로필 3종, 네트워크 기반 자동 전환을 통합. Google Play 결제·구독 코드는 1.0 범위에서 제거 | Android 빌드·단위 테스트 → 에뮬레이터에서 프로필 전환·스캐너 동작 검증 |
+| Graphify | 최근 job 성공 | 로컬 코드 지식 그래프 workflow가 통합 브랜치에서 실행됨 | Premium/관리자/업데이트 통합 변경의 그래프 재생성 및 의존성 검토 |
+| Production | 미완료 | 직접 배포 APK 전용 release workflow로 정리됨. PR에서는 임시 CI 키로 빌드·서명 검증만 하며 운영 keystore를 사용한 최종 배포는 하지 않음 | 운영 keystore 및 release secrets 확인 → direct APK 서명·매니페스트·checksum → GitHub Release 게시 |
 
-### 현재 PR 및 검증 근거
+### 최신 PR 및 CI 증거
 
-- PR #362: [관리자·영구 라이선스 및 프리미엄 연계](https://github.com/justinhblee-prog/guardian/pull/362), head `ff9d33ce51b639ad299f421774e5b2656f649171`. Draft이며 base/main 기준 충돌 상태였음. 최신 main 기준 통합 재구성이 필요.
-- PR #363: [라이선스 live signer readiness 및 updater E2E 보정](https://github.com/justinhblee-prog/guardian/pull/363), head `817bc5483d85d454b5614bb7eac4faa270218753`. PR #362 위에 쌓인 Draft PR. APK 빌드·unit·lint·기본 정적 검증은 통과했으나 runtime job `141962070741`의 “Install and launch APK on Android emulator” 단계가 완료되지 않아 E2E 통과로 판정하지 않음.
-- PR #359: [Google Play 구독 연동](https://github.com/justinhblee-prog/guardian/pull/359), head `a1c8189d754c76734091da5b310dc651b1ba3b35`. PR #362와 Android/license API/schema/deploy workflow 등 여러 공통 파일이 겹쳐 독립 병합 금지.
-- PR #369, #370, #371은 main에 이미 병합된 변경이다. 제작자 정보 위치/관리자 오류 진단, 규칙 편집기 회귀, 화면 회전 테스트 수정이므로 재작업하지 않는다.
-- 현재 운영 Neon function `guardianapi`는 deployment #17 (2026-11-30 12:29 UTC)이며 환경변수 이름상 기존 admin/license signing 설정은 존재한다. 새 PR 코드가 운영 배포됐다는 의미는 아니다. 비밀값은 출력하거나 회전하지 않는다.
-- 개발 APK 검증 artifact: run `46450631700`, version `0.7.68-dev`, versionCode `4155`, SHA-256 `64f0004a0029c302b584d9da83d4af64617d2570563eaeaa410fb1a5a4b50738`. 빌드 검증 산출물이며 공개 게시·실기기 설치 성공을 뜻하지 않는다.
-- 기존 core Android E2E run `46450631700`은 완료됐으며 VPN 터널, 허용 DNS, 내장·사용자 차단 규칙, 앱 업데이트 후 VPN 복구, PubMatic 차단, Premium 네트워크 프로필 전환, 화면 회전, 앱 자동 일시중지/재개, 재부팅 후 VPN 복구가 통과했다. 최종 실패는 앱 보호 엔진이 아니라 테스트 스크립트의 중복 updater 요청이었다. 최초 Stable 확인은 '정식 업데이트 미게시'를 정상 표시했지만, 재부팅 후 두 번째 검사에서는 저장된 채널이 공개 Dev인 상태에서 Stable 응답을 요구했다.
-- 이 원인을 반영해 PR #363 commit `79ecfabfb9fbbc889ba24e8bd48923461148f2fd`에서 첫 단계의 Stable/공개 Dev 네트워크 검증은 유지하고, 재부팅 후에는 채널 선택과 업데이트 확인 UI가 보존됐는지만 확인하도록 중복 네트워크 요청을 제거했다. 수정본의 새 CI 런타임 결과는 아직 대기 중이며 통과로 간주하지 않는다.
+- PR #376: [Guardian 1.0 통합 검증](https://github.com/justinhblee-prog/guardian/pull/376), 통합 브랜치 `integration/guardian-1.0-full-verification-20261201`. 관리자 발급, 공유 인증, 공개 Dev updater, Premium 로컬 보안 검사 및 네트워크 자동 프로필을 최신 main 기준으로 통합한다. Google Play 결제·구독·AAB 배포는 제외한다.
+- PR #373은 최초 CI에서 확인된 통합 오류를 수정한 뒤 닫고, 후속 통합 검증을 PR #376으로 옮겼다. PR #376의 새 CI run은 현재 조회 결과 아직 생성되지 않았다. 따라서 최신 수정이 빌드·테스트 통과했다고 주장하지 않는다.
+- 이전 PR #373 CI run `46464699016`: Android 빌드 job 실패. 원인은 `GuardianNoStableReleaseAvailableException` 및 `GuardianStableUpdateHttpException` 클래스 누락, 그리고 관리자 화면의 지문/Samsung 비의존성 안내 문구 누락이었다. 두 원인은 PR #376 브랜치에 수정했다.
+- 같은 PR의 License API run `46464699030`은 성공. 최신 서버 코드의 API 테스트 결과를 나타내지만 운영 Neon 배포나 실제 앱 활성화 성공을 의미하지 않는다.
+- Production release configuration run `46464698980`은 실패했고 production APK/AAB를 발행하지 않았다. 운영 서명키가 검증되지 않은 상태에서 임시 서명본을 정식 배포본으로 취급하지 않는다.
+- 기존 Android core E2E에서 VPN/TUN·DNS 차단/허용·사용자 규칙·업데이트 후 VPN 복구·Premium 네트워크 프로필 전환이 통과한 기록은 보존한다. 해당 결과는 현재 PR #376 HEAD의 새 빌드/실행 결과가 아니다.
+- PR #369, #370, #371의 main 병합 변경은 이미 반영된 상태로 유지하며 다시 구현하지 않는다.
 
-### 중단 없이 실행하는 순서 및 게이트
+### 실행 규칙과 종료 조건
 
-1. **상태 동기화:** main, PR head/base, workflow run, artifact를 확인한다. 완료된 검증은 증거 SHA와 함께 잠그고 재실행하지 않는다.
-2. **병렬 분석·독립 수정:** FREE, LICENSE/ADMIN, PREMIUM을 분리한다. 같은 파일/API/schema/deploy workflow는 한 통합 담당 경로에서 순차 해결한다.
-3. **Graphify 영향 분석:** 각 변경의 호출 관계·파일 의존성·테스트 경로를 갱신해 중복 구현과 회귀 범위를 찾는다.
-4. **통합 브랜치:** 오래된 장기 분기 PR을 통째로 병합하지 않는다. 최신 main에서 기능 단위로 재적용/선별 cherry-pick하고 PR #369–#371의 main 변경을 보존한다.
-5. **자동 검증:** repository integrity/security → backend/API/PostgreSQL → Android unit/lint/build → APK metadata/signature/hash 순서로 수행한다.
-6. **런타임 검증:** 에뮬레이터 설치/업그레이드 → VPN/DNS/규칙/복구 → 채널별 updater E2E를 실행한다. hang은 제한 시간·진단 업로드·실패 요약을 남기며 성공으로 간주하지 않는다.
-7. **운영 연동:** 통합된 Neon bundle을 배포하고 /ready, DB, live signer proof를 확인한다. 이어 앱에서 실제 라이선스 activate/status/refresh/deactivate/revoke를 검증한다.
-8. **업데이트·프리미엄:** Dev manifest와 APK가 실제 게시된 뒤 앱 내 업데이트 설치를 검증한다. Play Billing은 서버 검증·RTDN·환불/취소/갱신 및 테스트 구매 증거를 요구한다.
-9. **실기기·Production:** 비삼성/삼성 호환성을 구분해 수용하고, 사용자 소유 운영 서명키로 Production 산출물과 신규 설치/업그레이드를 확인한다.
-10. **최종 판정:** Issue #141 필수 항목마다 commit, CI run, artifact hash, 서버/실기기 증거를 연결한다. 미확인 외부 의존성은 미완료로 남기고 Android 1.0을 완료 처리하지 않는다.
-
-### 자동 진행 규칙
-
-- 저장소에서 해결 가능한 분석·코드·테스트·문서·PR 작업은 사용자에게 명령 실행을 요구하지 않고 계속 수행한다.
-- 독립 트랙은 병렬로 진행하되 동일 파일, DB migration, API contract, 배포 설정은 충돌 방지를 위해 직렬 통합한다.
-- 각 단계는 이전 단계의 성공 증거가 확보되면 다음 단계로 진행한다. 실패 시 원인 수정 후 실패한 관문과 영향받은 회귀 범위만 재검증한다.
-- 실기기 접근, Production 개인키/keystore, Play Console 설정, 필터 재배포 권리 승인 등 외부 증거가 필요한 항목은 코드 작업과 병렬로 준비하되 성공을 가장하지 않는다.
-- GitHub Actions 비용/runner/billing 설정은 변경하지 않는다. Production 비밀값은 조회·출력·임의 회전하지 않는다.
-- merge/deploy/publish/release는 필수 검사와 안전한 기준 브랜치 통합이 확인되기 전에는 수행하지 않는다.
-- 모든 상태는 `완료(증거 있음)`, `진행 중`, `외부 증거 대기`, `실패/수정 중`으로 구분한다. 완료된 작업을 이유 없이 반복하지 않는다.
+1. FREE, LICENSE/ADMIN, PREMIUM은 독립 작업을 병렬 진행한다. 동일 파일/API/schema/deploy 설정 충돌은 통합 단계에서 직렬 해결한다.
+2. Graphify를 사용해 변경 파일의 호출 관계, 공유 상태, API·migration 의존성 및 영향 테스트를 먼저 확인한다.
+3. 각 수정은 실제 commit SHA에 연결한다. 이전 커밋의 CI 성공을 새 커밋 성공으로 재사용하지 않는다.
+4. 실패 시 실패 로그에서 최초 원인을 찾고, 해당 코드/테스트를 수정한 뒤 새 HEAD를 검증한다. 무관한 성공 트랙은 반복하지 않는다.
+5. Android 검증은 compile → unit tests → lint → APK metadata/signature/hash → emulator install/upgrade → VPN/DNS/updater E2E 순서로 진행한다.
+6. 운영 License 검증은 Neon 배포 후 /ready·DB·live signer proof 확인, 앱의 실제 라이선스 수명주기 검증 순으로 진행한다.
+7. Dev 업데이트는 APK/manifest 게시 후 앱 내 확인·다운로드·설치와 versionCode 상승을 실제로 확인해야 완료다.
+8. Google Play 결제/구독은 1.0 범위에서 제외하며, 앱·서버·DB·배포 파이프라인에 불필요한 Play 전용 코드를 포함하지 않는다.
+9. 실기기 검증은 에뮬레이터 성공으로 대체하지 않는다. Samsung 및 비삼성, 생체인증 유무와 무관한 사용 가능성을 확인한다.
+10. 운영 서명키 등 외부 자격증명은 추측·회전·노출하지 않는다. 실제 설정이 없으면 Production을 완료 처리하지 않는다.
+11. 전체 완료는 동일한 최종 통합 SHA에서 필수 CI, APK 산출물, 서버·앱 라이선스, 업데이트 설치, 실기기, Production direct APK 서명 증거가 모두 확인된 경우에만 선언한다.
 
 ---
-
-> 갱신: 2026-11-20 (KST)  
-> 단일 출시 판정: [Issue #141](https://github.com/justinhblee-prog/guardian/issues/141)  
-> 세부 트랙: [#142 Android 보호 엔진](https://github.com/justinhblee-prog/guardian/issues/142) · [#143 필터/라이선스 계약](https://github.com/justinhblee-prog/guardian/issues/143) · [#144 Production 배포](https://github.com/justinhblee-prog/guardian/issues/144)
 
 ## 1. 범위 고정
 
