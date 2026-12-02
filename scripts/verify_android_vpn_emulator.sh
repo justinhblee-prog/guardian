@@ -496,11 +496,16 @@ scroll_to_text() {
     # Accordion labels include directional arrows and longer accessibility descriptions.
     # Match the requested label as a substring so a visible control is not missed.
     if grep -Fq "$wanted" <<<"$xml"; then
+      # A collapsed Settings rail may expose the category only as content-desc.
+      # The broad grep above matches that attribute too, but tap_text can only
+      # resolve visible text nodes. Try both accessibility representations
+      # before swiping; otherwise the Premium route can remain on the prior
+      # detail pane and produce a false runtime failure.
       if tap_text "$wanted"; then return 0; fi
+      if tap_content_description "$wanted"; then return 0; fi
     else
-      # Collapsed Android settings rails expose category labels as accessibility
-      # descriptions instead of visible text nodes. Resolve the semantic target
-      # directly; swiping the content pane cannot scroll the sidebar item.
+      # The target is not currently represented in the hierarchy; scroll the
+      # detail pane only after checking both text and accessibility labels.
       if tap_content_description "$wanted"; then return 0; fi
     fi
     echo "Scrolling to visible control '$wanted' (attempt $attempt/10; display ${width}x${height})."
