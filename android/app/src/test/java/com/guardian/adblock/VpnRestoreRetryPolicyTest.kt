@@ -28,4 +28,11 @@ class VpnRestoreRetryPolicyTest {
         // Generation cancellation alone must prevent another establish attempt.
         assertFalse(VpnRestoreRetryPolicy.shouldRetry(false, true, gate.isCurrent(generation), 1))
     }
+
+    @Test fun cancelledOrSupersededStartDoesNotPublishAnEstablishFailure() {
+        assertTrue(VpnRestoreRetryPolicy.shouldReportEstablishFailure(false, false, true))
+        assertFalse(VpnRestoreRetryPolicy.shouldReportEstablishFailure(false, true, true))
+        assertFalse(VpnRestoreRetryPolicy.shouldReportEstablishFailure(false, false, false))
+        assertFalse(VpnRestoreRetryPolicy.shouldReportEstablishFailure(true, false, true))
+    }
 }
