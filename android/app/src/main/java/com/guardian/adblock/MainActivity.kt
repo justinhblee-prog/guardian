@@ -1636,11 +1636,6 @@ class MainActivity : Activity() {
                         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
                         maxLines = 1
                     }
-                    val magicLinkInput = EditText(this@MainActivity).apply {
-                        hint = "이메일 인증 링크를 붙여넣으세요"
-                        inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-                        maxLines = 2
-                    }
                     val sendMagicLinkButton = Button(this@MainActivity).apply {
                         text = "인증 링크 이메일로 받기"
                         isAllCaps = false
@@ -1655,7 +1650,7 @@ class MainActivity : Activity() {
                                     try {
                                         AdminChannelAuthClient.sendAdminMagicLink(this@MainActivity, email)
                                         runOnUiThread {
-                                            feedback.text = "등록된 이메일로 10분 유효한 일회용 인증 링크를 요청했습니다. 메일에서 링크를 열지 말고 전체 URL을 복사해 아래에 붙여넣으세요."
+                                            feedback.text = "등록된 이메일로 10분 유효한 일회용 인증 링크를 요청했습니다. 메일 앱에서 링크를 누르고 Guardian을 선택하면 자동으로 인증됩니다."
                                             isEnabled = true
                                         }
                                     } catch (error: Exception) {
@@ -1670,49 +1665,13 @@ class MainActivity : Activity() {
                     }
                     authForm.addView(emailInput)
                     authForm.addView(sendMagicLinkButton)
-                    authForm.addView(magicLinkInput)
                     AlertDialog.Builder(this@MainActivity)
                         .setTitle("공통 관리자 계정 인증")
                         .setMessage(
-                            "Neon Auth 이메일 인증 링크로 로그인합니다. 서버가 이메일 인증 상태와 관리자 권한을 확인한 뒤 라이선스 관리와 비공개 Beta/Dev 업데이트 권한을 연결합니다. 로그인 세션은 Android Keystore로 암호화해 저장합니다."
+                            "등록된 이메일로 일회용 인증 링크를 보냅니다. 메일에서 링크를 누르고 Guardian을 선택하면 앱이 인증을 자동 처리합니다. 이메일 소유권과 관리자 권한은 서버가 직접 확인하며 세션은 Android Keystore에 안전하게 저장합니다."
                         )
                         .setView(authForm)
-                        .setNegativeButton("취소", null)
-                        .setPositiveButton("로그인") { _, _ ->
-                            val email = emailInput.text?.toString()?.trim().orEmpty()
-                            val magicLink = magicLinkInput.text?.toString()?.trim().orEmpty()
-                            if (email.isBlank() || magicLink.isBlank()) {
-                                feedback.text = "관리자 이메일과 인증 링크를 입력하세요."
-                            } else {
-                                isEnabled = false
-                                feedback.text = "Neon Auth 계정 및 관리자 권한 확인 중…"
-                                thread(name = "guardian-update-admin-auth") {
-                                    try {
-                                        AdminChannelAuthClient.signInWithAdminMagicLink(this@MainActivity, email, magicLink)
-                                        val token = GuardianAdminSessionStore.read(this@MainActivity)
-                                            ?: error("관리자 세션을 안전하게 저장하지 못했습니다.")
-                                        GuardianPrivateUpdateManager.authorize(this@MainActivity, token)
-                                        runOnUiThread {
-                                            channelSpinner.adapter = channelAdapter(
-                                                listOf("안정 (Stable)") +
-                                                    (if (developmentBuild) listOf("개발 (공개 Dev)") else emptyList()) +
-                                                    listOf("베타 (Beta)", "개발 (비공개 Dev)")
-                                            )
-                                            text = "관리자 채널 인증 해제"
-                                            checkButton.isEnabled = true
-                                            feedback.text = "공통 관리자 계정 인증 완료 · 라이선스 관리와 비공개 Beta/Dev 업데이트를 사용할 수 있습니다."
-                                            isEnabled = true
-                                        }
-                                    } catch (error: Exception) {
-                                        GuardianUpdateAdminCredential.clear(this@MainActivity)
-                                        runOnUiThread {
-                                            feedback.text = "관리자 인증 실패: " + SafeFailureSummary.describe(error)
-                                            isEnabled = true
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        .setNegativeButton("닫기", null)
                         .show()
                 }
             }
