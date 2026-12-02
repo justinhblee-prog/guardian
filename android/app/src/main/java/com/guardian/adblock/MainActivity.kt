@@ -1617,7 +1617,7 @@ class MainActivity : Activity() {
                     AlertDialog.Builder(this@MainActivity)
                         .setTitle("공통 관리자 계정 인증")
                         .setMessage(
-                            "Neon Auth 로그인 OTP로 관리자 세션을 생성합니다. 미인증 계정은 로그인 OTP 성공 시 이메일도 확인되며, 서버가 관리자 권한을 검증한 뒤 라이선스 관리와 비공개 Beta/Dev 업데이트 권한을 연결합니다. 세션은 Android Keystore로 암호화해 저장합니다."
+                            "Neon Auth 로그인 OTP로 이메일 소유를 확인하고 관리자 세션을 생성합니다. 서버는 별도로 관리자 역할과 계정 차단 상태를 검증한 뒤 라이선스 관리와 비공개 Beta/Dev 업데이트 권한을 연결합니다. 세션은 Android Keystore로 암호화해 저장합니다."
                         )
                         .setView(authForm)
                         .setNegativeButton("취소", null)
@@ -2440,7 +2440,7 @@ class MainActivity : Activity() {
         body.addView(text("지문 센서가 없거나 Samsung 휴대폰이 아니어도 되나요?", 12f, white, true).withTop(8))
         body.addView(text("지문·얼굴 센서와 Samsung 전용 서비스는 필요하지 않습니다.", 11f, muted, false).withTop(4))
         body.addView(text(
-            "Neon Auth 계정으로 로그인하며, 서버에서 이메일 인증 상태와 관리자 권한을 확인합니다. 로그인 세션과 접근 토큰은 Android Keystore로 암호화해 저장하고 만료 시 갱신합니다. 고객용 PRO 라이선스 키와는 별개입니다.",
+            "Neon Auth 로그인 OTP로 이메일 소유를 확인하며, 서버에서 관리자 역할과 계정 차단 상태를 확인합니다. 로그인 세션과 접근 토큰은 Android Keystore로 암호화해 저장하고 만료 시 갱신합니다. 고객용 PRO 라이선스 키와는 별개입니다.",
             12f, muted, false
         ).withTop(6))
 
