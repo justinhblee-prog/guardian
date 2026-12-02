@@ -429,6 +429,20 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
 
 
 
+    def test_premium_navigation_avoids_double_tap_and_checks_profiles_only_on_candidate_apk(self):
+        vpn_script = (ROOT / "scripts/verify_android_vpn_emulator.sh").read_text(encoding="utf-8")
+        helper_start = vpn_script.index("open_license_premium_menu() {")
+        helper_end = vpn_script.index("\\n}\\n", helper_start)
+        helper = vpn_script[helper_start:helper_end]
+        self.assertIn('scroll_to_text "$category"', helper)
+        self.assertNotIn('tap_content_description "$category"', helper)
+        self.assertNotIn('tap_clickable_parent_of_text "$category"', helper)
+        self.assertNotIn('ensure_exact_text_visible "보안 프로필"', helper)
+        candidate_install = vpn_script.index('adb_cmd install -r -t android/app/build/outputs/apk/debug/app-debug.apk')
+        profile_layout_check = vpn_script.index('echo "Verifying Premium profile cards remain aligned and selection stays in place."')
+        self.assertLess(candidate_install, profile_layout_check)
+        self.assertIn('ensure_exact_text_visible "보안 프로필"', vpn_script[profile_layout_check:])
+
     def test_emulator_exercises_the_real_public_dev_in_app_update_before_vpn_navigation(self):
         workflow = (ROOT / ".github/workflows/android-apk.yml").read_text(encoding="utf-8")
         vpn_script = (ROOT / "scripts/verify_android_vpn_emulator.sh").read_text(encoding="utf-8")
