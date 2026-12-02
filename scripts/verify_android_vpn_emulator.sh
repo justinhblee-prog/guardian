@@ -3619,7 +3619,11 @@ fi
 # full-rule expander are not simultaneously in the phone viewport; verify each
 # control after scrolling the detail pane to that exact item instead of treating
 # off-screen UIAutomator nodes as missing product features.
-# A collapsed editor hides its child inputs entirely; expand it before scrolling.
+# The expander is below the DNS profile card in the right-hand pane.
+# Bring its row into the viewport before inspecting accessibility actions:
+# UIAutomator omits off-screen nodes, so an initial dump falsely reports that
+# the editor has no expand/collapse control.
+ensure_exact_text_visible "전체 필터 규칙"
 precheck_filtering_xml="$(dump_ui_hierarchy /sdcard/guardian-filtering-precheck.xml)"
 if grep -Fq 'content-desc="전체 필터 규칙 편집 펼치기"' <<<"$precheck_filtering_xml"; then
   tap_content_description "전체 필터 규칙 편집 펼치기"
