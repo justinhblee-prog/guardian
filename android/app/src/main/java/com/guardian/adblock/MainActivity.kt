@@ -169,17 +169,22 @@ class MainActivity : Activity() {
                 }
             }
         }
-        if (restoredScrollY > 0 && !restoreLicenseFocus) {
+        val hasRestoredRuleDraft =
+            (savedInstanceState?.containsKey(STATE_RULE_BLOCK_DRAFT) == true &&
+                savedInstanceState.containsKey(STATE_RULE_ALLOW_DRAFT)) ||
+                retainedRuleDraft != null
+        val shouldRestoreRuleEditorPosition =
+            (restoredTab == "rules" || restoredTab == "settings") &&
+                hasRestoredRuleDraft && ::blockRulesInput.isInitialized
+        // A focused EditText can cause Android to save the outer ScrollView at
+        // scrollY=0 even while the rule editor is scrolled into view. A draft
+        // restore must therefore reveal the editor independently of savedScrollY.
+        if ((restoredScrollY > 0 || shouldRestoreRuleEditorPosition) && !restoreLicenseFocus) {
             contentScrollView?.let { scroll ->
                 scroll.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
                     override fun onGlobalLayout() {
                         scroll.viewTreeObserver.removeOnGlobalLayoutListener(this)
-                        val hasRestoredRuleDraft =
-                            (savedInstanceState?.containsKey(STATE_RULE_BLOCK_DRAFT) == true &&
-                                savedInstanceState.containsKey(STATE_RULE_ALLOW_DRAFT)) ||
-                                retainedRuleDraft != null
-                        if ((restoredTab == "rules" || restoredTab == "settings") && hasRestoredRuleDraft &&
-                            ::blockRulesInput.isInitialized) {
+                        if (shouldRestoreRuleEditorPosition) {
                             val editorBounds = android.graphics.Rect()
                             blockRulesInput.getDrawingRect(editorBounds)
                             scroll.offsetDescendantRectToMyCoords(blockRulesInput, editorBounds)
@@ -190,7 +195,7 @@ class MainActivity : Activity() {
                         val maximumScroll = (scroll.getChildAt(0)?.height ?: 0) - scroll.height
                         android.util.Log.i(
                             "GuardianUI",
-                            "Restored Activity scroll position; requested=$restoredScrollY actual=${scroll.scrollY} max=${maximumScroll.coerceAtLeast(0)}"
+                            "Restored Activity scroll position; requested=$restoredScrollY actual=${scroll.scrollY} max=${maximumScroll.coerceAtLeast(0)} ruleEditor=$shouldRestoreRuleEditorPosition"
                         )
                     }
                 })
