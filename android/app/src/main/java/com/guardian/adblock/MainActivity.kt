@@ -894,6 +894,18 @@ class MainActivity : Activity() {
         val telemetryCount = prefs.getLong(GuardianVpnService.KEY_DNS_TELEMETRY_BLOCKED, 0L)
         val fingerprintingCount = prefs.getLong(GuardianVpnService.KEY_DNS_FINGERPRINTING_BLOCKED, 0L)
         val socialCount = prefs.getLong(GuardianVpnService.KEY_DNS_SOCIAL_BLOCKED, 0L)
+        val otherMalware = prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_MALWARE, 0L)
+        val otherPhishing = prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_PHISHING, 0L)
+        val otherCryptomining = prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_CRYPTOMINING, 0L)
+        val otherAdult = prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_ADULT, 0L)
+        val otherGambling = prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_GAMBLING, 0L)
+        val otherUnclassified = prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_UNCLASSIFIED, 0L)
+        val otherTotal = prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_BLOCKED, 0L)
+        // Preserve pre-breakdown OTHER history as unclassified instead of hiding it after upgrade.
+        val otherUnclassifiedDisplay = otherUnclassified + maxOf(
+            0L,
+            otherTotal - otherMalware - otherPhishing - otherCryptomining - otherAdult - otherGambling - otherUnclassified
+        )
         val chartCard = card(panel, 16).apply {
             setPadding(dp(15), dp(15), dp(15), dp(15))
             addView(text("차단 활동 그래프", 14f, white, true))
@@ -912,7 +924,17 @@ class MainActivity : Activity() {
             addView(text("예상 절약 데이터", 11f, muted, false).withTop(14))
             savedDataValue = text(estimatedSavedDataLabel(prefs.getLong(GuardianVpnService.KEY_DNS_BLOCKED, 0L)), 18f, accent, true).withTop(4) as TextView
             addView(savedDataValue!!)
-            addView(text("광고·추적·분석·텔레메트리·핑거프린팅·소셜은 차단 도메인 이름을 바탕으로 한 추정 분류입니다. 실제 필터 차단 여부와 분류 결과는 별개이며, 분류되지 않은 차단 건은 세부 항목에 표시하지 않습니다.", 10f, muted, false).withTop(8))
+            addView(text("광고·추적·분석·텔레메트리·핑거프린팅·소셜은 차단 도메인 이름을 바탕으로 한 추정 분류입니다. 실제 필터 차단 여부와 분류 결과는 별개입니다.", 10f, muted, false).withTop(8))
+            addView(text("기타 차단 세부 분류", 13f, white, true).withTop(14))
+            addView(text(
+                String.format(
+                    Locale.getDefault(),
+                    "악성코드 의심 %,d  ·  피싱 의심 %,d\n암호화폐 채굴 %,d  ·  성인 콘텐츠 %,d\n도박 %,d  ·  기타 미분류 %,d",
+                    otherMalware, otherPhishing, otherCryptomining, otherAdult, otherGambling, otherUnclassifiedDisplay
+                ),
+                11f, muted, false
+            ).withTop(7))
+            addView(text("세부 분류는 도메인 문자열 기반의 휴리스틱 추정이며 실제 위협 판정이 아닙니다. 기존 6개 차트 분류에는 합산하지 않습니다.", 10f, muted, false).withTop(5))
             addView(text("예상 절약 데이터는 차단 1건당 24KB를 가정한 추정치이며 실제 전송량 측정값이 아닙니다.", 10f, muted, false).withTop(5))
         }
         body.addView(chartCard.withTop(12))
@@ -967,6 +989,12 @@ class MainActivity : Activity() {
                             .putLong(GuardianVpnService.KEY_DNS_AD_BLOCKED, 0L)
                             .putLong(GuardianVpnService.KEY_DNS_TRACKER_BLOCKED, 0L)
                             .putLong(GuardianVpnService.KEY_DNS_OTHER_BLOCKED, 0L)
+                            .putLong(GuardianVpnService.KEY_DNS_OTHER_UNCLASSIFIED, 0L)
+                            .putLong(GuardianVpnService.KEY_DNS_OTHER_GAMBLING, 0L)
+                            .putLong(GuardianVpnService.KEY_DNS_OTHER_ADULT, 0L)
+                            .putLong(GuardianVpnService.KEY_DNS_OTHER_CRYPTOMINING, 0L)
+                            .putLong(GuardianVpnService.KEY_DNS_OTHER_PHISHING, 0L)
+                            .putLong(GuardianVpnService.KEY_DNS_OTHER_MALWARE, 0L)
                             .putLong(GuardianVpnService.KEY_DNS_ANALYTICS_BLOCKED, 0L)
                             .putLong(GuardianVpnService.KEY_DNS_TELEMETRY_BLOCKED, 0L)
                             .putLong(GuardianVpnService.KEY_DNS_FINGERPRINTING_BLOCKED, 0L)

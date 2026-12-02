@@ -15,6 +15,17 @@ class DomainFilterTest {
         assertEquals(DomainFilter.BlockCategory.OTHER, DomainFilter.classifyBlockedDomain("malware.example"))
     }
 
+    @Test fun classifiesOtherBlockedDomainsIntoBestEffortDetailGroups() {
+        assertEquals(DomainFilter.OtherBlockCategory.MALWARE, DomainFilter.classifyOtherBlockedDomain("malware.example"))
+        assertEquals(DomainFilter.OtherBlockCategory.PHISHING, DomainFilter.classifyOtherBlockedDomain("secure-phishing.example"))
+        assertEquals(DomainFilter.OtherBlockCategory.CRYPTOMINING, DomainFilter.classifyOtherBlockedDomain("pool.coinhive.example"))
+        assertEquals(DomainFilter.OtherBlockCategory.ADULT, DomainFilter.classifyOtherBlockedDomain("adult-content.example"))
+        assertEquals(DomainFilter.OtherBlockCategory.GAMBLING, DomainFilter.classifyOtherBlockedDomain("casino.example"))
+        assertEquals(DomainFilter.OtherBlockCategory.UNCLASSIFIED, DomainFilter.classifyOtherBlockedDomain("unmatched.example"))
+        // The detail heuristic is reporting-only; the six-category chart contract remains unchanged.
+        assertEquals(DomainFilter.BlockCategory.OTHER, DomainFilter.classifyBlockedDomain("malware.example"))
+    }
+
     @Test fun loadsSharedRuleFormatAndAllowTakesPrecedence() {
         DomainFilter.loadRules(listOf(
             "# comment",

@@ -64,6 +64,30 @@ object DomainFilter {
 
     enum class BlockCategory { AD, TRACKER, ANALYTICS, TELEMETRY, FINGERPRINTING, SOCIAL, OTHER }
 
+    /** Heuristic detail for blocked domains that do not match the six chart categories. */
+    enum class OtherBlockCategory { MALWARE, PHISHING, CRYPTOMINING, ADULT, GAMBLING, UNCLASSIFIED }
+
+    /**
+     * Best-effort labels only. DNS block lists do not provide consistent taxonomy;
+     * these labels are not threat verdicts and never affect allow/block decisions.
+     */
+    fun classifyOtherBlockedDomain(domain: String): OtherBlockCategory {
+        val value = domain.lowercase(java.util.Locale.ROOT)
+        return when {
+            listOf("malware", "malicious", "virus", "trojan", "ransomware", "spyware", "botnet", "exploit").any(value::contains) ->
+                OtherBlockCategory.MALWARE
+            listOf("phishing", "phish", "credential-steal", "login-verify").any(value::contains) ->
+                OtherBlockCategory.PHISHING
+            listOf("coinhive", "cryptonight", "crypto-miner", "cryptominer", "mining-pool", "coin-miner").any(value::contains) ->
+                OtherBlockCategory.CRYPTOMINING
+            listOf("porn", "xxx", "adult", "hentai", "erotic").any(value::contains) ->
+                OtherBlockCategory.ADULT
+            listOf("casino", "gambling", "betting", "sportsbook", "poker", "lottery").any(value::contains) ->
+                OtherBlockCategory.GAMBLING
+            else -> OtherBlockCategory.UNCLASSIFIED
+        }
+    }
+
     /**
      * Best-effort reporting category only. The imported DNS lists do not carry
      * consistent per-rule taxonomy, so this must never be used to decide blocking.
