@@ -516,7 +516,7 @@ print("Premium profile selection preserved the original on-screen button positio
 # Find an exact visible text node rather than a substring. This matters for
 # "업데이트 확인", which is also contained in the accordion header label.
 ensure_exact_text_visible() {
-  local wanted="$1" attempt size width height center_x start_y end_y xml direction="down" target_y viewport_top=63 viewport_bottom
+  local wanted="$1" attempt size width height center_x start_y end_y xml direction="up" target_y viewport_top=63 viewport_bottom
   local previous_signature="" current_signature="" stagnant=0
   size="$(adb_cmd shell wm size | awk -F': ' '/Physical size/ {print $2; exit}')"
   width="${size%x*}"
@@ -525,11 +525,13 @@ ensure_exact_text_visible() {
     echo "Could not determine a usable emulator display size: $size"
     return 1
   fi
-  # Keep the gesture inside the right-hand settings detail pane. At 19/20
-  # the x-coordinate falls outside that pane on 1080px layouts and scrolls
-  # the outer workspace instead, leaving lower Premium controls unreachable.
+  # Keep both swipe endpoints inside the visible Settings content viewport.
+  # The previous 20% start point was above the detail pane on compact layouts,
+  # so Android ignored the gesture and the retry loop repeatedly hit the same
+  # hierarchy. When the requested node is omitted from UIAutomator, assume it
+  # is below the current viewport and scroll toward lower content first.
   center_x=$((width * 3 / 4))
-  start_y=$((height / 5))
+  start_y=$((height * 3 / 10))
   end_y=$((height * 4 / 5))
   viewport_bottom=$((height - 248))
   for attempt in $(seq 1 20); do
