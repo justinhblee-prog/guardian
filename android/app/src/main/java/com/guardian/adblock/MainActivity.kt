@@ -102,6 +102,7 @@ class MainActivity : Activity() {
     private val filterUpdateRunning = AtomicBoolean(false)
     private val startupFilterCheckStarted = AtomicBoolean(false)
     private val protectionCheckRunning = AtomicBoolean(false)
+    private val adminMagicLinkProcessing = AtomicBoolean(false)
     @Volatile private var pendingFilterStartNotice: String? = null
     private var syncingFilterOptions = false
 
@@ -236,6 +237,62 @@ class MainActivity : Activity() {
                 .onFailure { android.util.Log.e("Guardian", "License refresh scheduling failed: ${SafeFailureSummary.codeFor(it)}") }
             runCatching { FilterUpdateScheduler.sync(applicationContext) }
                 .onFailure { android.util.Log.e("Guardian", "Filter refresh scheduling failed: ${SafeFailureSummary.codeFor(it)}") }
+        }
+        handleAdminMagicLinkIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleAdminMagicLinkIntent(intent)
+    }
+
+    private fun handleAdminMagicLinkIntent(incoming: Intent?) {
+        val uri = incoming?.data ?: return
+        if (!AdminChannelAuthClient.isAdminMagicLinkUri(uri)) return
+        if (!adminMagicLinkProcessing.compareAndSet(false, true)) return
+
+        val email = AdminChannelAuthClient.pendingAdminEmail(this)
+        if (email.isNullOrBlank()) {
+            adminMagicLinkProcessing.set(false)
+            Toast.makeText(
+                this,
+                "Guardian에서 관리자 인증 이메일을 먼저 요청한 뒤 메일의 인증 링크를 다시 여세요.",
+                Toast.LENGTH_LONG
+            ).show()
+            showTab("settings")
+            return
+        }
+
+        // The email link carries the one-time verification token. Redeem it in
+        // the native app, retain the Neon session in Android Keystore, and avoid
+        // asking the administrator to copy/paste the URL into a second dialog.
+        showTab("settings")
+        thread(name = "guardian-admin-magic-link-deeplink") {
+            try {
+                AdminChannelAuthClient.signInWithAdminMagicLink(this, email, uri.toString())
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    showTab("settings")
+                    Toast.makeText(
+                        this,
+                        "관리자 이메일 인증 및 서버 권한 확인이 완료되었습니다.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    showTab("settings")
+                    Toast.makeText(
+                        this,
+                        "관리자 이메일 인증 실패: ${SafeFailureSummary.describe(error)}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            } finally {
+                adminMagicLinkProcessing.set(false)
+            }
         }
     }
 
