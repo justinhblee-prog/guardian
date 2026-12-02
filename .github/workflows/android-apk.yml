@@ -165,6 +165,7 @@ jobs:
               android/app/src/main/AndroidManifest.xml|android/app/build.gradle.kts|\
               android/core-checks/*|scripts/verify_android_emulator.sh|\
               scripts/verify_android_vpn_emulator.sh|scripts/verify_android_responsive_emulator.sh|\
+              .github/workflows/android-apk.yml|\
               .github/workflows/guardian-1.0-remaining-work.yml)
                 required=true
                 ;;
@@ -1189,7 +1190,9 @@ jobs:
           if timeout --signal=TERM --kill-after=3s 15s adb exec-out cat /sdcard/guardian-window.xml > emulator-diagnostics/ui-hierarchy.xml 2>&1; then :; fi
           if timeout --signal=TERM --kill-after=3s 15s adb exec-out screencap -p > emulator-diagnostics/screen.png 2>/dev/null; then :; fi
           capture package adb shell dumpsys package com.guardian.adblock
-          capture vpn adb shell dumpsys vpn
+          # API 35 exposes the VPN NetworkAgent through ConnectivityService;
+          # `dumpsys vpn` is not a registered service on this emulator image.
+          capture vpn adb shell dumpsys connectivity
           capture emulator-version "$ANDROID_HOME/emulator/emulator" -version
           capture emulator-processes ps -ef
           if [ -e /dev/kvm ]; then ls -l /dev/kvm > emulator-diagnostics/kvm.txt 2>&1; else echo '/dev/kvm absent' > emulator-diagnostics/kvm.txt; fi
