@@ -485,8 +485,8 @@ jobs:
       - name: Run Android unit tests
         run: gradle -p android --no-daemon clean testDebugUnitTest
 
-      - name: Verify production Release variant without publishing
-        run: gradle -p android --no-daemon testReleaseUnitTest assembleRelease
+      - name: Run Release unit tests without production distribution secrets
+        run: gradle -p android --no-daemon testReleaseUnitTest
 
       - name: Run Android lint checks
         run: gradle -p android --no-daemon lintDebug
