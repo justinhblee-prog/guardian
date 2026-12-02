@@ -27,6 +27,7 @@ internal object GuardianStableUpdateManager {
     // no Stable release exists. The browser /releases/latest endpoint can
     // return an HTML 200 page, which is ambiguous for a mobile updater.
     private const val LATEST_RELEASE_API_URL = "https://api.github.com/repos/justinhblee-prog/guardian/releases/latest"
+    private const val RELEASES_ATOM_URL = "https://github.com/justinhblee-prog/guardian/releases.atom"
     private const val RELEASE_DOWNLOAD_BASE = "https://github.com/justinhblee-prog/guardian/releases/download/"
     private const val APK_ASSET = "guardian-android.apk"
     private const val MANIFEST_ASSET = "guardian-android.json"
@@ -58,40 +59,50 @@ internal object GuardianStableUpdateManager {
     }
 
     private fun latestStableTag(): String {
-        val connection = (URL(LATEST_RELEASE_API_URL).openConnection() as HttpURLConnection).apply {
-            connectTimeout = 12000
-            readTimeout = 15000
-            instanceFollowRedirects = false
-            setRequestProperty("User-Agent", "Guardian-AdBlock-Android")
-            setRequestProperty("Accept", "application/vnd.github+json")
-            setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
-        }
         try {
-            connection.connect()
-            val responseCode = connection.responseCode
-            if (responseCode == 404) throw GuardianNoStableReleaseAvailableException()
-            if (responseCode !in 200..299) throw GuardianStableUpdateHttpException(responseCode)
-            val body = connection.inputStream.use { input ->
-                val output = ByteArrayOutputStream()
-                val buffer = ByteArray(8192)
-                var total = 0
-                while (true) {
-                    val count = input.read(buffer)
-                    if (count < 0) break
-                    total += count
-                    require(total <= 64 * 1024) { "정식 Release 응답이 허용 크기를 초과했습니다." }
-                    output.write(buffer, 0, count)
-                }
-                output.toString("UTF-8")
+            val connection = (URL(LATEST_RELEASE_API_URL).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 12000
+                readTimeout = 15000
+                instanceFollowRedirects = false
+                setRequestProperty("User-Agent", "Guardian-AdBlock-Android")
+                setRequestProperty("Accept", "application/vnd.github+json")
+                setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
             }
-            val release = JSONObject(body)
-            return GuardianStableUpdatePolicy.stableTagFromReleaseMetadata(
-                draft = release.optBoolean("draft", true),
-                prerelease = release.optBoolean("prerelease", true),
-                tag = release.optString("tag_name").takeIf { it.isNotBlank() }
-            ) ?: throw GuardianNoStableReleaseAvailableException()
-        } finally {
-            connection.disconnect()
+            try {
+                connection.connect()
+                val responseCode = connection.responseCode
+                if (responseCode == 404) throw GuardianNoStableReleaseAvailableException()
+                if (responseCode !in 200..299) throw GuardianStableUpdateHttpException(responseCode)
+                val body = connection.inputStream.use { input ->
+                    val output = ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    var total = 0
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        total += count
+                        require(total <= 64 * 1024) { "정식 Release 응답이 허용 크기를 초과했습니다." }
+                        output.write(buffer, 0, count)
+                    }
+                    output.toString("UTF-8")
+                }
+                val release = JSONObject(body)
+                return GuardianStableUpdatePolicy.stableTagFromReleaseMetadata(
+                    draft = release.optBoolean("draft", true),
+                    prerelease = release.optBoolean("prerelease", true),
+                    tag = release.optString("tag_name").takeIf { it.isNotBlank() }
+                ) ?: throw GuardianNoStableReleaseAvailableException()
+            } finally {
+                connection.disconnect()
+            }
+        } catch (error: GuardianStableUpdateHttpException) {
+            // GitHub unauthenticated REST limits can return 403/429 even for
+            // public repositories. Mirror the Dev updater's public Atom fallback
+            // rather than presenting a rate-limit response as an update failure.
+            if (error.statusCode != 403 && error.statusCode != 429) throw error
+            val feed = readHttps(RELEASES_ATOM_URL, 1024 * 1024)
+            return GuardianStableUpdatePolicy.latestStableTagFromAtom(feed)
+                ?: throw GuardianNoStableReleaseAvailableException()
         }
     }
 
