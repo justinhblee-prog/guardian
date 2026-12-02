@@ -3098,6 +3098,11 @@ sleep 1
 # The previous compatibility test opens Settings and may leave the custom DNS
 # field focused. Dismiss its IME before tapping the bottom navigation; otherwise
 # the keyboard can cover the Home tab and the stop-control assertion targets
+# The Settings DNS field may still own focus. Dismiss its visible IME here,
+# before selecting Activity; BACK after the chart check would open the redesigned
+# app-exit confirmation dialog instead of returning to Home.
+adb_cmd shell input keyevent KEYCODE_BACK || true
+sleep 0.4
 # Verify the restored six-way block activity chart through its accessible description.
 tap_content_description "활동"
 sleep 1
