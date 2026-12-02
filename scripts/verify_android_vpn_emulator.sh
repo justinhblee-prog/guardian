@@ -3448,12 +3448,12 @@ python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 visible={node.attrib.get("text","").strip() for node in root.iter("node")
          if node.attrib.get("visible-to-user","true")=="true"}
-required={"사용자 차단 규칙","사용자 허용 규칙","전체 필터 규칙"}
+required={"차단 도메인","허용 도메인","전체 필터 규칙"}
 missing=required-visible
-obsolete={"보호 및 필터 소스","앱별 제외"} & visible
+obsolete={"보호 및 필터 소스","앱별 제외","사용자 차단 규칙","사용자 허용 규칙"} & visible
 if missing or obsolete:
     raise SystemExit("Filtering Settings contents mismatch; missing="+repr(sorted(missing))+" obsolete="+repr(sorted(obsolete)))' <<<"$filtering_settings_xml"
-echo "Settings > 필터링 shows all user block/allow rules and omits duplicate protection-source and app-exclusion entries."
+echo "Settings > 필터링 exposes the redesigned block/allow domain editor and full filter rules without duplicate protection-source or app-exclusion entries."
 
 open_settings_menu_item "일반"
 sleep 1
