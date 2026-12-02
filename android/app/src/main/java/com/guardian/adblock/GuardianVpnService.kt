@@ -11,6 +11,7 @@ import android.net.NetworkCapabilities
 import android.net.Network
 import android.net.ConnectivityManager
 import android.os.Build
+import android.os.SystemClock
 import android.os.ParcelFileDescriptor
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -650,7 +651,20 @@ class GuardianVpnService : VpnService() {
                     )
                 }
             }
-            val established = builder.setBlocking(true).establish()
+            // Android may briefly reject VPN tunnel creation while rebuilding VPN ownership after BOOT_COMPLETED.
+            // Preserve the durable restore intent and retry transient null descriptors; explicit user starts fail fast.
+            var established = builder.setBlocking(true).establish()
+            if (established == null && prefs.getBoolean(KEY_RESTORE_REQUESTED, false)) {
+                for (attempt in 1..3) {
+                    android.util.Log.w(
+                        "GuardianProtection",
+                        "VPN establish returned null during boot restore; retry=$attempt/3"
+                    )
+                    SystemClock.sleep(1500L)
+                    established = builder.setBlocking(true).establish()
+                    if (established != null) break
+                }
+            }
             if (established != null) {
                 prefs.edit()
                     .putStringSet(KEY_EXCLUDED_APPS_APPLIED, appliedExclusions)
@@ -664,10 +678,20 @@ class GuardianVpnService : VpnService() {
         }
         if (descriptor == null) {
             try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) { }
-            val detail = establishError?.let { " (${ProtectionDiagnostics.exceptionTypeChain(it)}: ${SafeFailureSummary.describe(it)})" }.orEmpty()
-            establishError?.let { error ->
-                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_STARTUP_TRACE, ProtectionDiagnostics.exceptionTraceSummary(error)).apply()
-            }
+            val restoreRequested = getSharedPreferences(PREFS, MODE_PRIVATE)
+                .getBoolean(KEY_RESTORE_REQUESTED, false)
+            val failureTrace = establishError?.let {
+                ProtectionDiagnostics.exceptionTraceSummary(it)
+            } ?: "VpnService.Builder.establish() returned null; restoreRequested=$restoreRequested"
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putString(KEY_STARTUP_TRACE, failureTrace)
+                .commit()
+            android.util.Log.e(
+                "GuardianProtection",
+                "VPN tunnel establish failed; restoreRequested=$restoreRequested"
+            )
+            val detail = establishError?.let { " (${ProtectionDiagnostics.exceptionTypeChain(it)}: ${SafeFailureSummary.describe(it)})" }
+                ?: " (Android가 VPN 터널 생성을 거부했습니다)"
             publishState(false, "VPN 연결 생성 실패$detail. VPN 권한과 다른 VPN 앱의 실행 여부를 확인하세요.")
             stopSelf(startId)
             return
