@@ -90,7 +90,12 @@ class SafeFailureSummaryTest {
 
     @Test fun classifiesAdministratorAuthenticationFailuresWithoutLeakingServerBodies() {
         assertEquals("ADMIN_AUTH_FAILED", SafeFailureSummary.codeFor(GuardianAdminApiException(401, "secret token rejected")))
-        assertEquals("관리자 인증 정보가 올바르지 않습니다", SafeFailureSummary.describe(GuardianAdminApiException(403, "private credential")))
+        val unverified = GuardianAdminApiException(403, "관리자 계정 권한이 없거나 이메일 인증이 완료되지 않았습니다.")
+        assertEquals("ADMIN_EMAIL_NOT_VERIFIED_OR_ROLE_MISSING", SafeFailureSummary.codeFor(unverified))
+        assertEquals(
+            "관리자 이메일 인증이 완료되지 않았거나 관리자 권한이 없습니다. 이메일 인증을 마친 뒤 다시 로그인하세요",
+            SafeFailureSummary.describe(unverified)
+        )
         assertEquals("ADMIN_RATE_LIMITED", SafeFailureSummary.codeFor(GuardianAdminApiException(429, "private details")))
         assertEquals("ADMIN_SERVER_ERROR", SafeFailureSummary.codeFor(GuardianAdminApiException(503, "private details")))
         assertFalse(SafeFailureSummary.describe(GuardianAdminApiException(401, "secret token rejected")).contains("secret"))
