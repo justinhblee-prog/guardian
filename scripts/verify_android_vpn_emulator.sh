@@ -2010,7 +2010,18 @@ if not any(node.attrib.get("text","").strip()=="편집"
            for node in root.iter("node")):
     raise SystemExit(1)' <<<"$rules_screen_xml"; then
   echo "Verifying full filter-rule editor opens and exposes its editable controls."
-  tap_text "편집"
+  # The redesigned phone layout exposes an inline expander with a stable
+  # accessibility description; tapping the generic visible label "편집"
+  # can hit the surrounding row without opening the collapsed editor.
+  if grep -Fq 'content-desc="전체 필터 규칙 편집 펼치기"' <<<"$rules_screen_xml"; then
+    tap_content_description "전체 필터 규칙 편집 펼치기"
+  elif grep -Fq 'content-desc="전체 필터 규칙 편집 접기"' <<<"$rules_screen_xml"; then
+    echo "Full filter-rule editor is already expanded."
+  else
+    echo "The filter-rule editor entry did not expose its expand/collapse action."
+    echo "$rules_screen_xml"
+    exit 1
+  fi
   sleep 1
   opened_editor_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-opened.xml)"
   if grep -Fq 'content-desc="전체 필터 규칙 편집 닫기"' <<<"$opened_editor_xml"; then
