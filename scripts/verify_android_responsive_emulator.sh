@@ -84,7 +84,13 @@ else:
         raise SystemExit("Back action is not in the bottom navigation row before Home: "+repr((back,home_point)))
 print("Settings back action is correctly placed in the navigation area: "+repr(back))
 ' "$mode" <<<"$xml"
-  tap_navigation "뒤로"
+  local bounds
+  bounds="$(python3 -c 'import sys,xml.etree.ElementTree as ET; r=ET.fromstring(sys.stdin.read()); n=next(n for n in r.iter("node") if n.attrib.get("content-desc")=="뒤로" and n.attrib.get("clickable")=="true"); p=n.attrib["bounds"].strip("[]").split("]["); a,b=map(int,p[0].split(",")); d,e=map(int,p[1].split(",")); print((a+d)//2,(b+e)//2)' <<<"$xml")"
+  read -r x y <<<"$bounds"
+  adb_cmd shell input tap "$x" "$y"
+  sleep 1
+  xml="$(dump_ui)"
+  python3 -c 'import sys,xml.etree.ElementTree as ET; r=ET.fromstring(sys.stdin.read()); assert any(n.attrib.get("content-desc")=="홈" and n.attrib.get("selected")=="true" for n in r.iter("node")), "Back action did not return to Home"; print("Bottom/rail back action returned to Home.")' <<<"$xml"
 }
 tap_navigation() {
   local label="$1" xml bounds
