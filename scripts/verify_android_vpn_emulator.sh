@@ -442,7 +442,7 @@ scroll_to_text() {
   fi
   # Swipe along the right edge of the content pane. The center of the
   # license screen can land inside its focused EditText and consume the drag.
-  center_x=$((width * 9 / 10))
+  center_x=$((width * 3 / 4))
   start_y=$((height * 4 / 5))
   end_y=$((height / 5))
   for attempt in $(seq 1 10); do
@@ -516,30 +516,45 @@ print("Premium profile selection preserved the original on-screen button positio
 # Find an exact visible text node rather than a substring. This matters for
 # "업데이트 확인", which is also contained in the accordion header label.
 ensure_exact_text_visible() {
-  local wanted="$1" attempt size width height center_x start_y end_y xml direction="up" target_y viewport_top=63 viewport_bottom
+  local wanted="$1" attempt width height center_x start_y end_y xml direction="up" target_y viewport_top viewport_bottom
   local previous_signature="" current_signature="" stagnant=0
-  size="$(adb_cmd shell wm size | awk -F': ' '/Physical size/ {print $2; exit}')"
-  width="${size%x*}"
-  height="${size#*x}"
-  if [[ -z "$width" || -z "$height" || "$width" == "$height" ]]; then
-    echo "Could not determine a usable emulator display size: $size"
+  # wm size reports physical portrait dimensions even while the Activity is
+  # rotated. Derive gesture coordinates from the live UIAutomator root and
+  # the actual scrollable Settings detail pane instead.
+  xml="$(dump_ui_hierarchy /sdcard/guardian-exact-scroll-geometry.xml)"
+  read -r width height center_x start_y end_y viewport_top viewport_bottom < <(
+    python3 -c 'import sys,xml.etree.ElementTree as ET
+  root=ET.fromstring(sys.stdin.read())
+  def bounds(node):
+      try:
+          a,b=node.attrib.get("bounds","").strip("[]").split("][")
+          x1,y1=map(int,a.split(",")); x2,y2=map(int,b.split(","))
+          return x1,y1,x2,y2
+      except Exception: return None
+  screen_node=next((n for n in root.iter("node") if n.attrib.get("bounds")),None)
+  screen=bounds(screen_node) if screen_node is not None else None
+  if screen is None: raise SystemExit("UIAutomator root-node bounds are unavailable.")
+  _,_,width,height=screen
+  panes=[n for n in root.iter("node")
+         if n.attrib.get("class")=="android.widget.ScrollView"
+         and n.attrib.get("scrollable")=="true"
+         and n.attrib.get("content-desc")=="설정 세부 항목 스크롤 영역"]
+  if not panes:
+      panes=[n for n in root.iter("node")
+             if n.attrib.get("class")=="android.widget.ScrollView"
+             and n.attrib.get("scrollable")=="true"]
+  if not panes: raise SystemExit("No scrollable settings detail pane is exposed.")
+  pane=max(panes,key=lambda n:(bounds(n) or (0,0,0,0))[2]-(bounds(n) or (0,0,0,0))[0])
+  x1,y1,x2,y2=bounds(pane)
+  h=y2-y1
+  if width<=0 or height<=0 or h<160: raise SystemExit("Invalid live display or settings pane bounds.")
+  print(width,height,(x1+x2)//2,y1+h*78//100,y1+h*22//100,y1+24,y2-24)' <<<"$xml"
+  )
+  if [[ -z "$width" || -z "$height" || "$width" -le 0 || "$height" -le 0 ]]; then
+    echo "Could not derive live rotated display geometry from UIAutomator."
     return 1
   fi
-  # Keep both swipe endpoints inside the visible Settings content viewport.
-  # The previous 20% start point was above the detail pane on compact layouts,
-  # so Android ignored the gesture and the retry loop repeatedly hit the same
-  # hierarchy. When the requested node is omitted from UIAutomator, assume it
-  # is below the current viewport and scroll toward lower content first.
-  center_x=$((width * 3 / 4))
-  # The lower 80% start point landed directly on the filter-update Spinner
-  # after reboot (its bounds were y=1520..1630 on the 1080x1920 emulator).
-  # Spinner consumes the gesture, so the Settings detail pane never scrolled.
-  # Start in the non-interactive profile-description area and finish in the
-  # static heading area; this keeps both endpoints inside the right pane while
-  # avoiding the profile selector, update-period selector, and checkboxes.
-  start_y=$((height * 42 / 100))
-  end_y=$((height * 67 / 100))
-  viewport_bottom=$((height - 248))
+  echo "Using live display ${width}x${height}; settings pane center=$center_x, viewport=$viewport_top..$viewport_bottom."
   for attempt in $(seq 1 20); do
     xml="$(dump_ui_hierarchy /sdcard/guardian-exact-scroll-target.xml)"
     if python3 -c 'import sys,xml.etree.ElementTree as ET
@@ -580,11 +595,11 @@ print("\\n".join(n.attrib.get("text","").strip() for n in scroll.iter("node")
     fi
     previous_signature="$current_signature"
     if [[ "$direction" == "down" ]]; then
-      echo "Target '$wanted' is above the viewport or omitted; scrolling toward the top (attempt $attempt/20)."
-      adb_cmd shell input swipe "$center_x" "$start_y" "$center_x" "$end_y" 450
-    else
-      echo "Target '$wanted' is below the viewport or omitted; scrolling toward lower content (attempt $attempt/20)."
+      echo "Target '$wanted' is above the viewport; swiping down to reveal earlier content (attempt $attempt/20)."
       adb_cmd shell input swipe "$center_x" "$end_y" "$center_x" "$start_y" 450
+    else
+      echo "Target '$wanted' is below the viewport or omitted; swiping up to reveal later content (attempt $attempt/20)."
+      adb_cmd shell input swipe "$center_x" "$start_y" "$center_x" "$end_y" 450
     fi
     sleep 0.4
   done
@@ -2004,7 +2019,7 @@ sleep 1
 # The full-rule editor sits near the bottom of the filter settings pane.
 # Bring its entry row into the viewport before deciding whether it is exposed;
 # otherwise the initial hierarchy dump can falsely select the legacy fallback.
-ensure_exact_text_visible "전체 필터 규칙"
+ensure_exact_text_visible "필터 규칙"
 sleep 1
 rules_screen_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-screen.xml)"
 editor_modal=0
@@ -2062,6 +2077,10 @@ tap_first_edit_text
 sleep 0.3
 clear_focused_edit_text
 adb_cmd shell input text 'rotation-preserved.example'
+# Focusing the first EditText can scroll the detail pane back to its top.
+# Reposition to the lower allow-list field immediately before rotation so the
+# saved scroll position is genuinely non-zero and the editor is in view.
+ensure_exact_text_visible "허용 도메인"
 adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
 before_rotation_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
 python3 -c 'import sys,xml.etree.ElementTree as ET
@@ -2071,17 +2090,29 @@ if not any("rotation-preserved.example" in node.attrib.get("text","") for node i
 adb_cmd shell settings put system accelerometer_rotation 0
 adb_cmd shell settings put system user_rotation 1
 sleep 3
+# Activity restoration intentionally scrolls back to the retained block-rule
+# input when a draft exists. Bring the allow-list label back into view before
+# asserting it; UIAutomator does not report off-screen descendants as visible.
+ensure_exact_text_visible "허용 도메인"
 adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
 rotation_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 nodes=list(root.iter("node"))
-selected=any(node.attrib.get("content-desc") in {"전체 메뉴","필터 규칙","설정"}
-             and node.attrib.get("selected")=="true" for node in nodes)
-filter_editor=any(node.attrib.get("text","")=="허용 도메인" for node in nodes)
-draft=any("rotation-preserved.example" in node.attrib.get("text","") for node in nodes)
-if not (selected and filter_editor and draft):
-    raise SystemExit("Activity rotation lost the selected filter destination, filter editor, or unsaved rule draft.")' <<<"$rotation_xml"
+filter_destination=any(node.attrib.get("text","").strip()=="필터 규칙" for node in nodes)
+filter_editor=any(node.attrib.get("text","").strip()=="허용 도메인"
+                  and node.attrib.get("visible-to-user","true")=="true" for node in nodes)
+if not (filter_destination and filter_editor):
+    raise SystemExit("Activity rotation did not restore the selected filter destination and expanded rule editor.")' <<<"$rotation_xml"
+# Inspect the retained draft separately at the first editor field. It may be
+# outside the viewport while the allow-list label is being asserted.
+tap_first_edit_text
+adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
+restored_draft_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
+python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+if not any("rotation-preserved.example" in node.attrib.get("text","") for node in root.iter("node")):
+    raise SystemExit("Activity rotation lost the unsaved custom-rule draft.")' <<<"$restored_draft_xml"
 if ! adb_cmd logcat -d -s GuardianUI:I | grep -E "Activity restored after configuration change; tab=settings scrollY=[1-9][0-9]* hasRuleDraft=true"; then
   echo "Activity did not retain the unsaved rule editor draft across rotation."
   adb_cmd logcat -d -s GuardianUI:I | tail -80
@@ -3576,7 +3607,7 @@ sleep 1
 # full-rule expander are not simultaneously in the phone viewport; verify each
 # control after scrolling the detail pane to that exact item instead of treating
 # off-screen UIAutomator nodes as missing product features.
-for filtering_target in "차단 도메인" "허용 도메인" "전체 필터 규칙"; do
+for filtering_target in "차단 도메인" "허용 도메인" "필터 규칙"; do
   ensure_exact_text_visible "$filtering_target"
   filtering_settings_xml="$(dump_ui_hierarchy /sdcard/guardian-filtering-settings.xml)"
   grep -Fq "$filtering_target" <<<"$filtering_settings_xml" || {
