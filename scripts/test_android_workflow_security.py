@@ -261,7 +261,7 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("GuardianUpdateAdminCredential.clearLegacy(context)", admin_store)
         self.assertIn("fun clearAll(context: Context)", admin_store)
         self.assertIn("공통 관리자 계정 인증", activity)
-        self.assertIn("Neon Auth 이메일 인증 링크로 관리자 로그인하세요.", activity)
+        self.assertIn("이메일 인증 링크를 요청한 다음 메일에서 링크를 누르면 Guardian 앱이 자동으로 인증합니다.", activity)
         self.assertIn("GuardianAdminApiClient.authenticate(this, token)", activity)
         self.assertIn("GuardianPrivateUpdateManager.authorize(this, token)", activity)
         self.assertNotIn("KeyGenerator", update_manager)
@@ -540,7 +540,7 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))", activity)
         self.assertNotIn("settingsFrame.addView(", activity)
         self.assertIn('설정 세부 항목 스크롤 영역', vpn_script)
-        self.assertIn("Settings detail ScrollView was not present", vpn_script)
+        self.assertIn("No scrollable Android content pane was present", vpn_script)
 
 
 
