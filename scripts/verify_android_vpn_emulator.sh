@@ -516,30 +516,44 @@ print("Premium profile selection preserved the original on-screen button positio
 # Find an exact visible text node rather than a substring. This matters for
 # "업데이트 확인", which is also contained in the accordion header label.
 ensure_exact_text_visible() {
-  local wanted="$1" attempt size width height center_x start_y end_y xml direction="up" target_y viewport_top=63 viewport_bottom
+  local wanted="$1" attempt width height center_x start_y end_y xml direction="up" target_y viewport_top viewport_bottom
   local previous_signature="" current_signature="" stagnant=0
-  size="$(adb_cmd shell wm size | awk -F': ' '/Physical size/ {print $2; exit}')"
-  width="${size%x*}"
-  height="${size#*x}"
-  if [[ -z "$width" || -z "$height" || "$width" == "$height" ]]; then
-    echo "Could not determine a usable emulator display size: $size"
+  # wm size reports physical portrait dimensions even while the Activity is
+  # rotated. Derive gesture coordinates from the live UIAutomator root and
+  # the actual scrollable Settings detail pane instead.
+  xml="$(dump_ui_hierarchy /sdcard/guardian-exact-scroll-geometry.xml)"
+  read -r width height center_x start_y end_y viewport_top viewport_bottom < <(
+    python3 -c 'import sys,xml.etree.ElementTree as ET
+  root=ET.fromstring(sys.stdin.read())
+  def bounds(node):
+      try:
+          a,b=node.attrib.get("bounds","").strip("[]").split("][")
+          x1,y1=map(int,a.split(",")); x2,y2=map(int,b.split(","))
+          return x1,y1,x2,y2
+      except Exception: return None
+  screen=bounds(root)
+  if screen is None: raise SystemExit("UIAutomator root bounds are unavailable.")
+  _,_,width,height=screen
+  panes=[n for n in root.iter("node")
+         if n.attrib.get("class")=="android.widget.ScrollView"
+         and n.attrib.get("scrollable")=="true"
+         and n.attrib.get("content-desc")=="설정 세부 항목 스크롤 영역"]
+  if not panes:
+      panes=[n for n in root.iter("node")
+             if n.attrib.get("class")=="android.widget.ScrollView"
+             and n.attrib.get("scrollable")=="true"]
+  if not panes: raise SystemExit("No scrollable settings detail pane is exposed.")
+  pane=max(panes,key=lambda n:(bounds(n) or (0,0,0,0))[2]-(bounds(n) or (0,0,0,0))[0])
+  x1,y1,x2,y2=bounds(pane)
+  h=y2-y1
+  if width<=0 or height<=0 or h<160: raise SystemExit("Invalid live display or settings pane bounds.")
+  print(width,height,(x1+x2)//2,y1+h*78//100,y1+h*22//100,y1+24,y2-24)' <<<"$xml"
+  )
+  if [[ -z "$width" || -z "$height" || "$width" -le 0 || "$height" -le 0 ]]; then
+    echo "Could not derive live rotated display geometry from UIAutomator."
     return 1
   fi
-  # Keep both swipe endpoints inside the visible Settings content viewport.
-  # The previous 20% start point was above the detail pane on compact layouts,
-  # so Android ignored the gesture and the retry loop repeatedly hit the same
-  # hierarchy. When the requested node is omitted from UIAutomator, assume it
-  # is below the current viewport and scroll toward lower content first.
-  center_x=$((width * 3 / 4))
-  # The lower 80% start point landed directly on the filter-update Spinner
-  # after reboot (its bounds were y=1520..1630 on the 1080x1920 emulator).
-  # Spinner consumes the gesture, so the Settings detail pane never scrolled.
-  # Start in the non-interactive profile-description area and finish in the
-  # static heading area; this keeps both endpoints inside the right pane while
-  # avoiding the profile selector, update-period selector, and checkboxes.
-  start_y=$((height * 42 / 100))
-  end_y=$((height * 67 / 100))
-  viewport_bottom=$((height - 248))
+  echo "Using live display ${width}x${height}; settings pane center=$center_x, viewport=$viewport_top..$viewport_bottom."
   for attempt in $(seq 1 20); do
     xml="$(dump_ui_hierarchy /sdcard/guardian-exact-scroll-target.xml)"
     if python3 -c 'import sys,xml.etree.ElementTree as ET
@@ -580,11 +594,11 @@ print("\\n".join(n.attrib.get("text","").strip() for n in scroll.iter("node")
     fi
     previous_signature="$current_signature"
     if [[ "$direction" == "down" ]]; then
-      echo "Target '$wanted' is above the viewport or omitted; scrolling toward the top (attempt $attempt/20)."
-      adb_cmd shell input swipe "$center_x" "$start_y" "$center_x" "$end_y" 450
-    else
-      echo "Target '$wanted' is below the viewport or omitted; scrolling toward lower content (attempt $attempt/20)."
+      echo "Target '$wanted' is above the viewport; swiping down to reveal earlier content (attempt $attempt/20)."
       adb_cmd shell input swipe "$center_x" "$end_y" "$center_x" "$start_y" 450
+    else
+      echo "Target '$wanted' is below the viewport or omitted; swiping up to reveal later content (attempt $attempt/20)."
+      adb_cmd shell input swipe "$center_x" "$start_y" "$center_x" "$end_y" 450
     fi
     sleep 0.4
   done
