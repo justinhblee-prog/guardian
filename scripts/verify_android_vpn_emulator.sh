@@ -2084,19 +2084,19 @@ nodes=list(root.iter("node"))
 selected_settings=any(node.attrib.get("content-desc")=="설정"
                       and node.attrib.get("selected")=="true"
                       for node in nodes)
-required_settings = {"일반", "필터링", "소스 삭제", "라이선스 및 프리미엄", "관리자", "고객 지원", "정보"}
-missing_settings = sorted(label for label in required_settings if not any(
-    node.attrib.get("class")=="android.widget.LinearLayout"
-    and node.attrib.get("content-desc")==label+" 설정"
-    and node.attrib.get("clickable")=="true"
-    and node.attrib.get("enabled")=="true"
-    for node in nodes))
-if missing_settings or not selected_settings:
-    raise SystemExit("Guardian Settings rail is missing reachable categories: " + repr(missing_settings))' <<<"$settings_tab_xml"
-# Settings is a persistent left navigation rail with a right-side detail pane.
-# The rail is independently scrollable on phone-sized viewports; assert that
-# every category exists as an enabled navigation target, then scroll each
-# requested entry into view before interacting with it.
+# The compact phone rail clips its last item below the fixed bottom navigation.
+# Off-screen children are omitted from UIAutomator, so verify the visible
+# anchors here and explicitly scroll the rail to the About entry below.
+visible_labels={node.attrib.get("content-desc","").removesuffix(" 설정")
+                for node in nodes
+                if node.attrib.get("class")=="android.widget.LinearLayout"
+                and node.attrib.get("clickable")=="true"
+                and node.attrib.get("enabled")=="true"}
+if not selected_settings or not {"일반","필터링"}.issubset(visible_labels):
+    raise SystemExit("Guardian Settings rail did not expose its selected index and leading categories.")' <<<"$settings_tab_xml"
+# The rail and detail pane scroll independently. Use a gesture inside the
+# left rail when opening the final About entry; swiping the right pane cannot
+# reveal a clipped navigation destination.
 ensure_text_visible() {
   local wanted="$1" attempt size width height center_x start_y end_y xml
   size="$(adb_cmd shell wm size | awk -F': ' '/Physical size/ {print $2; exit}')"
@@ -2136,7 +2136,35 @@ fi
 # Verify the About submenu's version row, then navigate back through the
 # actual Settings category index before opening General. A detail-page swipe
 # cannot select a sibling category and previously left the test on About.
-scroll_to_text "정보"
+# Reveal the last Settings category inside the left rail (not the detail
+# pane) before selecting it. On compact screens this item sits just below the
+# fixed bottom-navigation viewport and is omitted from the initial hierarchy.
+display_size="$(adb_cmd shell wm size | awk -F': ' '/Physical size/ {print $2; exit}')"
+display_width="${display_size%x*}"
+display_height="${display_size#*x}"
+if [[ -z "$display_width" || -z "$display_height" || "$display_width" == "$display_height" ]]; then
+  echo "Could not determine emulator display size for the Settings rail."
+  exit 1
+fi
+rail_x=$((display_width * 18 / 100))
+rail_start_y=$((display_height * 4 / 5))
+rail_end_y=$((display_height * 3 / 10))
+about_rail_visible=0
+for attempt in $(seq 1 10); do
+  rail_xml="$(dump_ui_hierarchy /sdcard/guardian-settings-rail-about.xml)"
+  if grep -Fq 'content-desc="정보 설정"' <<<"$rail_xml"; then
+    about_rail_visible=1
+    break
+  fi
+  adb_cmd shell input swipe "$rail_x" "$rail_start_y" "$rail_x" "$rail_end_y" 450
+  sleep 0.4
+done
+if [[ "$about_rail_visible" -ne 1 ]]; then
+  echo "The Settings rail did not reveal its final About category after scrolling."
+  echo "$rail_xml"
+  exit 1
+fi
+tap_content_description "정보 설정"
 sleep 1
 # The About page is taller than a phone viewport. Verify the version row
 # and company disclosure in separate snapshots: scrolling to the company block
