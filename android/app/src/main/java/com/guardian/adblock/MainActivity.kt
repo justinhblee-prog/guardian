@@ -1562,12 +1562,12 @@ class MainActivity : Activity() {
                         maxLines = 1
                     }
                     val otpInput = EditText(this@MainActivity).apply {
-                        hint = "이메일로 받은 인증 코드 4~8자리"
+                        hint = "이메일로 받은 로그인 코드 4~8자리"
                         inputType = InputType.TYPE_CLASS_NUMBER
                         maxLines = 1
             }
                     val sendOtpButton = Button(this@MainActivity).apply {
-                        text = "인증 코드 이메일로 받기"
+                        text = "로그인 코드 이메일로 받기"
                         isAllCaps = false
                         setOnClickListener {
                             val email = emailInput.text?.toString()?.trim().orEmpty()
@@ -1578,7 +1578,7 @@ class MainActivity : Activity() {
                                 feedback.text = "인증 코드 발송을 요청하고 있습니다."
                                 thread(name = "guardian-update-admin-magic-link") {
                                     try {
-                                        AdminChannelAuthClient.sendAdminEmailVerificationOtp(this@MainActivity, email)
+                                        AdminChannelAuthClient.sendAdminSignInOtp(this@MainActivity, email)
                                         runOnUiThread {
                                             feedback.text = "등록된 이메일로 인증 코드를 요청했습니다. 메일에서 받은 4~8자리 코드를 입력하세요."
                                             isEnabled = true
@@ -1599,7 +1599,7 @@ class MainActivity : Activity() {
                     AlertDialog.Builder(this@MainActivity)
                         .setTitle("공통 관리자 계정 인증")
                         .setMessage(
-                            "Neon Auth 이메일 인증 코드로 이메일 소유권을 확인합니다. 서버가 확인된 이메일과 관리자 권한을 검증한 뒤 라이선스 관리와 비공개 Beta/Dev 업데이트 권한을 연결합니다. 로그인 세션은 Android Keystore로 암호화해 저장합니다."
+                            "Neon Auth 로그인 OTP로 관리자 세션을 생성합니다. 미인증 계정은 로그인 OTP 성공 시 이메일도 확인되며, 서버가 관리자 권한을 검증한 뒤 라이선스 관리와 비공개 Beta/Dev 업데이트 권한을 연결합니다. 세션은 Android Keystore로 암호화해 저장합니다."
                         )
                         .setView(authForm)
                         .setNegativeButton("취소", null)
@@ -1613,7 +1613,7 @@ class MainActivity : Activity() {
                                 feedback.text = "Neon Auth 계정 및 관리자 권한 확인 중…"
                                 thread(name = "guardian-update-admin-auth") {
                                     try {
-                                        AdminChannelAuthClient.verifyAdminEmailVerificationOtp(this@MainActivity, email, otp)
+                                        AdminChannelAuthClient.verifyAdminSignInOtp(this@MainActivity, email, otp)
                                         val token = GuardianAdminSessionStore.read(this@MainActivity)
                                             ?: error("관리자 세션을 안전하게 저장하지 못했습니다.")
                                         GuardianPrivateUpdateManager.authorize(this@MainActivity, token)
@@ -2440,7 +2440,7 @@ class MainActivity : Activity() {
             }
             addView(emailInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(9) })
             val otpInput = EditText(this@MainActivity).apply {
-                hint = "이메일로 받은 인증 코드 4~8자리"
+                hint = "이메일로 받은 로그인 코드 4~8자리"
                 setHintTextColor(muted)
                 setTextColor(white)
                 textSize = 12f
@@ -2453,13 +2453,13 @@ class MainActivity : Activity() {
             addView(otpInput, LinearLayout.LayoutParams(-1, dp(64)).apply { topMargin = dp(8) })
             val authFeedback = text(
                 if (GuardianAdminSessionStore.read(this@MainActivity) == null)
-                    "Neon Auth 이메일 인증 코드로 관리자 로그인하세요."
+                    "Neon Auth 로그인 코드로 관리자 로그인하세요."
                 else "암호화된 관리자 세션이 저장되어 있습니다. 인증이 만료되면 새 인증 코드를 요청하세요.",
                 10f, muted, false
             ).withTop(8) as TextView
             addView(authFeedback)
             val sendOtpButton = Button(this@MainActivity).apply {
-                text = "인증 코드 이메일로 받기"
+                text = "로그인 코드 이메일로 받기"
                 isAllCaps = false
                 setTextColor(white)
                 background = shape(panel2, 12)
@@ -2473,7 +2473,7 @@ class MainActivity : Activity() {
                     authFeedback.text = "인증 코드 발송을 요청하고 있습니다."
                     Thread({
                         try {
-                            AdminChannelAuthClient.sendAdminEmailVerificationOtp(this@MainActivity, email)
+                            AdminChannelAuthClient.sendAdminSignInOtp(this@MainActivity, email)
                             runOnUiThread {
                                 authFeedback.text = "등록된 이메일로 인증 코드를 요청했습니다. 메일에서 받은 4~8자리 코드를 입력하세요."
                                 isEnabled = true
@@ -2501,10 +2501,10 @@ class MainActivity : Activity() {
                         return@setOnClickListener
                     }
                     isEnabled = false
-                    authFeedback.text = "이메일 인증과 서버 관리자 권한을 확인하고 있습니다."
+                    authFeedback.text = "로그인 세션과 서버 관리자 권한을 확인하고 있습니다."
                     Thread({
                         try {
-                            AdminChannelAuthClient.verifyAdminEmailVerificationOtp(this@MainActivity, email, otp)
+                            AdminChannelAuthClient.verifyAdminSignInOtp(this@MainActivity, email, otp)
                             val token = GuardianAdminSessionStore.read(this@MainActivity)
                                 ?: throw IllegalStateException("관리자 세션을 안전하게 저장하지 못했습니다.")
                             GuardianAdminApiClient.authenticate(this@MainActivity, token)
