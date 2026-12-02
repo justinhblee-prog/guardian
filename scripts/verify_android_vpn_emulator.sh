@@ -3069,6 +3069,7 @@ sleep 1
 # inline full-rule editor row into view before tapping its Edit action; otherwise
 # UIAutomator sees no clickable "편집" node even though the editor is present.
 ensure_exact_text_visible "전체 필터 규칙"
+ensure_exact_text_visible "편집"
 sleep 1
 tap_text "편집"
 sleep 1
