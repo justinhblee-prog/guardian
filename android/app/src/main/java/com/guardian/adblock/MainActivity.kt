@@ -1554,9 +1554,14 @@ class MainActivity : Activity() {
                         maxLines = 1
                     }
                     val magicLinkInput = EditText(this@MainActivity).apply {
-                        hint = "이메일 인증 링크를 붙여넣으세요"
+                        hint = "메일에서 복사한 인증 링크 전체 URL"
                         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
                         maxLines = 2
+                    }
+                    val pasteMagicLinkButton = Button(this@MainActivity).apply {
+                        text = "클립보드에서 인증 링크 붙여넣기"
+                        isAllCaps = false
+                        setOnClickListener { pasteAdminMagicLink(magicLinkInput, feedback) }
                     }
                     val sendMagicLinkButton = Button(this@MainActivity).apply {
                         text = "인증 링크 이메일로 받기"
@@ -1587,7 +1592,9 @@ class MainActivity : Activity() {
                     }
                     authForm.addView(emailInput)
                     authForm.addView(sendMagicLinkButton)
+                    authForm.addView(text("메일에서 인증 링크 전체 URL을 복사한 뒤 아래 붙여넣기 버튼을 누르고 로그인하세요.", 11f, muted, false))
                     authForm.addView(magicLinkInput)
+                    authForm.addView(pasteMagicLinkButton)
                     AlertDialog.Builder(this@MainActivity)
                         .setTitle("공통 관리자 계정 인증")
                         .setMessage(
@@ -2375,6 +2382,26 @@ class MainActivity : Activity() {
         })
     }
 
+    private fun pasteAdminMagicLink(input: EditText, feedback: TextView) {
+        val value = getSystemService(android.content.ClipboardManager::class.java)
+            ?.primaryClip
+            ?.takeIf { it.itemCount > 0 }
+            ?.getItemAt(0)
+            ?.coerceToText(this)
+            ?.toString()
+            ?.trim()
+            .orEmpty()
+        when {
+            value.isBlank() -> feedback.text = "클립보드가 비어 있습니다. 메일에서 인증 링크 전체를 복사하세요."
+            value.length !in 24..4096 -> feedback.text = "인증 링크 길이가 올바르지 않습니다. 메일에서 링크 전체를 다시 복사하세요."
+            else -> {
+                input.setText(value)
+                input.setSelection(input.text?.length ?: 0)
+                feedback.text = "인증 링크를 붙여넣었습니다. 이메일 주소를 확인한 뒤 로그인하세요."
+            }
+        }
+    }
+
     private fun buildAdmin(body: LinearLayout) {
         body.addView(text("관리자 인증", 25f, white, true))
         body.addView(text("지문 센서가 없거나 Samsung 휴대폰이 아니어도 되나요?", 12f, white, true).withTop(8))
@@ -2400,8 +2427,9 @@ class MainActivity : Activity() {
                 contentDescription = "관리자 이메일"
             }
             addView(emailInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(9) })
+            addView(text("① 관리자 이메일 입력 ② '인증 링크 이메일로 받기' 누르기 ③ 받은 메일에서 링크 전체 복사 ④ 아래 붙여넣기 버튼을 누르고 로그인", 10f, muted, false).withTop(8))
             val magicLinkInput = EditText(this@MainActivity).apply {
-                hint = "이메일 인증 링크를 붙여넣으세요"
+                hint = "메일에서 복사한 인증 링크 전체 URL"
                 setHintTextColor(muted)
                 setTextColor(white)
                 textSize = 12f
@@ -2449,6 +2477,14 @@ class MainActivity : Activity() {
                 }
             }
             addView(sendMagicLinkButton, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
+            val pasteMagicLinkButton = Button(this@MainActivity).apply {
+                text = "클립보드에서 인증 링크 붙여넣기"
+                isAllCaps = false
+                setTextColor(white)
+                background = shape(panel2, 12)
+                setOnClickListener { pasteAdminMagicLink(magicLinkInput, authFeedback) }
+            }
+            addView(pasteMagicLinkButton, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(6) })
             val authButton = Button(this@MainActivity).apply {
                 text = "인증 링크로 관리자 로그인"
                 isAllCaps = false
