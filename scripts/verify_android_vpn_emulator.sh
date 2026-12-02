@@ -810,6 +810,9 @@ raise SystemExit(0 if any(n.attrib.get("class")=="android.widget.Button"
 
   printf 'GUARDIAN_PREVIOUS_VERSION_CODE=%s\nGUARDIAN_PREVIOUS_VERSION_NAME=%s\n' \
     "$target_code" "$target_name" > /tmp/guardian-inapp-update-verified.env
+  GUARDIAN_PREVIOUS_VERSION_CODE="$target_code"
+  GUARDIAN_PREVIOUS_VERSION_NAME="$target_name"
+  export GUARDIAN_PREVIOUS_VERSION_CODE GUARDIAN_PREVIOUS_VERSION_NAME
   echo "REAL IN-APP UPDATE PASSED: $target_name ($target_code) installed through Guardian's download and Android's package installer."
 }
 
