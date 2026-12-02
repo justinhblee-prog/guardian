@@ -332,7 +332,7 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn('4 -> "lifetime"', activity)
         self.assertIn('.put("validDays", validDays)', client)
         self.assertIn('.put("planCode", planCode)', client)
-        self.assertIn("AdminChannelAuthClient.signInWithAdminMagicLink(this@MainActivity, email, magicLink)", activity)
+        self.assertIn("AdminChannelAuthClient.signInWithAdminMagicLink(this, email, uri.toString())", activity)
         self.assertIn("AdminChannelAuthClient.sendAdminMagicLink(this@MainActivity, email)", activity)
         self.assertIn("GuardianAdminSessionStore.read(this@MainActivity)", activity)
         self.assertIn("GuardianAdminSessionStore.read(this)", activity)
@@ -367,6 +367,24 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("GuardianAdminSessionStore.updateNeonAccessToken(context, token)", private_updates)
         self.assertIn("AdminChannelAuthClient.currentAccessToken(context, token)", admin_api)
         self.assertIn("AdminChannelAuthClient.currentAccessToken(context, token)", private_updates)
+
+    def test_admin_magic_link_is_opened_in_guardian_without_manual_copy_paste(self):
+        manifest = (ROOT / "android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
+        activity = (ROOT / "android/app/src/main/java/com/guardian/adblock/MainActivity.kt").read_text(encoding="utf-8")
+        auth_client = (ROOT / "android/app/src/main/java/com/guardian/adblock/AdminChannelAuthClient.kt").read_text(encoding="utf-8")
+        self.assertIn('android:launchMode="singleTop"', manifest)
+        self.assertIn('android:host="ep-green-meadow-bif55cy1.neonauth.c-5.ap-southeast-1.aws.neon.tech"', manifest)
+        self.assertIn('android:path="/guardian/auth/magic-link/verify"', manifest)
+        self.assertIn("override fun onNewIntent(intent: Intent)", activity)
+        self.assertIn("handleAdminMagicLinkIntent(intent)", activity)
+        self.assertIn("AdminChannelAuthClient.pendingAdminEmail(this)", activity)
+        self.assertIn("AdminChannelAuthClient.signInWithAdminMagicLink(this, email, uri.toString())", activity)
+        self.assertIn("GuardianPrivateUpdateManager.authorize(this, token)", activity)
+        self.assertIn("fun pendingAdminEmail(context: Context): String?", auth_client)
+        self.assertIn("fun isAdminMagicLinkUri(uri: android.net.Uri): Boolean", auth_client)
+        self.assertNotIn("magicLinkInput", activity)
+        self.assertNotIn("이메일 인증 링크를 붙여넣으세요", activity)
+        self.assertNotIn("전체 URL을 복사해 아래에 붙여넣으세요", activity)
 
     def test_google_play_billing_is_excluded_from_android_1_0(self):
         manifest = (ROOT / "android/app/src/main/AndroidManifest.xml").read_text(encoding="utf-8")
