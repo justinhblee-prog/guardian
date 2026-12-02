@@ -1774,9 +1774,14 @@ class MainActivity : Activity() {
                         checkButton.isEnabled = true
                     }
                 } catch (error: Exception) {
+                    val stableFailureDetail = if (channel == "stable" && error is IllegalStateException) {
+                        error.message?.take(160) ?: "no-message"
+                    } else {
+                        "redacted"
+                    }
                     android.util.Log.e(
                         "GuardianUpdater",
-                        "Update flow failed at stage='$updateStage'; code=${SafeFailureSummary.codeFor(error)}; causes=${SafeFailureSummary.diagnosticTypeChain(error)}"
+                        "Update flow failed at stage='$updateStage'; code=${SafeFailureSummary.codeFor(error)}; causes=${SafeFailureSummary.diagnosticTypeChain(error)}; stableDetail=$stableFailureDetail"
                     )
                     runOnUiThread {
                         downloaded = null
