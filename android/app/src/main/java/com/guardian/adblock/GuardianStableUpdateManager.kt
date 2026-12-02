@@ -20,13 +20,14 @@ internal data class GuardianStableUpdate(
 )
 
 internal class GuardianNoStableReleaseAvailableException : Exception("정식 업데이트가 아직 게시되지 않았습니다.")
-internal class GuardianStableUpdateHttpException(val statusCode: Int) : Exception("HTTP $statusCode")
+internal class GuardianStableUpdateHttpException(val statusCode: Int, val rateLimited: Boolean = false) : Exception("HTTP $statusCode")
 
 internal object GuardianStableUpdateManager {
     // GitHub's latest-release API excludes prereleases and returns 404 when
     // no Stable release exists. The browser /releases/latest endpoint can
     // return an HTML 200 page, which is ambiguous for a mobile updater.
     private const val LATEST_RELEASE_API_URL = "https://api.github.com/repos/justinhblee-prog/guardian/releases/latest"
+    private const val RELEASES_ATOM_URL = "https://github.com/justinhblee-prog/guardian/releases.atom"
     private const val RELEASE_DOWNLOAD_BASE = "https://github.com/justinhblee-prog/guardian/releases/download/"
     private const val APK_ASSET = "guardian-android.apk"
     private const val MANIFEST_ASSET = "guardian-android.json"
@@ -70,7 +71,26 @@ internal object GuardianStableUpdateManager {
             connection.connect()
             val responseCode = connection.responseCode
             if (responseCode == 404) throw GuardianNoStableReleaseAvailableException()
-            if (responseCode !in 200..299) throw GuardianStableUpdateHttpException(responseCode)
+            if (responseCode !in 200..299) {
+                val errorBody = connection.errorStream?.use { input ->
+                    val output = ByteArrayOutputStream()
+                    val buffer = ByteArray(2048)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0 || output.size() + count > 8192) break
+                        output.write(buffer, 0, count)
+                    }
+                    output.toString("UTF-8")
+                }.orEmpty()
+                val rateLimited = GuardianStableUpdatePolicy.isRateLimitedHttpResponse(
+                    statusCode = responseCode,
+                    remainingRequests = connection.getHeaderField("X-RateLimit-Remaining"),
+                    retryAfter = connection.getHeaderField("Retry-After"),
+                    responseBody = errorBody
+                )
+                if (rateLimited) return latestStableTagFromAtom()
+                throw GuardianStableUpdateHttpException(responseCode, rateLimited)
+            }
             val body = connection.inputStream.use { input ->
                 val output = ByteArrayOutputStream()
                 val buffer = ByteArray(8192)
@@ -90,6 +110,36 @@ internal object GuardianStableUpdateManager {
                 prerelease = release.optBoolean("prerelease", true),
                 tag = release.optString("tag_name").takeIf { it.isNotBlank() }
             ) ?: throw GuardianNoStableReleaseAvailableException()
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun latestStableTagFromAtom(): String {
+        val connection = (URL(RELEASES_ATOM_URL).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 12000
+            readTimeout = 15000
+            instanceFollowRedirects = false
+            setRequestProperty("User-Agent", "Guardian-AdBlock-Android")
+            setRequestProperty("Accept", "application/atom+xml")
+        }
+        try {
+            connection.connect()
+            val responseCode = connection.responseCode
+            if (responseCode !in 200..299) throw GuardianStableUpdateHttpException(responseCode)
+            val feed = connection.inputStream.use { input ->
+                val output = ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    require(output.size() + count <= 1024 * 1024) { "정식 Release 피드가 허용 크기를 초과했습니다." }
+                    output.write(buffer, 0, count)
+                }
+                output.toString("UTF-8")
+            }
+            return GuardianStableUpdatePolicy.stableTagFromReleaseAtom(feed)
+                ?: throw GuardianNoStableReleaseAvailableException()
         } finally {
             connection.disconnect()
         }
