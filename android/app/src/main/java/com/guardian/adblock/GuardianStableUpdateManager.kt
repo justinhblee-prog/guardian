@@ -70,7 +70,12 @@ internal object GuardianStableUpdateManager {
             val responseCode = connection.responseCode
             if (responseCode == 404) throw GuardianNoStableReleaseAvailableException()
             if (responseCode !in 200..299) throw GuardianStableUpdateHttpException(responseCode)
-            val release = JSONObject(readHttps(LATEST_RELEASE_API_URL, 64 * 1024))
+            val body = connection.inputStream.use { input ->
+                val bytes = input.readNBytes(64 * 1024 + 1)
+                require(bytes.size <= 64 * 1024) { "정식 Release 응답이 허용 크기를 초과했습니다." }
+                bytes.toString(Charsets.UTF_8)
+            }
+            val release = JSONObject(body)
             return GuardianStableUpdatePolicy.stableTagFromReleaseMetadata(
                 draft = release.optBoolean("draft", true),
                 prerelease = release.optBoolean("prerelease", true),
