@@ -275,16 +275,14 @@ open_license_premium_menu() {
       echo "$xml"
       return 1
     }
-    # Revealing a Settings rail entry is not navigation: the old helper
-    # returned while the detail pane still showed the previously selected
-    # category (often the DNS report). Tap the resolved category explicitly,
-    # then require a Premium-only heading before callers inspect its controls.
+    # scroll_to_text both brings the category into view and activates its
+    # clickable parent. Do not tap a second time: the first tap already changes
+    # the detail pane. This helper also runs on the published predecessor APK,
+    # whose Premium page predates the Security Profiles feature. The dedicated
+    # profile layout check runs later, after the current candidate APK is
+    # installed, so it must not gate navigation on an older release.
     scroll_to_text "$category"
-    # The label is a non-clickable TextView; the containing settings card
-    # is the actionable parent. Tap the parent resolved from the visible text.
-    tap_clickable_parent_of_text "$category"
     sleep 1
-    ensure_exact_text_visible "보안 프로필"
   fi
   sleep 1
 }
