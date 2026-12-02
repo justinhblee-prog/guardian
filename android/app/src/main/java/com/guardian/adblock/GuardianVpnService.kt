@@ -664,10 +664,21 @@ class GuardianVpnService : VpnService() {
         }
         if (descriptor == null) {
             try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) { }
-            val detail = establishError?.let { " (${ProtectionDiagnostics.exceptionTypeChain(it)}: ${SafeFailureSummary.describe(it)})" }.orEmpty()
-            establishError?.let { error ->
-                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_STARTUP_TRACE, ProtectionDiagnostics.exceptionTraceSummary(error)).apply()
-            }
+            val consentRequired = try { VpnService.prepare(this) != null } catch (_: Exception) { true }
+            val restoreRequested = getSharedPreferences(PREFS, MODE_PRIVATE)
+                .getBoolean(KEY_RESTORE_REQUESTED, false)
+            val failureTrace = establishError?.let {
+                ProtectionDiagnostics.exceptionTraceSummary(it)
+            } ?: "VpnService.Builder.establish() returned null; vpnConsentRequired=$consentRequired; restoreRequested=$restoreRequested"
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putString(KEY_STARTUP_TRACE, failureTrace)
+                .commit()
+            android.util.Log.e(
+                "GuardianProtection",
+                "VPN tunnel establish returned null; vpnConsentRequired=$consentRequired; restoreRequested=$restoreRequested"
+            )
+            val detail = establishError?.let { " (${ProtectionDiagnostics.exceptionTypeChain(it)}: ${SafeFailureSummary.describe(it)})" }
+                ?: if (consentRequired) " (Android VPN 권한 재승인 필요)" else " (Android가 VPN 터널 생성을 거부했습니다)"
             publishState(false, "VPN 연결 생성 실패$detail. VPN 권한과 다른 VPN 앱의 실행 여부를 확인하세요.")
             stopSelf(startId)
             return
