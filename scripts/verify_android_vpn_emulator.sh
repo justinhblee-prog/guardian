@@ -266,7 +266,14 @@ open_license_premium_menu() {
       echo "$xml"
       return 1
     }
+    # Revealing a Settings rail entry is not navigation: the old helper
+    # returned while the detail pane still showed the previously selected
+    # category (often the DNS report). Tap the resolved category explicitly,
+    # then require a Premium-only heading before callers inspect its controls.
     scroll_to_text "$category"
+    tap_content_description "$category"
+    sleep 1
+    ensure_exact_text_visible "보안 프로필"
   fi
   sleep 1
 }
