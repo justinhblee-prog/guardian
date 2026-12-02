@@ -1547,48 +1547,92 @@ class MainActivity : Activity() {
 
         body.addView(text("비공개 업데이트 채널 인증", 16f, white, true).withTop(24))
         body.addView(text(
-            "이 기능은 비공개 관리자 업데이트 채널 전용입니다. 라이선스 관리자 화면의 인증번호/PIN 및 Pro 라이선스 활성화와는 별개이며, 서버에서 발급한 32~512자 관리자 토큰이 필요합니다. 인증 정보는 이 기기의 Android Keystore로 암호화해 보관합니다.",
+            "관리자 이메일로 일회용 로그인 코드를 받아 인증합니다. Neon Auth가 세션을 발급하고 서버가 관리자 권한을 확인한 뒤 비공개 Beta/Dev 업데이트 채널을 허용합니다. 인증 세션은 Android Keystore로 암호화해 저장합니다.",
             12f, Color.WHITE, false
         ).withTop(5))
-        val adminTokenInput = EditText(this).apply {
-            hint = "관리자 인증 토큰"
+        val adminEmailInput = EditText(this).apply {
+            hint = "관리자 이메일 주소"
             setHintTextColor(Color.LTGRAY)
             setTextColor(Color.WHITE)
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
             isSingleLine = true
             setPadding(dp(14), dp(10), dp(14), dp(10))
             background = shape(panel, 10)
+            contentDescription = "관리자 이메일"
         }
-        body.addView(adminTokenInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+        body.addView(adminEmailInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+        val adminOtpInput = EditText(this).apply {
+            hint = "이메일로 받은 로그인 코드 4~8자리"
+            setHintTextColor(Color.LTGRAY)
+            setTextColor(Color.WHITE)
+            inputType = InputType.TYPE_CLASS_NUMBER
+            isSingleLine = true
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            background = shape(panel, 10)
+            contentDescription = "관리자 이메일 인증 코드"
+        }
+        body.addView(adminOtpInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
         val adminAuthStatus = text(
-            if (AdminChannelAuthClient.hasStoredToken(this)) "저장된 관리자 인증 정보가 있습니다." else "관리자 인증 전 · 일반 업데이트만 사용 가능",
+            if (AdminChannelAuthClient.hasStoredToken(this)) "저장된 관리자 세션이 있습니다." else "관리자 인증 전 · 일반 업데이트만 사용 가능",
             12f, Color.WHITE, false
         ).withTop(8) as TextView
         body.addView(adminAuthStatus)
-        val adminAuthButton = Button(this).apply {
-            text = "관리자 채널 인증"
+        val sendAdminOtpButton = Button(this).apply {
+            text = "로그인 코드 이메일로 받기"
             isAllCaps = false
-            setTextColor(bg)
-            background = shape(accent, 12)
+            setTextColor(white)
+            background = shape(panel, 12)
             setOnClickListener {
-                val token = adminTokenInput.text?.toString()?.trim().orEmpty()
-                if (!AdminChannelAuthClient.isValidTokenFormat(token)) {
-                    adminAuthStatus.text = "관리자 토큰 형식을 확인하세요. (32~512자, 공백 없음)"
+                val email = adminEmailInput.text?.toString()?.trim().orEmpty()
+                if (email.isBlank()) {
+                    adminAuthStatus.text = "관리자 이메일을 먼저 입력하세요."
                     return@setOnClickListener
                 }
                 isEnabled = false
-                adminAuthStatus.text = "관리자 인증 서버에 확인 중…"
-                thread(name = "guardian-admin-channel-auth") {
+                adminAuthStatus.text = "인증 코드 발송을 요청하고 있습니다."
+                thread(name = "guardian-admin-otp-send") {
                     try {
-                        AdminChannelAuthClient.verifyAndStore(this@MainActivity, token)
+                        AdminChannelAuthClient.sendAdminSignInOtp(this@MainActivity, email)
                         runOnUiThread {
-                            adminTokenInput.text?.clear()
-                            adminAuthStatus.text = "관리자 인증 성공 · 이 기기에 암호화해 저장했습니다."
+                            adminAuthStatus.text = "등록된 이메일로 로그인 코드를 요청했습니다. 메일에서 받은 4~8자리 코드를 입력하세요."
                             isEnabled = true
                         }
                     } catch (error: Exception) {
                         runOnUiThread {
-                            adminAuthStatus.text = "관리자 인증 실패: " + SafeFailureSummary.describe(error)
+                            adminAuthStatus.text = "인증 코드 발송 실패: " + SafeFailureSummary.describe(error)
+                            isEnabled = true
+                        }
+                    }
+                }
+            }
+        }
+        body.addView(sendAdminOtpButton, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
+        val adminAuthButton = Button(this).apply {
+            text = "인증 코드로 관리자 로그인"
+            isAllCaps = false
+            setTextColor(bg)
+            background = shape(accent, 12)
+            setOnClickListener {
+                val email = adminEmailInput.text?.toString()?.trim().orEmpty()
+                val otp = adminOtpInput.text?.toString()?.trim().orEmpty()
+                if (email.isBlank() || otp.isBlank()) {
+                    adminAuthStatus.text = "관리자 이메일과 인증 코드를 입력하세요."
+                    return@setOnClickListener
+                }
+                isEnabled = false
+                adminAuthStatus.text = "로그인 세션과 서버 관리자 권한을 확인하고 있습니다."
+                thread(name = "guardian-admin-otp-verify") {
+                    try {
+                        AdminChannelAuthClient.verifyAdminSignInOtp(this@MainActivity, email, otp)
+                        runOnUiThread {
+                            adminOtpInput.text?.clear()
+                            adminOtpInput.clearFocus()
+                            adminAuthStatus.text = "관리자 계정 인증 성공 · 비공개 업데이트 채널 권한을 사용할 수 있습니다."
+                            isEnabled = true
+                        }
+                    } catch (error: Exception) {
+                        runOnUiThread {
+                            adminAuthStatus.text = "관리자 로그인 실패: " + SafeFailureSummary.describe(error)
                             isEnabled = true
                         }
                     }
