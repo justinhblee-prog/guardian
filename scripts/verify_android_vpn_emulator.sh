@@ -559,7 +559,11 @@ for n in root.iter("node"):
     fi
     current_signature="$(python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
-scroll=next((n for n in root.iter("node") if n.attrib.get("class")=="android.widget.ScrollView" and n.attrib.get("scrollable")=="true"),root)
+scroll=next((n for n in root.iter("node")
+  if n.attrib.get("class")=="android.widget.ScrollView"
+  and n.attrib.get("content-desc")=="설정 세부 항목 스크롤 영역"),None)
+if scroll is None:
+    raise SystemExit("Settings detail ScrollView was not present in the UI hierarchy.")
 print("\\n".join(n.attrib.get("text","").strip() for n in scroll.iter("node")
   if n.attrib.get("text","").strip() and n.attrib.get("visible-to-user","true")=="true"))' <<<"$xml")"
     if [[ -n "$previous_signature" && "$current_signature" == "$previous_signature" ]]; then
