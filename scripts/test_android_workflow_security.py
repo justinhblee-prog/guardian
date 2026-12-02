@@ -483,7 +483,7 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn("Filter*.kt", scope)
         self.assertIn("shared/*", scope)
         path_patterns = scope[:scope.index('if [[ -n "$BASE_SHA"')]
-        self.assertNotIn("MainActivity.kt", path_patterns)
+        self.assertIn("MainActivity.kt", path_patterns)
         self.assertIn("MainActivity.kt", scope)
         self.assertIn("AdminChannelAuthClient.kt", scope)
         self.assertIn("GuardianAdminApiClient.kt", scope)
