@@ -308,7 +308,7 @@ internal object AdminChannelAuthClient {
                 output.toByteArray()
             } ?: ByteArray(0)
             val response = runCatching { JSONObject(decodeLicenseApiResponseUtf8(bytes)) }
-                .getOrElse { throw IllegalStateException("관리자 인증 서버 응답 형식이 올바르지 않습니다.") }
+                .getOrElse { throw GuardianAdminAuthResponseException(it) }
             if (status !in 200..299) {
                 val message = response.optString("message").ifBlank {
                     response.optString("error").ifBlank { "관리자 계정 인증 실패 (HTTP $status)" }
