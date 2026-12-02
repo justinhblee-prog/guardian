@@ -2359,10 +2359,14 @@ if ! grep -Fq '제작자 및 개발사' <<<"$about_company_xml" ||
   exit 1
 fi
 open_settings_menu_item "필터링"
+# Re-select the Filtering card after reboot/Activity recreation. The Settings
+# workspace can retain its parent page while restoring the right pane at a
+# stale scroll offset; an explicit category tap rebinds the detail pane.
+tap_content_description "필터링 설정"
 sleep 1
 # The redesigned Settings workspace keeps the filter-rule editor below the
-# DNS profile card. Scroll the independently scrolling detail pane until its
-# stable accessibility toggle is present; a clipped heading is not sufficient.
+# DNS profile card. Swipe through the center of the right-hand content pane,
+# not the physical screen edge, so Android edge gestures cannot consume it.
 display_size="$(adb_cmd shell wm size | awk -F': ' '/Physical size/ {print $2; exit}')"
 display_width="${display_size%x*}"
 display_height="${display_size#*x}"
@@ -2370,11 +2374,11 @@ if [[ -z "$display_width" || -z "$display_height" || "$display_width" == "$displ
   echo "Could not determine emulator display size for final filter editor check: $display_size"
   exit 1
 fi
-scroll_x=$((display_width * 9 / 10))
+scroll_x=$((display_width * 7 / 10))
 scroll_start_y=$((display_height * 4 / 5))
 scroll_end_y=$((display_height / 5))
 filter_toggle_xml=""
-for attempt in $(seq 1 10); do
+for attempt in $(seq 1 16); do
   filter_toggle_xml="$(dump_ui_hierarchy /sdcard/guardian-filtering-settings.xml)"
   if grep -Eq 'content-desc="전체 필터 규칙 편집 (펼치기|접기)"' <<<"$filter_toggle_xml"; then
     break
