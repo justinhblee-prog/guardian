@@ -3611,7 +3611,7 @@ class MainActivity : Activity() {
         // Back navigation belongs in the navigation area, not above the Settings
         // workspace. Compact layouts append it to the bottom bar; expanded layouts
         // anchor it at the bottom of the vertical navigation rail.
-        settingsBackTarget(selected)?.let { target ->
+        GuardianNavigation.backTarget(selected)?.let { target ->
             val backItem = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
