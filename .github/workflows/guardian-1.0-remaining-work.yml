@@ -98,7 +98,7 @@ jobs:
           graphify_required=false
           if [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
             graphify_required=true
-          elif git diff --name-only "$BASE_SHA" "$HEAD_SHA" | grep -Eq '^(android/.*\\.(kt|java)$|server/.*\\.(js|mjs|cjs|ts|tsx)$|shared/|windows/|scripts/.*\\.(py|sh)$|AGENTS\\.md$|docs/GRAPHIFY_)'; then
+          elif git diff --name-only "$BASE_SHA" "$HEAD_SHA" | grep -Eq '^(android/.*\.(kt|java)$|server/.*\.(js|mjs|cjs|ts|tsx)$|shared/|windows/|scripts/.*\.(py|sh)$|AGENTS\.md$|docs/GRAPHIFY_)'; then
             graphify_required=true
           fi
           if [[ "$graphify_required" == true ]]; then
