@@ -3592,6 +3592,14 @@ if ! grep -Fq '제작자 및 개발사' <<<"$about_company_xml" ||
 fi
 open_settings_menu_item "필터링"
 sleep 1
+# The device reboot can restore Settings with the full-rule editor collapsed.
+# Re-open it explicitly before searching for its child block/allow fields;
+# scrolling cannot reveal controls that are hidden by the collapsed editor.
+post_reboot_filtering_xml="$(dump_ui_hierarchy /sdcard/guardian-filtering-settings-post-reboot.xml)"
+if grep -Fq '전체 필터 규칙 편집 펼치기' <<<"$post_reboot_filtering_xml"; then
+  tap_content_description "전체 필터 규칙 편집 펼치기"
+  sleep 1
+fi
 # The filter editor is a long right-pane document. Its block/allow inputs and
 # full-rule expander are not simultaneously in the phone viewport; verify each
 # control after scrolling the detail pane to that exact item instead of treating
