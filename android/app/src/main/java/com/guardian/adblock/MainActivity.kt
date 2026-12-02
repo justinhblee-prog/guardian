@@ -3399,14 +3399,12 @@ class MainActivity : Activity() {
         }
         scroll.setBackgroundColor(panel)
         val dialog = AlertDialog.Builder(this)
-            .setTitle("Guardian 자주 묻는 질문")
+            .setCustomTitle(text("Guardian 자주 묻는 질문", 18f, white, true))
             .setView(scroll)
             .setPositiveButton("닫기", null)
             .create()
         dialog.setOnShowListener {
             dialog.window?.setBackgroundDrawable(shape(panel, 18))
-            dialog.findViewById<android.widget.TextView>(android.R.id.alertTitle)
-                ?.setTextColor(white)
             dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(accent)
             dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isAllCaps = false
         }
