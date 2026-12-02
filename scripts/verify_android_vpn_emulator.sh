@@ -3114,10 +3114,10 @@ fi
 tap_content_description "홈"
 echo "Six-category block activity chart is present and accessible."
 
-# the still-visible Settings page instead of the dashboard.
-adb_cmd shell input keyevent KEYCODE_BACK || true
-sleep 1
-tap_content_description "홈"
+# The chart assertion already runs on the Activity page. Return to Home using
+# its bottom-navigation item directly; sending KEYCODE_BACK here opens the app
+# exit-confirmation dialog on the redesigned UI and prevents the protection
+# toggle check from reaching the dashboard.
 sleep 1
 tap_text "보호 중지"
 protection_stopped=0
