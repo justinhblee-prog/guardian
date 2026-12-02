@@ -137,7 +137,7 @@ internal object AdminChannelAuthClient {
             "POST",
             JSONObject().put("email", email.trim()),
             null,
-            authOrigin(authBase)
+            authOrigin(apiBase)
         )
     }
 
@@ -162,13 +162,13 @@ internal object AdminChannelAuthClient {
         val encodedToken = java.net.URLEncoder.encode(token, Charsets.UTF_8.name())
         val cookie = verifyMagicLinkAndCaptureSession(
             URL(authBase + "/magic-link/verify?token=" + encodedToken),
-            authOrigin(authBase)
+            authOrigin(apiBase)
         )
         require(cookie.isNotBlank()) {
             "인증 링크가 만료되었거나 이미 사용되었습니다. 새 링크를 요청하세요."
         }
         val (jwtResponse, refreshedCookie) = requestJsonWithCookies(
-            URL(authBase + "/token"), "GET", null, cookie, authOrigin(authBase)
+            URL(authBase + "/token"), "GET", null, cookie, authOrigin(apiBase)
         )
         val jwt = jwtResponse.optString("token")
         require(jwt.length in 32..16_384) { "인증 서버에서 유효한 관리자 세션 토큰을 받지 못했습니다." }
@@ -182,7 +182,7 @@ internal object AdminChannelAuthClient {
         require(discovery.optBoolean("enabled", false)) { "계정 기반 관리자 인증 설정을 확인할 수 없습니다." }
         val authBase = discovery.optString("authBaseUrl").trimEnd('/')
         val (tokenResponse, refreshedCookie) = requestJsonWithCookies(
-            URL(authBase + "/token"), "GET", null, cookie, authOrigin(authBase)
+            URL(authBase + "/token"), "GET", null, cookie, authOrigin(base)
         )
         val refreshed = tokenResponse.optString("token")
         require(refreshed.length in 32..16_384) { "관리자 세션이 만료되었습니다. 다시 로그인하세요." }
@@ -308,12 +308,15 @@ internal object AdminChannelAuthClient {
                 output.toByteArray()
             } ?: ByteArray(0)
             val response = runCatching { JSONObject(decodeLicenseApiResponseUtf8(bytes)) }
-                .getOrElse { throw IllegalStateException("관리자 인증 서버 응답 형식이 올바르지 않습니다.") }
+                .getOrElse { throw GuardianAdminAuthResponseException(it) }
             if (status !in 200..299) {
                 val message = response.optString("message").ifBlank {
                     response.optString("error").ifBlank { "관리자 계정 인증 실패 (HTTP $status)" }
                 }
-                throw IllegalStateException(message)
+                // Preserve the HTTP status so the UI reports an admin-auth/network
+                // failure instead of misclassifying every server rejection as a
+                // Guardian VPN engine runtime-state error.
+                throw GuardianAdminApiException(status, message)
             }
             val cookies = connection.headerFields.entries
                 .filter { it.key.equals("Set-Cookie", true) }
