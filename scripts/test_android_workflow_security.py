@@ -432,7 +432,7 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
     def test_premium_navigation_avoids_double_tap_and_checks_profiles_only_on_candidate_apk(self):
         vpn_script = (ROOT / "scripts/verify_android_vpn_emulator.sh").read_text(encoding="utf-8")
         helper_start = vpn_script.index("open_license_premium_menu() {")
-        helper_end = vpn_script.index("\\n}\\n", helper_start)
+        helper_end = vpn_script.index("\n}\n", helper_start)
         helper = vpn_script[helper_start:helper_end]
         self.assertIn('scroll_to_text "$category"', helper)
         self.assertNotIn('tap_content_description "$category"', helper)
