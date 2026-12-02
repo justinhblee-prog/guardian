@@ -173,6 +173,12 @@ jobs:
           if [[ -n "$BASE_SHA" && ! "$BASE_SHA" =~ ^0+$ ]] && git diff -U0 "$BASE_SHA" "$GITHUB_SHA" -- android/app/src/main/java/com/guardian/adblock/MainActivity.kt | grep -Eq '^[+-].*(startProtection|ACTION_START|ACTION_RELOAD_RULES|reloadProtectionRules|checkAppUpdateOnStartup|buildUpdates|DevUpdateManager|GuardianPrivateUpdateManager|GuardianUpdateChannelPolicy|AdminChannelAuthClient|buildAdmin|GuardianAdminApiClient|MagicLink|magicLink)'; then
             required=true
           fi
+          # Full 1.0 integration branches must exercise VPN/DNS runtime even
+          # when the current commit only adjusts a workflow or UI integration.
+          # This prevents a green compile-only run from being mistaken for E2E.
+          if [[ "${GITHUB_REF:-}" == refs/heads/integrate/* ]]; then
+            required=true
+          fi
           # The dedicated signer/update release-candidate PR also validates the updater UI already present on its base branch.
           if [[ "${GITHUB_HEAD_REF:-}" == "fix/guardian-live-signer-key-pinning-20261130" ]]; then
             required=true
