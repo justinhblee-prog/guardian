@@ -700,7 +700,7 @@ class GuardianVpnService : VpnService() {
                 .commit()
             android.util.Log.e(
                 "GuardianProtection",
-                "VPN tunnel establish returned null; vpnConsentRequired=$consentRequired; restoreRequested=$restoreRequested"
+                "VPN tunnel establish returned null after VPN preparation; restoreRequested=$restoreRequested"
             )
             val detail = establishError?.let { " (${ProtectionDiagnostics.exceptionTypeChain(it)}: ${SafeFailureSummary.describe(it)})" }
                 ?: " (VPN 권한은 준비됐지만 Android가 VPN 터널 생성을 거부했습니다)"
