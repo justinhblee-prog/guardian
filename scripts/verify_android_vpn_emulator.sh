@@ -531,8 +531,14 @@ ensure_exact_text_visible() {
   # hierarchy. When the requested node is omitted from UIAutomator, assume it
   # is below the current viewport and scroll toward lower content first.
   center_x=$((width * 3 / 4))
-  start_y=$((height * 3 / 10))
-  end_y=$((height * 4 / 5))
+  # The lower 80% start point landed directly on the filter-update Spinner
+  # after reboot (its bounds were y=1520..1630 on the 1080x1920 emulator).
+  # Spinner consumes the gesture, so the Settings detail pane never scrolled.
+  # Start in the non-interactive profile-description area and finish in the
+  # static heading area; this keeps both endpoints inside the right pane while
+  # avoiding the profile selector, update-period selector, and checkboxes.
+  start_y=$((height * 42 / 100))
+  end_y=$((height * 67 / 100))
   viewport_bottom=$((height - 248))
   for attempt in $(seq 1 20); do
     xml="$(dump_ui_hierarchy /sdcard/guardian-exact-scroll-target.xml)"
