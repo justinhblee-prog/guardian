@@ -193,18 +193,16 @@ internal object AdminChannelAuthClient {
         require(verification.cookie.isNotBlank()) {
             "인증 링크 검증 후 세션 쿠키를 받지 못했습니다. 링크가 만료되었거나 이미 사용되었을 수 있습니다."
         }
-        // Better Auth returns the session token in the verification response
-        // when callbackURL is omitted. Use that token directly instead of
-        // depending on a second /token request that can lose cookie state.
-        val (jwt, sessionCookie) = verification.accessToken?.let { it to verification.cookie } ?: run {
-            val (jwtResponse, refreshedCookie) = requestJsonWithCookies(
-                URL(authBase + "/token"), "GET", null, verification.cookie, authOrigin(apiBase)
-            )
-            jwtResponse.optString("token") to refreshedCookie
-        }
-        require(jwt.length in 32..16_384) { "인증 서버에서 유효한 관리자 세션 토큰을 받지 못했습니다." }
-        require(sessionCookie.isNotBlank()) { "인증 서버 세션 쿠키를 저장하지 못했습니다." }
-        verifyJwtAndStore(context, apiBase, jwt, sessionCookie)
+        // The magic-link response token is the opaque Better Auth session token,
+        // not the JWT accepted by Guardian's JWKS verifier. Exchange the session
+        // cookie through Neon Auth's /token endpoint to obtain the signed JWT.
+        val (jwtResponse, refreshedCookie) = requestJsonWithCookies(
+            URL(authBase + "/token"), "GET", null, verification.cookie, authOrigin(apiBase)
+        )
+        val jwt = jwtResponse.optString("token")
+        require(jwt.length in 32..16_384) { "인증 서버에서 유효한 관리자 JWT를 받지 못했습니다." }
+        require(refreshedCookie.isNotBlank()) { "인증 서버 세션 쿠키를 저장하지 못했습니다." }
+        verifyJwtAndStore(context, apiBase, jwt, refreshedCookie)
     }
 
     fun currentAccessToken(context: Context, fallbackToken: String): String {
@@ -257,7 +255,7 @@ internal object AdminChannelAuthClient {
         }
     }
 
-    private data class MagicLinkVerification(val accessToken: String?, val cookie: String)
+    private data class MagicLinkVerification(val cookie: String)
 
     private fun verifyMagicLinkAndCaptureSession(
         url: URL,
@@ -300,20 +298,13 @@ internal object AdminChannelAuthClient {
                     "인증 서버가 허용되지 않은 주소로 이동을 요청했습니다."
                 }
             }
-            val accessToken = if (status in 200..299) {
-                val response = runCatching { JSONObject(decodeLicenseApiResponseUtf8(bytes)) }
-                    .getOrElse { throw GuardianAdminAuthResponseException(it) }
-                response.optString("token").takeIf { it.length in 32..16_384 }
-            } else {
-                null
-            }
             val cookies = connection.headerFields.entries
                 .filter { it.key.equals("Set-Cookie", true) }
                 .flatMap { it.value.orEmpty() }
                 .mapNotNull { it.substringBefore(';').trim().takeIf(String::isNotBlank) }
             val sessionCookies = linkedMapOf<String, String>()
             cookies.forEach { sessionCookies[it.substringBefore('=')] = it }
-            return MagicLinkVerification(accessToken, sessionCookies.values.joinToString("; "))
+            return MagicLinkVerification(sessionCookies.values.joinToString("; "))
         } finally {
             connection.disconnect()
         }
