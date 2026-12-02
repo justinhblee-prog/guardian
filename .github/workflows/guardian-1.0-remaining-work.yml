@@ -25,7 +25,9 @@ jobs:
   inventory:
     name: Inventory and gate outstanding 1.0 deliverables
     runs-on: ubuntu-24.04
-    timeout-minutes: 55
+    # Android's runtime job may legitimately run for 70 minutes; keep this
+    # audit alive long enough to collect its final result and upload the report.
+    timeout-minutes: 90
     outputs:
       admin_auth: ${{ steps.audit.outputs.admin_auth }}
       public_update: ${{ steps.audit.outputs.public_update }}
@@ -89,7 +91,9 @@ jobs:
             "Guardian Graphify Code Knowledge Graph"
             "Guardian Signed Filter Distribution CI"
           )
-          deadline=$((SECONDS + 2700))
+          # Wait longer than the Android build job's 70-minute hard timeout.
+          # The audit must not time out before the exact-SHA runtime result exists.
+          deadline=$((SECONDS + 4800))
           while true; do
             runs="$(gh api "repos/$REPOSITORY/actions/runs?per_page=100")"
             pending=0
