@@ -1765,7 +1765,7 @@ class MainActivity : Activity() {
                 } catch (error: GuardianStableUpdateHttpException) {
                     android.util.Log.w(
                         "GuardianUpdater",
-                        "Stable update endpoint returned HTTP ${error.statusCode}."
+                        "Stable update endpoint returned HTTP ${error.statusCode}; rateLimited=${error.rateLimited}."
                     )
                     runOnUiThread {
                         downloaded = null
