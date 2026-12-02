@@ -15,6 +15,26 @@ internal object GuardianStableUpdatePolicy {
         val value = tag?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         return value.takeIf { isStableRelease(draft, prerelease, value) }
     }
+
+    /** Select the highest canonical Stable tag from GitHub's public releases Atom feed. */
+    fun latestStableTagFromAtom(payload: String): String? {
+        val pattern = Regex("""https://github\\.com/justinhblee-prog/guardian/releases/tag/(v[0-9]+\\.[0-9]+\\.[0-9]+)[\"'<\\s]""")
+        val tags = pattern.findAll(payload)
+            .map { it.groupValues[1] }
+            .distinct()
+            .toList()
+        return tags.maxWithOrNull { left, right -> compareStableTags(left, right) }
+    }
+
+    private fun compareStableTags(left: String, right: String): Int {
+        val leftParts = left.removePrefix("v").split(".").map { it.toLong() }
+        val rightParts = right.removePrefix("v").split(".").map { it.toLong() }
+        for (index in 0..2) {
+            val comparison = leftParts[index].compareTo(rightParts[index])
+            if (comparison != 0) return comparison
+        }
+        return 0
+    }
     fun stableTagFromReleaseLocation(location: String?): String? {
         if (!isGuardianReleaseTagLocation(location)) return null
         val uri = java.net.URI(location!!)
