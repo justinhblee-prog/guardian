@@ -333,17 +333,9 @@ class MainActivity : Activity() {
         return draft
     }
 
-    private fun settingsBackTarget(tab: String): String? = when (tab) {
-        "settings" -> "home"
-        "settings-general", "settings-support", "settings-info", "rules", "premium" -> "settings"
-        "updates" -> "settings-general"
-        "app-exclusions" -> "home"
-        else -> null
-    }
-
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        settingsBackTarget(currentTab)?.let { target ->
+        GuardianNavigation.backTarget(currentTab)?.let { target ->
             showTab(target)
             return
         }
