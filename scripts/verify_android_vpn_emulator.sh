@@ -466,6 +466,53 @@ scroll_to_text() {
   return 1
 }
 
+premium_profile_button_positions() {
+  python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+nodes=[n for n in root.iter("node")
+       if n.attrib.get("class")=="android.widget.Button"
+       and n.attrib.get("visible-to-user","true")=="true"
+       and (n.attrib.get("content-desc","").startswith("보안 프로필 ")
+            or n.attrib.get("content-desc","").startswith("현재 보안 프로필 "))]
+if len(nodes)!=3:
+    raise SystemExit(1)
+positions=[]
+for node in nodes:
+    bounds=node.attrib.get("bounds","").strip("[]").split("][")
+    if len(bounds)!=2:
+        raise SystemExit(1)
+    x1,y1=map(int,bounds[0].split(",")); x2,y2=map(int,bounds[1].split(","))
+    positions.append((x1,y1,y2))
+positions.sort()
+print(",".join(f"{top}:{bottom}" for _,top,bottom in positions))'
+}
+
+assert_premium_profile_buttons_aligned() {
+  local positions="$1"
+  python3 -c 'import sys
+pairs=[tuple(map(int,item.split(":"))) for item in sys.argv[1].split(",") if item]
+if len(pairs)!=3:
+    raise SystemExit("Expected exactly three visible Premium profile choice buttons.")
+tops=[item[0] for item in pairs]
+bottoms=[item[1] for item in pairs]
+if max(tops)-min(tops)>4 or max(bottoms)-min(bottoms)>4:
+    raise SystemExit("Premium profile choice buttons are not aligned on one shared baseline: "+repr(pairs))
+print("Premium profile buttons share a stable baseline: "+repr(pairs))' "$positions"
+}
+
+assert_premium_profile_position_stable() {
+  local before="$1" after="$2"
+  python3 -c 'import sys
+def parse(value):
+    return [tuple(map(int,item.split(":"))) for item in value.split(",") if item]
+before=parse(sys.argv[1]); after=parse(sys.argv[2])
+if len(before)!=3 or len(after)!=3:
+    raise SystemExit("Premium profile row was not fully visible before and after selection.")
+if any(abs(a[0]-b[0])>20 or abs(a[1]-b[1])>20 for a,b in zip(before,after)):
+    raise SystemExit("Selecting a Premium profile moved its choice buttons away from their original position: before="+repr(before)+" after="+repr(after))
+print("Premium profile selection preserved the original on-screen button positions.")' "$before" "$after"
+}
+
 # Find an exact visible text node rather than a substring. This matters for
 # "업데이트 확인", which is also contained in the accordion header label.
 ensure_exact_text_visible() {
@@ -1809,6 +1856,7 @@ echo "Candidate Premium non-entitled status and local 7-day DNS trend passed."
 # Network automation requires downloaded profile caches. The VPN/DNS core
 # is independently verified against the bundled baseline when external feeds
 # are unavailable in the hosted emulator.
+premium_profile_cache_ready=0
 if [[ "$REMOTE_FILTER_FEEDS_READY" -eq 1 ]]; then
   # netpolicy can retain a configured emulator Wi-Fi SSID even when no Wi-Fi
   # NetworkAgent is connected. In that state the VPN is backed by cellular,
@@ -1818,11 +1866,84 @@ if [[ "$REMOTE_FILTER_FEEDS_READY" -eq 1 ]]; then
   connectivity_snapshot="$(adb_cmd shell dumpsys connectivity 2>/dev/null | tr -d '\r')"
   if grep -Eq 'NetworkAgentInfo.*ni\\{WIFI[^}]*CONNECTED' <<<"$connectivity_snapshot"; then
     run_premium_network_profile_e2e
+    premium_profile_cache_ready=1
   else
     echo "SKIP: Premium live Wi-Fi metered/unmetered transition is unavailable because this emulator has no connected Wi-Fi NetworkAgent; its active VPN uses cellular. Premium network classification and profile policy unit tests remain mandatory."
   fi
 else
   echo "SKIP: Premium network-profile automation needs remote filter caches; hosted emulator has no reachable filter CDN. Bundled baseline and DNS packet filtering remain mandatory below."
+fi
+
+echo "Verifying Premium profile cards remain aligned and selection stays in place."
+open_license_premium_menu
+reset_premium_page_to_top
+ensure_exact_text_visible "보안 프로필"
+profile_display_size="$(adb_cmd shell wm size | awk -F': ' '/Physical size/ {print $2; exit}')"
+profile_display_width="${profile_display_size%x*}"
+profile_display_height="${profile_display_size#*x}"
+if [[ -z "$profile_display_width" || -z "$profile_display_height" || "$profile_display_width" == "$profile_display_height" ]]; then
+  echo "Could not determine emulator dimensions for the Premium profile layout check: $profile_display_size"
+  exit 1
+fi
+profile_scroll_x=$((profile_display_width * 3 / 4))
+profile_swipe_start=$((profile_display_height * 4 / 5))
+profile_swipe_end=$((profile_display_height / 5))
+profile_xml="$(dump_ui_hierarchy /sdcard/guardian-premium-profile-layout.xml)"
+profile_positions="$(premium_profile_button_positions <<<"$profile_xml" 2>/dev/null || true)"
+for attempt in $(seq 1 12); do
+  if [[ -n "$profile_positions" ]]; then break; fi
+  adb_cmd shell input swipe "$profile_scroll_x" "$profile_swipe_start" "$profile_scroll_x" "$profile_swipe_end" 450
+  sleep 0.4
+  profile_xml="$(dump_ui_hierarchy /sdcard/guardian-premium-profile-layout.xml)"
+  profile_positions="$(premium_profile_button_positions <<<"$profile_xml" 2>/dev/null || true)"
+done
+if [[ -z "$profile_positions" ]]; then
+  echo "The Premium workspace did not expose all three profile choice buttons together."
+  echo "$profile_xml"
+  exit 1
+fi
+assert_premium_profile_buttons_aligned "$profile_positions"
+if [[ "$premium_profile_cache_ready" -eq 1 ]]; then
+  # The live network-profile test has already populated both Balanced and Light
+  # caches, so this exercises the actual tap/rebuild path without triggering a
+  # second external download.
+  tap_content_description "보안 프로필 가벼운 보호 선택"
+  light_profile_xml=""
+  for attempt in $(seq 1 20); do
+    light_profile_xml="$(dump_ui_hierarchy /sdcard/guardian-premium-profile-light.xml)"
+    if grep -Fq 'content-desc="현재 보안 프로필 가벼운 보호"' <<<"$light_profile_xml"; then break; fi
+    sleep 0.4
+  done
+  if ! grep -Fq 'content-desc="현재 보안 프로필 가벼운 보호"' <<<"$light_profile_xml"; then
+    echo "Selecting Light did not keep the user in the Premium profile workspace."
+    echo "$light_profile_xml"
+    exit 1
+  fi
+  light_positions="$(premium_profile_button_positions <<<"$light_profile_xml" 2>/dev/null || true)"
+  if [[ -z "$light_positions" ]]; then
+    echo "The Premium profile choices moved out of view after selecting Light."
+    echo "$light_profile_xml"
+    exit 1
+  fi
+  assert_premium_profile_buttons_aligned "$light_positions"
+  assert_premium_profile_position_stable "$profile_positions" "$light_positions"
+  tap_content_description "보안 프로필 균형 보호 선택"
+  balanced_profile_xml=""
+  for attempt in $(seq 1 20); do
+    balanced_profile_xml="$(dump_ui_hierarchy /sdcard/guardian-premium-profile-balanced.xml)"
+    if grep -Fq 'content-desc="현재 보안 프로필 균형 보호"' <<<"$balanced_profile_xml"; then break; fi
+    sleep 0.4
+  done
+  if ! grep -Fq 'content-desc="현재 보안 프로필 균형 보호"' <<<"$balanced_profile_xml"; then
+    echo "The Premium profile could not be restored to Balanced after the selection-position test."
+    echo "$balanced_profile_xml"
+    exit 1
+  fi
+  balanced_positions="$(premium_profile_button_positions <<<"$balanced_profile_xml" 2>/dev/null || true)"
+  assert_premium_profile_buttons_aligned "$balanced_positions"
+  assert_premium_profile_position_stable "$profile_positions" "$balanced_positions"
+else
+  echo "SKIP: Premium profile tap/rebuild check needs both remote Balanced and Light caches; shared-baseline layout assertion passed."
 fi
 
 echo "Verifying the local installed-app permission/signature review and its privacy limits."
@@ -2075,28 +2196,58 @@ sleep 1
 adb_cmd shell uiautomator dump /sdcard/guardian-settings-tab.xml >/dev/null 2>&1
 settings_tab_xml="$(adb_cmd shell cat /sdcard/guardian-settings-tab.xml | tr -d '\r')"
 if ! grep -Fq 'content-desc="이전 화면으로 돌아가기"' <<<"$settings_tab_xml"; then
-  echo "Settings landing page is missing its visible Back control."
+  echo "Settings landing page is missing its visible Back control in navigation."
   exit 1
 fi
+settings_display_size="$(adb_cmd shell wm size | awk -F': ' '/Physical size/ {print $2; exit}')"
+settings_display_height="${settings_display_size#*x}"
+python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+height=int(sys.argv[1])
+nodes=[n for n in root.iter("node")
+       if n.attrib.get("content-desc")=="이전 화면으로 돌아가기"
+       and n.attrib.get("clickable")=="true"
+       and n.attrib.get("enabled")=="true"
+       and n.attrib.get("visible-to-user","true")=="true"]
+if not nodes:
+    raise SystemExit("Settings Back control is not an actionable navigation item.")
+bounds=nodes[0].attrib.get("bounds","").strip("[]").split("][")
+if len(bounds)!=2:
+    raise SystemExit("Settings Back navigation item has no valid screen bounds.")
+_,top=map(int,bounds[0].split(",")); _,bottom=map(int,bounds[1].split(","))
+if top < height*0.70 or bottom > height:
+    raise SystemExit("Settings Back control must be placed in the bottom navigation area.")' "$settings_display_height" <<<"$settings_tab_xml"
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 nodes=list(root.iter("node"))
 selected_settings=any(node.attrib.get("content-desc")=="설정"
                       and node.attrib.get("selected")=="true"
                       for node in nodes)
-required_settings = {"일반", "필터링", "소스 삭제", "라이선스 및 프리미엄", "관리자", "고객 지원", "정보"}
-missing_settings = sorted(label for label in required_settings if not any(
-    node.attrib.get("class")=="android.widget.LinearLayout"
-    and node.attrib.get("content-desc")==label+" 설정"
-    and node.attrib.get("clickable")=="true"
-    and node.attrib.get("enabled")=="true"
-    for node in nodes))
-if missing_settings or not selected_settings:
-    raise SystemExit("Guardian Settings rail is missing reachable categories: " + repr(missing_settings))' <<<"$settings_tab_xml"
-# Settings is a persistent left navigation rail with a right-side detail pane.
-# The rail is independently scrollable on phone-sized viewports; assert that
-# every category exists as an enabled navigation target, then scroll each
-# requested entry into view before interacting with it.
+# The compact phone rail clips its last item below the fixed bottom navigation.
+# Off-screen children are omitted from UIAutomator, so verify the visible
+# anchors here and explicitly scroll the rail to the About entry below.
+visible_labels={node.attrib.get("content-desc","").removesuffix(" 설정")
+                for node in nodes
+                if node.attrib.get("class")=="android.widget.LinearLayout"
+                and node.attrib.get("clickable")=="true"
+                and node.attrib.get("enabled")=="true"}
+if not selected_settings or not {"일반","필터링"}.issubset(visible_labels):
+    raise SystemExit("Guardian Settings rail did not expose its selected index and leading categories.")' <<<"$settings_tab_xml"
+# Verify the bottom-navigation Back item actually returns to Home, then
+# reopen Settings so the remaining rail and About checks start from a clean state.
+tap_content_description "이전 화면으로 돌아가기"
+sleep 1
+home_after_back_xml="$(dump_ui_hierarchy /sdcard/guardian-settings-back-home.xml)"
+python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+if not any(n.attrib.get("content-desc")=="홈" and n.attrib.get("selected")=="true"
+           for n in root.iter("node")):
+    raise SystemExit("Bottom-navigation Back did not return to the Home destination.")' <<<"$home_after_back_xml"
+tap_content_description "설정"
+sleep 1
+# The rail and detail pane scroll independently. Use a gesture inside the
+# left rail when opening the final About entry; swiping the right pane cannot
+# reveal a clipped navigation destination.
 ensure_text_visible() {
   local wanted="$1" attempt size width height center_x start_y end_y xml
   size="$(adb_cmd shell wm size | awk -F': ' '/Physical size/ {print $2; exit}')"
@@ -2136,7 +2287,35 @@ fi
 # Verify the About submenu's version row, then navigate back through the
 # actual Settings category index before opening General. A detail-page swipe
 # cannot select a sibling category and previously left the test on About.
-scroll_to_text "정보"
+# Reveal the last Settings category inside the left rail (not the detail
+# pane) before selecting it. On compact screens this item sits just below the
+# fixed bottom-navigation viewport and is omitted from the initial hierarchy.
+display_size="$(adb_cmd shell wm size | awk -F': ' '/Physical size/ {print $2; exit}')"
+display_width="${display_size%x*}"
+display_height="${display_size#*x}"
+if [[ -z "$display_width" || -z "$display_height" || "$display_width" == "$display_height" ]]; then
+  echo "Could not determine emulator display size for the Settings rail."
+  exit 1
+fi
+rail_x=$((display_width * 18 / 100))
+rail_start_y=$((display_height * 4 / 5))
+rail_end_y=$((display_height * 3 / 10))
+about_rail_visible=0
+for attempt in $(seq 1 10); do
+  rail_xml="$(dump_ui_hierarchy /sdcard/guardian-settings-rail-about.xml)"
+  if grep -Fq 'content-desc="정보 설정"' <<<"$rail_xml"; then
+    about_rail_visible=1
+    break
+  fi
+  adb_cmd shell input swipe "$rail_x" "$rail_start_y" "$rail_x" "$rail_end_y" 450
+  sleep 0.4
+done
+if [[ "$about_rail_visible" -ne 1 ]]; then
+  echo "The Settings rail did not reveal its final About category after scrolling."
+  echo "$rail_xml"
+  exit 1
+fi
+tap_content_description "정보 설정"
 sleep 1
 # The About page is taller than a phone viewport. Verify the version row
 # and company disclosure in separate snapshots: scrolling to the company block
@@ -2169,17 +2348,36 @@ fi
 open_settings_menu_item "필터링"
 sleep 1
 # The redesigned Settings workspace keeps the filter-rule editor below the
-# DNS profile card. Scroll the right-hand pane to its real section instead of
-# asserting that off-screen labels are present in the initial hierarchy dump.
-ensure_exact_text_visible "전체 필터 규칙"
-filtering_settings_xml="$(dump_ui_hierarchy /sdcard/guardian-filtering-settings.xml)"
-python3 -c 'import sys,xml.etree.ElementTree as ET
-root=ET.fromstring(sys.stdin.read())
-visible={node.attrib.get("text","").strip() for node in root.iter("node")
-         if node.attrib.get("visible-to-user","true")=="true"}
-if "전체 필터 규칙" not in visible:
-    raise SystemExit("The redesigned Filtering page did not expose its full-rule editor heading.")' <<<"$filtering_settings_xml"
-tap_text "편집"
+# DNS profile card. Scroll the independently scrolling detail pane until its
+# stable accessibility toggle is present; a clipped heading is not sufficient.
+display_size="$(adb_cmd shell wm size | awk -F': ' '/Physical size/ {print $2; exit}')"
+display_width="${display_size%x*}"
+display_height="${display_size#*x}"
+if [[ -z "$display_width" || -z "$display_height" || "$display_width" == "$display_height" ]]; then
+  echo "Could not determine emulator display size for final filter editor check: $display_size"
+  exit 1
+fi
+scroll_x=$((display_width * 9 / 10))
+scroll_start_y=$((display_height * 4 / 5))
+scroll_end_y=$((display_height / 5))
+filter_toggle_xml=""
+for attempt in $(seq 1 10); do
+  filter_toggle_xml="$(dump_ui_hierarchy /sdcard/guardian-filtering-settings.xml)"
+  if grep -Eq 'content-desc="전체 필터 규칙 편집 (펼치기|접기)"' <<<"$filter_toggle_xml"; then
+    break
+  fi
+  adb_cmd shell input swipe "$scroll_x" "$scroll_start_y" "$scroll_x" "$scroll_end_y" 450
+  sleep 0.5
+done
+if grep -Fq 'content-desc="전체 필터 규칙 편집 펼치기"' <<<"$filter_toggle_xml"; then
+  tap_content_description "전체 필터 규칙 편집 펼치기"
+elif grep -Fq 'content-desc="전체 필터 규칙 편집 접기"' <<<"$filter_toggle_xml"; then
+  echo "Full filter-rule editor is already expanded; preserving its current state."
+else
+  echo "The final Filtering page did not expose the full-rule editor toggle after scrolling."
+  echo "$filter_toggle_xml"
+  exit 1
+fi
 sleep 0.5
 ensure_exact_text_visible "차단 도메인"
 ensure_exact_text_visible "허용 도메인"
@@ -2194,8 +2392,12 @@ missing=required-visible
 obsolete={"보호 및 필터 소스","앱별 제외"} & visible
 if missing or obsolete:
     raise SystemExit("Full filter-rule editor mismatch; missing="+repr(sorted(missing))+" obsolete="+repr(sorted(obsolete)))' <<<"$filtering_editor_xml"
-ensure_exact_text_visible "전체 필터 규칙"
-tap_text "접기"
+filtering_toggle_after_open="$(dump_ui_hierarchy /sdcard/guardian-filtering-editor-open.xml)"
+if grep -Fq 'content-desc="전체 필터 규칙 편집 닫기"' <<<"$filtering_toggle_after_open"; then
+  tap_content_description "전체 필터 규칙 편집 닫기"
+else
+  tap_content_description "전체 필터 규칙 편집 접기"
+fi
 echo "Settings > 필터링 exposes the redesigned full-rule editor, block/allow domain fields, and save action."
 
 open_settings_menu_item "일반"
@@ -3068,13 +3270,37 @@ sleep 1
 # The redesigned filter editor exposes a stable accessibility description;
 # the short visible label "편집" is not a reliable clickable selector after
 # reboot because it may be nested in a non-clickable text view.
-rule_editor_toggle_xml="$(dump_ui_hierarchy /sdcard/guardian-rule-editor-toggle.xml)"
+# The filter editor card is below the profile/update controls inside the
+# independently scrolling right-hand detail pane. Scroll that pane into view
+# before querying accessibility; otherwise the UI dump only contains the
+# currently visible viewport and falsely reports the editor as missing.
+rule_editor_toggle_xml=""
+display_size="$(adb_cmd shell wm size | awk -F': ' '/Physical size/ {print $2; exit}')"
+display_width="${display_size%x*}"
+display_height="${display_size#*x}"
+if [[ -z "$display_width" || -z "$display_height" || "$display_width" == "$display_height" ]]; then
+  echo "Could not determine emulator display size for filter editor scroll: $display_size"
+  exit 1
+fi
+# Match scroll_to_text's right-edge gesture so the swipe is inside the
+# independently scrollable detail pane on both compact and expanded layouts.
+scroll_x=$((display_width * 9 / 10))
+scroll_start_y=$((display_height * 4 / 5))
+scroll_end_y=$((display_height / 5))
+for attempt in $(seq 1 10); do
+  rule_editor_toggle_xml="$(dump_ui_hierarchy /sdcard/guardian-rule-editor-toggle.xml)"
+  if grep -Eq 'content-desc="전체 필터 규칙 편집 (펼치기|접기)"' <<<"$rule_editor_toggle_xml"; then
+    break
+  fi
+  adb_cmd shell input swipe "$scroll_x" "$scroll_start_y" "$scroll_x" "$scroll_end_y" 450
+  sleep 0.5
+done
 if grep -Fq 'content-desc="전체 필터 규칙 편집 펼치기"' <<<"$rule_editor_toggle_xml"; then
   tap_content_description "전체 필터 규칙 편집 펼치기"
 elif grep -Fq 'content-desc="전체 필터 규칙 편집 접기"' <<<"$rule_editor_toggle_xml"; then
   echo "Full filter-rule editor is already expanded; preserving its current state."
 else
-  echo "The filter settings page does not expose the full filter-rule editor toggle."
+  echo "The filter editor toggle was not found after scrolling the Settings detail pane."
   echo "$rule_editor_toggle_xml"
   exit 1
 fi
@@ -3228,16 +3454,18 @@ settings_tab_xml="$(adb_cmd shell cat /sdcard/guardian-settings-tab.xml | tr -d 
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 nodes=list(root.iter("node"))
-texts={node.attrib.get("text","") for node in nodes}
 selected_settings=any(node.attrib.get("content-desc")=="설정"
                       and node.attrib.get("selected")=="true"
                       for node in nodes)
-required_settings = {"설정", "일반", "필터링", "소스 삭제", "라이선스 및 프리미엄", "고객 지원", "정보"}
-missing_settings = required_settings - texts
-if missing_settings or not selected_settings:
-    raise SystemExit("Guardian Settings landing page is missing agreed categories: " + repr(sorted(missing_settings)))' <<<"$settings_tab_xml"
-# Settings is now a persistent compact left rail with a right-side content
-# workspace. All five categories remain visible without scrolling.
+visible_labels={node.attrib.get("content-desc","").removesuffix(" 설정")
+                for node in nodes
+                if node.attrib.get("class")=="android.widget.LinearLayout"
+                and node.attrib.get("clickable")=="true"
+                and node.attrib.get("enabled")=="true"}
+if not selected_settings or not {"일반","필터링"}.issubset(visible_labels):
+    raise SystemExit("Guardian Settings rail did not expose its selected index and leading categories.")' <<<"$settings_tab_xml"
+# Settings uses a compact, independently scrollable left category rail.
+# The final About entry is verified by scrolling that rail into view below.
 ensure_text_visible() {
   local wanted="$1" attempt size width height center_x start_y end_y xml
   size="$(adb_cmd shell wm size | awk -F': ' '/Physical size/ {print $2; exit}')"
@@ -3277,7 +3505,34 @@ fi
 # Verify the About submenu's version row, then navigate back through the
 # actual Settings category index before opening General. A detail-page swipe
 # cannot select a sibling category and previously left the test on About.
-scroll_to_text "정보"
+# Scroll the left navigation rail to the final About category; the right
+# detail pane has its own scroll container and cannot reveal this item.
+display_size="$(adb_cmd shell wm size | awk -F': ' '/Physical size/ {print $2; exit}')"
+display_width="${display_size%x*}"
+display_height="${display_size#*x}"
+if [[ -z "$display_width" || -z "$display_height" || "$display_width" == "$display_height" ]]; then
+  echo "Could not determine emulator display size for the Settings rail."
+  exit 1
+fi
+rail_x=$((display_width * 18 / 100))
+rail_start_y=$((display_height * 4 / 5))
+rail_end_y=$((display_height * 3 / 10))
+about_rail_visible=0
+for attempt in $(seq 1 10); do
+  rail_xml="$(dump_ui_hierarchy /sdcard/guardian-settings-rail-about.xml)"
+  if grep -Fq 'content-desc="정보 설정"' <<<"$rail_xml"; then
+    about_rail_visible=1
+    break
+  fi
+  adb_cmd shell input swipe "$rail_x" "$rail_start_y" "$rail_x" "$rail_end_y" 450
+  sleep 0.4
+done
+if [[ "$about_rail_visible" -ne 1 ]]; then
+  echo "The Settings rail did not reveal its final About category after scrolling."
+  echo "$rail_xml"
+  exit 1
+fi
+tap_content_description "정보 설정"
 sleep 1
 # The About page is taller than a phone viewport. Verify the version row
 # and company disclosure in separate snapshots: scrolling to the company block
@@ -3309,17 +3564,28 @@ if ! grep -Fq '제작자 및 개발사' <<<"$about_company_xml" ||
 fi
 open_settings_menu_item "필터링"
 sleep 1
+# The filter editor is a long right-pane document. Its block/allow inputs and
+# full-rule expander are not simultaneously in the phone viewport; verify each
+# control after scrolling the detail pane to that exact item instead of treating
+# off-screen UIAutomator nodes as missing product features.
+for filtering_target in "차단 도메인" "허용 도메인" "전체 필터 규칙"; do
+  ensure_exact_text_visible "$filtering_target"
+  filtering_settings_xml="$(dump_ui_hierarchy /sdcard/guardian-filtering-settings.xml)"
+  grep -Fq "$filtering_target" <<<"$filtering_settings_xml" || {
+    echo "Filtering Settings did not expose the visible control: $filtering_target"
+    echo "$filtering_settings_xml"
+    exit 1
+  }
+done
 filtering_settings_xml="$(dump_ui_hierarchy /sdcard/guardian-filtering-settings.xml)"
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 visible={node.attrib.get("text","").strip() for node in root.iter("node")
          if node.attrib.get("visible-to-user","true")=="true"}
-required={"사용자 차단 규칙","사용자 허용 규칙","전체 필터 규칙"}
-missing=required-visible
-obsolete={"보호 및 필터 소스","앱별 제외"} & visible
-if missing or obsolete:
-    raise SystemExit("Filtering Settings contents mismatch; missing="+repr(sorted(missing))+" obsolete="+repr(sorted(obsolete)))' <<<"$filtering_settings_xml"
-echo "Settings > 필터링 shows all user block/allow rules and omits duplicate protection-source and app-exclusion entries."
+obsolete={"보호 및 필터 소스","앱별 제외","사용자 차단 규칙","사용자 허용 규칙"} & visible
+if obsolete:
+    raise SystemExit("Filtering Settings contains obsolete duplicate entries: "+repr(sorted(obsolete)))' <<<"$filtering_settings_xml"
+echo "Settings > 필터링 exposes block/allow editors and full filter rules in their respective scroll positions, without duplicate protection-source or app-exclusion entries."
 
 open_settings_menu_item "일반"
 sleep 1

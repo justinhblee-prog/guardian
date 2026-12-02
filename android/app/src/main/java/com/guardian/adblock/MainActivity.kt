@@ -341,17 +341,6 @@ class MainActivity : Activity() {
         else -> null
     }
 
-    private fun settingsBackButton(target: String): View = Button(this).apply {
-        text = "←  뒤로"
-        isAllCaps = false
-        textSize = 13f
-        gravity = Gravity.CENTER_VERTICAL
-        setTextColor(accent)
-        background = shape(panel2, 10)
-        contentDescription = "이전 화면으로 돌아가기"
-        setOnClickListener { showTab(target) }
-    }.also { it.layoutParams = LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(12) } }
-
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         settingsBackTarget(currentTab)?.let { target ->
@@ -589,9 +578,6 @@ class MainActivity : Activity() {
             setPadding(horizontalPadding, dp(20), horizontalPadding, dp(24))
         }
         body.addView(header())
-        settingsBackTarget(tab)?.let { target ->
-            body.addView(settingsBackButton(target))
-        }
         when (tab) {
             "home" -> buildHome(body)
             "protection" -> buildProtection(body)
@@ -2016,7 +2002,11 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.TOP
                 weightSum = PremiumSecurityProfile.entries.size.toFloat()
+                // Measure all three cards before exposing them so their action
+                // buttons never jump to different vertical positions.
+                visibility = View.INVISIBLE
             }
+            val profileCards = mutableListOf<LinearLayout>()
             PremiumSecurityProfile.entries.forEachIndexed { index, profile ->
                 val profileCard = card(panel, 13).apply {
                     setPadding(dp(9), dp(12), dp(9), dp(11))
@@ -2061,7 +2051,10 @@ class MainActivity : Activity() {
                                 Toast.makeText(this@MainActivity, "${profile.title}을 적용했습니다.", Toast.LENGTH_SHORT).show()
                             }
                             val previousScrollY = contentScrollView?.scrollY ?: 0
-                            showTab("settings")
+                            // Keep the user in the Premium workspace after selecting
+                            // a preset; rebuilding Settings here caused the profile
+                            // cards to jump away from their original scroll position.
+                            showTab("premium")
                             contentScrollView?.post {
                                 contentScrollView?.scrollTo(0, previousScrollY)
                             }
@@ -2072,7 +2065,31 @@ class MainActivity : Activity() {
                     if (index > 0) leftMargin = dp(6)
                 }
                 profileRow.addView(profileCard, params)
+                profileCards += profileCard
             }
+            profileRow.addOnLayoutChangeListener(object : View.OnLayoutChangeListener {
+                override fun onLayoutChange(
+                    view: View,
+                    left: Int,
+                    top: Int,
+                    right: Int,
+                    bottom: Int,
+                    oldLeft: Int,
+                    oldTop: Int,
+                    oldRight: Int,
+                    oldBottom: Int
+                ) {
+                    val sharedHeight = profileCards.maxOfOrNull { it.measuredHeight } ?: 0
+                    if (sharedHeight <= 0) return
+                    profileRow.removeOnLayoutChangeListener(this)
+                    profileCards.forEach { profileCard ->
+                        val params = profileCard.layoutParams as LinearLayout.LayoutParams
+                        params.height = sharedHeight
+                        profileCard.layoutParams = params
+                    }
+                    profileRow.post { profileRow.visibility = View.VISIBLE }
+                }
+            })
             body.addView(profileRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(9) })
             body.addView(card(panel, 14).apply {
                 setPadding(dp(15), dp(14), dp(15), dp(14))
@@ -3597,6 +3614,28 @@ class MainActivity : Activity() {
                 nav.addView(item, LinearLayout.LayoutParams(-1, dp(68)))
             } else {
                 nav.addView(item, LinearLayout.LayoutParams(0, dp(48), 1f))
+            }
+        }
+        // Back navigation belongs in the navigation area, not above the Settings
+        // workspace. Compact layouts append it to the bottom bar; expanded layouts
+        // anchor it at the bottom of the vertical navigation rail.
+        settingsBackTarget(selected)?.let { target ->
+            val backItem = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(if (asRail) dp(4) else 0, if (asRail) dp(10) else dp(4), if (asRail) dp(4) else 0, if (asRail) dp(10) else dp(4))
+                contentDescription = "이전 화면으로 돌아가기"
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { showTab(target) }
+            }
+            backItem.addView(text("←", if (asRail) 24f else 21f, accent, true).apply { gravity = Gravity.CENTER })
+            backItem.addView(text("뒤로", if (asRail) 11f else 10f, white, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(2), 0, 0) })
+            if (asRail) {
+                nav.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
+                nav.addView(backItem, LinearLayout.LayoutParams(-1, dp(68)))
+            } else {
+                nav.addView(backItem, LinearLayout.LayoutParams(0, dp(48), 1f))
             }
         }
         return nav

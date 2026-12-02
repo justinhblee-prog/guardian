@@ -49,6 +49,42 @@ class GuardianStableUpdatePolicyTest {
         assertNull(GuardianStableUpdatePolicy.stableTagFromReleaseMetadata(false, false, "guardian-dev-v30"))
         assertNull(GuardianStableUpdatePolicy.stableTagFromReleaseMetadata(false, false, null))
     }
+    @Test fun atomFallbackSelectsHighestCanonicalStableVersion() {
+        val feed = """
+            <feed>
+              <entry><link href="https://github.com/justinhblee-prog/guardian/releases/tag/guardian-dev-v49"/></entry>
+              <entry><link href="https://github.com/justinhblee-prog/guardian/releases/tag/v1.2.0"/></entry>
+              <entry><link href="https://github.com/justinhblee-prog/guardian/releases/tag/v1.10.0"/></entry>
+              <entry><link href="https://github.com/justinhblee-prog/guardian/releases/tag/v2.0.0-rc1"/></entry>
+              <entry><link href="https://github.com/attacker/guardian/releases/tag/v9.0.0"/></entry>
+            </feed>
+        """.trimIndent()
+        assertEquals("v1.10.0", GuardianStableUpdatePolicy.latestStableTagFromAtom(feed))
+    }
+
+    @Test fun atomFallbackComparesLargeVersionComponentsWithoutOverflow() {
+        val feed = """
+            <feed>
+              <entry><link href="https://github.com/justinhblee-prog/guardian/releases/tag/v999999999999999999998.0.0"/></entry>
+              <entry><link href="https://github.com/justinhblee-prog/guardian/releases/tag/v999999999999999999999.0.0"/></entry>
+            </feed>
+        """.trimIndent()
+        assertEquals(
+            "v999999999999999999999.0.0",
+            GuardianStableUpdatePolicy.latestStableTagFromAtom(feed)
+        )
+    }
+
+    @Test fun atomFallbackReturnsNullWhenNoStableReleaseExists() {
+        val feed = """
+            <feed>
+              <entry><link href="https://github.com/justinhblee-prog/guardian/releases/tag/guardian-dev-v49"/></entry>
+              <entry><link href="https://github.com/justinhblee-prog/guardian/releases/tag/v2.0.0-rc1"/></entry>
+            </feed>
+        """.trimIndent()
+        assertNull(GuardianStableUpdatePolicy.latestStableTagFromAtom(feed))
+    }
+
     @Test fun updateMustHaveStrictlyHigherVersionCode() {
         assertTrue(GuardianStableUpdatePolicy.isNewerVersion(30, 31))
         assertFalse(GuardianStableUpdatePolicy.isNewerVersion(30, 30))

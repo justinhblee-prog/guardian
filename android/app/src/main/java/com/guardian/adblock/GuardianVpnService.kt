@@ -11,6 +11,7 @@ import android.net.NetworkCapabilities
 import android.net.Network
 import android.net.ConnectivityManager
 import android.os.Build
+import android.os.SystemClock
 import android.os.ParcelFileDescriptor
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -536,6 +537,29 @@ class GuardianVpnService : VpnService() {
             return
         }
 
+        // VpnService consent is app-scoped and may be revoked independently of
+        // the durable restore intent. A BOOT_COMPLETED receiver cannot launch the
+        // system consent UI, so detect this state before DNS preflight/establish and
+        // expose an actionable status instead of retrying a tunnel Android cannot grant.
+        val vpnConsentRequired = VpnService.prepare(this) != null
+        android.util.Log.i(
+            "GuardianProtection",
+            "VPN consent check during service start; consentRequired=$vpnConsentRequired"
+        )
+        if (vpnConsentRequired) {
+            android.util.Log.w(
+                "GuardianProtection",
+                "Automatic VPN restore paused because Android VPN consent is required"
+            )
+            publishState(
+                false,
+                "Android VPN 권한 재승인이 필요합니다. Guardian을 열고 보호 시작을 눌러 권한을 허용해 주세요."
+            )
+            try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) { }
+            stopSelf(startId)
+            return
+        }
+
         // Never install a DNS-only VPN route until its upstream resolver has
         // answered a real DNS query. If every configured/fallback resolver is
         // unreachable, leaving the device's normal network untouched is safer
@@ -593,6 +617,7 @@ class GuardianVpnService : VpnService() {
         }
 
         var establishError: Exception? = null
+        var restoreRetryCancelled = false
         val descriptor = try {
             val builder = Builder()
                 .setSession("Guardian AdBlock")
@@ -650,7 +675,38 @@ class GuardianVpnService : VpnService() {
                     )
                 }
             }
-            val established = builder.setBlocking(true).establish()
+            // Android may briefly reject VPN tunnel creation while rebuilding VPN ownership after BOOT_COMPLETED.
+            // Retry only while the durable restore intent and this start generation are still current.
+            var established = builder.setBlocking(true).establish()
+            var retriesPerformed = 0
+            while (VpnRestoreRetryPolicy.shouldRetry(
+                    tunnelEstablished = established != null,
+                    restoreRequested = prefs.getBoolean(KEY_RESTORE_REQUESTED, false),
+                    startRequestCurrent = startCancellation.isCurrent(requestGeneration),
+                    retriesPerformed = retriesPerformed
+                )
+            ) {
+                retriesPerformed += 1
+                android.util.Log.w(
+                    "GuardianProtection",
+                    "VPN establish returned null during system restore; retry=" +
+                        retriesPerformed + "/" + VpnRestoreRetryPolicy.MAX_RETRIES
+                )
+                SystemClock.sleep(1500L)
+                // The user may stop protection while this worker is sleeping. Do not
+                // establish a tunnel after the start generation has been cancelled.
+                if (!startCancellation.isCurrent(requestGeneration) ||
+                    !prefs.getBoolean(KEY_RESTORE_REQUESTED, false)
+                ) {
+                    android.util.Log.i(
+                        "GuardianProtection",
+                        "VPN restore retry cancelled before the next establish attempt"
+                    )
+                    restoreRetryCancelled = true
+                    break
+                }
+                established = builder.setBlocking(true).establish()
+            }
             if (established != null) {
                 prefs.edit()
                     .putStringSet(KEY_EXCLUDED_APPS_APPLIED, appliedExclusions)
@@ -662,18 +718,57 @@ class GuardianVpnService : VpnService() {
             establishError = e
             null
         }
-        if (descriptor == null) {
-            try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) { }
-            val detail = establishError?.let { " (${ProtectionDiagnostics.exceptionTypeChain(it)}: ${SafeFailureSummary.describe(it)})" }.orEmpty()
-            establishError?.let { error ->
-                getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString(KEY_STARTUP_TRACE, ProtectionDiagnostics.exceptionTraceSummary(error)).apply()
+        val startRequestCurrent = startCancellation.isCurrent(requestGeneration)
+        if (!startRequestCurrent) restoreRetryCancelled = true
+        if (restoreRetryCancelled) {
+            // The user stopped protection or a newer start superseded this worker
+            // while establish() was waiting. Do not publish a stale failure over
+            // the newer UI/service state, and close any descriptor acquired meanwhile.
+            try { descriptor?.close() } catch (closeError: Exception) {
+                android.util.Log.w(
+                    "GuardianProtection",
+                    "Could not close a cancelled VPN descriptor: ${SafeFailureSummary.codeFor(closeError)}"
+                )
             }
+            if (startRequestCurrent) {
+                try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) { }
+            }
+            stopSelf(startId)
+            return
+        }
+        if (VpnRestoreRetryPolicy.shouldReportEstablishFailure(
+                tunnelEstablished = descriptor != null,
+                retryCancelled = restoreRetryCancelled,
+                startRequestCurrent = startRequestCurrent
+            )
+        ) {
+            try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) { }
+            val restoreRequested = getSharedPreferences(PREFS, MODE_PRIVATE)
+                .getBoolean(KEY_RESTORE_REQUESTED, false)
+            val failureTrace = establishError?.let {
+                ProtectionDiagnostics.exceptionTraceSummary(it)
+            } ?: "VpnService.Builder.establish() returned null; restoreRequested=$restoreRequested"
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putString(KEY_STARTUP_TRACE, failureTrace)
+                .commit()
+            android.util.Log.e(
+                "GuardianProtection",
+                "VPN tunnel establish failed; restoreRequested=$restoreRequested"
+            )
+            val detail = establishError?.let { " (${ProtectionDiagnostics.exceptionTypeChain(it)}: ${SafeFailureSummary.describe(it)})" }
+                ?: " (Android가 VPN 터널 생성을 거부했습니다)"
             publishState(false, "VPN 연결 생성 실패$detail. VPN 권한과 다른 VPN 앱의 실행 여부를 확인하세요.")
             stopSelf(startId)
             return
         }
+        // The failure branch above returns for a null descriptor. Bind the
+        // successful descriptor to a non-null local before capturing it in the
+        // commit lambda, where Kotlin cannot smart-cast the outer nullable val.
+        val activeDescriptor = checkNotNull(descriptor) {
+            "VPN descriptor missing after successful establish"
+        }
         val committed = startCancellation.tryCommitStart(requestGeneration) {
-            tun = descriptor
+            tun = activeDescriptor
             running.set(true)
             tunnelActive = true
             val filterNotice = getSharedPreferences(PREFS, MODE_PRIVATE)
@@ -685,10 +780,10 @@ class GuardianVpnService : VpnService() {
                 "DNS 보호가 실행 중입니다. $filterNotice"
             }
             publishState(true, activeMessage)
-            packetWorker = thread(name = "guardian-vpn-dns") { packetLoop(descriptor) }
+            packetWorker = thread(name = "guardian-vpn-dns") { packetLoop(activeDescriptor) }
         }
         if (!committed) {
-            try { descriptor.close() } catch (_: Exception) { }
+            try { activeDescriptor.close() } catch (_: Exception) { }
             val compatibilityPaused = getSharedPreferences(PREFS, MODE_PRIVATE)
                 .getBoolean(AppForegroundPauseSettings.KEY_PAUSED, false)
             if (!compatibilityPaused) {
