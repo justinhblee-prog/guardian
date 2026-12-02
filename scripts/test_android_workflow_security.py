@@ -410,17 +410,29 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
 
 
 
-    def test_emulator_installs_the_verified_dev_update_before_vpn_navigation(self):
+    def test_emulator_exercises_the_real_public_dev_in_app_update_before_vpn_navigation(self):
         workflow = (ROOT / ".github/workflows/android-apk.yml").read_text(encoding="utf-8")
         vpn_script = (ROOT / "scripts/verify_android_vpn_emulator.sh").read_text(encoding="utf-8")
         start = vpn_script.index("install_available_dev_update() {")
-        end = vpn_script.index("\n}\n", start)
+        end = vpn_script.index("\\n}\\n", start)
         helper = vpn_script[start:end]
-        self.assertIn('"GUARDIAN_CURRENT_APK": "android/app/build/outputs/apk/debug/app-debug.apk"', workflow)
-        self.assertIn('text="업데이트 설치"', helper)
-        self.assertIn('appops set com.guardian.adblock REQUEST_INSTALL_PACKAGES allow', helper)
-        self.assertIn('adb_cmd install -r "$GUARDIAN_CURRENT_APK"', helper)
-        self.assertIn('versionCode=${GUARDIAN_CURRENT_VERSION_CODE}', helper)
+        self.assertIn('candidates.sort(key=lambda item: item[0])', workflow)
+        self.assertIn('previous_code, previous_release, previous_manifest, previous_apk_url = candidates[-2]', workflow)
+        self.assertIn('target_code, target_release, target_manifest, target_apk_url = candidates[-1]', workflow)
+        self.assertIn('"GUARDIAN_UPDATE_TARGET_VERSION_CODE": str(target_code)', workflow)
+        self.assertIn('"GUARDIAN_UPDATE_TARGET_VERSION_NAME": target_manifest["versionName"]', workflow)
+        self.assertIn('GUARDIAN_UPDATE_TARGET_VERSION_CODE', helper)
+        self.assertIn('open_settings_menu_item "일반"', helper)
+        self.assertIn('프로그램 업데이트 확인 펼치기', helper)
+        self.assertIn('다운로드 완료', helper)
+        self.assertIn('appops set "$PACKAGE" REQUEST_INSTALL_PACKAGES allow', helper)
+        self.assertIn('tap_text "업데이트 설치"', helper)
+        self.assertIn('packageinstaller|PackageInstaller', helper)
+        self.assertIn('tap_text "Install"', helper)
+        self.assertNotIn('adb_cmd install -r "$GUARDIAN_CURRENT_APK"', helper)
+        self.assertIn('versionCode=$target_code', helper)
+        self.assertIn('versionName=$target_name', helper)
+        self.assertIn('/tmp/guardian-inapp-update-verified.env', vpn_script)
         self.assertIn('install_available_dev_update', vpn_script)
 
     def test_emulator_checks_current_premium_phishing_url_feature_labels(self):
