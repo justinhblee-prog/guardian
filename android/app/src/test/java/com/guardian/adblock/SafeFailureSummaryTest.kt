@@ -62,6 +62,13 @@ class SafeFailureSummaryTest {
         assertEquals("원인을 안전하게 분류할 수 없는 오류", SafeFailureSummary.describe(GuardianHttpStatusException(418)))
     }
 
+    @Test fun classifiesMalformedAdminAuthResponsesWithoutCallingThemEngineFailures() {
+        val error = GuardianAdminAuthResponseException(IOException("private response body"))
+        assertEquals("ADMIN_AUTH_RESPONSE_INVALID", SafeFailureSummary.codeFor(error))
+        assertEquals("관리자 인증 서버 응답 형식이 올바르지 않습니다", SafeFailureSummary.describe(error))
+        assertFalse(SafeFailureSummary.describe(error).contains("private"))
+    }
+
     @Test fun unknownLegacyOrArbitraryCodeIsGeneric() {
         assertEquals("원인을 안전하게 분류할 수 없는 오류", SafeFailureSummary.describeCode("https://token.invalid/key"))
     }
