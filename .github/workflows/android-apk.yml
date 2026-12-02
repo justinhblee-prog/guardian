@@ -897,9 +897,9 @@ jobs:
           print(f"Previous APK SHA-256: {digest}")
           PY
 
-      # The emulator is launched with -no-audio below. Do not install host
-      # audio libraries here: apt mirrors are unreliable on hosted runners and
-      # audio is not part of Guardian's VPN/network verification.
+      # The emulator runs headless (-no-audio), but QEMU still links libpulse.
+      # Refresh hosted-runner apt indexes before installation to avoid stale
+      # mirror metadata returning 404 for a package version already removed.
       - name: Install Android emulator audio runtime dependency
         timeout-minutes: 10
         shell: bash
@@ -912,16 +912,20 @@ jobs:
           if ! ldconfig -p | grep -q 'libpulse.so.0'; then
             export DEBIAN_FRONTEND=noninteractive
             installed=0
+            apt_options=(
+              -o Acquire::Retries=3
+              -o Acquire::http::Timeout=30
+              -o Acquire::https::Timeout=30
+            )
             for attempt in 1 2 3; do
               echo "libpulse0 install attempt ${attempt}/3"
-              if sudo apt-get --no-install-recommends \
-                -o Acquire::Retries=3 \
-                -o Acquire::http::Timeout=30 \
-                -o Acquire::https::Timeout=30 \
-                install -y libpulse0; then
+              if sudo apt-get "${apt_options[@]}" update &&
+                sudo apt-get --no-install-recommends "${apt_options[@]}" install -y libpulse0; then
                 installed=1
                 break
               fi
+              # A mirror can rotate package versions during the run. Refresh
+              # metadata again on the next attempt instead of reusing stale lists.
               sleep 8
             done
             if [ "$installed" -ne 1 ]; then

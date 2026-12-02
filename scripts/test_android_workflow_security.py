@@ -505,5 +505,17 @@ class AndroidWorkflowPermissionTests(unittest.TestCase):
         self.assertIn('Settings detail pane is missing or not independently scrollable', vpn_script)
 
 
+
+    def test_emulator_qemu_audio_dependency_refreshes_apt_metadata_before_install(self):
+        workflow = (ROOT / ".github/workflows/android-apk.yml").read_text(encoding="utf-8")
+        start = workflow.index("- name: Install Android emulator audio runtime dependency")
+        end = workflow.index("- name: Enable KVM access for Android emulator", start)
+        dependency_step = workflow[start:end]
+        self.assertIn('apt-get "${apt_options[@]}" update', dependency_step)
+        self.assertIn('apt-get --no-install-recommends "${apt_options[@]}" install -y libpulse0', dependency_step)
+        self.assertIn("for attempt in 1 2 3", dependency_step)
+        self.assertIn("Acquire::Retries=3", dependency_step)
+
+
 if __name__ == "__main__":
     unittest.main()
