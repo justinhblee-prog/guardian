@@ -271,6 +271,9 @@ class MainActivity : Activity() {
         thread(name = "guardian-admin-magic-link-deeplink") {
             try {
                 AdminChannelAuthClient.signInWithAdminMagicLink(this, email, uri.toString())
+                val token = GuardianAdminSessionStore.read(this)
+                    ?: error("관리자 세션을 안전하게 저장하지 못했습니다.")
+                GuardianPrivateUpdateManager.authorize(this, token)
                 runOnUiThread {
                     if (isFinishing || isDestroyed) return@runOnUiThread
                     showTab("settings")
