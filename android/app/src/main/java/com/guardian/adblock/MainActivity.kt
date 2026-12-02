@@ -1770,7 +1770,11 @@ class MainActivity : Activity() {
                     runOnUiThread {
                         downloaded = null
                         setUpdateInstallButtonReady(installButton, false)
-                        feedback.text = "정식 업데이트 서버 응답 오류 (HTTP ${error.statusCode}). 잠시 후 다시 시도하세요."
+                        feedback.text = if (error.rateLimited) {
+                            "GitHub 공개 Release API 요청 한도에 도달했습니다. 잠시 후 다시 시도하세요."
+                        } else {
+                            "정식 업데이트 서버 응답 오류 (HTTP ${error.statusCode}). 잠시 후 다시 시도하세요."
+                        }
                         checkButton.isEnabled = true
                     }
                 } catch (error: Exception) {
