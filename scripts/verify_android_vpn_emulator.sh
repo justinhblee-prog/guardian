@@ -3607,6 +3607,18 @@ if ! grep -Fq '제작자 및 개발사' <<<"$about_company_xml" ||
 fi
 open_settings_menu_item "필터링"
 sleep 1
+# The redesigned Settings workspace must give the detail pane its own
+# independently scrollable viewport. A nested viewport that reports
+# scrollable=false makes lower controls unreachable after Activity recreation.
+settings_detail_viewport_xml="$(dump_ui_hierarchy /sdcard/guardian-settings-detail-viewport.xml)"
+python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+matches=[n for n in root.iter("node")
+         if n.attrib.get("class")=="android.widget.ScrollView"
+         and n.attrib.get("content-desc")=="설정 세부 항목 스크롤 영역"]
+if not matches or matches[0].attrib.get("scrollable")!="true":
+    raise SystemExit("Settings detail pane is missing or not independently scrollable after Activity recreation.")
+print("Settings detail pane is independently scrollable after Activity recreation.")' <<<"$settings_detail_viewport_xml"
 # The device reboot can restore Settings with the full-rule editor collapsed.
 # Re-open it explicitly before searching for its child block/allow fields;
 # scrolling cannot reveal controls that are hidden by the collapsed editor.
