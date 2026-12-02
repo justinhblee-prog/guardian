@@ -685,7 +685,7 @@ install_available_dev_update() {
     return 1
   fi
 
-  package_state="$(adb_cmd shell dumpsys package "$PACKAGE" | grep -m 1 'versionCode=' || true)"
+  package_state="$(adb_cmd shell dumpsys package "$PACKAGE" | grep -E 'versionCode=|versionName=' | head -2 || true)"
   if ! grep -Fq "versionCode=${GUARDIAN_PREVIOUS_VERSION_CODE:-}" <<<"$package_state"; then
     echo "The installed predecessor version does not match the verified update fixture."
     echo "$package_state"
@@ -771,7 +771,7 @@ raise SystemExit(0 if any(n.attrib.get("class")=="android.widget.Button"
 
   local installed=0
   for attempt in $(seq 1 60); do
-    package_state="$(adb_cmd shell dumpsys package "$PACKAGE" | grep -m 1 'versionCode=' || true)"
+    package_state="$(adb_cmd shell dumpsys package "$PACKAGE" | grep -E 'versionCode=|versionName=' | head -2 || true)"
     if grep -Fq "versionCode=$target_code" <<<"$package_state" &&
        grep -Fq "versionName=$target_name" <<<"$package_state"; then
       installed=1
@@ -793,7 +793,7 @@ raise SystemExit(0 if any(n.attrib.get("class")=="android.widget.Button"
     echo "$launch_result"
     return 1
   fi
-  package_state="$(adb_cmd shell dumpsys package "$PACKAGE" | grep -m 1 'versionCode=' || true)"
+  package_state="$(adb_cmd shell dumpsys package "$PACKAGE" | grep -E 'versionCode=|versionName=' | head -2 || true)"
   if ! grep -Fq "versionCode=$target_code" <<<"$package_state" ||
      ! grep -Fq "versionName=$target_name" <<<"$package_state"; then
     echo "The public Dev update version did not persist after relaunch."
