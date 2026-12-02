@@ -3405,7 +3405,7 @@ class MainActivity : Activity() {
             .create()
         dialog.setOnShowListener {
             dialog.window?.setBackgroundDrawable(shape(panel, 18))
-            dialog.findViewById<android.widget.TextView>(androidx.appcompat.R.id.alertTitle)
+            dialog.findViewById<android.widget.TextView>(android.R.id.alertTitle)
                 ?.setTextColor(white)
             dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(accent)
             dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isAllCaps = false
