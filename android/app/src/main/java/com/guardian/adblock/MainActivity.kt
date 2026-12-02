@@ -600,14 +600,16 @@ class MainActivity : Activity() {
             ResponsiveLayoutPolicy.contentAreaWidthDp(screenWidthDp),
             resources.displayMetrics.density
         )
-        scroll.addView(
-            body,
-            FrameLayout.LayoutParams(
-                contentWidth,
-                if (tab == "settings") ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        if (tab != "settings") {
+            scroll.addView(
+                body,
+                FrameLayout.LayoutParams(
+                    contentWidth,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                )
             )
-        )
+        }
         if (focusLicenseActivationOnBuild && tab == "settings-general") {
             scroll.post {
                 licenseKeyInput?.let { input ->
@@ -648,10 +650,38 @@ class MainActivity : Activity() {
                 setBackgroundColor(bg)
             }
             workspace.addView(bottomNav(tab, asRail = true), LinearLayout.LayoutParams(dp(88), -1))
-            workspace.addView(scroll, LinearLayout.LayoutParams(0, -1, 1f))
+            if (tab == "settings") {
+                val settingsFrame = android.widget.FrameLayout(this).apply {
+                    addView(
+                        body,
+                        android.widget.FrameLayout.LayoutParams(
+                            contentWidth,
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                        )
+                    )
+                }
+                workspace.addView(settingsFrame, LinearLayout.LayoutParams(0, -1, 1f))
+            } else {
+                workspace.addView(scroll, LinearLayout.LayoutParams(0, -1, 1f))
+            }
             root.addView(workspace, LinearLayout.LayoutParams(-1, 0, 1f))
         } else {
-            root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+            if (tab == "settings") {
+                val settingsFrame = android.widget.FrameLayout(this).apply {
+                    addView(
+                        body,
+                        android.widget.FrameLayout.LayoutParams(
+                            contentWidth,
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                        )
+                    )
+                }
+                root.addView(settingsFrame, LinearLayout.LayoutParams(-1, 0, 1f))
+            } else {
+                root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+            }
             root.addView(bottomNav(tab))
         }
         setContentView(root)
@@ -2391,6 +2421,7 @@ class MainActivity : Activity() {
         }
         val railScroll = ScrollView(this).apply {
             isFillViewport = false
+            contentDescription = "설정 카테고리 탐색 영역"
             addView(rail, android.widget.FrameLayout.LayoutParams(-1, -2))
         }
         workspace.addView(railScroll, LinearLayout.LayoutParams(dp(104), -1))
@@ -2415,8 +2446,10 @@ class MainActivity : Activity() {
         val detailScroll = ScrollView(this).apply {
             isFillViewport = true
             clipToPadding = false
+            contentDescription = "설정 세부 항목 스크롤 영역"
             addView(content, FrameLayout.LayoutParams(-1, -2))
         }
+        contentScrollView = detailScroll
         workspace.addView(detailScroll, LinearLayout.LayoutParams(0, -1, 1f).apply {
             leftMargin = dp(8)
         })
