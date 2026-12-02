@@ -541,7 +541,34 @@ class GuardianVpnService : VpnService() {
         // unreachable, leaving the device's normal network untouched is safer
         // than activating a tunnel that makes every website appear offline.
         val preflightQuery = DnsUpstreamProbe.query()
-        val preflightResponse = forwardDns(preflightQuery, requireSuccessfulResolution = true)
+        var preflightResponse: ByteArray? = null
+        var preflightAttempt = 0
+        while (preflightAttempt < 5 && startCancellation.isCurrent(requestGeneration)) {
+            preflightAttempt += 1
+            preflightResponse = forwardDns(preflightQuery, requireSuccessfulResolution = true)
+            if (DnsUpstreamProbe.isSuccessfulResolution(preflightQuery, preflightResponse)) break
+            if (preflightAttempt < 5) {
+                // Immediately after BOOT_COMPLETED Android may deliver the
+                // foreground-service start before the physical network/VPN
+                // socket-protection path is fully ready. A single failed
+                // protect(socket) call must not permanently abandon the
+                // user's durable restore request. Retry the preflight on this
+                // worker thread; never establish a DNS-only tunnel until a
+                // real upstream answer has been validated.
+                android.util.Log.w(
+                    "GuardianProtection",
+                    "Upstream DNS preflight attempt " + preflightAttempt +
+                        " failed (" + (lastUpstreamFailure ?: "unverified response") +
+                        "); retrying after network startup settles"
+                )
+                try {
+                    Thread.sleep(2_000L)
+                } catch (interrupted: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    return
+                }
+            }
+        }
         if (!startCancellation.isCurrent(requestGeneration)) {
             val compatibilityPaused = getSharedPreferences(PREFS, MODE_PRIVATE)
                 .getBoolean(AppForegroundPauseSettings.KEY_PAUSED, false)
