@@ -2169,17 +2169,36 @@ fi
 open_settings_menu_item "필터링"
 sleep 1
 # The redesigned Settings workspace keeps the filter-rule editor below the
-# DNS profile card. Scroll the right-hand pane to its real section instead of
-# asserting that off-screen labels are present in the initial hierarchy dump.
-ensure_exact_text_visible "전체 필터 규칙"
-filtering_settings_xml="$(dump_ui_hierarchy /sdcard/guardian-filtering-settings.xml)"
-python3 -c 'import sys,xml.etree.ElementTree as ET
-root=ET.fromstring(sys.stdin.read())
-visible={node.attrib.get("text","").strip() for node in root.iter("node")
-         if node.attrib.get("visible-to-user","true")=="true"}
-if "전체 필터 규칙" not in visible:
-    raise SystemExit("The redesigned Filtering page did not expose its full-rule editor heading.")' <<<"$filtering_settings_xml"
-tap_text "편집"
+# DNS profile card. Scroll the independently scrolling detail pane until its
+# stable accessibility toggle is present; a clipped heading is not sufficient.
+display_size="$(adb_cmd shell wm size | awk -F': ' '/Physical size/ {print $2; exit}')"
+display_width="${display_size%x*}"
+display_height="${display_size#*x}"
+if [[ -z "$display_width" || -z "$display_height" || "$display_width" == "$display_height" ]]; then
+  echo "Could not determine emulator display size for final filter editor check: $display_size"
+  exit 1
+fi
+scroll_x=$((display_width * 9 / 10))
+scroll_start_y=$((display_height * 4 / 5))
+scroll_end_y=$((display_height / 5))
+filter_toggle_xml=""
+for attempt in $(seq 1 10); do
+  filter_toggle_xml="$(dump_ui_hierarchy /sdcard/guardian-filtering-settings.xml)"
+  if grep -Eq 'content-desc="전체 필터 규칙 편집 (펼치기|접기)"' <<<"$filter_toggle_xml"; then
+    break
+  fi
+  adb_cmd shell input swipe "$scroll_x" "$scroll_start_y" "$scroll_x" "$scroll_end_y" 450
+  sleep 0.5
+done
+if grep -Fq 'content-desc="전체 필터 규칙 편집 펼치기"' <<<"$filter_toggle_xml"; then
+  tap_content_description "전체 필터 규칙 편집 펼치기"
+elif grep -Fq 'content-desc="전체 필터 규칙 편집 접기"' <<<"$filter_toggle_xml"; then
+  echo "Full filter-rule editor is already expanded; preserving its current state."
+else
+  echo "The final Filtering page did not expose the full-rule editor toggle after scrolling."
+  echo "$filter_toggle_xml"
+  exit 1
+fi
 sleep 0.5
 ensure_exact_text_visible "차단 도메인"
 ensure_exact_text_visible "허용 도메인"
@@ -2194,8 +2213,12 @@ missing=required-visible
 obsolete={"보호 및 필터 소스","앱별 제외"} & visible
 if missing or obsolete:
     raise SystemExit("Full filter-rule editor mismatch; missing="+repr(sorted(missing))+" obsolete="+repr(sorted(obsolete)))' <<<"$filtering_editor_xml"
-ensure_exact_text_visible "전체 필터 규칙"
-tap_text "접기"
+filtering_toggle_after_open="$(dump_ui_hierarchy /sdcard/guardian-filtering-editor-open.xml)"
+if grep -Fq 'content-desc="전체 필터 규칙 편집 닫기"' <<<"$filtering_toggle_after_open"; then
+  tap_content_description "전체 필터 규칙 편집 닫기"
+else
+  tap_content_description "전체 필터 규칙 편집 접기"
+fi
 echo "Settings > 필터링 exposes the redesigned full-rule editor, block/allow domain fields, and save action."
 
 open_settings_menu_item "일반"
