@@ -333,28 +333,9 @@ class MainActivity : Activity() {
         return draft
     }
 
-    private fun settingsBackTarget(tab: String): String? = when (tab) {
-        "settings" -> "home"
-        "settings-general", "settings-support", "settings-info", "rules", "premium" -> "settings"
-        "updates" -> "settings-general"
-        "app-exclusions" -> "home"
-        else -> null
-    }
-
-    private fun settingsBackButton(target: String): View = Button(this).apply {
-        text = "←  뒤로"
-        isAllCaps = false
-        textSize = 13f
-        gravity = Gravity.CENTER_VERTICAL
-        setTextColor(accent)
-        background = shape(panel2, 10)
-        contentDescription = "이전 화면으로 돌아가기"
-        setOnClickListener { showTab(target) }
-    }.also { it.layoutParams = LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(12) } }
-
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        settingsBackTarget(currentTab)?.let { target ->
+        GuardianNavigation.backTarget(currentTab)?.let { target ->
             showTab(target)
             return
         }
@@ -589,9 +570,6 @@ class MainActivity : Activity() {
             setPadding(horizontalPadding, dp(20), horizontalPadding, dp(24))
         }
         body.addView(header())
-        settingsBackTarget(tab)?.let { target ->
-            body.addView(settingsBackButton(target))
-        }
         when (tab) {
             "home" -> buildHome(body)
             "protection" -> buildProtection(body)
@@ -3579,6 +3557,32 @@ class MainActivity : Activity() {
             setBackgroundColor(Color.rgb(15, 23, 39))
             setPadding(if (asRail) dp(7) else dp(5), dp(8), if (asRail) dp(7) else dp(5), dp(8))
         }
+        val backTarget = GuardianNavigation.backTarget(selected)
+        fun addBackItem() {
+            if (backTarget == null) return
+            val back = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(if (asRail) dp(4) else 0, if (asRail) dp(12) else dp(4), if (asRail) dp(4) else 0, if (asRail) dp(12) else dp(4))
+                contentDescription = "뒤로"
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { showTab(backTarget) }
+            }
+            back.addView(text("←", if (asRail) 24f else 21f, accent, true).apply { gravity = Gravity.CENTER })
+            back.addView(text("뒤로", if (asRail) 11f else 10f, white, true).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, dp(2), 0, 0)
+            })
+            if (asRail) {
+                nav.addView(back, LinearLayout.LayoutParams(-1, dp(68)))
+            } else {
+                nav.addView(back, LinearLayout.LayoutParams(0, dp(48), 1f))
+            }
+        }
+        // On compact layouts the back action is the first item in the bottom bar.
+        // On wide layouts it is the final item at the bottom of the navigation rail.
+        if (!asRail) addBackItem()
         val items = GuardianNavigation.primaryItems.map { Triple(it.id, it.icon, it.label) }
         items.forEach { (id, icon, label) ->
             val active = selected == id || (id == "settings" && GuardianNavigation.isSettingsDestination(selected))
@@ -3599,6 +3603,7 @@ class MainActivity : Activity() {
                 nav.addView(item, LinearLayout.LayoutParams(0, dp(48), 1f))
             }
         }
+        if (asRail) addBackItem()
         return nav
     }
 
