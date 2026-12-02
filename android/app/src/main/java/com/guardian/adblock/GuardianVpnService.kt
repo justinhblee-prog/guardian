@@ -884,9 +884,11 @@ class GuardianVpnService : VpnService() {
         val entitled = PremiumProfileAutomationManager.isEntitled(this)
         val connectivity = getSystemService(ConnectivityManager::class.java) ?: return
         if (!enabled || !entitled) {
+            android.util.Log.i("Guardian", "Premium profile automation monitor disabled: enabled=$enabled entitled=$entitled")
             stopPremiumProfileAutomationCallback()
             return
         }
+        android.util.Log.i("Guardian", "Premium profile automation monitor syncing; callbackRegistered=${premiumProfileNetworkCallback != null}")
         // Re-evaluate the currently active underlying network whenever the user
         // changes the setting or requests a rule reload, even if callbacks were
         // already registered. A prior callback can have been delivered while the
@@ -899,6 +901,7 @@ class GuardianVpnService : VpnService() {
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
                 if (!capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
                     !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return
+                android.util.Log.i("Guardian", "Premium profile default network capabilities changed: network=$network vpn=${capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)} notMetered=${capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)}")
                 applyPremiumProfileForActiveNetwork(connectivity, capabilities)
             }
         }
@@ -907,6 +910,7 @@ class GuardianVpnService : VpnService() {
                 if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ||
                     !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) ||
                     !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return
+                android.util.Log.i("Guardian", "Premium profile physical network capabilities changed: network=$network transports=${capabilities.transportTypes.contentToString()} notMetered=${capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)}")
                 applyPremiumProfileForActiveNetwork(connectivity, capabilities)
             }
         }
@@ -1011,7 +1015,8 @@ class GuardianVpnService : VpnService() {
                     )
                 } ?: return@execute
                 android.util.Log.i("Guardian", "Premium profile automation classified underlying network as ${if (metered) "metered" else "unmetered"}")
-                PremiumProfileAutomationManager.applyForNetwork(this@GuardianVpnService, metered)
+                val applied = PremiumProfileAutomationManager.applyForNetwork(this@GuardianVpnService, metered)
+                android.util.Log.i("Guardian", "Premium profile automation decision applied=$applied; selected=${FilterListManager.selectedProfile(this@GuardianVpnService).key}; lastNetworkClass=${getSharedPreferences(PREFS, MODE_PRIVATE).getString(PremiumProfileAutomationManager.KEY_LAST_NETWORK_CLASS, "unset")}")
             }
         }
     }
