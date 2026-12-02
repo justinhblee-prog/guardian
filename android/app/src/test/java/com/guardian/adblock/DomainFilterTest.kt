@@ -5,12 +5,13 @@ import java.util.Locale
 import org.junit.Test
 
 class DomainFilterTest {
-    @Test fun classifiesCommonAdAndTrackerDomainsForReporting() {
+    @Test fun classifiesSixVisibleBlockActivityCategoriesForReporting() {
         assertEquals(DomainFilter.BlockCategory.AD, DomainFilter.classifyBlockedDomain("page.doubleclick.net"))
-        assertEquals(DomainFilter.BlockCategory.AD, DomainFilter.classifyBlockedDomain("ads.adnxs.com"))
-        assertEquals(DomainFilter.BlockCategory.AD, DomainFilter.classifyBlockedDomain("guardian-ci.pubmatic.com"))
-        assertEquals(DomainFilter.BlockCategory.TRACKER, DomainFilter.classifyBlockedDomain("www.google-analytics.com"))
-        assertEquals(DomainFilter.BlockCategory.TRACKER, DomainFilter.classifyBlockedDomain("api.mixpanel.com"))
+        assertEquals(DomainFilter.BlockCategory.TRACKER, DomainFilter.classifyBlockedDomain("tracker.example"))
+        assertEquals(DomainFilter.BlockCategory.ANALYTICS, DomainFilter.classifyBlockedDomain("www.google-analytics.com"))
+        assertEquals(DomainFilter.BlockCategory.TELEMETRY, DomainFilter.classifyBlockedDomain("telemetry.example"))
+        assertEquals(DomainFilter.BlockCategory.FINGERPRINTING, DomainFilter.classifyBlockedDomain("fingerprint.example"))
+        assertEquals(DomainFilter.BlockCategory.SOCIAL, DomainFilter.classifyBlockedDomain("connect.facebook.net"))
         assertEquals(DomainFilter.BlockCategory.OTHER, DomainFilter.classifyBlockedDomain("malware.example"))
     }
 
