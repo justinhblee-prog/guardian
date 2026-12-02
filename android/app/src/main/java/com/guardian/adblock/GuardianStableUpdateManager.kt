@@ -22,7 +22,10 @@ internal class GuardianNoStableReleaseAvailableException : Exception("정식 업
 internal class GuardianStableUpdateHttpException(val statusCode: Int) : Exception("HTTP $statusCode")
 
 internal object GuardianStableUpdateManager {
-    private const val LATEST_RELEASE_URL = "https://github.com/justinhblee-prog/guardian/releases/latest"
+    // GitHub's latest-release API excludes prereleases and returns 404 when
+    // no Stable release exists. The browser /releases/latest endpoint can
+    // return an HTML 200 page, which is ambiguous for a mobile updater.
+    private const val LATEST_RELEASE_API_URL = "https://api.github.com/repos/justinhblee-prog/guardian/releases/latest"
     private const val RELEASE_DOWNLOAD_BASE = "https://github.com/justinhblee-prog/guardian/releases/download/"
     private const val APK_ASSET = "guardian-android.apk"
     private const val MANIFEST_ASSET = "guardian-android.json"
@@ -54,41 +57,25 @@ internal object GuardianStableUpdateManager {
     }
 
     private fun latestStableTag(): String {
-        val connection = (URL(LATEST_RELEASE_URL).openConnection() as HttpURLConnection).apply {
+        val connection = (URL(LATEST_RELEASE_API_URL).openConnection() as HttpURLConnection).apply {
             connectTimeout = 12000
             readTimeout = 15000
             instanceFollowRedirects = false
             setRequestProperty("User-Agent", "Guardian-AdBlock-Android")
-            setRequestProperty("Accept", "text/html")
+            setRequestProperty("Accept", "application/vnd.github+json")
+            setRequestProperty("X-GitHub-Api-Version", "2022-11-28")
         }
         try {
             connection.connect()
             val responseCode = connection.responseCode
             if (responseCode == 404) throw GuardianNoStableReleaseAvailableException()
-            // GitHub may serve the canonical /releases/latest HTML page with
-            // HTTP 200 instead of a Location redirect when no Stable release
-            // is available (for example, the repository only has Dev tags).
-            // Treat that official HTML response as "no Stable release" rather
-            // than surfacing a false network/runtime failure.
-            if (responseCode == 200 && connection.contentType.orEmpty().startsWith("text/html", true)) {
-                throw GuardianNoStableReleaseAvailableException()
-            }
-            if (responseCode !in 300..399) {
-                if (responseCode !in 200..299) throw GuardianStableUpdateHttpException(responseCode)
-                throw IllegalStateException("정식 Release 주소가 안정 버전 태그로 이동하지 않았습니다.")
-            }
-            val location = connection.getHeaderField("Location")
-                ?: throw IllegalStateException("정식 Release 이동 주소가 없습니다.")
-            val resolvedLocation = URL(URL(LATEST_RELEASE_URL), location).toExternalForm()
-            return GuardianStableUpdatePolicy.stableTagFromReleaseLocation(resolvedLocation)
-                ?: if (GuardianStableUpdatePolicy.isGuardianReleaseTagLocation(resolvedLocation)) {
-                    // GitHub's /releases/latest can redirect to the newest available
-                    // tag even when that tag is a prerelease/dev build. That is a
-                    // valid absence of a Stable release, not an updater failure.
-                    throw GuardianNoStableReleaseAvailableException()
-                } else {
-                    throw IllegalStateException("정식 Release 이동 주소가 Guardian 공식 태그 주소가 아닙니다.")
-                }
+            if (responseCode !in 200..299) throw GuardianStableUpdateHttpException(responseCode)
+            val release = JSONObject(readHttps(LATEST_RELEASE_API_URL, 64 * 1024))
+            return GuardianStableUpdatePolicy.stableTagFromReleaseMetadata(
+                draft = release.optBoolean("draft", true),
+                prerelease = release.optBoolean("prerelease", true),
+                tag = release.optString("tag_name").takeIf { it.isNotBlank() }
+            ) ?: throw GuardianNoStableReleaseAvailableException()
         } finally {
             connection.disconnect()
         }
