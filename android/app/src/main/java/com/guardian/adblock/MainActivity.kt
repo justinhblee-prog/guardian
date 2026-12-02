@@ -159,13 +159,13 @@ class MainActivity : Activity() {
         }
         val restoreLicenseFocus = savedInstanceState?.getBoolean(STATE_FOCUS_LICENSE_ACTIVATION, false) == true
         showTab(restoredTab, focusLicenseActivation = restoreLicenseFocus)
-        if (restoredTab == "rules") {
+        if (restoredTab == "rules" || restoredTab == "settings") {
             retainedRuleDraft?.let { draft ->
                 blockRulesInput.setText(draft.blockRules)
                 allowRulesInput.setText(draft.allowRules)
             }
         }
-        val shouldRestoreRuleEditorPosition = restoredTab == "rules" &&
+        val shouldRestoreRuleEditorPosition = (restoredTab == "rules" || restoredTab == "settings") &&
             retainedRuleDraft != null && ::blockRulesInput.isInitialized
         // A focused rule EditText can make Android report outer scrollY=0 even
         // when the editor was scrolled into view. Restore the draft's editor
@@ -314,7 +314,7 @@ class MainActivity : Activity() {
     )
 
     override fun onRetainNonConfigurationInstance(): Any? {
-        if (currentTab != "rules" || !::blockRulesInput.isInitialized || !::allowRulesInput.isInitialized) return null
+        if ((currentTab != "rules" && currentTab != "settings") || !::blockRulesInput.isInitialized || !::allowRulesInput.isInitialized) return null
         val draft = RuleEditorDraft(
             blockRulesInput.text.toString(),
             allowRulesInput.text.toString(),
