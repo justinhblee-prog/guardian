@@ -3095,24 +3095,29 @@ echo "Foreground-app auto-pause/resume passed: VPN tunnel and DNS processing rec
 echo "Verifying the home protection control can stop an active VPN tunnel."
 adb_cmd shell monkey -p "$PACKAGE" 1 >/dev/null
 sleep 1
-# The previous compatibility test opens Settings and may leave the custom DNS
-# field focused. Dismiss its IME before tapping the bottom navigation; otherwise
-# the keyboard can cover the Home tab and the stop-control assertion targets
-# The Settings DNS field may still own focus. Dismiss its visible IME here,
-# before selecting Activity; BACK after the chart check would open the redesigned
-# app-exit confirmation dialog instead of returning to Home.
-adb_cmd shell input keyevent KEYCODE_BACK || true
-sleep 0.4
-# Verify the restored six-way block activity chart through its accessible description.
-tap_content_description "활동"
-sleep 1
-activity_chart_xml="$(dump_ui_hierarchy /sdcard/guardian-block-activity-chart.xml)"
-if ! python3 -c 'import sys,xml.etree.ElementTree as ET
+# The foreground-app compatibility test returns from Settings with the custom DNS
+# EditText potentially retaining focus. Escape dismisses an IME without invoking
+# the app Back/exit-confirmation flow. Verify navigation before asserting the chart.
+adb_cmd shell input keyevent 111
+sleep 0.3
+activity_chart_xml=""
+activity_chart_visible=0
+for attempt in $(seq 1 5); do
+  tap_content_description "활동"
+  sleep 1
+  activity_chart_xml="$(dump_ui_hierarchy /sdcard/guardian-block-activity-chart.xml)"
+  if python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 expected=("차단 활동 그래프: 광고 차단, 추적 차단, 분석 차단, 텔레메트리 차단, 핑거프린팅 차단, 소셜 차단")
 if not any(expected in node.attrib.get("content-desc","") for node in root.iter("node")):
-    raise SystemExit("Six-category block activity chart is missing from the Activity screen.")' <<<"$activity_chart_xml"; then
-  echo "Six-category block activity chart accessibility assertion failed."
+    raise SystemExit(1)' <<<"$activity_chart_xml"; then
+    activity_chart_visible=1
+    break
+  fi
+  echo "Activity tab navigation not yet reflected in the UI ($attempt/5); retrying."
+done
+if [[ "$activity_chart_visible" -ne 1 ]]; then
+  echo "Six-category block activity chart accessibility assertion failed after five verified Activity-tab navigation attempts."
   echo "$activity_chart_xml"
   exit 1
 fi
