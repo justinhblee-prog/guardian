@@ -844,6 +844,55 @@ raise SystemExit(0 if any(n.attrib.get("class")=="android.widget.Button"
 }
 
 
+install_current_candidate_for_feature_regression() {
+  local apk="${GUARDIAN_CURRENT_APK:-}" expected_code="${GUARDIAN_CURRENT_VERSION_CODE:-}" expected_name="${GUARDIAN_CURRENT_VERSION_NAME:-}" state launch
+  if [[ -z "$apk" || ! -f "$apk" ]]; then
+    echo "The verified candidate APK is unavailable for Premium/VPN regression: $apk"
+    return 1
+  fi
+  if [[ ! "$expected_code" =~ ^[0-9]+$ || -z "$expected_name" ]]; then
+    echo "Verified candidate package version metadata is missing."
+    return 1
+  fi
+
+  # First, install_available_dev_update() proves that the currently published
+  # app can discover, download, verify, install and relaunch the latest public
+  # release. The published release is intentionally not this PR candidate.
+  # Now replace that successfully updated public build with the exact APK
+  # artifact built from this PR, so Premium/VPN regression checks exercise the
+  # candidate source rather than an older public build.
+  state="$(adb_cmd shell dumpsys package "$PACKAGE" | grep -E 'versionCode=|versionName=' | head -2 || true)"
+  if ! grep -Fq "versionCode=${GUARDIAN_UPDATE_TARGET_VERSION_CODE:-}" <<<"$state"; then
+    echo "The public in-app updater did not leave the expected published target installed before candidate regression."
+    echo "$state"
+    return 1
+  fi
+  adb_cmd install -r -t "$apk"
+  state="$(adb_cmd shell dumpsys package "$PACKAGE" | grep -E 'versionCode=|versionName=' | head -2 || true)"
+  if ! grep -Fq "versionCode=$expected_code" <<<"$state" ||
+     ! grep -Fq "versionName=$expected_name" <<<"$state"; then
+    echo "The exact PR candidate APK was not installed for feature regression."
+    echo "$state"
+    return 1
+  fi
+  adb_cmd shell am force-stop "$PACKAGE"
+  launch="$(adb_cmd shell am start -W -n "$PACKAGE/.MainActivity" 2>&1 || true)"
+  if ! grep -q 'Status: ok' <<<"$launch"; then
+    echo "The candidate APK did not relaunch after replacing the verified public update."
+    echo "$launch"
+    return 1
+  fi
+  state="$(adb_cmd shell dumpsys package "$PACKAGE" | grep -E 'versionCode=|versionName=' | head -2 || true)"
+  if ! grep -Fq "versionCode=$expected_code" <<<"$state" ||
+     ! grep -Fq "versionName=$expected_name" <<<"$state"; then
+    echo "The PR candidate version did not persist after relaunch."
+    echo "$state"
+    return 1
+  fi
+  echo "CANDIDATE APK INSTALLED FOR PREMIUM/VPN REGRESSION: $expected_name ($expected_code)."
+}
+
+
 adb_quick() {
   timeout --signal=TERM --kill-after=1s 3s adb "$@"
 }
@@ -876,6 +925,7 @@ cache_ready() {
 
 echo "Verifying the dedicated Guardian Premium menu and license activation focus."
 install_available_dev_update
+install_current_candidate_for_feature_regression
 open_license_premium_menu
 sleep 1
 adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
