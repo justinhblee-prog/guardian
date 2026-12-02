@@ -313,7 +313,10 @@ internal object AdminChannelAuthClient {
                 val message = response.optString("message").ifBlank {
                     response.optString("error").ifBlank { "관리자 계정 인증 실패 (HTTP $status)" }
                 }
-                throw IllegalStateException(message)
+                // Preserve the HTTP status so the UI reports an admin-auth/network
+                // failure instead of misclassifying every server rejection as a
+                // Guardian VPN engine runtime-state error.
+                throw GuardianAdminApiException(status, message)
             }
             val cookies = connection.headerFields.entries
                 .filter { it.key.equals("Set-Cookie", true) }
