@@ -2066,10 +2066,10 @@ adb_cmd shell input text 'rotation-preserved.example'
 # detail ScrollView at y=0 even though the editor was scrolled into view.
 adb_cmd shell input keyevent KEYCODE_ESCAPE || true
 sleep 1
-scroll_to_text "허용 도메인"
-# scroll_to_text taps the matching label to guarantee it is reachable; that
-# tap may focus the associated EditText and reopen the IME. Dismiss it again
-# before rotation so the viewport is measured with the full content height.
+# "허용 도메인" is a non-clickable TextView, not a navigation control.
+# Reveal it without trying to tap it; tapping its EditText parent would reopen
+# the IME and change the viewport we are trying to validate.
+ensure_text_visible "허용 도메인"
 adb_cmd shell input keyevent KEYCODE_ESCAPE || true
 sleep 1
 adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
