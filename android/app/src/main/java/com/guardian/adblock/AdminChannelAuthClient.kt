@@ -18,6 +18,28 @@ internal object AdminChannelAuthClient {
     private const val TOKEN = "encrypted_admin_token"
     private const val KEY_ALIAS = "guardian_admin_channel_aes_v1"
     private const val MAX_TOKEN_LENGTH = 512
+    private const val PENDING_EMAIL = "pending_admin_email"
+    private const val NEON_AUTH_HOST = "ep-green-meadow-bif55cy1.neonauth.c-5.ap-southeast-1.aws.neon.tech"
+    private const val NEON_AUTH_MAGIC_LINK_PATH = "/guardian/auth/magic-link/verify"
+
+    internal fun isAdminMagicLinkUri(uri: android.net.Uri): Boolean =
+        uri.scheme.equals("https", ignoreCase = true) &&
+            uri.host.equals(NEON_AUTH_HOST, ignoreCase = true) &&
+            uri.path == NEON_AUTH_MAGIC_LINK_PATH &&
+            !uri.getQueryParameter("token").isNullOrBlank()
+
+    fun pendingAdminEmail(context: Context): String? =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(PENDING_EMAIL, null)
+            ?.takeIf { android.util.Patterns.EMAIL_ADDRESS.matcher(it).matches() }
+
+    internal fun rememberAdminEmail(context: Context, email: String) {
+        require(email.isNotBlank() && android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches())
+        check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString(PENDING_EMAIL, email.trim()).commit()) {
+            "관리자 인증 이메일을 저장하지 못했습니다."
+        }
+    }
 
     internal fun isValidTokenFormat(token: String): Boolean =
         token.length in 32..MAX_TOKEN_LENGTH && token.none { it.isWhitespace() }
@@ -49,7 +71,10 @@ internal object AdminChannelAuthClient {
     }
 
     internal fun clearLegacy(context: Context) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(TOKEN).commit()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .remove(TOKEN)
+            .remove(PENDING_EMAIL)
+            .commit()
         runCatching {
             val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
             if (store.containsAlias(KEY_ALIAS)) store.deleteEntry(KEY_ALIAS)
@@ -132,6 +157,7 @@ internal object AdminChannelAuthClient {
             "관리자 이메일 주소를 확인하세요."
         }
         val (apiBase, authBase) = authBaseUrl(context)
+        rememberAdminEmail(context, email.trim())
         requestJson(
             URL(authBase + "/sign-in/magic-link"),
             "POST",
