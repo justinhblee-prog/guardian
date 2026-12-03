@@ -526,14 +526,14 @@ jobs:
             echo "/dev/kvm is absent; emulator will select software acceleration"
           fi
           AVDMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
-          "$AVDMANAGER" create avd --force --name "$AVD_NAME" --package 'system-images;android-35;google_apis;x86_64' --device 'pixel_2' <<< 'no'
+          timeout --signal=TERM --kill-after=5s 90s "$AVDMANAGER" create avd --force --name "$AVD_NAME" --package 'system-images;android-35;google_apis;x86_64' --device 'pixel_2' <<< 'no'
           echo "=== AVD manager inventory ==="
-          "$AVDMANAGER" list avd
+          timeout --signal=TERM --kill-after=5s 20s "$AVDMANAGER" list avd
           echo "=== AVD files ==="
           find "$ANDROID_AVD_HOME" -maxdepth 3 -type f -printf '%p (%s bytes)\n' || true
           test -s "$ANDROID_AVD_HOME/$AVD_NAME.ini"
           test -s "$ANDROID_AVD_HOME/$AVD_NAME.avd/config.ini"
-          "$EMULATOR_BIN" -list-avds | grep -Fx "$AVD_NAME"
+          timeout --signal=TERM --kill-after=5s 15s "$EMULATOR_BIN" -list-avds | grep -Fx "$AVD_NAME"
           # Android Emulator's DNS proxy can fail to reach Azure's
           # link-local runner resolver (168.63.129.16) from the guest network.
           # Prefer public recursive resolvers and retain the runner resolver as
@@ -552,8 +552,8 @@ jobs:
             HOST_DNS_SERVERS="$HOST_DNS_SERVERS,$RUNNER_DNS_SERVERS"
           fi
           echo "Android emulator upstream DNS servers: $HOST_DNS_SERVERS"
-          getent ahostsv4 adguardteam.github.io | head -n 3
-          adb start-server
+          timeout --signal=TERM --kill-after=3s 10s getent ahostsv4 adguardteam.github.io | head -n 3
+          timeout --signal=TERM --kill-after=3s 15s adb start-server
           nohup "$EMULATOR_BIN" -avd "$AVD_NAME" -port 5554 -accel auto -no-window -gpu swiftshader_indirect -no-snapshot-load -no-snapshot-save -no-audio -no-boot-anim -camera-back none -camera-front none -dns-server "$HOST_DNS_SERVERS" -netfast > "$AVD_LOG" 2>&1 &
           EMULATOR_PID=$!
           echo "Started emulator PID=$EMULATOR_PID, log=$AVD_LOG"
