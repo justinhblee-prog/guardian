@@ -46,6 +46,15 @@ test("license issue form accepts only bounded integer values", () => {
 });
 
 
+test("new license issuance defaults to three devices in the UI and API", async () => {
+  const html = await readFile(new URL("../admin/index.html", import.meta.url), "utf8");
+  const runtime = await readFile(new URL("../src/license-api-runtime.mjs", import.meta.url), "utf8");
+  const assets = await readFile(new URL("../src/admin-assets.mjs", import.meta.url), "utf8");
+  assert.match(html, /id="devices"[^>]*value="3"/);
+  assert.match(runtime, /const maxDevices = Number\.isInteger\(body\.maxDevices\) \? body\.maxDevices : 3;/);
+  assert.match(assets, /value=\\\"3\\\"/);
+});
+
 test("admin dashboard exposes responsive management controls and visible operation status", async () => {
   const html = await readFile(new URL("../admin/index.html", import.meta.url), "utf8");
   for (const id of ["adminEmail", "adminCode", "connect", "verifyCode", "status", "dashboard", "statTotal", "statActive", "statExpired", "statRevoked", "issue", "search", "statusFilter", "sortOrder", "refresh", "disconnect", "licenses", "events", "customerName", "customerEmail", "orderRef", "customerSearch", "refreshCustomers", "customers"]) {
