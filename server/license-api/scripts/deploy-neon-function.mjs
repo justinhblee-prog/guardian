@@ -63,6 +63,28 @@ async function main() {
   const zipBytes = await readFile(zipPath);
 
   const base = `https://console.neon.tech/api/v2/projects/${encodeURIComponent(values.NEON_PROJECT_ID)}/branches/${encodeURIComponent(values.NEON_BRANCH_ID)}/functions/guardianapi`;
+
+  // Capture readiness before code-only deployment. The API environment field
+  // is intentionally omitted below, so all existing secret values stay intact.
+  const beforeInfo = await neonRequest(base, values.NEON_API_KEY);
+  const beforeData = beforeInfo.data ?? beforeInfo.function ?? beforeInfo;
+  const beforeUrl = beforeData.invocation_url;
+  if (typeof beforeUrl !== 'string' || !beforeUrl.startsWith('https://')) {
+    throw new Error('Cannot determine the active Neon Function URL before deployment.');
+  }
+  const beforeOrigin = beforeUrl.endsWith('/') ? beforeUrl : `${beforeUrl}/`;
+  const beforeReady = await fetch(new URL('ready', beforeOrigin), {
+    headers: { accept: 'application/json' },
+    signal: AbortSignal.timeout(15_000)
+  });
+  const beforeReadyPayload = await beforeReady.json().catch(() => ({}));
+  if (![200, 503].includes(beforeReady.status) ||
+      (beforeReady.status === 200 && beforeReadyPayload?.ok !== true) ||
+      (beforeReady.status === 503 && beforeReadyPayload?.ok !== false)) {
+    throw new Error('Cannot establish the active Function readiness state; refusing a replacement deployment.');
+  }
+  const expectedReadyStatus = beforeReady.status;
+
   // Omit the environment field entirely. Neon then keeps the active Function's
   // complete existing secret set (DB, storage, admin, and license signing keys).
 
