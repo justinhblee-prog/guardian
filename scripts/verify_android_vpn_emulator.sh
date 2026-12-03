@@ -431,6 +431,33 @@ raise SystemExit(1)' <<<"$xml"; then
 # Scroll the currently visible Android ScrollView until a named control is
 # actually on-screen. Use the emulator's live dimensions so this also works
 # after landscape/portrait Activity recreation.
+ensure_text_visible() {
+  local wanted="$1" attempt size width height center_x start_y end_y xml
+  size="$(adb_cmd shell wm size | awk -F': ' '/Physical size/ {print $2; exit}')"
+  width="${size%x*}"
+  height="${size#*x}"
+  if [[ -z "$width" || -z "$height" || "$width" == "$height" ]]; then
+    echo "Could not determine a usable emulator display size: $size"
+    return 1
+  fi
+  center_x=$((width / 2))
+  start_y=$((height * 4 / 5))
+  end_y=$((height / 5))
+  for attempt in $(seq 1 10); do
+    xml="$(dump_ui_hierarchy /sdcard/guardian-scroll-target.xml)"
+    if grep -Fq "$wanted" <<<"$xml"; then
+      echo "Visible without activation: $wanted"
+      return 0
+    fi
+    echo "Scrolling to reveal '$wanted' without opening it (attempt $attempt/10)."
+    adb_cmd shell input swipe "$center_x" "$start_y" "$center_x" "$end_y" 450
+    sleep 0.4
+  done
+  echo "Could not reveal the category without activating it: $wanted"
+  dump_ui_hierarchy /sdcard/guardian-scroll-target.xml
+  return 1
+}
+
 scroll_to_text() {
   local wanted="$1" attempt size width height center_x start_y end_y xml
   size="$(adb_cmd shell wm size | awk -F': ' '/Physical size/ {print $2; exit}')"
@@ -2276,32 +2303,6 @@ sleep 1
 # The rail and detail pane scroll independently. Use a gesture inside the
 # left rail when opening the final About entry; swiping the right pane cannot
 # reveal a clipped navigation destination.
-ensure_text_visible() {
-  local wanted="$1" attempt size width height center_x start_y end_y xml
-  size="$(adb_cmd shell wm size | awk -F': ' '/Physical size/ {print $2; exit}')"
-  width="${size%x*}"
-  height="${size#*x}"
-  if [[ -z "$width" || -z "$height" || "$width" == "$height" ]]; then
-    echo "Could not determine a usable emulator display size: $size"
-    return 1
-  fi
-  center_x=$((width / 2))
-  start_y=$((height * 4 / 5))
-  end_y=$((height / 5))
-  for attempt in $(seq 1 10); do
-    xml="$(dump_ui_hierarchy /sdcard/guardian-scroll-target.xml)"
-    if grep -Fq "$wanted" <<<"$xml"; then
-      echo "Visible without activation: $wanted"
-      return 0
-    fi
-    echo "Scrolling to reveal '$wanted' without opening it (attempt $attempt/10)."
-    adb_cmd shell input swipe "$center_x" "$start_y" "$center_x" "$end_y" 450
-    sleep 0.4
-  done
-  echo "Could not reveal the category without activating it: $wanted"
-  dump_ui_hierarchy /sdcard/guardian-scroll-target.xml
-  return 1
-}
 ensure_text_visible "라이선스 및 프리미엄"
 sleep 1
 adb_cmd shell uiautomator dump /sdcard/guardian-license-menu.xml >/dev/null 2>&1
@@ -3494,32 +3495,6 @@ if not selected_settings or not {"일반","필터링"}.issubset(visible_labels):
     raise SystemExit("Guardian Settings rail did not expose its selected index and leading categories.")' <<<"$settings_tab_xml"
 # Settings uses a compact, independently scrollable left category rail.
 # The final About entry is verified by scrolling that rail into view below.
-ensure_text_visible() {
-  local wanted="$1" attempt size width height center_x start_y end_y xml
-  size="$(adb_cmd shell wm size | awk -F': ' '/Physical size/ {print $2; exit}')"
-  width="${size%x*}"
-  height="${size#*x}"
-  if [[ -z "$width" || -z "$height" || "$width" == "$height" ]]; then
-    echo "Could not determine a usable emulator display size: $size"
-    return 1
-  fi
-  center_x=$((width / 2))
-  start_y=$((height * 4 / 5))
-  end_y=$((height / 5))
-  for attempt in $(seq 1 10); do
-    xml="$(dump_ui_hierarchy /sdcard/guardian-scroll-target.xml)"
-    if grep -Fq "$wanted" <<<"$xml"; then
-      echo "Visible without activation: $wanted"
-      return 0
-    fi
-    echo "Scrolling to reveal '$wanted' without opening it (attempt $attempt/10)."
-    adb_cmd shell input swipe "$center_x" "$start_y" "$center_x" "$end_y" 450
-    sleep 0.4
-  done
-  echo "Could not reveal the category without activating it: $wanted"
-  dump_ui_hierarchy /sdcard/guardian-scroll-target.xml
-  return 1
-}
 ensure_text_visible "라이선스 및 프리미엄"
 sleep 1
 adb_cmd shell uiautomator dump /sdcard/guardian-license-menu.xml >/dev/null 2>&1
