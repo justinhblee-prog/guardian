@@ -1501,9 +1501,11 @@ ensure_editor_element_visible() {
 root=ET.fromstring(sys.stdin.read())
 wanted,kind=sys.argv[1:3]
 for node in root.iter("node"):
-    if (node.attrib.get("text","").strip()==wanted
+    matches = (node.attrib.get("content-desc","")==wanted if kind=="description"
+               else node.attrib.get("text","").strip()==wanted)
+    if (matches
         and node.attrib.get("visible-to-user","true")=="true"
-        and (kind!="button" or (node.attrib.get("clickable")=="true" and node.attrib.get("enabled")=="true"))):
+        and (kind not in {"button","description"} or (node.attrib.get("clickable")=="true" and node.attrib.get("enabled")=="true"))):
         raise SystemExit(0)
 raise SystemExit(1)' "$wanted" "$kind" <<<"$xml"; then
       return 0
@@ -1579,7 +1581,7 @@ sleep 2
 ensure_editor_element_visible "전체 필터 규칙 편집 접기" description down
 tap_content_description "전체 필터 규칙 편집 접기"
 sleep 1
-ensure_editor_element_visible "편집" button down
+ensure_editor_element_visible "전체 필터 규칙 편집 펼치기" description down
 rules_current_collapsed_again_xml="$(dump_ui_hierarchy /sdcard/guardian-current-rules-collapsed-again.xml)"
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
