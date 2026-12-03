@@ -5,8 +5,9 @@ import { createLicenseApiRuntime } from '../src/license-api-runtime.mjs';
 import { clearNeonAuthJwksCacheForTests } from '../src/neon-admin-auth.mjs';
 import { handleFetchRequest } from '../src/fetch-adapter.mjs';
 
-const issuer = 'https://guardian.example.neonauth.test/guardian/auth';
-const jwksUrl = issuer + '/.well-known/jwks.json';
+const authBaseUrl = 'https://guardian.example.neonauth.test/guardian/auth';
+const issuer = new URL(authBaseUrl).origin;
+const jwksUrl = authBaseUrl + '/.well-known/jwks.json';
 const subject = '2f8c91a1-3b1e-4b5d-9c71-2d8f7a3e5c11';
 const { privateKey, publicKey } = generateKeyPairSync('ed25519');
 const jwk = { ...publicKey.export({ format: 'jwk' }), kid: 'admin-test-key', use: 'sig', alg: 'EdDSA' };
@@ -19,6 +20,7 @@ function makeJwt() {
   const header = encode({ alg: 'EdDSA', typ: 'JWT', kid: 'admin-test-key' });
   const claims = encode({
     iss: issuer, aud: issuer, sub: subject,
+    email: 'admin@example.test', emailVerified: false, role: 'authenticated',
     iat: Math.floor(Date.now() / 1000),
     exp: Math.floor(Date.now() / 1000) + 300
   });
@@ -30,6 +32,9 @@ function createRuntime({ isAdmin = true } = {}) {
   const pool = {
     async query(sql, params) {
       assert.match(sql, /neon_auth\."user"/);
+      // OTP sign-in proves mailbox control; Better Auth's separate
+      // email-verification flow is not part of this passwordless login.
+      assert.doesNotMatch(sql, /emailVerified/);
       assert.deepEqual(params, [subject]);
       return isAdmin ? { rowCount: 1, rows: [{ id: subject }] } : { rowCount: 0, rows: [] };
     }
@@ -40,7 +45,7 @@ function createRuntime({ isAdmin = true } = {}) {
   };
   return createLicenseApiRuntime({
     DATABASE_URL: 'postgres://test.invalid/guardian',
-    NEON_AUTH_BASE_URL: issuer,
+    NEON_AUTH_BASE_URL: authBaseUrl,
     NEON_AUTH_JWKS_URL: jwksUrl
   }, {
     pool,
@@ -51,15 +56,15 @@ function createRuntime({ isAdmin = true } = {}) {
 
 test('Neon Auth discovery endpoint exposes only the public base URL', async () => {
   const runtime = createLicenseApiRuntime({
-    NEON_AUTH_BASE_URL: issuer,
+    NEON_AUTH_BASE_URL: authBaseUrl,
     NEON_AUTH_JWKS_URL: jwksUrl
   });
   const response = await handleFetchRequest(new Request('https://guardian.test/v1/admin/auth/config'), runtime);
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { enabled: true, authBaseUrl: issuer });
+  assert.deepEqual(await response.json(), { enabled: true, authBaseUrl });
 });
 
-test('Neon Auth administrator JWT passes the protected verify endpoint with a live admin role', async () => {
+test('Neon Auth sign-in OTP session is accepted for an unverified email when the live admin role is valid', async () => {
   clearNeonAuthJwksCacheForTests();
   const runtime = createRuntime();
   const response = await handleFetchRequest(new Request('https://guardian.test/v1/admin/auth/verify', {
@@ -78,7 +83,7 @@ test('Neon Auth user without the live admin role is denied', async () => {
     headers: { authorization: 'Bearer ' + makeJwt() }
   }), runtime, '127.0.0.1');
   assert.equal(response.status, 403);
-  assert.equal((await response.json()).error, '관리자 계정 권한이 없거나 이메일 인증이 완료되지 않았습니다.');
+  assert.equal((await response.json()).error, '관리자 계정 권한이 없거나 계정이 차단되었습니다.');
 });
 
 test('legacy static admin token remains supported during migration', async () => {

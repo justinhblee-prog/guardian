@@ -61,14 +61,13 @@
 | RELEASE | 운영 서명 APK·fingerprint·설치/업그레이드 | 미검증 | production release validation은 별도 보호된 release 절차. 실제 signed APK 산출물 검증 필요 |
 | DEVICE | Samsung 및 비삼성 실기기 | 미검증 | Emulator는 실기기 대체 불가. Galaxy Z Fold7 및 일반 Android 실기기에서 VPN/DNS·업데이트·복구 확인 필요 |
 
-## 4. 관리자 인증 — 실제 운영 구성과 구현
+## 4. 관리자 인증 — Neon Email OTP
 
-- 운영 Neon Auth에는 기존 관리자 계정이 존재하고 `admin` 역할이 설정되어 있습니다. 계정은 이메일 미인증 상태였고 credential password가 설정되어 있지 않았습니다. 따라서 사용자가 고정 토큰을 생성하거나 전달받는 절차 대신 Magic Link 로그인을 채택했습니다.
-- 운영 Neon Auth Magic Link 플러그인을 활성화했습니다: `enabled=true`, `disable_sign_up=true`, 만료 10분. 신규 가입은 차단되어 있습니다. 이메일 발송은 이미 설정된 Neon shared email provider를 사용합니다.
-- 앱은 관리자 이메일로 Magic Link를 요청하고, 이메일에서 링크 전체 URL을 복사해 앱에 붙여넣도록 구현했습니다. 링크를 먼저 브라우저에서 열면 일회용 링크가 소비될 수 있으므로 앱에 먼저 붙여넣어야 합니다.
-- 앱은 Magic Link를 서버에 검증시켜 세션 쿠키를 받고, `/token`에서 JWT를 가져옵니다. 쿠키/JWT는 Android Keystore AES-GCM으로 저장하고 관리자 요청 전 JWT를 갱신합니다.
-- 서버는 Ed25519 JWT 서명과 JWKS, issuer, audience, exp, subject를 확인한 뒤 DB에서 현재 관리자 역할·이메일 인증·정지 여부를 재확인합니다. 기존 `GUARDIAN_ADMIN_TOKEN` 방식은 마이그레이션 호환용으로 유지하되 신규 Android 로그인에서 요구하지 않습니다.
-- 실제 이메일 수신·링크 검증·운영 관리자 권한 확인·앱 내 라이선스 발급은 아직 실행하지 않았습니다. 이 왕복 검증이 통과해야 관리자 인증을 완료 처리합니다.
+- 운영 Neon Auth에는 `admin` 역할을 가진 관리자 계정이 존재합니다. 마지막 읽기 전용 DB 확인에서 이메일은 미인증(`emailVerified=false`), verification 기록 0건, session 기록 0건이었습니다.
+- SMTP provider 설정은 구성되어 있고 발송 테스트 메일 수신도 기존에 확인되었습니다. 따라서 SMTP 재설정을 현재 원인으로 단정하지 않습니다.
+- 현재 앱 코드 경로는 Neon Email OTP입니다: `/email-otp/send-verification-otp`의 `type=sign-in` 발송 → `/sign-in/email-otp` 검증 → 세션 쿠키 → `/token` JWT → Guardian 서버의 JWT/JWKS 및 DB 관리자 역할 재확인.
+- OTP 앱 통합은 PR #391의 `AdminChannelAuthClient.kt` 및 관리자 업데이트 채널 화면에 포함되어 있습니다. 실제 OTP 발송·입력·세션 발급·관리자 권한 확인은 새 앱 코드 배포 후 실계정으로 수행해야 합니다.
+- 운영 계정의 이메일 인증 상태를 수동 변경하거나 인증을 우회하지 않았습니다. OTP 왕복 검증 전까지 관리자 인증은 미완료입니다.
 
 ## 5. 이전 Emulator 실패 기록
 
@@ -76,11 +75,11 @@
 
 ## 6. 남은 1.0 출시 관문
 
-1. 최신 HEAD Android/API/Graphify/filter CI 완료 및 실패 항목만 수정
+1. PR #391 최신 HEAD Android/API/Graphify/filter CI 완료 및 실패 항목만 수정
 2. Emulator runtime에서 앱 설치·VPN/DNS·UI·업데이트·재부팅 복구 완료
-3. 운영 계정으로 Magic Link 수신 → 앱 내 검증 → 관리자 권한 확인 → 테스트 라이선스 발급/정지 왕복 완료
+3. 운영 계정으로 Email OTP 발송 → 코드 검증 → 세션/JWT → 관리자 권한 확인 → 테스트 라이선스 발급/정지 왕복 완료
 4. 최신 API를 운영 Neon에 배포하고 `/ready`, signer proof 확인
-5. main에서 공개 Dev APK/manifest 게시 후 앱 내 업데이트 확인·다운로드·설치·업그레이드 확인
+5. main에서 main 반영 후 공개 Dev APK/manifest 게시 및 앱 내 다운로드·설치·업그레이드 확인
 6. 운영 keystore로 직접 배포 APK를 만들고 fingerprint, versionCode, SHA-256, 신규 설치 및 인플레이스 업그레이드 확인
 7. Samsung 및 비삼성 실기기에서 VPN/DNS와 복구 확인
 
@@ -88,7 +87,14 @@ Google Play, Play Billing, 구독·스토어 게시 및 Windows 앱 출시는 �
 
 ## 7. 근거 링크
 
-- 통합 PR: https://github.com/justinhblee-prog/guardian/pull/376
+- 통합 PR: https://github.com/justinhblee-prog/guardian/pull/391
 - License issuance contract: https://github.com/justinhblee-prog/guardian/blob/integration/guardian-1.0-full-verification-20261201/server/license-api/LICENSE_ISSUANCE_KO.md
 - Graphify workflow: https://github.com/justinhblee-prog/guardian/blob/integration/guardian-1.0-full-verification-20261201/.github/workflows/graphify-code-graph.yml
 - Remaining work workflow: https://github.com/justinhblee-prog/guardian/blob/integration/guardian-1.0-full-verification-20261201/.github/workflows/guardian-1.0-remaining-work.yml
+
+## 2026-12-03 Guardian 1.0 통합 기준
+
+- 최신 통합 후보 PR: [#391](https://github.com/justinhblee-prog/guardian/pull/391). main 기준 114개 파일이며, 코드 통합은 병합 가능 상태이나 최신 HEAD의 CI 결과가 아직 없으므로 검증 통과 또는 출시 완료로 기록하지 않습니다.
+- 통합 PR에는 FREE의 6개 차단 활동 분류 및 통계 호환성, LICENSE의 Email OTP 관리자 로그인, PREMIUM 보안 검사 모듈, 개발/비공개 업데이트 경로가 포함됩니다.
+- 운영 DB에서 확인한 관리자 OTP 인증·세션 부재, 공개 업데이트 manifest 부재, 운영 서명/배포 검증은 코드 통합과 별개의 출시 관문입니다.
+- 다음 판정은 PR #391의 정확한 HEAD SHA에서 Android runtime, API, Graphify, filter distribution 검증이 모두 끝난 뒤 기록합니다.

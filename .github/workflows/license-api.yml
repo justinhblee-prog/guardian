@@ -1,7 +1,7 @@
 name: Guardian License API
 on:
   push:
-    branches: [main]
+    branches: [main, 'integrate/**']
     paths:
       - 'android/**'
       - 'server/license-api/**'

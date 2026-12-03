@@ -5,7 +5,7 @@ on:
   pull_request:
     types: [opened, synchronize, reopened]
   push:
-    branches: [main]
+    branches: [main, 'integrate/**']
     paths:
       - 'android/**'
       - 'server/**'
@@ -48,6 +48,7 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
           EVENT_NAME: ${{ github.event_name }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           HAS_RELEASE_KEYSTORE: ${{ secrets.GUARDIAN_RELEASE_KEYSTORE_BASE64 != '' }}
           HAS_RELEASE_STORE_PASSWORD: ${{ secrets.GUARDIAN_RELEASE_STORE_PASSWORD != '' }}
           HAS_RELEASE_ALIAS: ${{ secrets.GUARDIAN_RELEASE_KEY_ALIAS != '' }}
@@ -88,9 +89,21 @@ jobs:
             "Guardian AdBlock Android APK"
             "Guardian License API"
             "Guardian Engineering Orchestrator"
-            "Guardian Graphify Code Knowledge Graph"
             "Guardian Signed Filter Distribution CI"
           )
+          # Graphify is path-filtered. Do not block the 1.0 inventory for
+          # workflow/docs-only commits where that independent workflow is
+          # intentionally not triggered; the orchestrator still runs its own
+          # Graphify-selected regression tests.
+          graphify_required=false
+          if [[ -z "$BASE_SHA" || "$BASE_SHA" =~ ^0+$ ]]; then
+            graphify_required=true
+          elif git diff --name-only "$BASE_SHA" "$HEAD_SHA" | grep -Eq '^(android/.*\.(kt|java)$|server/.*\.(js|mjs|cjs|ts|tsx)$|shared/|windows/|scripts/.*\.(py|sh)$|AGENTS\.md$|docs/GRAPHIFY_)'; then
+            graphify_required=true
+          fi
+          if [[ "$graphify_required" == true ]]; then
+            required_workflows+=("Guardian Graphify Code Knowledge Graph")
+          fi
           # Wait longer than the Android build job's 70-minute hard timeout.
           # The audit must not time out before the exact-SHA runtime result exists.
           deadline=$((SECONDS + 4800))
@@ -120,9 +133,12 @@ jobs:
           engineering=pending
           engineering_run="$(run_id_for "Guardian Engineering Orchestrator" "$HEAD_SHA")"
           if [[ -n "$engineering_run" ]]; then engineering="$(gh api "repos/$REPOSITORY/actions/runs/$engineering_run" --jq '.conclusion // .status')"; fi
-          graphify=pending
-          graphify_run="$(run_id_for "Guardian Graphify Code Knowledge Graph" "$HEAD_SHA")"
-          if [[ -n "$graphify_run" ]]; then graphify="$(gh api "repos/$REPOSITORY/actions/runs/$graphify_run" --jq '.conclusion // .status')"; fi
+          graphify=not_required_for_this_change
+          if [[ "$graphify_required" == true ]]; then
+            graphify=pending
+            graphify_run="$(run_id_for "Guardian Graphify Code Knowledge Graph" "$HEAD_SHA")"
+            if [[ -n "$graphify_run" ]]; then graphify="$(gh api "repos/$REPOSITORY/actions/runs/$graphify_run" --jq '.conclusion // .status')"; fi
+          fi
 
           {
             echo "admin_auth=$admin_auth" >> "$GITHUB_OUTPUT"

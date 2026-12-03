@@ -11,7 +11,7 @@ on:
         default: dev
   push:
     # Only main may publish development updates. Feature branches use PR validation.
-    branches: [main]
+    branches: [main, 'integrate/**']
     paths:
       - 'android/**'
       - 'shared/**'
@@ -115,7 +115,7 @@ jobs:
       actions: read
       contents: read
     # Pull requests are build-and-runtime validation only. Publishing is main-only.
-    if: (github.event_name != 'push' || github.ref == 'refs/heads/main') && (github.event_name != 'pull_request' || github.event.pull_request.number != 351)
+    if: (github.event_name != 'push' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/integrate/')) && (github.event_name != 'pull_request' || github.event.pull_request.number != 351)
     name: Test and assemble debug APK
     # Pin the stable Ubuntu 24.04 image: ubuntu-latest moved to 26.04,
     # whose Android Emulator runtime is missing libpulse.so.0.
@@ -171,6 +171,12 @@ jobs:
             esac
           done <<< "$changed"
           if [[ -n "$BASE_SHA" && ! "$BASE_SHA" =~ ^0+$ ]] && git diff -U0 "$BASE_SHA" "$GITHUB_SHA" -- android/app/src/main/java/com/guardian/adblock/MainActivity.kt | grep -Eq '^[+-].*(startProtection|ACTION_START|ACTION_RELOAD_RULES|reloadProtectionRules|checkAppUpdateOnStartup|buildUpdates|DevUpdateManager|GuardianPrivateUpdateManager|GuardianUpdateChannelPolicy|AdminChannelAuthClient|buildAdmin|GuardianAdminApiClient|MagicLink|magicLink)'; then
+            required=true
+          fi
+          # Full 1.0 integration branches must exercise VPN/DNS runtime even
+          # when the current commit only adjusts a workflow or UI integration.
+          # This prevents a green compile-only run from being mistaken for E2E.
+          if [[ "${GITHUB_REF:-}" == refs/heads/integrate/* ]]; then
             required=true
           fi
           # The dedicated signer/update release-candidate PR also validates the updater UI already present on its base branch.

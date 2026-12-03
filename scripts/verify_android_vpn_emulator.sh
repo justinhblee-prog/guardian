@@ -531,8 +531,14 @@ ensure_exact_text_visible() {
   # hierarchy. When the requested node is omitted from UIAutomator, assume it
   # is below the current viewport and scroll toward lower content first.
   center_x=$((width * 3 / 4))
-  start_y=$((height * 3 / 10))
-  end_y=$((height * 4 / 5))
+  # The lower 80% start point landed directly on the filter-update Spinner
+  # after reboot (its bounds were y=1520..1630 on the 1080x1920 emulator).
+  # Spinner consumes the gesture, so the Settings detail pane never scrolled.
+  # Start in the non-interactive profile-description area and finish in the
+  # static heading area; this keeps both endpoints inside the right pane while
+  # avoiding the profile selector, update-period selector, and checkboxes.
+  start_y=$((height * 42 / 100))
+  end_y=$((height * 67 / 100))
   viewport_bottom=$((height - 248))
   for attempt in $(seq 1 20); do
     xml="$(dump_ui_hierarchy /sdcard/guardian-exact-scroll-target.xml)"
@@ -2056,6 +2062,43 @@ tap_first_edit_text
 sleep 0.3
 clear_focused_edit_text
 adb_cmd shell input text 'rotation-preserved.example'
+# Dismiss the IME before rotating. Otherwise adjustResize can leave the
+# detail ScrollView at y=0 even though the editor was scrolled into view.
+adb_cmd shell input keyevent KEYCODE_ESCAPE || true
+sleep 1
+# "허용 도메인" is a non-clickable TextView, not a navigation control.
+# Reveal it without trying to tap it; tapping its EditText parent would reopen
+# the IME and change the viewport we are trying to validate.
+ensure_text_visible() {
+  local wanted="$1" attempt size width height center_x start_y end_y xml
+  size="$(adb_cmd shell wm size | awk -F': ' '/Physical size/ {print $2; exit}')"
+  width="${size%x*}"
+  height="${size#*x}"
+  if [[ -z "$width" || -z "$height" || "$width" == "$height" ]]; then
+    echo "Could not determine a usable emulator display size: $size"
+    return 1
+  fi
+  center_x=$((width / 2))
+  start_y=$((height * 4 / 5))
+  end_y=$((height / 5))
+  for attempt in $(seq 1 10); do
+    xml="$(dump_ui_hierarchy /sdcard/guardian-scroll-target.xml)"
+    if grep -Fq "$wanted" <<<"$xml"; then
+      echo "Visible without activation: $wanted"
+      return 0
+    fi
+    echo "Scrolling to reveal '$wanted' without opening it (attempt $attempt/10)."
+    adb_cmd shell input swipe "$center_x" "$start_y" "$center_x" "$end_y" 450
+    sleep 0.4
+  done
+  echo "Could not reveal the category without activating it: $wanted"
+  dump_ui_hierarchy /sdcard/guardian-scroll-target.xml
+  return 1
+}
+
+ensure_text_visible "허용 도메인"
+adb_cmd shell input keyevent KEYCODE_ESCAPE || true
+sleep 1
 adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
 before_rotation_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
 python3 -c 'import sys,xml.etree.ElementTree as ET
@@ -2070,12 +2113,27 @@ rotation_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 nodes=list(root.iter("node"))
-selected=any(node.attrib.get("content-desc") in {"전체 메뉴","필터 규칙","설정"}
+selected=any(node.attrib.get("content-desc")=="설정"
              and node.attrib.get("selected")=="true" for node in nodes)
-filter_editor=any(node.attrib.get("text","")=="허용 도메인" for node in nodes)
+filter_destination=any(node.attrib.get("text","").strip()=="필터 규칙"
+                        for node in nodes)
+filter_editor_label=any(node.attrib.get("text","").strip()=="허용 도메인"
+                         for node in nodes)
+editor_expanded=any(node.attrib.get("text","").strip()=="접기"
+                    and node.attrib.get("clickable")=="true"
+                    for node in nodes)
 draft=any("rotation-preserved.example" in node.attrib.get("text","") for node in nodes)
-if not (selected and filter_editor and draft):
-    raise SystemExit("Activity rotation lost the selected filter destination, filter editor, or unsaved rule draft.")' <<<"$rotation_xml"
+if not selected:
+    raise SystemExit("Activity rotation lost the Settings main destination.")
+if not filter_destination:
+    raise SystemExit("Activity rotation lost the selected Filtering settings destination.")
+# In landscape, the restored scroll anchor is the block-rule editor; the allow
+# label may be below the viewport. Verify that the editor is still expanded in
+# the accessibility hierarchy instead of requiring that lower label on-screen.
+if not filter_editor_label or not editor_expanded:
+    raise SystemExit("Activity rotation collapsed or omitted the expanded rule editor.")
+if not draft:
+    raise SystemExit("Activity rotation lost the unsaved custom-rule draft.")' <<<"$rotation_xml"
 if ! adb_cmd logcat -d -s GuardianUI:I | grep -E "Activity restored after configuration change; tab=settings scrollY=[1-9][0-9]* hasRuleDraft=true"; then
   echo "Activity did not retain the unsaved rule editor draft across rotation."
   adb_cmd logcat -d -s GuardianUI:I | tail -80
