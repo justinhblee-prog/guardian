@@ -146,6 +146,14 @@ jobs:
           export GUARDIAN_FILTER_DIST_DIR="$test_root/filter-dist"
           export POSTGRES_PASSWORD='ci-placeholder-not-a-secret'
           export GUARDIAN_ADMIN_TOKEN='ci-placeholder-not-a-secret'
+          export GUARDIAN_ADMIN_EMAIL='guardian-ci@example.test'
+          export GUARDIAN_ADMIN_AUTH_SECRET='ci-placeholder-not-a-secret-with-at-least-32-characters'
+          export GUARDIAN_ADMIN_SMTP_HOST='smtp.example.test'
+          export GUARDIAN_ADMIN_SMTP_PORT='587'
+          export GUARDIAN_ADMIN_SMTP_SECURE='false'
+          export GUARDIAN_ADMIN_SMTP_USER='ci-placeholder-user'
+          export GUARDIAN_ADMIN_SMTP_PASS='ci-placeholder-password'
+          export GUARDIAN_ADMIN_SMTP_FROM='Guardian CI <ci@example.test>'
           export GUARDIAN_LICENSE_LOOKUP_SECRET='ci-placeholder-not-a-secret'
           export GUARDIAN_LICENSE_PRIVATE_KEY='ci-placeholder-not-a-secret'
 
