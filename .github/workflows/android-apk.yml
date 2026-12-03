@@ -727,13 +727,17 @@ jobs:
           test -n "$GUARDIAN_LICENSE_API_BASE_URL" || { echo "Missing repository variable GUARDIAN_LICENSE_API_BASE_URL"; exit 1; }
           test -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" && test -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" || { echo "GitHub Actions OIDC token request is unavailable"; exit 1; }
           echo "Requesting GitHub Actions OIDC token for Guardian update publishing."
-          OIDC_RESPONSE="$(curl --silent --show-error --write-out '\nHTTP_STATUS:%{http_code}' \
+          OIDC_STATUS="$(curl --silent --show-error --output /tmp/guardian-oidc-response.json --write-out "%{http_code}" \
             -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
             "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=guardian-update-publish")"
-          OIDC_STATUS="${OIDC_RESPONSE##*HTTP_STATUS:}"
-          OIDC_BODY="${OIDC_RESPONSE%
+          if [[ "$OIDC_STATUS" != "200" ]]; then
+            echo "OIDC token request failed with HTTP $OIDC_STATUS."
+            python3 -c 'import json,pathlib; p=pathlib.Path("/tmp/guardian-oidc-response.json"); d=json.loads(p.read_text()) if p.exists() else {}; print(d.get("error","OIDC request failed"))'
+            exit 1
+          fi
+          GUARDIAN_UPDATE_OIDC_TOKEN="$(python3 -c 'import json,pathlib; print(json.loads(pathlib.Path("/tmp/guardian-oidc-response.json").read_text())["value"])')"
           test -n "$GUARDIAN_UPDATE_OIDC_TOKEN" || { echo "GitHub Actions OIDC token request returned no token"; exit 1; }
-          export GUARDIAN_UPDATE_OIDC_TOKEN
+
           case "$GUARDIAN_LICENSE_API_BASE_URL" in https://*) ;; *) echo "GUARDIAN_LICENSE_API_BASE_URL must use HTTPS"; exit 1 ;; esac
           API_BASE="${GUARDIAN_LICENSE_API_BASE_URL%/}"
           python3 - "$MANIFEST" "$APK" "$GUARDIAN_VERSION_CODE" "$GUARDIAN_PREVIOUS_VERSION_CODE" > /tmp/guardian-dev-update-metadata.json <<'PY'
