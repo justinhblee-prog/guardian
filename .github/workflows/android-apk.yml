@@ -675,6 +675,8 @@ jobs:
         if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         env:
           GH_TOKEN: ${{ github.token }}
+          GUARDIAN_LICENSE_API_BASE_URL: ${{ vars.GUARDIAN_LICENSE_API_BASE_URL }}
+          GUARDIAN_ADMIN_TOKEN: ${{ secrets.GUARDIAN_ADMIN_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
@@ -696,6 +698,79 @@ jobs:
           assert manifest["signerSha256"] == "edaeecc9e4a27e64f07d92643fb85140725083abed553f912a0dee0387fbd82c"
           print(f"Validated release tag {expected_code}, {expected_name}, SHA-256 {digest}")
           PY
+
+          # Publish the exact same APK to the authenticated private dev channel.
+          # The API verifies the uploaded object's byte length and SHA-256 before
+          # exposing it through GET /v1/updates/dev.
+          test -n "$GUARDIAN_LICENSE_API_BASE_URL" || { echo "Missing repository variable GUARDIAN_LICENSE_API_BASE_URL"; exit 1; }
+          test -n "$GUARDIAN_ADMIN_TOKEN" || { echo "Missing repository secret GUARDIAN_ADMIN_TOKEN"; exit 1; }
+          case "$GUARDIAN_LICENSE_API_BASE_URL" in https://*) ;; *) echo "GUARDIAN_LICENSE_API_BASE_URL must use HTTPS"; exit 1 ;; esac
+          API_BASE="${GUARDIAN_LICENSE_API_BASE_URL%/}"
+          python3 - "$MANIFEST" "$APK" "$GUARDIAN_VERSION_CODE" "$GUARDIAN_PREVIOUS_VERSION_CODE" > /tmp/guardian-dev-update-metadata.json <<'PY'
+          import hashlib, json, pathlib, sys
+          manifest_path, apk_path, version_code, min_supported = sys.argv[1:]
+          manifest = json.loads(pathlib.Path(manifest_path).read_text(encoding="utf-8"))
+          apk = pathlib.Path(apk_path)
+          payload = {
+              "channel": "dev",
+              "versionCode": int(version_code),
+              "versionName": manifest["versionName"],
+              "sha256": hashlib.sha256(apk.read_bytes()).hexdigest(),
+              "signerSha256": manifest["signerSha256"].lower(),
+              "sizeBytes": apk.stat().st_size,
+              "minSupportedVersionCode": max(1, int(min_supported)),
+              "releaseNotes": "Guardian development build from commit " + __import__("os").environ["GITHUB_SHA"]
+          }
+          assert payload["versionName"].endswith("-dev")
+          assert payload["sha256"] == manifest["sha256"]
+          print(json.dumps(payload, separators=(",", ":")))
+          PY
+
+          curl --fail --silent --show-error --retry 2 \
+            -H "Authorization: Bearer $GUARDIAN_ADMIN_TOKEN" \
+            -H "Content-Type: application/json" \
+            --data-binary @/tmp/guardian-dev-update-metadata.json \
+            "$API_BASE/v1/admin/updates/upload-url" > /tmp/guardian-dev-upload.json
+          python3 - <<'PY'
+          import json, pathlib
+          response = json.loads(pathlib.Path("/tmp/guardian-dev-upload.json").read_text())
+          assert response.get("method") == "PUT", "Update API did not return a PUT upload URL."
+          assert response.get("uploadUrl", "").startswith("https://"), "Update API returned a non-HTTPS upload URL."
+          assert response.get("objectKey", "").startswith("android/dev/"), "Update API returned an unexpected object key."
+          pathlib.Path("/tmp/guardian-dev-upload-url").write_text(response["uploadUrl"])
+          pathlib.Path("/tmp/guardian-dev-object-key").write_text(response["objectKey"])
+          PY
+          UPLOAD_URL="$(cat /tmp/guardian-dev-upload-url)"
+          OBJECT_KEY="$(cat /tmp/guardian-dev-object-key)"
+          curl --fail --silent --show-error --retry 2 \
+            -X PUT -H "Content-Type: application/vnd.android.package-archive" \
+            --upload-file "$APK" "$UPLOAD_URL"
+
+          python3 - "$OBJECT_KEY" <<'PY'
+          import json, pathlib, sys
+          metadata = json.loads(pathlib.Path("/tmp/guardian-dev-update-metadata.json").read_text())
+          metadata["objectKey"] = sys.argv[1]
+          pathlib.Path("/tmp/guardian-dev-publish.json").write_text(json.dumps(metadata, separators=(",", ":")))
+          PY
+          curl --fail --silent --show-error --retry 2 \
+            -H "Authorization: Bearer $GUARDIAN_ADMIN_TOKEN" \
+            -H "Content-Type: application/json" \
+            --data-binary @/tmp/guardian-dev-publish.json \
+            "$API_BASE/v1/admin/updates/publish" > /tmp/guardian-dev-published.json
+          curl --fail --silent --show-error \
+            -H "Authorization: Bearer $GUARDIAN_ADMIN_TOKEN" \
+            -H "Accept: application/json" \
+            "$API_BASE/v1/updates/dev" > /tmp/guardian-dev-channel-check.json
+          python3 - "$GUARDIAN_VERSION_CODE" "$GUARDIAN_VERSION_NAME" <<'PY'
+          import json, pathlib, sys
+          update = json.loads(pathlib.Path("/tmp/guardian-dev-channel-check.json").read_text()).get("update")
+          assert update, "Private dev channel returned no published update."
+          assert int(update["versionCode"]) == int(sys.argv[1]), "Private dev channel returned a different versionCode."
+          assert update["versionName"] == sys.argv[2], "Private dev channel returned a different versionName."
+          assert update.get("apkUrl", "").startswith("https://"), "Private dev channel did not return a signed HTTPS APK URL."
+          print("Private dev channel publish and authenticated manifest read-back verified.")
+          PY
+
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" "release/guardian-android-dev.apk" "$MANIFEST" --repo "$GITHUB_REPOSITORY" --clobber
           else
