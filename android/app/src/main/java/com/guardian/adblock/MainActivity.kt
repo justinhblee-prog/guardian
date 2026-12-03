@@ -1437,22 +1437,29 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             visibility = if (ruleEditorExpandedOnBuild) View.VISIBLE else View.GONE
         }
-        val editorToggle = Button(this).apply {
-            text = if (ruleEditorExpandedOnBuild) "접기" else "편집"
-            isAllCaps = false
-            textSize = 12f
-            setTextColor(bg)
-            background = shape(accent, 11)
+        val editorToggle = TextView(this).apply {
+            text = if (ruleEditorExpandedOnBuild) "⌃" else "⌄"
+            textSize = 20f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(39, 52, 70))
             contentDescription = if (ruleEditorExpandedOnBuild) "전체 필터 규칙 편집 접기" else "전체 필터 규칙 편집 펼치기"
-            setPadding(dp(12), 0, dp(12), 0)
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.rgb(65, 205, 244), Color.rgb(13, 157, 218))
+            ).apply {
+                cornerRadius = dp(5).toFloat()
+                setStroke(dp(1), Color.rgb(48, 91, 132))
+            }
+            elevation = dp(3).toFloat()
             setOnClickListener {
                 ruleEditorExpandedOnBuild = editorPanel.visibility != View.VISIBLE
                 editorPanel.visibility = if (ruleEditorExpandedOnBuild) View.VISIBLE else View.GONE
-                text = if (ruleEditorExpandedOnBuild) "접기" else "편집"
+                text = if (ruleEditorExpandedOnBuild) "⌃" else "⌄"
                 contentDescription = if (ruleEditorExpandedOnBuild) "전체 필터 규칙 편집 접기" else "전체 필터 규칙 편집 펼치기"
             }
         }
-        editorHeader.addView(editorToggle, LinearLayout.LayoutParams(dp(76), dp(38)).apply {
+        editorHeader.addView(editorToggle, LinearLayout.LayoutParams(dp(34), dp(36)).apply {
             marginStart = dp(10)
         })
         editorCard.addView(editorHeader)
