@@ -70,7 +70,7 @@ jobs:
             sleep 2
           done
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f schema.sql
-          for migration in migrations/002_shared_rate_limit_buckets.sql migrations/003_support_tickets.sql migrations/004_customers.sql migrations/005_shared_guardian_product.sql migrations/006_private_update_channels.sql; do
+          for migration in migrations/002_shared_rate_limit_buckets.sql migrations/003_support_tickets.sql migrations/004_customers.sql migrations/005_shared_guardian_product.sql migrations/006_private_update_channels.sql migrations/007_admin_email_otp_sessions.sql; do
             psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
           done
 
@@ -105,7 +105,7 @@ jobs:
           test "$(unzip -Z1 "$RUNNER_TEMP/guardianapi.zip" | tr -d '\\r')" = 'index.mjs'
           echo "Neon ZIP contains exactly one bundled root entrypoint: index.mjs"
 
-      - name: Verify Neon database URL targets the selected project and branch, then apply migration 006
+      - name: Verify Neon database URL targets the selected project and branch, then apply migration 007
         env:
           NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
           NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
@@ -113,7 +113,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "${NEON_DATABASE_URL:-}" ]]; then
-            echo "::notice::NEON_DATABASE_URL is not configured; migration 006 must already exist. The deployed /v1/admin/updates check will verify the schema."
+            echo "::notice::NEON_DATABASE_URL is not configured; migrations 006 and 007 must already exist. The deployed /v1/admin/updates check will verify the schema."
           else
             if [[ -z "${NEON_PROJECT_ID:-}" || -z "${NEON_BRANCH_ID:-}" ]]; then
               echo "::error::NEON_PROJECT_ID and NEON_BRANCH_ID are required when NEON_DATABASE_URL is configured."
@@ -134,6 +134,14 @@ jobs:
           NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
           NEON_BRANCH_ID: ${{ vars.NEON_BRANCH_ID }}
           GUARDIAN_ADMIN_TOKEN: ${{ secrets.GUARDIAN_ADMIN_TOKEN }}
+          GUARDIAN_ADMIN_EMAIL: ${{ secrets.GUARDIAN_ADMIN_EMAIL }}
+          GUARDIAN_ADMIN_AUTH_SECRET: ${{ secrets.GUARDIAN_ADMIN_AUTH_SECRET }}
+          GUARDIAN_ADMIN_SMTP_HOST: ${{ secrets.GUARDIAN_ADMIN_SMTP_HOST }}
+          GUARDIAN_ADMIN_SMTP_PORT: ${{ secrets.GUARDIAN_ADMIN_SMTP_PORT }}
+          GUARDIAN_ADMIN_SMTP_SECURE: ${{ secrets.GUARDIAN_ADMIN_SMTP_SECURE }}
+          GUARDIAN_ADMIN_SMTP_USER: ${{ secrets.GUARDIAN_ADMIN_SMTP_USER }}
+          GUARDIAN_ADMIN_SMTP_PASS: ${{ secrets.GUARDIAN_ADMIN_SMTP_PASS }}
+          GUARDIAN_ADMIN_SMTP_FROM: ${{ secrets.GUARDIAN_ADMIN_SMTP_FROM }}
           GUARDIAN_LICENSE_LOOKUP_SECRET: ${{ secrets.GUARDIAN_LICENSE_LOOKUP_SECRET }}
           GUARDIAN_LICENSE_PRIVATE_KEY: ${{ secrets.GUARDIAN_LICENSE_PRIVATE_KEY }}
           GUARDIAN_LICENSE_PUBLIC_KEY: ${{ vars.GUARDIAN_LICENSE_PUBLIC_KEY }}
