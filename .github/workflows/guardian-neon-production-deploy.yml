@@ -126,6 +126,7 @@ jobs:
               exit 1
             fi
             psql "$NEON_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/006_private_update_channels.sql
+            psql "$NEON_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/007_admin_email_otp_sessions.sql
           fi
 
       - name: Deploy to Neon and verify live readiness
