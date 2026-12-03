@@ -63,8 +63,8 @@ test('Neon Function serves admin HTML and all ES module assets', async () => {
   const js = await handler.fetch(new Request('https://guardian.example/admin.js'));
   assert.equal(js.status, 200);
   const adminScript = await js.text();
-  assert.match(adminScript, /adminEmail/);
-  assert.match(adminScript, /verify-code/);
+  assert.match(adminScript, /provider: 'google'/);
+  assert.match(adminScript, /neon-session/);
 
   const model = await handler.fetch(new Request('https://guardian.example/admin-model.mjs'));
   assert.equal(model.status, 200);
