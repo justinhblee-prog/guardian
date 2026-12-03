@@ -94,6 +94,9 @@ function requireEnv() {
   if (!LOOKUP_SECRET || LOOKUP_SECRET.length < 32) throw Object.assign(new Error('라이선스 조회용 서버 비밀값이 구성되지 않았습니다.'), { status: 503 });
 }
 function requireAdmin(req) {
+  const requestPath = String(req.url || '').split('?')[0];
+  if (req.guardianUpdatePublisherAuthenticated === true &&
+      ['POST /v1/admin/updates/upload-url', 'POST /v1/admin/updates/publish'].includes(`${req.method} ${requestPath}`)) return;
   if (req.guardianAdminAuthenticated === true) return;
   if (!ADMIN_TOKEN || ADMIN_TOKEN.length < 32) {
     throw Object.assign(new Error('관리자 이메일 인증 세션이 필요합니다.'), { status: 401 });
