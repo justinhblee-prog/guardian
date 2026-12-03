@@ -2639,7 +2639,7 @@ class MainActivity : Activity() {
             .create()
         dialog.setOnShowListener {
             dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(faqSurface))
-            dialog.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)?.setTextColor(faqText)
+            dialog.findViewById<TextView>(android.R.id.title)?.setTextColor(faqText)
             dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(faqArrow)
         }
         dialog.show()
