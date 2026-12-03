@@ -97,6 +97,7 @@ class MainActivity : Activity() {
     private var licenseKeyInput: EditText? = null
     private val filterUpdateRunning = AtomicBoolean(false)
     private val startupFilterCheckStarted = AtomicBoolean(false)
+    private val devUpdateCheckRunning = AtomicBoolean(false)
     private val protectionCheckRunning = AtomicBoolean(false)
     @Volatile private var pendingFilterStartNotice: String? = null
     private var syncingFilterOptions = false
@@ -386,6 +387,57 @@ class MainActivity : Activity() {
             }
         }
         restoreProtectionAfterUpdateIfNeeded()
+        runAutomaticDevUpdateCheck()
+    }
+
+    /**
+     * Development builds check the authenticated private dev channel on app
+     * resume. APK installation is still confirmed by Android's package installer.
+     */
+    private fun runAutomaticDevUpdateCheck() {
+        if (!BuildConfig.DEBUG || !AdminChannelAuthClient.hasStoredToken(this)) return
+        val prefs = getSharedPreferences(DEV_UPDATE_PREFS, MODE_PRIVATE)
+        val pendingPath = prefs.getString(KEY_PENDING_DEV_UPDATE_APK, null)
+        if (!pendingPath.isNullOrBlank()) {
+            val pendingApk = File(pendingPath)
+            if (!pendingApk.isFile) {
+                prefs.edit().remove(KEY_PENDING_DEV_UPDATE_APK).apply()
+            } else if (Build.VERSION.SDK_INT < 26 || packageManager.canRequestPackageInstalls()) {
+                val launched = runCatching { DevUpdateManager.install(this, pendingApk) }.getOrDefault(false)
+                if (launched) prefs.edit().remove(KEY_PENDING_DEV_UPDATE_APK).apply()
+                return
+            } else {
+                // The first install attempt already opened Android's unknown-app
+                // permission screen. Wait for the user to return after granting it.
+                return
+            }
+        }
+        val now = System.currentTimeMillis()
+        val lastCheck = prefs.getLong(KEY_LAST_DEV_UPDATE_CHECK, 0L)
+        if (now - lastCheck < DEV_UPDATE_CHECK_INTERVAL_MS || !devUpdateCheckRunning.compareAndSet(false, true)) return
+        prefs.edit().putLong(KEY_LAST_DEV_UPDATE_CHECK, now).apply()
+        thread(name = "guardian-private-dev-auto-update") {
+            try {
+                val update = DevUpdateManager.checkForUpdate(this)
+                if (update != null) {
+                    val apk = DevUpdateManager.download(this, update)
+                    prefs.edit().putString(KEY_PENDING_DEV_UPDATE_APK, apk.absolutePath).apply()
+                    runOnUiThread {
+                        Toast.makeText(
+                            this,
+                            "개발 업데이트 ${update.versionName} 다운로드 완료 · Android 설치 확인을 진행합니다.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                        val launched = runCatching { DevUpdateManager.install(this, apk) }.getOrDefault(false)
+                        if (launched) prefs.edit().remove(KEY_PENDING_DEV_UPDATE_APK).apply()
+                    }
+                }
+            } catch (error: Exception) {
+                android.util.Log.w("GuardianDevUpdate", "Automatic private dev update check failed", error)
+            } finally {
+                devUpdateCheckRunning.set(false)
+            }
+        }
     }
 
     /**
@@ -1439,7 +1491,7 @@ class MainActivity : Activity() {
         val stableUpdaterEnabled = BuildConfig.GUARDIAN_STABLE_UPDATER_ENABLED
         val feedback = text(
             when {
-                developmentBuild -> "개발 버전 업데이트 확인 전"
+                developmentBuild -> "앱 실행 시 비공개 개발 채널을 자동 확인합니다."
                 stableUpdaterEnabled -> "정식 업데이트 확인 전"
                 else -> "이 배포 유형에서는 인앱 업데이트가 비활성화되어 있습니다."
             },
@@ -1476,7 +1528,7 @@ class MainActivity : Activity() {
                 thread(name = "guardian-app-update-menu") {
                     try {
                         if (developmentBuild) {
-                            val update = DevUpdateManager.checkForUpdate()
+                            val update = DevUpdateManager.checkForUpdate(this@MainActivity)
                             if (update == null) {
                                 runOnUiThread {
                                     feedback.text = "현재 설치된 개발 버전이 최신입니다."
@@ -1561,7 +1613,7 @@ class MainActivity : Activity() {
         }
         body.addView(adminTokenInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
         val adminAuthStatus = text(
-            if (AdminChannelAuthClient.hasStoredToken(this)) "저장된 관리자 인증 정보가 있습니다." else "관리자 인증 전 · 일반 업데이트만 사용 가능",
+            if (AdminChannelAuthClient.hasStoredToken(this)) "저장된 관리자 인증 정보가 있습니다." else "관리자 인증 전 · 비공개 개발 업데이트 확인 불가",
             12f, Color.WHITE, false
         ).withTop(8) as TextView
         body.addView(adminAuthStatus)
@@ -1585,6 +1637,9 @@ class MainActivity : Activity() {
                             adminTokenInput.text?.clear()
                             adminAuthStatus.text = "관리자 인증 성공 · 이 기기에 암호화해 저장했습니다."
                             isEnabled = true
+                            getSharedPreferences(DEV_UPDATE_PREFS, MODE_PRIVATE).edit()
+                                .remove(KEY_LAST_DEV_UPDATE_CHECK).apply()
+                            runAutomaticDevUpdateCheck()
                         }
                     } catch (error: Exception) {
                         runOnUiThread {
@@ -1609,7 +1664,7 @@ class MainActivity : Activity() {
 
         body.addView(text(
             if (developmentBuild) {
-                "개발판은 공식 개발 릴리스의 APK SHA-256, 패키지 ID, 버전 및 개발 서명 인증서를 검증합니다. 업데이트는 사용자가 직접 확인하고 설치합니다."
+                "개발판은 실행 시 비공개 개발 채널을 자동 확인하고 APK를 검증·다운로드합니다. 설치는 Android 시스템 확인 후 진행됩니다."
             } else {
                 "정식판은 공식 HTTPS Release manifest, APK SHA-256, 패키지 ID, 버전 및 운영 서명 인증서를 검증한 뒤 Android 설치 화면을 엽니다."
             },
@@ -4348,6 +4403,10 @@ class MainActivity : Activity() {
 
     companion object {
         private const val UPDATE_CHECK_THROTTLE_PREFS = "guardian_update_check_throttle"
+        private const val DEV_UPDATE_PREFS = "guardian_private_dev_update_v1"
+        private const val KEY_PENDING_DEV_UPDATE_APK = "pending_apk_path"
+        private const val KEY_LAST_DEV_UPDATE_CHECK = "last_check_at"
+        private const val DEV_UPDATE_CHECK_INTERVAL_MS = 15 * 60 * 1000L
         private const val REQUEST_VPN = 100
         private const val MAX_USER_RULES = 1000
         private const val KEY_APP_INVENTORY_DISCLOSURE_ACCEPTED = "app_inventory_disclosure_accepted_v1"

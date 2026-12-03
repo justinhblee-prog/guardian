@@ -19,21 +19,21 @@ class DevUpdateManagerTest {
         assertFalse(DevUpdateManager.isNewerMatchingRelease(47, 49, 48))
         assertFalse(DevUpdateManager.isNewerMatchingRelease(47, 48, 49))
     }
-    @Test fun acceptsOnlyOfficialHttpsReleaseAssetUrls() {
-        assertTrue(DevUpdateManager.isGuardianReleaseAssetUrl(
-            "https://github.com/justinhblee-prog/guardian/releases/download/guardian-dev-v48/guardian-android-dev.apk"
+    @Test fun acceptsOnlyCredentialFreeHttpsDownloadUrls() {
+        assertTrue(DevUpdateManager.isSecureDownloadUrl(
+            "https://storage.example.com/guardian/dev.apk?signature=short-lived"
         ))
-        assertFalse(DevUpdateManager.isGuardianReleaseAssetUrl(
-            "http://github.com/justinhblee-prog/guardian/releases/download/guardian-dev-v48/guardian-android-dev.apk"
+        assertFalse(DevUpdateManager.isSecureDownloadUrl(
+            "http://storage.example.com/guardian/dev.apk"
         ))
-        assertFalse(DevUpdateManager.isGuardianReleaseAssetUrl(
-            "https://evil.example/justinhblee-prog/guardian/releases/download/guardian-dev-v48/guardian-android-dev.apk"
+        assertFalse(DevUpdateManager.isSecureDownloadUrl(
+            "https:///guardian/dev.apk"
         ))
-        assertFalse(DevUpdateManager.isGuardianReleaseAssetUrl(
-            "https://github.com.attacker.example/justinhblee-prog/guardian/releases/download/guardian-dev-v48/guardian-android-dev.apk"
+        assertFalse(DevUpdateManager.isSecureDownloadUrl(
+            "https://user@storage.example.com/guardian/dev.apk"
         ))
-        assertFalse(DevUpdateManager.isGuardianReleaseAssetUrl(
-            "https://user@github.com/justinhblee-prog/guardian/releases/download/guardian-dev-v48/guardian-android-dev.apk"
+        assertFalse(DevUpdateManager.isSecureDownloadUrl(
+            "https://storage.example.com/guardian/dev.apk#fragment"
         ))
     }
 
