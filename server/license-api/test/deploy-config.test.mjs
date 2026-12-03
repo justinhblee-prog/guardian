@@ -24,7 +24,10 @@ test('Neon deployment guard consumes the same build-time key and API URL as Andr
   assert.match(deployScript, /process\.env\.GUARDIAN_LICENSE_PUBLIC_KEY \|\| defaultPinnedPublicKey/);
   assert.match(deployScript, /derivedPublicKey !== expectedPublicKey/);
   assert.match(deployScript, /GUARDIAN_LICENSE_PUBLIC_KEY must be supplied as a repository variable/);
-  assert.match(deployScript, /License issuance remains disabled until HMAC and RSA signing secrets are provisioned/);
+  assert.match(deployScript, /Neon merges supplied keys into the existing environment/);
+  assert.match(deployScript, /Optional administrator email authentication is incomplete/);
+  assert.match(deployScript, /Cannot establish the active Function readiness state/);
+  assert.match(deployScript, /existing license readiness were preserved/);
   assert.match(deployScript, /v1\/admin\/updates/);
   assert.match(deployScript, /Deployment storage capability probe/);
   assert.match(deployScript, /private APK storage upload-URL probe failed/);
