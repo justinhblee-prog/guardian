@@ -2574,36 +2574,52 @@ class MainActivity : Activity() {
             "라이선스 관리자에게 기존 기기 등록 해제 또는 키 상태 확인을 요청하세요. 만료·정지된 키는 서버 정책에 따라 갱신 또는 재발급이 필요할 수 있습니다."
         )
 
+        // Low-contrast, warm neutral colors based on the supplied FAQ reference.
+        val faqSurface = Color.rgb(250, 244, 245)
+        val faqCard = Color.rgb(239, 234, 238)
+        val faqHeader = Color.rgb(211, 209, 219)
+        val faqText = Color.rgb(65, 63, 70)
+        val faqAnswer = Color.rgb(105, 99, 101)
+        val faqArrow = Color.rgb(91, 105, 128)
+
         val scroll = ScrollView(this).apply {
             isFillViewport = true
-            setPadding(dp(18), dp(8), dp(18), dp(8))
+            setBackgroundColor(faqSurface)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
         }
-        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(faqSurface)
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+        }
         scroll.addView(list, ViewGroup.LayoutParams(-1, -2))
         questions.forEachIndexed { index, question ->
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                background = shape(panel, 12)
-                setPadding(dp(13), dp(10), dp(13), dp(10))
+                background = shape(faqCard, 10)
+                setPadding(dp(9), dp(7), dp(9), dp(7))
             }
             val header = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 isClickable = true
                 isFocusable = true
+                background = shape(faqHeader, 8)
+                setPadding(dp(8), dp(2), dp(4), dp(2))
                 contentDescription = "$question 답변 펼치기"
             }
-            header.addView(text(question, 13f, white, true), LinearLayout.LayoutParams(0, -2, 1f).apply {
-                topMargin = dp(5)
-                bottomMargin = dp(5)
+            header.addView(text(question, 14f, faqText, true), LinearLayout.LayoutParams(0, -2, 1f).apply {
+                topMargin = dp(7)
+                bottomMargin = dp(7)
             })
-            val arrow = text("⌄", 22f, accent, true).apply { gravity = Gravity.CENTER }
-            header.addView(arrow, LinearLayout.LayoutParams(dp(34), dp(38)))
+            val arrow = text("⌄", 21f, faqArrow, true).apply { gravity = Gravity.CENTER }
+            header.addView(arrow, LinearLayout.LayoutParams(dp(32), dp(38)))
             item.addView(header)
-            val answer = text(answers[index], 12f, muted, false).apply {
+            val answer = text(answers[index], 13f, faqAnswer, false).apply {
                 visibility = View.GONE
                 alpha = 0f
-                setPadding(dp(2), dp(10), dp(2), dp(8))
+                setPadding(dp(8), dp(11), dp(8), dp(9))
+                setLineSpacing(dp(2).toFloat(), 1f)
             }
             item.addView(answer)
             header.setOnClickListener {
@@ -2614,13 +2630,19 @@ class MainActivity : Activity() {
                 arrow.text = if (expand) "⌃" else "⌄"
                 header.contentDescription = "$question " + if (expand) "답변 접기" else "답변 펼치기"
             }
-            list.addView(item, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+            list.addView(item, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
         }
-        AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this)
             .setTitle("Guardian 자주 묻는 질문")
             .setView(scroll)
             .setPositiveButton("닫기", null)
-            .show()
+            .create()
+        dialog.setOnShowListener {
+            dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(faqSurface))
+            dialog.findViewById<TextView>(androidx.appcompat.R.id.alertTitle)?.setTextColor(faqText)
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(faqArrow)
+        }
+        dialog.show()
     }
 
     private fun showSupportSubmitDialog() {
