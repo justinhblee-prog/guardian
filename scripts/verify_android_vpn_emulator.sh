@@ -1080,8 +1080,15 @@ if not any(node.attrib.get("content-desc")=="전체 필터 규칙 편집 펼치�
            and node.attrib.get("enabled")=="true"
            for node in root.iter("node")):
     raise SystemExit("Collapsed editor did not restore the Edit action.")' <<<"$rules_recollapsed_xml"
-    tap_text "편집"
+    # Reopen the inline editor through its actual accessibility control.
+    # A generic "편집" text tap can hit an unrelated Settings action and leave
+    # ruleEditorExpandedOnBuild=false, making the rotation test target the wrong
+    # EditText and falsely report lost draft state.
+    tap_content_description "전체 필터 규칙 편집 펼치기"
     sleep 1
+    ensure_visible_rule_editor_element "차단 도메인" text
+    ensure_visible_rule_editor_element "허용 도메인" text
+    ensure_visible_rule_editor_element "전체 필터 규칙 편집 접기" description
   fi
 else
   echo "Predecessor build has no inline editor control; retaining legacy editor coverage."
