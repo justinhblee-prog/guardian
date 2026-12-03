@@ -7,18 +7,16 @@ const required = [
   'NEON_API_KEY',
   'NEON_PROJECT_ID',
   'NEON_BRANCH_ID',
-  'GUARDIAN_ADMIN_TOKEN',
+  'GUARDIAN_ADMIN_TOKEN'
+];
+
+const optionalAdminAuth = [
   'GUARDIAN_ADMIN_EMAIL',
   'GUARDIAN_ADMIN_AUTH_SECRET',
   'GUARDIAN_ADMIN_SMTP_HOST',
   'GUARDIAN_ADMIN_SMTP_USER',
   'GUARDIAN_ADMIN_SMTP_PASS',
-  'GUARDIAN_ADMIN_SMTP_FROM',
-  // The current production Function already serves license activation. Require
-  // its signing material on every replacement deployment so an incomplete
-  // GitHub secret set can never silently disable existing license issuance.
-  'GUARDIAN_LICENSE_LOOKUP_SECRET',
-  'GUARDIAN_LICENSE_PRIVATE_KEY'
+  'GUARDIAN_ADMIN_SMTP_FROM'
 ];
 
 function requiredValue(name) {
@@ -35,18 +33,30 @@ async function validateSecrets() {
     throw new Error(`Required deployment configuration is missing: ${missing.join(', ')}.`);
   }
   const values = Object.fromEntries(required.map(name => [name, requiredValue(name)]));
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.GUARDIAN_ADMIN_EMAIL)) {
-    throw new Error('GUARDIAN_ADMIN_EMAIL must be a valid email address.');
-  }
-  if (values.GUARDIAN_ADMIN_AUTH_SECRET.length < 32) {
-    throw new Error('GUARDIAN_ADMIN_AUTH_SECRET must contain at least 32 characters.');
-  }
   if (values.GUARDIAN_ADMIN_TOKEN.length < 32) {
     throw new Error('GUARDIAN_ADMIN_TOKEN must contain at least 32 characters.');
   }
 
-  // Admin/private-update functionality can be deployed independently. License
-  // issuance remains unavailable until both signing secrets are provisioned.
+  // Optional groups are only updated when complete. When omitted, Neon keeps
+  // the existing Function values instead of replacing them with empty strings.
+  const adminProvided = optionalAdminAuth.filter(name => typeof process.env[name] === 'string' && process.env[name].trim());
+  const adminMissing = optionalAdminAuth.filter(name => !adminProvided.includes(name));
+  if (adminProvided.length && adminMissing.length) {
+    throw new Error(`Optional administrator email authentication is incomplete; missing: ${adminMissing.join(', ')}.`);
+  }
+  for (const name of adminProvided) values[name] = process.env[name].trim();
+  values.ADMIN_EMAIL_AUTH_CONFIGURED = adminProvided.length === optionalAdminAuth.length;
+  if (values.ADMIN_EMAIL_AUTH_CONFIGURED) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.GUARDIAN_ADMIN_EMAIL)) {
+      throw new Error('GUARDIAN_ADMIN_EMAIL must be a valid email address.');
+    }
+    if (values.GUARDIAN_ADMIN_AUTH_SECRET.length < 32) {
+      throw new Error('GUARDIAN_ADMIN_AUTH_SECRET must contain at least 32 characters.');
+    }
+  }
+
+  // Existing signing secrets live in the Function environment. If GitHub does
+  // not supply an override, omit these keys so Neon preserves them unchanged.
   const lookupSecret = (process.env.GUARDIAN_LICENSE_LOOKUP_SECRET || '').trim();
   const privateKeyInput = process.env.GUARDIAN_LICENSE_PRIVATE_KEY || '';
   if (Boolean(lookupSecret) !== Boolean(privateKeyInput.trim())) {
@@ -132,22 +142,50 @@ async function main() {
   const zipBytes = await readFile(zipPath);
 
   const base = `https://console.neon.tech/api/v2/projects/${encodeURIComponent(values.NEON_PROJECT_ID)}/branches/${encodeURIComponent(values.NEON_BRANCH_ID)}/functions/guardianapi`;
+  // Neon merges supplied keys into the existing environment; omitted values
+  // (including database, storage, and pre-existing license secrets) are kept.
   const environment = {
     GUARDIAN_ADMIN_TOKEN: values.GUARDIAN_ADMIN_TOKEN,
-    GUARDIAN_ADMIN_EMAIL: values.GUARDIAN_ADMIN_EMAIL,
-    GUARDIAN_ADMIN_AUTH_SECRET: values.GUARDIAN_ADMIN_AUTH_SECRET,
-    GUARDIAN_ADMIN_SMTP_HOST: values.GUARDIAN_ADMIN_SMTP_HOST,
-    GUARDIAN_ADMIN_SMTP_PORT: process.env.GUARDIAN_ADMIN_SMTP_PORT || '587',
-    GUARDIAN_ADMIN_SMTP_SECURE: process.env.GUARDIAN_ADMIN_SMTP_SECURE || 'false',
-    GUARDIAN_ADMIN_SMTP_USER: values.GUARDIAN_ADMIN_SMTP_USER,
-    GUARDIAN_ADMIN_SMTP_PASS: values.GUARDIAN_ADMIN_SMTP_PASS,
-    GUARDIAN_ADMIN_SMTP_FROM: values.GUARDIAN_ADMIN_SMTP_FROM,
-    ...(values.GUARDIAN_LICENSE_LOOKUP_SECRET ? { GUARDIAN_LICENSE_LOOKUP_SECRET: values.GUARDIAN_LICENSE_LOOKUP_SECRET } : {}),
-    ...(values.GUARDIAN_LICENSE_PRIVATE_KEY ? { GUARDIAN_LICENSE_PRIVATE_KEY: values.GUARDIAN_LICENSE_PRIVATE_KEY } : {}),
+    ...(values.ADMIN_EMAIL_AUTH_CONFIGURED ? {
+      GUARDIAN_ADMIN_EMAIL: values.GUARDIAN_ADMIN_EMAIL,
+      GUARDIAN_ADMIN_AUTH_SECRET: values.GUARDIAN_ADMIN_AUTH_SECRET,
+      GUARDIAN_ADMIN_SMTP_HOST: values.GUARDIAN_ADMIN_SMTP_HOST,
+      GUARDIAN_ADMIN_SMTP_PORT: process.env.GUARDIAN_ADMIN_SMTP_PORT || '587',
+      GUARDIAN_ADMIN_SMTP_SECURE: process.env.GUARDIAN_ADMIN_SMTP_SECURE || 'false',
+      GUARDIAN_ADMIN_SMTP_USER: values.GUARDIAN_ADMIN_SMTP_USER,
+      GUARDIAN_ADMIN_SMTP_PASS: values.GUARDIAN_ADMIN_SMTP_PASS,
+      GUARDIAN_ADMIN_SMTP_FROM: values.GUARDIAN_ADMIN_SMTP_FROM
+    } : {}),
+    ...(values.LICENSE_READY ? {
+      GUARDIAN_LICENSE_LOOKUP_SECRET: values.GUARDIAN_LICENSE_LOOKUP_SECRET,
+      GUARDIAN_LICENSE_PRIVATE_KEY: values.GUARDIAN_LICENSE_PRIVATE_KEY,
+      GUARDIAN_LICENSE_PUBLIC_KEY: values.GUARDIAN_LICENSE_PUBLIC_KEY
+    } : {}),
     PG_POOL_MAX: '5',
     GUARDIAN_RATE_LIMIT_WINDOW_MS: '60000',
     GUARDIAN_RATE_LIMIT_MAX: '30'
   };
+
+  // Read the active readiness state before deploying. If signing secrets are
+  // omitted from GitHub, the replacement must retain the current license state.
+  const beforeInfo = await neonRequest(base, values.NEON_API_KEY);
+  const beforeData = beforeInfo.data ?? beforeInfo.function ?? beforeInfo;
+  const beforeUrl = beforeData.invocation_url;
+  if (typeof beforeUrl !== 'string' || !beforeUrl.startsWith('https://')) {
+    throw new Error('Cannot determine the active Neon Function URL before deployment.');
+  }
+  const beforeOrigin = beforeUrl.endsWith('/') ? beforeUrl : `${beforeUrl}/`;
+  const beforeReady = await fetch(new URL('ready', beforeOrigin), {
+    headers: { accept: 'application/json' },
+    signal: AbortSignal.timeout(15_000)
+  });
+  const beforeReadyPayload = await beforeReady.json().catch(() => ({}));
+  if (![200, 503].includes(beforeReady.status) ||
+      (beforeReady.status === 200 && beforeReadyPayload?.ok !== true) ||
+      (beforeReady.status === 503 && beforeReadyPayload?.ok !== false)) {
+    throw new Error('Cannot establish the active Function readiness state; refusing a replacement deployment.');
+  }
+  const expectedReadyStatus = values.LICENSE_READY ? 200 : beforeReady.status;
 
   const form = new FormData();
   form.append('zip', new Blob([zipBytes], { type: 'application/zip' }), basename(zipPath));
@@ -240,12 +278,12 @@ async function main() {
       typeof uploadPayload?.uploadUrl !== 'string' || !uploadPayload.uploadUrl.startsWith('https://')) {
     throw new Error('Neon deployment completed, but the private APK storage upload-URL probe failed.');
   }
-  if (values.LICENSE_READY) {
+  if (expectedReadyStatus === 200) {
     await verifyEndpoint('ready', 200, payload => payload?.ok === true);
-    console.log('Guardian API deployment completed; health, admin channel, database schema and full license readiness passed.');
+    console.log('Guardian API deployment completed; health, admin channel, database schema and existing license readiness were preserved.');
   } else {
     await verifyEndpoint('ready', 503, payload => payload?.ok === false);
-    console.log('Guardian admin/private-update API deployment completed. License issuance remains disabled until HMAC and RSA signing secrets are provisioned.');
+    console.log('Guardian API deployment completed; existing non-ready license state was preserved without removing Function secrets.');
   }
   console.log(`Invocation URL: ${invocationUrl}`);
 }
