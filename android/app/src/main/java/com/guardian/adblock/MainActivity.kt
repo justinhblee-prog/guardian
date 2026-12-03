@@ -1476,7 +1476,7 @@ class MainActivity : Activity() {
                 thread(name = "guardian-app-update-menu") {
                     try {
                         if (developmentBuild) {
-                            val update = DevUpdateManager.checkForUpdate()
+                            val update = DevUpdateManager.checkForUpdate(this@MainActivity)
                             if (update == null) {
                                 runOnUiThread {
                                     feedback.text = "현재 설치된 개발 버전이 최신입니다."
