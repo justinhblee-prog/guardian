@@ -1,4 +1,5 @@
-import { createHash, createPrivateKey, randomBytes, randomUUID } from 'node:crypto';
+import { createHash, createHmac, createPrivateKey, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
+import nodemailer from 'nodemailer';
 import { createPresignedObjectUrl } from './update-storage.mjs';
 import { readFile } from 'node:fs/promises';
 import pg from 'pg';
@@ -13,6 +14,8 @@ const { Pool } = pg;
 const fetchObject = options.fetch ?? ((...args) => globalThis.fetch(...args));
 const DATABASE_URL = environment.DATABASE_URL;
 const ADMIN_TOKEN = environment.GUARDIAN_ADMIN_TOKEN;
+const ADMIN_EMAIL = String(environment.GUARDIAN_ADMIN_EMAIL || '').trim().toLowerCase();
+const ADMIN_AUTH_SECRET = environment.GUARDIAN_ADMIN_AUTH_SECRET || '';
 const PRIVATE_KEY = environment.GUARDIAN_LICENSE_PRIVATE_KEY;
 const LOOKUP_SECRET = environment.GUARDIAN_LICENSE_LOOKUP_SECRET;
 const TOKEN_TTL_SECONDS = 24 * 60 * 60;
@@ -26,7 +29,7 @@ const RATE_LIMITED_PATHS = new Set([
   '/v1/licenses/status', '/v1/admin/licenses', '/v1/admin/events', '/v1/admin/customers',
   '/v1/support/tickets', '/v1/admin/support/tickets', '/v1/support/tickets/lookup',
   '/v1/updates/stable', '/v1/updates/beta', '/v1/updates/dev',
-  '/v1/admin/auth/verify', '/v1/admin/updates', '/v1/admin/updates/upload-url', '/v1/admin/updates/publish'
+  '/v1/admin/auth/verify', '/v1/admin/auth/request-code', '/v1/admin/auth/verify-code', '/v1/admin/auth/logout', '/v1/admin/updates', '/v1/admin/updates/upload-url', '/v1/admin/updates/publish'
 ]);
 const pool = DATABASE_URL ? new Pool({
   connectionString: DATABASE_URL,
@@ -42,7 +45,7 @@ const rateLimit = pool
   ? createPostgresRateLimiter(pool, rateLimitOptions)
   : createRateLimiter(rateLimitOptions);
 
-function json(res, status, value) {
+function json(res, status, value, extraHeaders = {}) {
   const body = JSON.stringify(value);
   res.writeHead(status, {
     'content-type': 'application/json; charset=utf-8',
@@ -51,7 +54,8 @@ function json(res, status, value) {
     'x-frame-options': 'DENY',
     'referrer-policy': 'no-referrer',
     'permissions-policy': 'camera=(), microphone=(), geolocation=()',
-    'content-length': Buffer.byteLength(body)
+    'content-length': Buffer.byteLength(body),
+    ...extraHeaders
   });
   res.end(body);
 }
@@ -88,11 +92,11 @@ function requireDatabase() {
 function requireEnv() {
   requireDatabase();
   if (!LOOKUP_SECRET || LOOKUP_SECRET.length < 32) throw Object.assign(new Error('라이선스 조회용 서버 비밀값이 구성되지 않았습니다.'), { status: 503 });
-  if (!ADMIN_TOKEN || ADMIN_TOKEN.length < 32) throw Object.assign(new Error('관리자 인증 토큰이 구성되지 않았습니다.'), { status: 503 });
 }
 function requireAdmin(req) {
+  if (req.guardianAdminAuthenticated === true) return;
   if (!ADMIN_TOKEN || ADMIN_TOKEN.length < 32) {
-    throw Object.assign(new Error('관리자 인증 토큰이 서버에 구성되지 않았습니다.'), { status: 503 });
+    throw Object.assign(new Error('관리자 이메일 인증 세션이 필요합니다.'), { status: 401 });
   }
   const authorization = req.headers.authorization || '';
   const match = /^Bearer\s+([^\s]+)$/i.exec(authorization);
@@ -101,6 +105,143 @@ function requireAdmin(req) {
     throw Object.assign(new Error('관리자 인증에 실패했습니다.'), { status: 401 });
   }
 }
+const ADMIN_SESSION_COOKIE = 'guardian_admin_session';
+const ADMIN_OTP_TTL_SECONDS = 10 * 60;
+const ADMIN_SESSION_TTL_SECONDS = 8 * 60 * 60;
+
+function adminAuthConfigured() {
+  return Boolean(
+    pool &&
+    /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(ADMIN_EMAIL) &&
+    ADMIN_AUTH_SECRET.length >= 32 &&
+    environment.GUARDIAN_ADMIN_SMTP_HOST &&
+    environment.GUARDIAN_ADMIN_SMTP_USER &&
+    environment.GUARDIAN_ADMIN_SMTP_PASS &&
+    environment.GUARDIAN_ADMIN_SMTP_FROM
+  );
+}
+function adminAuthError(message, status = 503) {
+  return Object.assign(new Error(message), { status });
+}
+function adminCodeHash(challengeId, code) {
+  return createHmac('sha256', ADMIN_AUTH_SECRET).update(challengeId + ':' + code).digest('hex');
+}
+function adminSessionHash(token) {
+  return createHash('sha256').update(token, 'utf8').digest('hex');
+}
+function cookieValue(req, name) {
+  const cookie = req.headers.cookie || '';
+  for (const item of cookie.split(';')) {
+    const index = item.indexOf('=');
+    if (index < 0) continue;
+    if (item.slice(0, index).trim() === name) return decodeURIComponent(item.slice(index + 1).trim());
+  }
+  return '';
+}
+function adminSessionCookie(token, maxAge = ADMIN_SESSION_TTL_SECONDS) {
+  return `${ADMIN_SESSION_COOKIE}=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${maxAge}`;
+}
+async function authenticateAdminSession(req) {
+  const token = cookieValue(req, ADMIN_SESSION_COOKIE);
+  if (!token || token.length < 32 || !pool) return false;
+  const hash = adminSessionHash(token);
+  const result = await pool.query(
+    'SELECT email FROM guardian_admin_sessions WHERE token_hash=$1 AND expires_at>now()',
+    [hash]
+  );
+  if (!result.rowCount) return false;
+  await pool.query('UPDATE guardian_admin_sessions SET last_seen_at=now() WHERE token_hash=$1', [hash]);
+  req.guardianAdminAuthenticated = true;
+  req.guardianAdminEmail = result.rows[0].email;
+  return true;
+}
+async function requestAdminOtp(body) {
+  if (!adminAuthConfigured()) throw adminAuthError('관리자 이메일 인증 또는 SMTP 설정이 서버에 구성되지 않았습니다.');
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  if (email !== ADMIN_EMAIL) throw adminAuthError('관리자 이메일 인증에 실패했습니다.', 401);
+  const code = String(randomInt(100000, 1000000));
+  const id = randomUUID();
+  await pool.query(
+    'UPDATE guardian_admin_auth_challenges SET consumed_at=now() WHERE email=$1 AND consumed_at IS NULL',
+    [ADMIN_EMAIL]
+  );
+  await pool.query(
+    'INSERT INTO guardian_admin_auth_challenges(id,email,code_hash,expires_at) VALUES($1,$2,$3,now()+($4 * interval \'1 second\'))',
+    [id, ADMIN_EMAIL, adminCodeHash(id, code), ADMIN_OTP_TTL_SECONDS]
+  );
+  try {
+    const port = Number(environment.GUARDIAN_ADMIN_SMTP_PORT || 587);
+    const transport = nodemailer.createTransport({
+      host: environment.GUARDIAN_ADMIN_SMTP_HOST,
+      port,
+      secure: String(environment.GUARDIAN_ADMIN_SMTP_SECURE || '').toLowerCase() === 'true' || port === 465,
+      auth: {
+        user: environment.GUARDIAN_ADMIN_SMTP_USER,
+        pass: environment.GUARDIAN_ADMIN_SMTP_PASS
+      },
+      connectionTimeout: 8000,
+      greetingTimeout: 8000,
+      socketTimeout: 10000
+    });
+    await transport.sendMail({
+      from: environment.GUARDIAN_ADMIN_SMTP_FROM,
+      to: ADMIN_EMAIL,
+      subject: '[Guardian] 관리자 로그인 인증 코드',
+      text: `Guardian 관리자 로그인 인증 코드: ${code}\\n유효 시간은 10분이며, 요청하지 않았다면 이 메일을 무시하세요.`
+    });
+    transport.close();
+  } catch (error) {
+    await pool.query('UPDATE guardian_admin_auth_challenges SET consumed_at=now() WHERE id=$1', [id]);
+    throw adminAuthError('관리자 인증 메일을 발송하지 못했습니다. SMTP 설정과 연결 상태를 확인하세요.');
+  }
+  return { sent: true, expiresIn: ADMIN_OTP_TTL_SECONDS };
+}
+async function verifyAdminOtp(body) {
+  if (!adminAuthConfigured()) throw adminAuthError('관리자 이메일 인증 또는 SMTP 설정이 서버에 구성되지 않았습니다.');
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const code = typeof body.code === 'string' ? body.code.trim() : '';
+  if (email !== ADMIN_EMAIL || !/^\\d{6}$/.test(code)) throw adminAuthError('인증 코드가 올바르지 않습니다.', 401);
+  const client = await pool.connect();
+  let token;
+  try {
+    await client.query('BEGIN');
+    const challenge = await client.query(
+      `SELECT id,code_hash,attempts FROM guardian_admin_auth_challenges
+       WHERE email=$1 AND consumed_at IS NULL AND expires_at>now()
+       ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,
+      [ADMIN_EMAIL]
+    );
+    if (!challenge.rowCount || challenge.rows[0].attempts >= 5) {
+      throw adminAuthError('인증 코드가 만료되었거나 시도 횟수를 초과했습니다.', 401);
+    }
+    const expected = Buffer.from(challenge.rows[0].code_hash, 'hex');
+    const actual = Buffer.from(adminCodeHash(challenge.rows[0].id, code), 'hex');
+    if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) {
+      await client.query('UPDATE guardian_admin_auth_challenges SET attempts=attempts+1 WHERE id=$1', [challenge.rows[0].id]);
+      await client.query('COMMIT');
+      throw adminAuthError('인증 코드가 올바르지 않습니다.', 401);
+    }
+    await client.query('UPDATE guardian_admin_auth_challenges SET consumed_at=now() WHERE id=$1', [challenge.rows[0].id]);
+    token = randomBytes(32).toString('base64url');
+    await client.query(
+      'INSERT INTO guardian_admin_sessions(token_hash,email,expires_at) VALUES($1,$2,now()+($3 * interval \'1 second\'))',
+      [adminSessionHash(token), ADMIN_EMAIL, ADMIN_SESSION_TTL_SECONDS]
+    );
+    await client.query('COMMIT');
+  } catch (error) {
+    try { await client.query('ROLLBACK'); } catch {}
+    throw error;
+  } finally {
+    client.release();
+  }
+  return { authenticated: true, email: ADMIN_EMAIL, expiresIn: ADMIN_SESSION_TTL_SECONDS, cookie: adminSessionCookie(token) };
+}
+async function logoutAdmin(req) {
+  const token = cookieValue(req, ADMIN_SESSION_COOKIE);
+  if (token && pool) await pool.query('DELETE FROM guardian_admin_sessions WHERE token_hash=$1', [adminSessionHash(token)]);
+  return { loggedOut: true, cookie: adminSessionCookie('', 0) };
+}
+
 function validateUuid(value, label) {
   if (typeof value !== 'string' ||
       !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)) {
@@ -665,12 +806,25 @@ async function listAdminUpdates(req) {
         return json(res, 429, { error: '요청이 너무 많습니다. 잠시 후 다시 시도하세요.' });
       }
     }
+    if (url.pathname.startsWith('/v1/admin/') && url.pathname !== '/v1/admin/auth/request-code' && url.pathname !== '/v1/admin/auth/verify-code') {
+      await authenticateAdminSession(req);
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/admin/auth/request-code') {
+      const body = await readBody(req);
+      return json(res, 200, await requestAdminOtp(body));
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/admin/auth/verify-code') {
+      const body = await readBody(req);
+      const result = await verifyAdminOtp(body);
+      return json(res, 200, { authenticated: result.authenticated, email: result.email, expiresIn: result.expiresIn }, { 'set-cookie': result.cookie });
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/admin/auth/logout') {
+      const result = await logoutAdmin(req);
+      return json(res, 200, { loggedOut: result.loggedOut }, { 'set-cookie': result.cookie });
+    }
     if (req.method === 'GET' && url.pathname === '/v1/admin/auth/verify') {
       // Credential verification is independent from database/signing readiness.
-      if (!ADMIN_TOKEN || ADMIN_TOKEN.length < 32) {
-        throw Object.assign(new Error('관리자 인증 토큰이 서버에 구성되지 않았습니다.'), { status: 503 });
-      }
-      requireAdmin(req);
+      if (req.guardianAdminAuthenticated !== true) requireAdmin(req);
       return json(res, 200, { authenticated: true, channels: ['admin'] });
     }
     if (req.method === 'GET' && url.pathname === '/health') return json(res, 200, { ok: true, service: 'guardian-license-api' });
