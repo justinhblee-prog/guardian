@@ -1491,7 +1491,7 @@ class MainActivity : Activity() {
         val stableUpdaterEnabled = BuildConfig.GUARDIAN_STABLE_UPDATER_ENABLED
         val feedback = text(
             when {
-                developmentBuild -> "개발 버전 업데이트 확인 전"
+                developmentBuild -> "앱 실행 시 비공개 개발 채널을 자동 확인합니다."
                 stableUpdaterEnabled -> "정식 업데이트 확인 전"
                 else -> "이 배포 유형에서는 인앱 업데이트가 비활성화되어 있습니다."
             },
@@ -1613,7 +1613,7 @@ class MainActivity : Activity() {
         }
         body.addView(adminTokenInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
         val adminAuthStatus = text(
-            if (AdminChannelAuthClient.hasStoredToken(this)) "저장된 관리자 인증 정보가 있습니다." else "관리자 인증 전 · 일반 업데이트만 사용 가능",
+            if (AdminChannelAuthClient.hasStoredToken(this)) "저장된 관리자 인증 정보가 있습니다." else "관리자 인증 전 · 비공개 개발 업데이트 확인 불가",
             12f, Color.WHITE, false
         ).withTop(8) as TextView
         body.addView(adminAuthStatus)
