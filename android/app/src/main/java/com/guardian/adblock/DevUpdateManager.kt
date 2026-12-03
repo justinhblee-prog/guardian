@@ -19,50 +19,90 @@ internal data class GuardianDevUpdate(
     val sha256: String,
     val signerSha256: String,
     val apkUrl: String,
+    val sizeBytes: Long,
     val notes: String
 )
 
 internal object DevUpdateManager {
-    private const val LATEST_MANIFEST_URL =
-        "https://github.com/justinhblee-prog/guardian/releases/download/guardian-dev-latest/guardian-android-dev.json"
-    private const val APK_ASSET = "guardian-android-dev.apk"
     private const val PACKAGE_NAME = "com.guardian.adblock"
     private const val MAX_APK_BYTES = 100L * 1024L * 1024L
 
     internal fun isNewerMatchingRelease(installedVersionCode: Int, tagVersion: Int, manifestVersionCode: Int): Boolean =
         tagVersion > installedVersionCode && manifestVersionCode == tagVersion
 
-    fun checkForUpdate(): GuardianDevUpdate? {
-        // Read a small public manifest to avoid the unauthenticated GitHub REST
-        // API's shared-IP rate limit. The release workflow publishes this only
-        // after the matching APK asset has been created.
-        val manifest = JSONObject(readHttps(LATEST_MANIFEST_URL, 64 * 1024))
-        if (manifest.optString("packageName") != PACKAGE_NAME) return null
-        val versionCode = manifest.optInt("versionCode", 0)
+    fun checkForUpdate(context: Context): GuardianDevUpdate? {
+        val base = LicenseApiClient.configuredBaseUrl(context).trim()
+        require(base.isNotBlank()) { "개발 업데이트 서버 주소가 설정되지 않았습니다. 관리자 서버 설정을 확인하세요." }
+        val token = AdminChannelAuthClient.loadToken(context)
+            ?: error("개발 채널은 관리자 인증이 필요합니다. 설정에서 관리자 인증을 먼저 완료하세요.")
+        val apiBase = parseLicenseApiBaseUrl(base).toExternalForm().trimEnd('/')
+        val endpoint = URL("$apiBase/v1/updates/dev")
+        val connection = (endpoint.openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 12000
+            readTimeout = 15000
+            instanceFollowRedirects = false
+            setRequestProperty("Authorization", "Bearer $token")
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Cache-Control", "no-store")
+            setRequestProperty("User-Agent", "Guardian-AdBlock-Android")
+        }
+        val body = try {
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val bytes = stream?.use { input ->
+                val output = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(8192)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    check(output.size() + count <= 64 * 1024) { "개발 업데이트 응답이 너무 큽니다." }
+                    output.write(buffer, 0, count)
+                }
+                output.toByteArray()
+            } ?: ByteArray(0)
+            if (status == 401 || status == 403) {
+                error("개발 채널 관리자 인증이 만료되었거나 권한이 없습니다. 관리자 인증을 다시 확인하세요. (HTTP $status)")
+            }
+            check(status in 200..299) { "개발 업데이트 확인 실패: HTTP $status" }
+            bytes.toString(Charsets.UTF_8)
+        } finally {
+            connection.disconnect()
+        }
+        val update = JSONObject(body).optJSONObject("update") ?: return null
+        if (update.optString("channel") != "dev") return null
+        if (update.optString("packageName", PACKAGE_NAME) != PACKAGE_NAME) return null
+        val versionCode = update.optInt("versionCode", 0)
         if (!isNewerMatchingRelease(BuildConfig.VERSION_CODE, versionCode, versionCode)) return null
 
-        val versionName = manifest.optString("versionName")
+        val versionName = update.optString("versionName")
         require(versionName.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+-dev"))) {
             "개발 업데이트 버전 형식이 올바르지 않습니다."
         }
-        val digest = manifest.optString("sha256").lowercase()
-        val signer = manifest.optString("signerSha256").lowercase()
+        val digest = update.optString("sha256").lowercase()
+        val signer = update.optString("signerSha256").lowercase()
+        val sizeBytes = update.optLong("sizeBytes", 0L)
         require(digest.matches(Regex("[a-f0-9]{64}"))) { "업데이트 SHA-256 형식이 올바르지 않습니다." }
         require(signer.matches(Regex("[a-f0-9]{64}"))) { "업데이트 서명 지문 형식이 올바르지 않습니다." }
-
-        val apkUrl = "https://github.com/justinhblee-prog/guardian/releases/download/guardian-dev-v$versionCode/$APK_ASSET"
-        require(isGuardianReleaseAssetUrl(apkUrl)) {
-            "개발 업데이트 APK 주소가 허용된 GitHub Release가 아닙니다."
-        }
+        require(sizeBytes in 1..MAX_APK_BYTES) { "업데이트 APK 크기가 허용 범위를 벗어났습니다." }
+        val apkUrl = update.optString("apkUrl")
+        require(isSecureDownloadUrl(apkUrl)) { "개발 업데이트 APK 주소가 안전한 HTTPS 주소가 아닙니다." }
         return GuardianDevUpdate(
             versionName = versionName,
             versionCode = versionCode,
             sha256 = digest,
             signerSha256 = signer,
             apkUrl = apkUrl,
-            notes = manifest.optString("notes").take(2000)
+            sizeBytes = sizeBytes,
+            notes = update.optString("releaseNotes").take(2000)
         )
     }
+
+    private fun isSecureDownloadUrl(address: String): Boolean = runCatching {
+        val uri = java.net.URI(address)
+        uri.scheme.equals("https", true) && !uri.host.isNullOrBlank() &&
+            uri.userInfo == null && uri.fragment == null
+    }.getOrDefault(false)
 
     fun download(context: Context, update: GuardianDevUpdate): File {
         require(update.signerSha256 == installedSignerSha256(context)) {
@@ -75,14 +115,14 @@ internal object DevUpdateManager {
             readTimeout = 30000
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", "Guardian-AdBlock-Android")
-            setRequestProperty("Accept", "application/octet-stream")
+            setRequestProperty("Accept", "application/vnd.android.package-archive")
         }
         try {
             connection.connect()
-            check(isAllowedReleaseDownloadHost(connection.url)) { "APK 다운로드가 허용되지 않은 서버로 리디렉션되었습니다." }
+            check(isSecureDownloadUrl(connection.url.toExternalForm())) { "APK 다운로드가 안전하지 않은 서버로 리디렉션되었습니다." }
             check(connection.responseCode in 200..299) { "APK 다운로드 실패: HTTP ${connection.responseCode}" }
             val expectedLength = connection.contentLengthLong
-            check(expectedLength in 1..MAX_APK_BYTES) { "APK 파일 크기가 허용 범위를 벗어났습니다." }
+            check(expectedLength == update.sizeBytes && expectedLength in 1..MAX_APK_BYTES) { "APK 파일 크기가 게시된 메타데이터와 일치하지 않습니다." }
             connection.inputStream.use { input ->
                 FileOutputStream(target).use { output ->
                     val buffer = ByteArray(64 * 1024)
