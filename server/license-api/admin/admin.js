@@ -38,7 +38,7 @@ async function api(path, options = {}) {
 
 function setBusy(value) {
   loading = value;
-  for (const id of ["connect", "verifyCode", "issue", "refresh", "disconnect"]) $(id).disabled = value;
+  for (const id of ["connect", "issue", "refresh", "disconnect"]) $(id).disabled = value;
 }
 
 function renderSummary() {
@@ -350,36 +350,38 @@ async function load() {
   }
 }
 
-$("connect").addEventListener("click", async () => {
+async function startGoogleAdminSignIn() {
   if (loading) return;
-  const email = $("adminEmail").value.trim();
-  if (!email) { statusText("관리자 이메일을 입력하세요.", "error"); return; }
   setBusy(true);
   try {
-    await api("/v1/admin/auth/request-code", { method: "POST", body: JSON.stringify({ email }) });
-    $("otpVerify").hidden = false;
-    $("adminCode").focus();
-    statusText("인증 코드를 이메일로 발송했습니다. 10분 이내에 입력하세요.", "ok");
-  } catch (error) { statusText(error.message, "error"); }
+    const config = await api('/v1/admin/auth/config');
+    const authBaseUrl = config.authBaseUrl.replace(/\\/$/, '');
+    const callbackURL = new URL('/admin?auth=complete', window.location.origin).toString();
+    const response = await fetch(authBaseUrl + '/sign-in/social', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'include', cache: 'no-store', body: JSON.stringify({ provider: 'google', callbackURL, errorCallbackURL: new URL('/admin?auth=error', window.location.origin).toString() }) });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || !result.url) throw new Error(result.message || result.error || 'Google 인증을 시작하지 못했습니다.');
+    window.location.assign(result.url);
+  } catch (error) { statusText(error.message, 'error'); setBusy(false); }
+}
+async function completeGoogleAdminSignIn() {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('auth') === 'error') { history.replaceState({}, '', '/admin'); statusText('Google 인증이 취소되었거나 실패했습니다. 다시 시도하세요.', 'error'); return true; }
+  if (params.get('auth') !== 'complete') return false;
+  setBusy(true);
+  try {
+    const config = await api('/v1/admin/auth/config');
+    const authBaseUrl = config.authBaseUrl.replace(/\\/$/, '');
+    const response = await fetch(authBaseUrl + '/get-session', { method: 'GET', credentials: 'include', cache: 'no-store', headers: { accept: 'application/json' } });
+    const auth = await response.json().catch(() => ({}));
+    const sessionToken = auth.session && auth.session.token;
+    if (!response.ok || typeof sessionToken !== 'string') throw new Error('Google 로그인 세션을 확인하지 못했습니다. 다시 로그인하세요.');
+    await api('/v1/admin/auth/neon-session', { method: 'POST', body: JSON.stringify({ sessionToken }) });
+    history.replaceState({}, '', '/admin'); adminSession = true; await load();
+  } catch (error) { adminSession = false; statusText(error.message, 'error'); }
   finally { setBusy(false); }
-});
-$("verifyCode").addEventListener("click", async () => {
-  if (loading) return;
-  const email = $("adminEmail").value.trim();
-  const code = $("adminCode").value.trim();
-  if (!/^\d{6}$/.test(code)) { statusText("6자리 인증 코드를 입력하세요.", "error"); return; }
-  setBusy(true);
-  try {
-    await api("/v1/admin/auth/verify-code", { method: "POST", body: JSON.stringify({ email, code }) });
-    adminSession = true;
-    $("adminCode").value = "";
-    await load();
-  } catch (error) {
-    adminSession = false;
-    statusText(error.message, "error");
-  } finally { setBusy(false); }
-});
-
+  return true;
+}
+$('connect').addEventListener('click', startGoogleAdminSignIn);
 $("planPreset").addEventListener("change", () => {
   if ($("planPreset").value !== "custom") $("days").value = ({ annual_365d: 365, monthly_30d: 30, quarterly_90d: 90, short_7d: 7 })[$("planPreset").value];
 });
@@ -454,8 +456,6 @@ $("disconnect").addEventListener("click", async () => {
   $("search").value = "";
   $("statusFilter").value = "all";
   $("sortOrder").value = "newest";
-  $("otpVerify").hidden = true;
-  $("adminCode").value = "";
   setStatus("관리자 연결이 종료되었습니다.");
 });
 $("search").addEventListener("input", renderLicenses);
@@ -471,8 +471,9 @@ $("refreshCustomers").addEventListener("click", async () => {
 $("statusFilter").addEventListener("change", renderLicenses);
 $("sortOrder").addEventListener("change", renderLicenses);
 
-// Restore an existing HttpOnly session after a page refresh.
+// Complete Google OAuth callback before restoring an existing Guardian session.
 (async () => {
+  if (await completeGoogleAdminSignIn()) return;
   try {
     const result = await api("/v1/admin/auth/verify");
     if (result.authenticated) { adminSession = true; await load(); }
