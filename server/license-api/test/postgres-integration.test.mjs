@@ -1,6 +1,7 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, generateKeyPairSync, randomUUID, verify } from 'node:crypto';
+import { createServer as createNetServer } from 'node:net';
 import { readFileSync } from 'node:fs';
 import { createPostgresRateLimiter } from '../src/rate-limit.mjs';
 
@@ -17,6 +18,54 @@ if (!databaseUrl) {
   process.env.AWS_SECRET_ACCESS_KEY = 'integration-storage-secret-key-long-enough';
   process.env.AWS_ENDPOINT_URL_S3 = 'https://storage.integration.example/';
   process.env.AWS_REGION = 'ap-southeast-1';
+  process.env.GUARDIAN_ADMIN_EMAIL = 'guardian-admin@integration.example';
+  process.env.GUARDIAN_ADMIN_AUTH_SECRET = 'integration-admin-auth-secret-at-least-32-characters';
+  process.env.GUARDIAN_ADMIN_SMTP_HOST = '127.0.0.1';
+  process.env.GUARDIAN_ADMIN_SMTP_USER = 'integration-user';
+  process.env.GUARDIAN_ADMIN_SMTP_PASS = 'integration-password';
+  process.env.GUARDIAN_ADMIN_SMTP_FROM = 'Guardian Test <guardian@example.test>';
+  process.env.GUARDIAN_ADMIN_SMTP_SECURE = 'false';
+  let capturedAdminEmail = '';
+  let smtpBuffer = '';
+  const smtpServer = createNetServer(socket => {
+    socket.write('220 guardian-integration ESMTP\\r\\n');
+    let buffer = '';
+    let dataMode = false;
+    let authStep = 0;
+    socket.on('data', chunk => {
+      buffer += chunk.toString('utf8');
+      while (true) {
+        if (dataMode) {
+          const end = buffer.indexOf('\\r\\n.\\r\\n');
+          if (end < 0) return;
+          capturedAdminEmail = buffer.slice(0, end);
+          buffer = buffer.slice(end + 5);
+          dataMode = false;
+          socket.write('250 2.0.0 queued\\r\\n');
+          continue;
+        }
+        const end = buffer.indexOf('\\r\\n');
+        if (end < 0) return;
+        const line = buffer.slice(0, end);
+        buffer = buffer.slice(end + 2);
+        const command = line.split(' ')[0].toUpperCase();
+        if (command === 'EHLO' || command === 'HELO') socket.write('250-localhost\\r\\n250 AUTH PLAIN LOGIN\\r\\n');
+        else if (command === 'AUTH') {
+          if (line.toUpperCase().startsWith('AUTH LOGIN')) { authStep = 1; socket.write('334 VXNlcm5hbWU6\\r\\n'); }
+          else socket.write('235 2.7.0 authenticated\\r\\n');
+        } else if (authStep === 1) { authStep = 2; socket.write('334 UGFzc3dvcmQ6\\r\\n'); }
+        else if (authStep === 2) { authStep = 0; socket.write('235 2.7.0 authenticated\\r\\n'); }
+        else if (command === 'MAIL' || command === 'RCPT' || command === 'RSET') socket.write('250 2.1.0 ok\\r\\n');
+        else if (command === 'DATA') { dataMode = true; socket.write('354 end with <CRLF>.<CRLF>\\r\\n'); }
+        else if (command === 'QUIT') { socket.write('221 2.0.0 bye\\r\\n'); socket.end(); }
+        else socket.write('250 2.0.0 ok\\r\\n');
+      }
+    });
+    socket.on('error', () => {});
+  });
+  await new Promise(resolve => smtpServer.listen(0, '127.0.0.1', resolve));
+  process.env.GUARDIAN_ADMIN_SMTP_PORT = String(smtpServer.address().port);
+  process.env.GUARDIAN_RATE_LIMIT_MAX = '100';
 
   const { default: pg } = await import('pg');
   const pool = new pg.Pool({ connectionString: databaseUrl });
@@ -52,9 +101,51 @@ if (!databaseUrl) {
   };
 
   before(async () => {
-    await pool.query('TRUNCATE guardian_update_manifests, api_rate_limit_buckets, support_tickets, license_events, activations, licenses RESTART IDENTITY CASCADE');
+    await pool.query('TRUNCATE guardian_admin_sessions, guardian_admin_auth_challenges, guardian_update_manifests, api_rate_limit_buckets, support_tickets, license_events, activations, licenses RESTART IDENTITY CASCADE');
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     baseUrl = `http://127.0.0.1:${server.address().port}`;
+  });
+
+
+  test('administrator email OTP is delivered, verified once and exchanged for an HttpOnly session cookie', async () => {
+    const request = await post('/v1/admin/auth/request-code', { email: process.env.GUARDIAN_ADMIN_EMAIL });
+    assert.equal(request.status, 200);
+    assert.deepEqual(await request.json(), { sent: true, expiresIn: 600 });
+    assert.match(capturedAdminEmail, /Guardian/);
+    const codeMatch = /관리자 로그인 인증 코드: (\\d{6})/.exec(capturedAdminEmail);
+    assert.ok(codeMatch, 'SMTP message must contain the six digit OTP');
+    const code = codeMatch[1];
+
+    const invalid = await post('/v1/admin/auth/verify-code', {
+      email: process.env.GUARDIAN_ADMIN_EMAIL, code: '000000'
+    });
+    assert.equal(invalid.status, 401);
+
+    const verified = await post('/v1/admin/auth/verify-code', {
+      email: process.env.GUARDIAN_ADMIN_EMAIL, code
+    });
+    assert.equal(verified.status, 200);
+    const cookie = verified.headers.get('set-cookie');
+    assert.match(cookie, /guardian_admin_session=/);
+    assert.match(cookie, /HttpOnly/);
+    assert.match(cookie, /Secure/);
+    assert.match(cookie, /SameSite=Strict/);
+    const token = /guardian_admin_session=([^;]+)/.exec(cookie)?.[1];
+    assert.ok(token && token.length >= 32);
+
+    const sessionHeaders = { cookie: `guardian_admin_session=${token}` };
+    const restored = await fetch(`${baseUrl}/v1/admin/auth/verify`, { headers: sessionHeaders });
+    assert.equal(restored.status, 200);
+    assert.deepEqual(await restored.json(), { authenticated: true, channels: ['admin'] });
+
+    const licenses = await fetch(`${baseUrl}/v1/admin/licenses`, { headers: sessionHeaders });
+    assert.equal(licenses.status, 200);
+
+    const logout = await post('/v1/admin/auth/logout', {}, sessionHeaders);
+    assert.equal(logout.status, 200);
+    assert.match(logout.headers.get('set-cookie'), /Max-Age=0/);
+    const rejected = await fetch(`${baseUrl}/v1/admin/auth/verify`, { headers: sessionHeaders });
+    assert.equal(rejected.status, 401);
   });
 
   test('PostgreSQL rate limiter prunes expired buckets during bounded cleanup', async () => {
