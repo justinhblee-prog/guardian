@@ -1877,12 +1877,12 @@ class MainActivity : Activity() {
         ).withTop(5))
         body.addView(card(panel, 16).apply {
             setPadding(dp(15), dp(15), dp(15), dp(15))
-            addView(text("앱 코드 피싱 보호", 15f, white, true))
+            addView(text("피싱 링크 · APK 위험 신호 검사", 15f, white, true))
             addView(text(
-                "PRO 전용 기능으로 분류할 수 있도록 메뉴를 마련했습니다. 다만 현재 앱에는 앱 코드·링크를 판별하는 검사 엔진이 연결되어 있지 않아 아직 실제 탐지나 차단은 수행하지 않습니다.",
+                "URL 휴리스틱 검사와 APK Manifest 권한·디버그 표시·서명 지문을 확인하는 오프라인 정적 검사가 연결되어 있습니다. APK 코드 디컴파일, 실행 행위 분석, 온라인 평판 조회 및 자동 차단은 아직 지원하지 않습니다.",
                 11f, muted, false
             ).withTop(6))
-            addView(text("검사 엔진 연동 필요", 10f, Color.rgb(238, 176, 82), true).withTop(9))
+            addView(text("URL 휴리스틱 + APK 정적 메타데이터 검사 연결 · 코드/행위 분석은 미구현", 10f, Color.rgb(238, 176, 82), true).withTop(9))
         }.withTop(10))
         body.addView(card(panel, 16).apply {
             setPadding(dp(15), dp(15), dp(15), dp(15))
@@ -1902,7 +1902,7 @@ class MainActivity : Activity() {
             Triple("앱별 세밀한 보호 제어", "앱 단위 보호 제외와 예외 정책을 관리하는 기능", "현재 개발 중 · 기기별 VPN 검증 필요"),
             Triple("DNS 활동 요약·분석", "차단 이벤트 요약, 누적·일별 통계 및 최근 차단 도메인 확인", "로컬 분석 엔진 연결 완료 · 실기기 정확도 검증 필요"),
             Triple("보안 프로필 및 자동화", "DNS 보호 정책을 프리셋으로 묶어 빠르게 적용하는 기능", "수동 프로필 적용 연결 완료 · 상황 자동 전환은 미구현"),
-            Triple("피싱 링크·앱 코드 검사", "오프라인 URL 위험 신호 분석과 향후 앱 코드 검사 확장", "URL 휴리스틱 엔진 연결 완료 · 앱 코드 검사는 미구현"),
+            Triple("피싱 링크·APK 위험 신호 검사", "오프라인 URL 휴리스틱과 APK Manifest·서명 메타데이터 분석", "URL 및 APK 정적 검사 연결 · 코드 디컴파일/행위 분석은 미구현"),
             Triple("프리미엄 리포트 및 통계", "기기 누적 DNS 통계와 최근 7일 DNS 추이를 요약하는 기능", "누적 리포트 · 일별 통계 연결 완료")
         )
         previewFeatures.forEach { (name, description, status) ->
