@@ -159,18 +159,23 @@ class MainActivity : Activity() {
         }
         val restoreLicenseFocus = savedInstanceState?.getBoolean(STATE_FOCUS_LICENSE_ACTIVATION, false) == true
         showTab(restoredTab, focusLicenseActivation = restoreLicenseFocus)
-        if (restoredTab == "rules") {
+        if (restoredTab == "rules" || restoredTab == "settings") {
             retainedRuleDraft?.let { draft ->
                 blockRulesInput.setText(draft.blockRules)
                 allowRulesInput.setText(draft.allowRules)
             }
         }
-        if (restoredScrollY > 0 && !restoreLicenseFocus) {
+        val shouldRestoreRuleEditorPosition = (restoredTab == "rules" || restoredTab == "settings") &&
+            retainedRuleDraft != null && ::blockRulesInput.isInitialized
+        // A focused rule EditText can make Android report outer scrollY=0 even
+        // when the editor was scrolled into view. Restore the draft's editor
+        // position independently from that unreliable saved offset.
+        if ((restoredScrollY > 0 || shouldRestoreRuleEditorPosition) && !restoreLicenseFocus) {
             contentScrollView?.let { scroll ->
                 scroll.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
                     override fun onGlobalLayout() {
                         scroll.viewTreeObserver.removeOnGlobalLayoutListener(this)
-                        if (restoredTab == "rules" && retainedRuleDraft != null) {
+                        if (shouldRestoreRuleEditorPosition) {
                             val editorBounds = android.graphics.Rect()
                             blockRulesInput.getDrawingRect(editorBounds)
                             scroll.offsetDescendantRectToMyCoords(blockRulesInput, editorBounds)
@@ -181,7 +186,7 @@ class MainActivity : Activity() {
                         val maximumScroll = (scroll.getChildAt(0)?.height ?: 0) - scroll.height
                         android.util.Log.i(
                             "GuardianUI",
-                            "Restored Activity scroll position; requested=$restoredScrollY actual=${scroll.scrollY} max=${maximumScroll.coerceAtLeast(0)}"
+                            "Restored Activity scroll position; requested=$restoredScrollY actual=${scroll.scrollY} max=${maximumScroll.coerceAtLeast(0)} ruleEditor=$shouldRestoreRuleEditorPosition"
                         )
                     }
                 })
@@ -309,7 +314,7 @@ class MainActivity : Activity() {
     )
 
     override fun onRetainNonConfigurationInstance(): Any? {
-        if (currentTab != "rules" || !::blockRulesInput.isInitialized || !::allowRulesInput.isInitialized) return null
+        if ((currentTab != "rules" && currentTab != "settings") || !::blockRulesInput.isInitialized || !::allowRulesInput.isInitialized) return null
         val draft = RuleEditorDraft(
             blockRulesInput.text.toString(),
             allowRulesInput.text.toString(),
