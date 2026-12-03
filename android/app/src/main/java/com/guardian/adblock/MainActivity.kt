@@ -595,6 +595,7 @@ class MainActivity : Activity() {
                     @Suppress("DEPRECATION")
                     info.versionCode.toLong()
                 }
+                val dexScan = PremiumDexStringScanner.scan(apkFile)
                 val metadata = PremiumApkMetadata(
                     packageName = info.packageName.orEmpty(),
                     versionName = info.versionName,
@@ -612,7 +613,9 @@ class MainActivity : Activity() {
                         (info.services?.count { it.exported && it.permission.isNullOrBlank() } ?: 0) +
                         (info.providers?.count {
                             it.exported && it.readPermission.isNullOrBlank() && it.writePermission.isNullOrBlank()
-                        } ?: 0)
+                        } ?: 0),
+                    dexIndicators = dexScan.indicators,
+                    dexScanTruncated = dexScan.truncated
                 )
                 val result = PremiumApkRiskScanner.analyze(metadata)
                 runOnUiThread {
@@ -630,6 +633,7 @@ class MainActivity : Activity() {
                         appendLine("targetSdk: ${metadata.targetSdk}")
                         appendLine("HTTP 평문 통신 허용: ${if (metadata.usesCleartextTraffic) "예" else "아니요"}")
                         appendLine("외부 노출·무보호 구성요소: ${metadata.exportedUnprotectedComponentCount}개")
+                        appendLine("DEX 검사 크기: ${dexScan.scannedBytes / 1024}KB${if (dexScan.truncated) " (용량 제한으로 일부 검사)" else ""}")
                         appendLine()
                         if (result.indicators.isEmpty()) appendLine("탐지된 정적 위험 신호가 없습니다.")
                         else result.indicators.forEach { appendLine("• $it") }
@@ -638,7 +642,7 @@ class MainActivity : Activity() {
                         if (result.signerSha256.isEmpty()) appendLine("확인 불가")
                         else result.signerSha256.forEach { appendLine(it) }
                         appendLine()
-                        append("주의: APK Manifest와 서명 메타데이터만 검사했습니다. 코드 디컴파일·행위 분석·평판 조회는 하지 않으며, 안전을 보증하거나 악성 여부를 확정하지 않습니다.")
+                        append("주의: Manifest·서명 및 제한된 DEX 문자열의 API 참조를 검사했습니다. 메서드 디컴파일, 호출 경로·실행 행위 분석, 온라인 평판 조회는 하지 않으며 API 참조만으로 악성 여부를 확정하지 않습니다.")
                     }
                     AlertDialog.Builder(this@MainActivity)
                         .setTitle("Guardian APK 정적 검사")
@@ -2147,7 +2151,7 @@ class MainActivity : Activity() {
                 }
             }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(12) })
             addView(text(
-                "APK 파일의 요청 권한, 디버그·테스트 표시 및 서명 지문을 오프라인으로 확인합니다. 앱 코드를 디컴파일하거나 실행하지 않습니다.",
+                "APK 권한·서명·Manifest 노출 정보와 DEX 내부의 민감 API 문자열 참조를 기기 안에서 제한적으로 검사합니다. 앱을 실행하지 않으며 API 참조는 악성 행위의 증거가 아닙니다.",
                 11f, muted, false
             ).withTop(12))
             addView(Button(this@MainActivity).apply {
