@@ -57,7 +57,7 @@ test("new license issuance defaults to three devices in the UI and API", async (
 
 test("admin dashboard exposes responsive management controls and visible operation status", async () => {
   const html = await readFile(new URL("../admin/index.html", import.meta.url), "utf8");
-  for (const id of ["adminEmail", "adminCode", "connect", "verifyCode", "status", "dashboard", "statTotal", "statActive", "statExpired", "statRevoked", "issue", "search", "statusFilter", "sortOrder", "refresh", "disconnect", "licenses", "events", "customerName", "customerEmail", "orderRef", "customerSearch", "refreshCustomers", "customers"]) {
+  for (const id of ["connect", "status", "dashboard", "statTotal", "statActive", "statExpired", "statRevoked", "issue", "search", "statusFilter", "sortOrder", "refresh", "disconnect", "licenses", "events", "customerName", "customerEmail", "orderRef", "customerSearch", "refreshCustomers", "customers"]) {
     assert.match(html, new RegExp(`id=["']${id}["']`));
   }
   assert.ok(html.indexOf('id="status"') < html.indexOf('id="authPanel"'), "operation status must remain visible after authentication");
@@ -72,8 +72,8 @@ test("admin browser code does not persist credentials or inject API data as HTML
   assert.doesNotMatch(js, /\b(?:localStorage|sessionStorage)\b/);
   assert.doesNotMatch(js, /\.innerHTML\s*=/);
   assert.match(js, /credentials: "same-origin"/);
-  assert.match(js, /\/v1\/admin\/auth\/request-code/);
-  assert.match(js, /\/v1\/admin\/auth\/verify-code/);
+  assert.match(js, /\/v1\/admin\/auth\/config/);
+  assert.match(js, /\/v1\/admin\/auth\/neon-session/);
   assert.doesNotMatch(js, /authorization:\s*`Bearer/);
   assert.match(js, /textContent/);
 });
