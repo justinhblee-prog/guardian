@@ -1010,8 +1010,10 @@ for attempt in $(seq 1 10); do
   rules_screen_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-collapsed.xml)"
   if python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
-if any(node.attrib.get("text","").strip()=="편집"
+if any((node.attrib.get("text","").strip()=="편집"
+        or node.attrib.get("content-desc")=="전체 필터 규칙 편집 펼치기")
        and node.attrib.get("clickable")=="true"
+       and node.attrib.get("enabled")=="true"
        and node.attrib.get("visible-to-user","true")=="true"
        for node in root.iter("node")):
     raise SystemExit(0)
@@ -1022,8 +1024,10 @@ done
 editor_modal=0
 if python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
-if not any(node.attrib.get("text","").strip()=="편집"
+if not any((node.attrib.get("text","").strip()=="편집"
+            or node.attrib.get("content-desc")=="전체 필터 규칙 편집 펼치기")
            and node.attrib.get("clickable")=="true"
+           and node.attrib.get("enabled")=="true"
            and node.attrib.get("visible-to-user","true")=="true"
            for node in root.iter("node")):
     raise SystemExit(1)
@@ -1032,7 +1036,11 @@ if any(node.attrib.get("text","").strip() in {"차단 도메인","허용 도메�
        for node in root.iter("node")):
     raise SystemExit("Full filter editor must start collapsed.")' <<<"$rules_screen_xml"; then
   echo "Verifying full filter-rule editor opens and exposes its editable controls."
-  tap_text "편집"
+  if grep -Fq 'content-desc="전체 필터 규칙 편집 펼치기"' <<<"$rules_screen_xml"; then
+    tap_content_description "전체 필터 규칙 편집 펼치기"
+  else
+    tap_text "편집"
+  fi
   sleep 1
   opened_editor_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-opened.xml)"
   if grep -Fq 'content-desc="전체 필터 규칙 편집 닫기"' <<<"$opened_editor_xml"; then
