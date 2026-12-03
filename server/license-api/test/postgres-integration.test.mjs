@@ -289,6 +289,7 @@ if (!databaseUrl) {
 
   after(async () => {
     await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+    await new Promise((resolve, reject) => smtpServer.close(error => error ? reject(error) : resolve()));
     await apiPool.end();
     await pool.end();
   });
