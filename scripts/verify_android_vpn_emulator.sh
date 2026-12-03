@@ -1780,6 +1780,11 @@ if [[ "${GUARDIAN_CURRENT_VERSION_NAME:-}" == *-dev && "${GUARDIAN_VERIFY_PUBLIS
   echo "Skipping live latest-version assertion: this commit's development release is intentionally published only after emulator acceptance passes."
 fi
 echo "Settings > General > Program Updates accordion and update check passed."
+# The update check is performed inside the General settings subpage. The
+# Settings bottom-navigation item remains selected there, so tapping it again
+# does not return to the Settings root. Pop the General subpage first.
+adb_cmd shell input keyevent KEYCODE_BACK
+sleep 1
 tap_content_description "설정"
 sleep 1
 # The Settings > Exit action opens the confirmation dialog immediately.
