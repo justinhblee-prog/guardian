@@ -132,8 +132,8 @@ jobs:
       - name: Deploy to Neon and verify live readiness
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
-          NEON_PROJECT_ID: ${{ vars.NEON_PROJECT_ID }}
-          NEON_BRANCH_ID: ${{ vars.NEON_BRANCH_ID }}
+          NEON_PROJECT_ID: wispy-surf-33052072
+          NEON_BRANCH_ID: br-shiny-mountain-bi4ia7g2
           GUARDIAN_ADMIN_TOKEN: ${{ secrets.GUARDIAN_ADMIN_TOKEN }}
           GUARDIAN_ADMIN_EMAIL: ${{ secrets.GUARDIAN_ADMIN_EMAIL }}
           GUARDIAN_ADMIN_AUTH_SECRET: ${{ secrets.GUARDIAN_ADMIN_AUTH_SECRET }}
