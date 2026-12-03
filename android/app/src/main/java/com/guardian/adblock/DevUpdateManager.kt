@@ -113,7 +113,7 @@ internal object DevUpdateManager {
         val connection = (URL(update.apkUrl).openConnection() as HttpURLConnection).apply {
             connectTimeout = 15000
             readTimeout = 30000
-            instanceFollowRedirects = true
+            instanceFollowRedirects = false
             setRequestProperty("User-Agent", "Guardian-AdBlock-Android")
             setRequestProperty("Accept", "application/vnd.android.package-archive")
         }
