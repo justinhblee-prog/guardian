@@ -51,6 +51,7 @@ jobs:
           node --check src/server.mjs
           node --check src/license-api-runtime.mjs
           node --check src/fetch-adapter.mjs
+          node --check src/github-actions-oidc.mjs
           node --check src/admin-assets.mjs
           node --check scripts/build-admin-assets.mjs
           node --check functions/guardianapi/index.mjs
