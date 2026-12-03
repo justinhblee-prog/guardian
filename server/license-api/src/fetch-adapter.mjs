@@ -2,7 +2,7 @@ import { Buffer } from 'node:buffer';
 
 const BODY_LIMIT = 16 * 1024;
 
-export async function handleFetchRequest(request, runtime, remoteAddress = 'unknown') {
+export async function handleFetchRequest(request, runtime, remoteAddress = 'unknown', options = {}) {
   const url = new URL(request.url);
   const declaredLength = Number(request.headers.get('content-length') || 0);
   if (declaredLength > BODY_LIMIT) {
@@ -45,6 +45,14 @@ export async function handleFetchRequest(request, runtime, remoteAddress = 'unkn
       if (bodyBytes.byteLength) yield Buffer.from(bodyBytes);
     }
   };
+
+  if (((request.method === 'POST' && ['/v1/admin/updates/upload-url', '/v1/admin/updates/publish'].includes(url.pathname)) || (request.method === 'GET' && url.pathname === '/v1/updates/dev')) && typeof options.verifyUpdatePublisher === 'function') {
+    const authorization = request.headers.get('authorization') || '';
+    const match = /^Bearer\s+([^\s]+)$/i.exec(authorization);
+    if (match && await options.verifyUpdatePublisher(match[1])) {
+      req.guardianUpdatePublisherAuthenticated = true;
+    }
+  }
 
   let status = 200;
   const headersOut = new Headers();
