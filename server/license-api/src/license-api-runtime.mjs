@@ -540,7 +540,7 @@ async function createLicense(body) {
     }
     customer = { name, email, orderRef: orderRef || null };
   }
-  const maxDevices = Number.isInteger(body.maxDevices) ? body.maxDevices : 1;
+  const maxDevices = Number.isInteger(body.maxDevices) ? body.maxDevices : 3;
   const days = Number.isInteger(body.validDays) ? body.validDays : 365;
   const planDurations = { monthly_30d: 30, quarterly_90d: 90, annual_365d: 365, short_7d: 7 };
   const planCode = typeof body.planCode === 'string' ? body.planCode : 'custom';
