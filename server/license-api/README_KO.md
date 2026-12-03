@@ -29,9 +29,9 @@ Node.js 22 + PostgreSQL 기반의 라이선스 발급/기기 활성화 API와 �
 - `PORT`: 기본 8787
 - `PGSSLMODE=require`: PostgreSQL TLS 사용 시 설정
 
-## 관리자 토큰 분실·비상 복구
+## 기존 Bearer 토큰 비상 복구
 
-관리자 토큰은 고객 라이선스 키와 별개인 서버 전용 Bearer 비밀값입니다. 앱이나 브라우저 저장소에 넣지 말고, 비밀번호 관리자에 보관합니다.
+이메일 OTP 로그인은 등록된 관리자 이메일과 서버 SMTP 설정을 사용합니다. 기존 Bearer 토큰은 구버전 운영 도구 호환을 위한 비상 경로이며, 새 관리자 화면에서는 사용하지 않습니다.
 
 ### 분실했을 때
 
@@ -54,7 +54,7 @@ node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'
 
 - 기존 라이선스 키, 고객 정보, 만료일, 기기 활성화, 감사 기록은 PostgreSQL에 보관되므로 삭제되거나 재발급되지 않습니다.
 - Android/Windows 앱의 공개키·라이선스 API 주소와 고객의 PRO 활성화 상태는 변경되지 않습니다.
-- 관리자 대시보드 로그인 토큰만 교체됩니다. 새 토큰 배포 중에는 관리자 요청이 잠시 실패할 수 있습니다.
+- 레거시 Bearer 토큰 경로만 교체됩니다. 이메일 OTP 로그인 세션은 별도로 만료되거나 로그아웃할 수 있습니다.
 - Neon 계정 자체를 분실한 경우에는 Neon 계정 복구 절차가 먼저 필요합니다. 별도 이메일 비밀번호 재설정이나 공개 복구 URL은 제공하지 않습니다.
 - 관리자 토큰을 분실한 상황에서 인증 없이 토큰을 재설정하는 공개 API는 만들지 않습니다. 복구 권한은 Neon 프로젝트 소유자 계정에만 둡니다.
 
@@ -125,7 +125,7 @@ PowerShell 7.2에서 저장소의 `server/license-api/windows` 폴더에서 다�
    npx neon@latest env pull --file .env
    ```
    로그인/프로젝트 선택은 Neon 계정 소유자 승인이 필요합니다. `.env`는 로컬 비밀정보 파일이므로 Git에 커밋하지 않습니다.
-3. Neon SQL Editor 또는 `psql`의 `DATABASE_URL_UNPOOLED` 연결로 신규 프로젝트의 `schema.sql`을 실행하고 migration `002_shared_rate_limit_buckets.sql`부터 `006_private_update_channels.sql`까지 순서대로 적용합니다. 기존 DB에 적용할 때는 먼저 백업/스냅샷을 확보하고 이미 적용된 migration을 재실행하지 않습니다.
+3. Neon SQL Editor 또는 `psql`의 `DATABASE_URL_UNPOOLED` 연결로 신규 프로젝트의 `schema.sql`을 실행하고 migration `002_shared_rate_limit_buckets.sql`부터 `007_admin_email_otp_sessions.sql`까지 순서대로 적용합니다. 기존 DB에 적용할 때는 먼저 백업/스냅샷을 확보하고 이미 적용된 migration을 재실행하지 않습니다.
 4. RSA 3072비트 개인키와 공개키를 생성합니다.
    ```sh
    openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out guardian-license-private.pem
