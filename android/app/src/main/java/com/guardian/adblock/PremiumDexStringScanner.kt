@@ -21,12 +21,12 @@ internal object PremiumDexStringScanner {
     private data class Marker(val needle: String, val label: String)
     private val markers = listOf(
         Marker("Ldalvik/system/DexClassLoader;", "동적 코드 로딩 API 참조"),
-        Marker("Ljava/lang/Runtime;->exec", "프로세스 명령 실행 API 참조"),
+        Marker("Ljava/lang/Runtime;", "Runtime API 클래스 참조"),
         Marker("Ljava/lang/ProcessBuilder;", "외부 프로세스 생성 API 참조"),
         Marker("Landroid/accessibilityservice/AccessibilityService;", "접근성 서비스 API 참조"),
         Marker("Landroid/telephony/SmsManager;", "SMS 전송 API 참조"),
         Marker("sendTextMessage", "SMS 전송 메서드 문자열 참조"),
-        Marker("Landroid/webkit/WebView;->addJavascriptInterface", "WebView JavaScript 브리지 API 참조"),
+        Marker("addJavascriptInterface", "WebView JavaScript 브리지 메서드 참조"),
         Marker("Landroid/content/pm/PackageInstaller;", "패키지 설치 API 참조"),
         Marker("Landroid/app/admin/DevicePolicyManager;", "기기 관리자 API 참조"),
         Marker("Landroid/media/MediaRecorder;", "미디어 녹음 API 참조"),
