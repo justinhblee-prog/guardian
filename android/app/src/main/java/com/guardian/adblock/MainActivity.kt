@@ -2063,11 +2063,25 @@ class MainActivity : Activity() {
             contentDescription = "프로그램 업데이트 확인 펼치기"
         }
         updateHeader.addView(text("프로그램 업데이트 확인", 15f, white, true), LinearLayout.LayoutParams(0, dp(44), 1f))
-        val updateArrow = text("⌄", 25f, accent, true).apply {
+        val updateArrow = TextView(this).apply {
+            text = "⌄"
+            textSize = 20f
+            typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
+            setTextColor(Color.rgb(39, 52, 70))
             contentDescription = "아래로 펼치기"
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.rgb(65, 205, 244), Color.rgb(13, 157, 218))
+            ).apply {
+                cornerRadius = dp(5).toFloat()
+                setStroke(dp(1), Color.rgb(48, 91, 132))
+            }
+            elevation = dp(3).toFloat()
+            isClickable = false
+            isFocusable = false
         }
-        updateHeader.addView(updateArrow, LinearLayout.LayoutParams(dp(42), dp(44)))
+        updateHeader.addView(updateArrow, LinearLayout.LayoutParams(dp(34), dp(36)))
         updateSection.addView(updateHeader)
         val updateDetails = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -2580,7 +2594,22 @@ class MainActivity : Activity() {
         val faqHeader = Color.rgb(211, 209, 219)
         val faqText = Color.rgb(43, 41, 46) // near-black: never use white on the pale FAQ header
         val faqAnswer = Color.rgb(78, 73, 77)
-        val faqArrow = Color.rgb(55, 63, 78)
+        val faqArrow = Color.rgb(39, 52, 70)
+        fun faqChevronButton(label: String, description: String, size: Int = 34): TextView =
+            text(label, 20f, faqArrow, true).apply {
+                gravity = Gravity.CENTER
+                contentDescription = description
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    intArrayOf(Color.rgb(65, 205, 244), Color.rgb(13, 157, 218))
+                ).apply {
+                    cornerRadius = dp(5).toFloat()
+                    setStroke(dp(1), Color.rgb(48, 91, 132))
+                }
+                elevation = dp(3).toFloat()
+                isClickable = false
+                isFocusable = false
+            }
 
         val scroll = ScrollView(this).apply {
             isFillViewport = true
@@ -2608,12 +2637,15 @@ class MainActivity : Activity() {
                 setPadding(dp(8), dp(2), dp(4), dp(2))
                 contentDescription = "$question 답변 펼치기"
             }
-            header.addView(text(question, 14f, faqText, true).apply { setTextColor(Color.rgb(43, 41, 46)); setLinkTextColor(Color.rgb(43, 41, 46)) }, LinearLayout.LayoutParams(0, -2, 1f).apply {
+            header.addView(text(question, 14f, faqText, true).apply {
+                setTextColor(Color.rgb(43, 41, 46))
+                setLinkTextColor(Color.rgb(43, 41, 46))
+            }, LinearLayout.LayoutParams(0, -2, 1f).apply {
                 topMargin = dp(7)
                 bottomMargin = dp(7)
             })
-            val arrow = text("⌄", 21f, faqArrow, true).apply { gravity = Gravity.CENTER }
-            header.addView(arrow, LinearLayout.LayoutParams(dp(32), dp(38)))
+            val arrow = faqChevronButton("⌄", "$question 답변 펼치기")
+            header.addView(arrow, LinearLayout.LayoutParams(dp(34), dp(36)))
             item.addView(header)
             val answer = text(answers[index], 13f, faqAnswer, false).apply {
                 setTextColor(Color.rgb(78, 73, 77))
@@ -2629,6 +2661,7 @@ class MainActivity : Activity() {
                 answer.visibility = if (expand) View.VISIBLE else View.GONE
                 answer.animate().alpha(if (expand) 1f else 0f).setDuration(180).start()
                 arrow.text = if (expand) "⌃" else "⌄"
+                arrow.contentDescription = "$question " + if (expand) "답변 접기" else "답변 펼치기"
                 header.contentDescription = "$question " + if (expand) "답변 접기" else "답변 펼치기"
             }
             list.addView(item, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
