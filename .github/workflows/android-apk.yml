@@ -40,6 +40,7 @@ concurrency:
 
 permissions:
   contents: write
+  id-token: write
 
 jobs:
   build-apk:
@@ -701,7 +702,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
-          GUARDIAN_ADMIN_TOKEN: ${{ secrets.GUARDIAN_ADMIN_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
@@ -728,7 +728,12 @@ jobs:
           # The API verifies the uploaded object's byte length and SHA-256 before
           # exposing it through GET /v1/updates/dev.
           test -n "$GUARDIAN_LICENSE_API_BASE_URL" || { echo "Missing repository variable GUARDIAN_LICENSE_API_BASE_URL"; exit 1; }
-          test -n "$GUARDIAN_ADMIN_TOKEN" || { echo "Missing repository secret GUARDIAN_ADMIN_TOKEN"; exit 1; }
+          test -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" && test -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" || { echo "GitHub Actions OIDC token request is unavailable"; exit 1; }
+          GUARDIAN_UPDATE_OIDC_TOKEN="$(curl --fail --silent --show-error \
+            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=guardian-update-publish" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')"
+          test -n "$GUARDIAN_UPDATE_OIDC_TOKEN" || { echo "GitHub Actions OIDC token request returned no token"; exit 1; }
+          export GUARDIAN_UPDATE_OIDC_TOKEN
           case "$GUARDIAN_LICENSE_API_BASE_URL" in https://*) ;; *) echo "GUARDIAN_LICENSE_API_BASE_URL must use HTTPS"; exit 1 ;; esac
           API_BASE="${GUARDIAN_LICENSE_API_BASE_URL%/}"
           python3 - "$MANIFEST" "$APK" "$GUARDIAN_VERSION_CODE" "$GUARDIAN_PREVIOUS_VERSION_CODE" > /tmp/guardian-dev-update-metadata.json <<'PY'
@@ -752,7 +757,7 @@ jobs:
           PY
 
           curl --fail --silent --show-error --retry 2 \
-            -H "Authorization: Bearer $GUARDIAN_ADMIN_TOKEN" \
+            -H "Authorization: Bearer $GUARDIAN_UPDATE_OIDC_TOKEN" \
             -H "Content-Type: application/json" \
             --data-binary @/tmp/guardian-dev-update-metadata.json \
             "$API_BASE/v1/admin/updates/upload-url" > /tmp/guardian-dev-upload.json
@@ -778,12 +783,12 @@ jobs:
           pathlib.Path("/tmp/guardian-dev-publish.json").write_text(json.dumps(metadata, separators=(",", ":")))
           PY
           curl --fail --silent --show-error --retry 2 \
-            -H "Authorization: Bearer $GUARDIAN_ADMIN_TOKEN" \
+            -H "Authorization: Bearer $GUARDIAN_UPDATE_OIDC_TOKEN" \
             -H "Content-Type: application/json" \
             --data-binary @/tmp/guardian-dev-publish.json \
             "$API_BASE/v1/admin/updates/publish" > /tmp/guardian-dev-published.json
           curl --fail --silent --show-error \
-            -H "Authorization: Bearer $GUARDIAN_ADMIN_TOKEN" \
+            -H "Authorization: Bearer $GUARDIAN_UPDATE_OIDC_TOKEN" \
             -H "Accept: application/json" \
             "$API_BASE/v1/updates/dev" > /tmp/guardian-dev-channel-check.json
           python3 - "$GUARDIAN_VERSION_CODE" "$GUARDIAN_VERSION_NAME" <<'PY'
