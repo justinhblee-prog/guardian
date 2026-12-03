@@ -28,7 +28,7 @@ if (!databaseUrl) {
   let capturedAdminEmail = '';
   let smtpBuffer = '';
   const smtpServer = createNetServer(socket => {
-    socket.write('220 guardian-integration ESMTP\\r\\n');
+    socket.write('220 guardian-integration ESMTP\r\n');
     let buffer = '';
     let dataMode = false;
     let authStep = 0;
@@ -36,29 +36,29 @@ if (!databaseUrl) {
       buffer += chunk.toString('utf8');
       while (true) {
         if (dataMode) {
-          const end = buffer.indexOf('\\r\\n.\\r\\n');
+          const end = buffer.indexOf('\r\n.\r\n');
           if (end < 0) return;
           capturedAdminEmail = buffer.slice(0, end);
           buffer = buffer.slice(end + 5);
           dataMode = false;
-          socket.write('250 2.0.0 queued\\r\\n');
+          socket.write('250 2.0.0 queued\r\n');
           continue;
         }
-        const end = buffer.indexOf('\\r\\n');
+        const end = buffer.indexOf('\r\n');
         if (end < 0) return;
         const line = buffer.slice(0, end);
         buffer = buffer.slice(end + 2);
         const command = line.split(' ')[0].toUpperCase();
-        if (command === 'EHLO' || command === 'HELO') socket.write('250-localhost\\r\\n250 AUTH PLAIN LOGIN\\r\\n');
+        if (command === 'EHLO' || command === 'HELO') socket.write('250-localhost\r\n250 AUTH PLAIN LOGIN\r\n');
         else if (command === 'AUTH') {
-          if (line.toUpperCase().startsWith('AUTH LOGIN')) { authStep = 1; socket.write('334 VXNlcm5hbWU6\\r\\n'); }
-          else socket.write('235 2.7.0 authenticated\\r\\n');
-        } else if (authStep === 1) { authStep = 2; socket.write('334 UGFzc3dvcmQ6\\r\\n'); }
-        else if (authStep === 2) { authStep = 0; socket.write('235 2.7.0 authenticated\\r\\n'); }
-        else if (command === 'MAIL' || command === 'RCPT' || command === 'RSET') socket.write('250 2.1.0 ok\\r\\n');
-        else if (command === 'DATA') { dataMode = true; socket.write('354 end with <CRLF>.<CRLF>\\r\\n'); }
-        else if (command === 'QUIT') { socket.write('221 2.0.0 bye\\r\\n'); socket.end(); }
-        else socket.write('250 2.0.0 ok\\r\\n');
+          if (line.toUpperCase().startsWith('AUTH LOGIN')) { authStep = 1; socket.write('334 VXNlcm5hbWU6\r\n'); }
+          else socket.write('235 2.7.0 authenticated\r\n');
+        } else if (authStep === 1) { authStep = 2; socket.write('334 UGFzc3dvcmQ6\r\n'); }
+        else if (authStep === 2) { authStep = 0; socket.write('235 2.7.0 authenticated\r\n'); }
+        else if (command === 'MAIL' || command === 'RCPT' || command === 'RSET') socket.write('250 2.1.0 ok\r\n');
+        else if (command === 'DATA') { dataMode = true; socket.write('354 end with <CRLF>.<CRLF>\r\n'); }
+        else if (command === 'QUIT') { socket.write('221 2.0.0 bye\r\n'); socket.end(); }
+        else socket.write('250 2.0.0 ok\r\n');
       }
     });
     socket.on('error', () => {});
@@ -112,7 +112,7 @@ if (!databaseUrl) {
     assert.equal(request.status, 200);
     assert.deepEqual(await request.json(), { sent: true, expiresIn: 600 });
     assert.match(capturedAdminEmail, /Guardian/);
-    const codeMatch = /관리자 로그인 인증 코드: (\\d{6})/.exec(capturedAdminEmail);
+    const codeMatch = /관리자 로그인 인증 코드: (\d{6})/.exec(capturedAdminEmail);
     assert.ok(codeMatch, 'SMTP message must contain the six digit OTP');
     const code = codeMatch[1];
 
