@@ -1637,6 +1637,7 @@ class MainActivity : Activity() {
                             adminTokenInput.text?.clear()
                             adminAuthStatus.text = "관리자 인증 성공 · 이 기기에 암호화해 저장했습니다."
                             isEnabled = true
+                            runAutomaticDevUpdateCheck()
                         }
                     } catch (error: Exception) {
                         runOnUiThread {
