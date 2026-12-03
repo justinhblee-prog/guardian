@@ -148,13 +148,17 @@ class MainActivity : Activity() {
         )
         val restoredScrollY = savedInstanceState?.getInt(STATE_SCROLL_Y, 0) ?: 0
         val retainedRuleDraft = lastNonConfigurationInstance as? RuleEditorDraft
+        val savedBlockRuleDraft = savedInstanceState?.getString(STATE_BLOCK_RULE_DRAFT)
+        val savedAllowRuleDraft = savedInstanceState?.getString(STATE_ALLOW_RULE_DRAFT)
+        val hasSavedRuleDraft = savedBlockRuleDraft != null && savedAllowRuleDraft != null
+        val hasRestoredRuleDraft = retainedRuleDraft != null || hasSavedRuleDraft
         ruleEditorExpandedOnBuild = savedInstanceState?.getBoolean(STATE_RULE_EDITOR_EXPANDED)
             ?: retainedRuleDraft?.editorExpanded
             ?: false
         if (savedInstanceState != null) {
             android.util.Log.i(
                 "GuardianUI",
-                "Activity restored after configuration change; tab=$restoredTab scrollY=$restoredScrollY hasRuleDraft=${retainedRuleDraft != null}"
+                "Activity restored after configuration change; tab=$restoredTab scrollY=$restoredScrollY hasRuleDraft=$hasRestoredRuleDraft"
             )
         }
         val restoreLicenseFocus = savedInstanceState?.getBoolean(STATE_FOCUS_LICENSE_ACTIVATION, false) == true
@@ -162,16 +166,22 @@ class MainActivity : Activity() {
         // The inline rule editor is hosted inside Settings on current layouts,
         // so its Activity tab remains "settings" while the draft is being edited.
         // Restore any retained draft after the selected screen has been rebuilt.
-        retainedRuleDraft?.let { draft ->
-            blockRulesInput.setText(draft.blockRules)
-            allowRulesInput.setText(draft.allowRules)
+        when {
+            retainedRuleDraft != null -> {
+                blockRulesInput.setText(retainedRuleDraft.blockRules)
+                allowRulesInput.setText(retainedRuleDraft.allowRules)
+            }
+            hasSavedRuleDraft -> {
+                blockRulesInput.setText(savedBlockRuleDraft)
+                allowRulesInput.setText(savedAllowRuleDraft)
+            }
         }
         if (restoredScrollY > 0 && !restoreLicenseFocus) {
             contentScrollView?.let { scroll ->
                 scroll.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
                     override fun onGlobalLayout() {
                         scroll.viewTreeObserver.removeOnGlobalLayoutListener(this)
-                        if (retainedRuleDraft != null) {
+                        if (hasRestoredRuleDraft) {
                             val editorBounds = android.graphics.Rect()
                             blockRulesInput.getDrawingRect(editorBounds)
                             scroll.offsetDescendantRectToMyCoords(blockRulesInput, editorBounds)
@@ -299,6 +309,12 @@ class MainActivity : Activity() {
         outState.putString(STATE_CURRENT_TAB, currentTab)
         outState.putBoolean(STATE_FOCUS_LICENSE_ACTIVATION, focusLicenseActivationOnBuild)
         outState.putBoolean(STATE_RULE_EDITOR_EXPANDED, ruleEditorExpandedOnBuild)
+        if (::blockRulesInput.isInitialized && ::allowRulesInput.isInitialized && ruleEditorExpandedOnBuild) {
+            // Bundle state is the reliable fallback when Android recreates the
+            // Activity without delivering onRetainNonConfigurationInstance.
+            outState.putString(STATE_BLOCK_RULE_DRAFT, blockRulesInput.text.toString())
+            outState.putString(STATE_ALLOW_RULE_DRAFT, allowRulesInput.text.toString())
+        }
         outState.putInt(STATE_SCROLL_Y, savedScrollY)
         super.onSaveInstanceState(outState)
     }
@@ -4661,6 +4677,8 @@ class MainActivity : Activity() {
         private const val PREF_LAST_SELECTED_TAB = "last_selected_tab"
         private const val STATE_FOCUS_LICENSE_ACTIVATION = "guardian.ui.focus_license_activation"
         private const val STATE_RULE_EDITOR_EXPANDED = "guardian.ui.rule_editor_expanded"
+        private const val STATE_BLOCK_RULE_DRAFT = "guardian.ui.block_rule_draft"
+        private const val STATE_ALLOW_RULE_DRAFT = "guardian.ui.allow_rule_draft"
         private const val STATE_SCROLL_Y = "guardian.ui.scroll_y"
     }
 }
