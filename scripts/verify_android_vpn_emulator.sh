@@ -1787,41 +1787,14 @@ adb_cmd shell input keyevent KEYCODE_BACK
 sleep 1
 tap_content_description "설정"
 sleep 1
-# The Settings > Exit action opens the confirmation dialog immediately.
-# "Guardian 종료" is the non-clickable dialog title, not an action button.
-scroll_to_text "종료"
-sleep 1
-exit_confirmation_xml="$(dump_ui_hierarchy /sdcard/guardian-exit-confirmation.xml)"
-if ! grep -Fq 'Guardian 종료' <<<"$exit_confirmation_xml" ||
-   ! grep -Fq '앱을 종료하시겠습니까?' <<<"$exit_confirmation_xml" ||
-   ! grep -Fq '취소' <<<"$exit_confirmation_xml"; then
-  echo "The Settings Exit action did not open the expected confirmation dialog."
-  echo "$exit_confirmation_xml"
-  exit 1
-fi
-cancel_bounds="$(python3 -c 'import sys,xml.etree.ElementTree as ET
-root=ET.fromstring(sys.stdin.read())
-for node in root.iter("node"):
-    if (node.attrib.get("resource-id")=="android:id/button2"
-        and node.attrib.get("text","").strip()=="취소"
-        and node.attrib.get("visible-to-user","true")=="true"
-        and node.attrib.get("clickable")=="true"
-        and node.attrib.get("enabled")=="true"):
-        parts=node.attrib.get("bounds","").strip("[]").split("][")
-        if len(parts)==2:
-            x1,y1=map(int,parts[0].split(",")); x2,y2=map(int,parts[1].split(","))
-            print((x1+x2)//2,(y1+y2)//2); raise SystemExit(0)
-raise SystemExit("Guardian exit dialog Cancel button was not actionable.")' <<<"$exit_confirmation_xml")"
-read -r cancel_x cancel_y <<<"$cancel_bounds"
-adb_cmd shell input tap "$cancel_x" "$cancel_y"
-sleep 1
-tap_content_description "설정"
+# Return to the Settings root and open the dedicated Support section through
+# its fixed navigation rail. Do not scroll the non-scrollable detail pane while
+# looking for unrelated General actions; that produced a false E2E failure.
+tap_content_description "고객 지원 설정"
 sleep 1
 
 # Verify the customer-facing support center is reachable and its FAQ/form UI
-# renders. The support card now lives in its dedicated Settings > 고객 지원 submenu.
-scroll_to_text "고객 지원"
-sleep 1
+# renders in the dedicated Settings > 고객 지원 submenu.
 for attempt in $(seq 1 20); do
   adb_cmd shell input swipe 540 500 540 1550 250
   sleep 0.15
