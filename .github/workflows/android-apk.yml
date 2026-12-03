@@ -396,39 +396,50 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      # The emulator is launched with -no-audio below. Do not install host
-      # audio libraries here: apt mirrors are unreliable on hosted runners and
-      # audio is not part of Guardian's VPN/network verification.
+      # qemu-system-x86_64 links libpulse.so.0 even when the emulator runs
+      # with -no-audio. Refresh Ubuntu package indexes first: hosted runner
+      # images may have no usable apt package lists when this job starts.
       - name: Install Android emulator audio runtime dependency
         if: github.event_name != 'pull_request'
-        timeout-minutes: 10
+        timeout-minutes: 12
         shell: bash
         run: |
           set -euo pipefail
-          # qemu-system-x86_64 links libpulse.so.0 even when the emulator is
-          # launched with -no-audio. Install the small runtime package before
-          # starting the headless VPN emulator; retry transient Ubuntu mirror
-          # failures rather than treating them as a Guardian source failure.
           if ! ldconfig -p | grep -q 'libpulse.so.0'; then
             export DEBIAN_FRONTEND=noninteractive
-            # Ubuntu 24.04 renamed the runtime package to libpulse0t64.
-            # Keep the legacy name as a fallback for other supported images.
+            updated=0
+            for attempt in 1 2 3; do
+              echo "apt index refresh attempt ${attempt}/3"
+              if sudo apt-get \\
+                -o Acquire::Retries=3 \\
+                -o Acquire::http::Timeout=30 \\
+                -o Acquire::https::Timeout=30 \\
+                update; then
+                updated=1
+                break
+              fi
+              sleep 8
+            done
+            if [ "$updated" -ne 1 ]; then
+              echo "Could not refresh Ubuntu apt indexes for emulator runtime dependency."
+              exit 1
+            fi
             if apt-cache show libpulse0t64 >/dev/null 2>&1; then
               PULSE_PACKAGE=libpulse0t64
             elif apt-cache show libpulse0 >/dev/null 2>&1; then
               PULSE_PACKAGE=libpulse0
             else
-              echo "Neither libpulse0t64 nor libpulse0 is available in the configured apt indexes."
+              echo "Neither libpulse0t64 nor libpulse0 is available after apt index refresh."
               apt-cache policy libpulse0t64 libpulse0 || true
               exit 1
             fi
             installed=0
             for attempt in 1 2 3; do
               echo "${PULSE_PACKAGE} install attempt ${attempt}/3"
-              if sudo apt-get --no-install-recommends \
-                -o Acquire::Retries=3 \
-                -o Acquire::http::Timeout=30 \
-                -o Acquire::https::Timeout=30 \
+              if sudo apt-get --no-install-recommends \\
+                -o Acquire::Retries=3 \\
+                -o Acquire::http::Timeout=30 \\
+                -o Acquire::https::Timeout=30 \\
                 install -y "$PULSE_PACKAGE"; then
                 installed=1
                 break
