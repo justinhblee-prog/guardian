@@ -312,10 +312,12 @@ class MainActivity : Activity() {
     override fun onRetainNonConfigurationInstance(): Any? {
         if (!::blockRulesInput.isInitialized || !::allowRulesInput.isInitialized) return null
         // Current Settings embeds the rule editor as a detail pane; currentTab
-        // therefore stays "settings". Retain the draft whenever that editor is
-        // actually expanded and attached to the visible Activity.
-        val editorVisible = ruleEditorExpandedOnBuild && blockRulesInput.isShown && allowRulesInput.isShown
-        if (currentTab != "rules" && !editorVisible) return null
+        // therefore stays "settings". During configuration changes Android may
+        // temporarily report child views as not shown while detaching the old
+        // Activity. The expanded-state flag is the stable source of truth here;
+        // requiring View.isShown can silently discard the draft before recreation.
+        val editorActive = ruleEditorExpandedOnBuild
+        if (currentTab != "rules" && !(currentTab == "settings" && editorActive)) return null
         val draft = RuleEditorDraft(
             blockRulesInput.text.toString(),
             allowRulesInput.text.toString(),
