@@ -129,8 +129,8 @@ class GuardianVpnService : VpnService() {
         if (!prefs.getBoolean(KEY_AUTO_CONTEXT_PROFILE, false)) return
         // Only a server-verified, currently active entitlement can enable automatic PRO behavior.
         if (LicenseEntitlementStore.current(this) == null) return
-        val battery = batteryEvent
-            ?: registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val battery = if (batteryEvent?.action == Intent.ACTION_BATTERY_CHANGED) batteryEvent
+            else registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
         val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
         val percent = if (level >= 0 && scale > 0) (level * 100 / scale).coerceIn(0, 100) else 100
