@@ -146,6 +146,7 @@ async function main() {
   // (including database, storage, and pre-existing license secrets) are kept.
   const environment = {
     GUARDIAN_ADMIN_TOKEN: values.GUARDIAN_ADMIN_TOKEN,
+    GUARDIAN_LICENSE_API_BASE_URL: values.GUARDIAN_LICENSE_API_BASE_URL,
     ...(values.ADMIN_EMAIL_AUTH_CONFIGURED ? {
       GUARDIAN_ADMIN_EMAIL: values.GUARDIAN_ADMIN_EMAIL,
       GUARDIAN_ADMIN_AUTH_SECRET: values.GUARDIAN_ADMIN_AUTH_SECRET,
