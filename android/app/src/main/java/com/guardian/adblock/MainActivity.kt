@@ -15,6 +15,10 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.VpnService
+import android.net.Uri
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
+import android.content.pm.ApplicationInfo
 import android.provider.Settings
 import android.os.Build
 import android.os.Bundle
@@ -44,6 +48,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.io.File
+import java.io.FileOutputStream
+import java.security.MessageDigest
 
 class MainActivity : Activity() {
     private lateinit var root: LinearLayout
@@ -493,6 +499,10 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Android API")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_PREMIUM_APK && resultCode == RESULT_OK) {
+            data?.data?.let(::inspectPremiumApk)
+            return
+        }
         if (requestCode == REQUEST_VPN) {
             if (resultCode == RESULT_OK) startProtection()
             else {
@@ -507,6 +517,103 @@ class MainActivity : Activity() {
                 } else {
                     filterStatusText?.text = message
                 }
+            }
+        }
+    }
+
+    private fun inspectPremiumApk(uri: Uri) {
+        Toast.makeText(this, "APK 파일을 기기 안에서 분석합니다.", Toast.LENGTH_SHORT).show()
+        thread {
+            var temp: File? = null
+            try {
+                temp = File.createTempFile("guardian-apk-check-", ".apk", cacheDir)
+                val maxBytes = 150L * 1024L * 1024L
+                contentResolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(temp).use { output ->
+                        val buffer = ByteArray(8192)
+                        var total = 0L
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            total += count
+                            require(total <= maxBytes) { "APK 파일은 150MB 이하여야 합니다." }
+                            output.write(buffer, 0, count)
+                        }
+                    }
+                } ?: error("선택한 APK 파일을 읽을 수 없습니다.")
+
+                val flags = if (Build.VERSION.SDK_INT >= 28) {
+                    PackageManager.GET_PERMISSIONS or PackageManager.GET_SIGNING_CERTIFICATES
+                } else {
+                    @Suppress("DEPRECATION")
+                    PackageManager.GET_PERMISSIONS or PackageManager.GET_SIGNATURES
+                }
+                val info = packageManager.getPackageArchiveInfo(temp.absolutePath, flags)
+                    ?: error("정상적인 Android APK로 해석할 수 없습니다.")
+                val appInfo = info.applicationInfo ?: error("APK 애플리케이션 정보를 읽을 수 없습니다.")
+                appInfo.sourceDir = temp.absolutePath
+                appInfo.publicSourceDir = temp.absolutePath
+                val signatures = if (Build.VERSION.SDK_INT >= 28) {
+                    info.signingInfo?.apkContentsSigners?.toList().orEmpty()
+                } else {
+                    @Suppress("DEPRECATION")
+                    info.signatures?.toList().orEmpty()
+                }
+                val signerHashes = signatures.map { signature ->
+                    MessageDigest.getInstance("SHA-256").digest(signature.toByteArray())
+                        .joinToString("") { "%02X".format(it) }
+                }
+                val versionCode = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else {
+                    @Suppress("DEPRECATION")
+                    info.versionCode.toLong()
+                }
+                val metadata = PremiumApkMetadata(
+                    packageName = info.packageName.orEmpty(),
+                    versionName = info.versionName,
+                    versionCode = versionCode,
+                    requestedPermissions = info.requestedPermissions?.toList().orEmpty(),
+                    debuggable = (appInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0,
+                    testOnly = (appInfo.flags and ApplicationInfo.FLAG_TEST_ONLY) != 0,
+                    signerSha256 = signerHashes
+                )
+                val result = PremiumApkRiskScanner.analyze(metadata)
+                runOnUiThread {
+                    val risk = when (result.level) {
+                        ApkRiskLevel.LOW -> "낮음 · 주요 정적 위험 신호 없음"
+                        ApkRiskLevel.REVIEW -> "주의 · 권한 검토 필요"
+                        ApkRiskLevel.HIGH -> "높음 · 민감한 신호 발견"
+                    }
+                    val details = buildString {
+                        appendLine("분석 결과: $risk")
+                        appendLine("패키지: ${result.packageName}")
+                        appendLine("버전: ${result.versionName ?: "알 수 없음"} (${metadata.versionCode})")
+                        appendLine("요청 권한 수: ${result.requestedPermissionCount}")
+                        appendLine()
+                        if (result.indicators.isEmpty()) appendLine("탐지된 정적 위험 신호가 없습니다.")
+                        else result.indicators.forEach { appendLine("• $it") }
+                        appendLine()
+                        appendLine("서명 인증서 SHA-256:")
+                        if (result.signerSha256.isEmpty()) appendLine("확인 불가")
+                        else result.signerSha256.forEach { appendLine(it) }
+                        appendLine()
+                        append("주의: APK Manifest와 서명 메타데이터만 검사했습니다. 코드 디컴파일·행위 분석·평판 조회는 하지 않으며, 안전을 보증하거나 악성 여부를 확정하지 않습니다.")
+                    }
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Guardian APK 정적 검사")
+                        .setMessage(details)
+                        .setPositiveButton("확인", null)
+                        .show()
+                }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("APK 검사 실패")
+                        .setMessage(error.message ?: "APK를 분석하지 못했습니다.")
+                        .setPositiveButton("확인", null)
+                        .show()
+                }
+            } finally {
+                temp?.delete()
             }
         }
     }
@@ -1931,6 +2038,24 @@ class MainActivity : Activity() {
                         }
                 }
             }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(12) })
+            addView(text(
+                "APK 파일의 요청 권한, 디버그·테스트 표시 및 서명 지문을 오프라인으로 확인합니다. 앱 코드를 디컴파일하거나 실행하지 않습니다.",
+                11f, muted, false
+            ).withTop(12))
+            addView(Button(this@MainActivity).apply {
+                text = "APK 파일 정적 검사"
+                isAllCaps = false
+                setTextColor(bg)
+                typeface = Typeface.DEFAULT_BOLD
+                background = shape(accent, 12)
+                setOnClickListener {
+                    val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                        type = "application/vnd.android.package-archive"
+                    }
+                    startActivityForResult(picker, REQUEST_PREMIUM_APK)
+                }
+            }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
         }.withTop(14))
 
         body.addView(card(panel, 16).apply {
@@ -4519,6 +4644,7 @@ class MainActivity : Activity() {
         private const val KEY_LAST_DEV_UPDATE_CHECK = "last_check_at"
         private const val DEV_UPDATE_CHECK_INTERVAL_MS = 15 * 60 * 1000L
         private const val REQUEST_VPN = 100
+        private const val REQUEST_PREMIUM_APK = 104
         private const val MAX_USER_RULES = 1000
         private const val KEY_APP_INVENTORY_DISCLOSURE_ACCEPTED = "app_inventory_disclosure_accepted_v1"
         private const val STATE_CURRENT_TAB = "guardian.ui.current_tab"
