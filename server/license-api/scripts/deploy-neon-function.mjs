@@ -26,7 +26,7 @@ function requiredValue(name) {
 
 async function validateSecrets() {
   const values = Object.fromEntries(required.map(name => [name, requiredValue(name)]));
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(values.GUARDIAN_ADMIN_EMAIL)) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.GUARDIAN_ADMIN_EMAIL)) {
     throw new Error('GUARDIAN_ADMIN_EMAIL must be a valid email address.');
   }
   if (values.GUARDIAN_ADMIN_AUTH_SECRET.length < 32) {
