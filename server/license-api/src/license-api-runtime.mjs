@@ -161,6 +161,11 @@ async function requestAdminOtp(body) {
   if (email !== ADMIN_EMAIL) throw adminAuthError('관리자 이메일 인증에 실패했습니다.', 401);
   const code = String(randomInt(100000, 1000000));
   const id = randomUUID();
+  const recent = await pool.query(
+    "SELECT count(*)::int AS count FROM guardian_admin_auth_challenges WHERE email=$1 AND created_at>now()-interval '15 minutes'",
+    [ADMIN_EMAIL]
+  );
+  if (recent.rows[0]?.count >= 3) throw adminAuthError('인증 코드 요청 횟수를 초과했습니다. 15분 후 다시 시도하세요.', 429);
   await pool.query(
     'UPDATE guardian_admin_auth_challenges SET consumed_at=now() WHERE email=$1 AND consumed_at IS NULL',
     [ADMIN_EMAIL]
@@ -187,7 +192,7 @@ async function requestAdminOtp(body) {
       from: environment.GUARDIAN_ADMIN_SMTP_FROM,
       to: ADMIN_EMAIL,
       subject: '[Guardian] 관리자 로그인 인증 코드',
-      text: `Guardian 관리자 로그인 인증 코드: ${code}\\n유효 시간은 10분이며, 요청하지 않았다면 이 메일을 무시하세요.`
+      text: `Guardian 관리자 로그인 인증 코드: ${code}\n유효 시간은 10분이며, 요청하지 않았다면 이 메일을 무시하세요.`
     });
     transport.close();
   } catch (error) {
@@ -841,9 +846,11 @@ async function listAdminUpdates(req) {
              to_regclass('public.api_rate_limit_buckets') AS api_rate_limit_buckets,
              to_regclass('public.support_tickets') AS support_tickets,
              to_regclass('public.customers') AS customers,
-             to_regclass('public.guardian_update_manifests') AS guardian_update_manifests`
+             to_regclass('public.guardian_update_manifests') AS guardian_update_manifests,
+             to_regclass('public.guardian_admin_auth_challenges') AS guardian_admin_auth_challenges,
+             to_regclass('public.guardian_admin_sessions') AS guardian_admin_sessions`
         );
-        const requiredTables = ['products', 'licenses', 'activations', 'license_events', 'api_rate_limit_buckets', 'support_tickets', 'customers', 'guardian_update_manifests'];
+        const requiredTables = ['products', 'licenses', 'activations', 'license_events', 'api_rate_limit_buckets', 'support_tickets', 'customers', 'guardian_update_manifests', 'guardian_admin_auth_challenges', 'guardian_admin_sessions'];
         if (requiredTables.some(table => !schema.rows[0]?.[table])) {
           throw new Error('license_database_schema_not_initialized');
         }
