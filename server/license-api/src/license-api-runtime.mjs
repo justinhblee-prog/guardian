@@ -112,7 +112,7 @@ const ADMIN_SESSION_TTL_SECONDS = 8 * 60 * 60;
 function adminAuthConfigured() {
   return Boolean(
     pool &&
-    /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(ADMIN_EMAIL) &&
+    /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ADMIN_EMAIL) &&
     ADMIN_AUTH_SECRET.length >= 32 &&
     environment.GUARDIAN_ADMIN_SMTP_HOST &&
     environment.GUARDIAN_ADMIN_SMTP_USER &&
@@ -205,7 +205,7 @@ async function verifyAdminOtp(body) {
   if (!adminAuthConfigured()) throw adminAuthError('관리자 이메일 인증 또는 SMTP 설정이 서버에 구성되지 않았습니다.');
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
   const code = typeof body.code === 'string' ? body.code.trim() : '';
-  if (email !== ADMIN_EMAIL || !/^\\d{6}$/.test(code)) throw adminAuthError('인증 코드가 올바르지 않습니다.', 401);
+  if (email !== ADMIN_EMAIL || !/^\d{6}$/.test(code)) throw adminAuthError('인증 코드가 올바르지 않습니다.', 401);
   const client = await pool.connect();
   let token;
   try {
