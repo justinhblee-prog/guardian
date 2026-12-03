@@ -1828,6 +1828,54 @@ class MainActivity : Activity() {
             return
         }
 
+        // Apply a tested preset to the existing DNS filter controls. This is
+        // an explicit user action; automatic context-based switching is not claimed.
+        val profilePrefs = getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE)
+        val currentSecurityProfile = PremiumSecurityProfilePolicy.profileForFilterSettings(
+            FilterListManager.selectedProfile(this).key,
+            profilePrefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false),
+            profilePrefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, true)
+        )
+        body.addView(card(panel, 16).apply {
+            setPadding(dp(15), dp(15), dp(15), dp(15))
+            addView(text("보안 프로필 간편 적용", 15f, white, true))
+            addView(text(
+                "프로필을 선택하면 DNS 필터 소스와 보안·앱 광고 필터 설정을 함께 변경하고 필터 갱신을 시작합니다. 적용은 사용자가 직접 선택합니다.",
+                11f, muted, false
+            ).withTop(6))
+            addView(text(
+                "현재 설정: ${currentSecurityProfile?.label ?: "직접 설정"}",
+                11f, accent, true
+            ).withTop(9))
+            PremiumSecurityProfilePolicy.profiles.forEach { profile ->
+                addView(Button(this@MainActivity).apply {
+                    text = "${profile.label} · ${profile.description}"
+                    isAllCaps = false
+                    textSize = 12f
+                    setTextColor(if (currentSecurityProfile?.key == profile.key) bg else white)
+                    background = shape(
+                        if (currentSecurityProfile?.key == profile.key) accent else panel,
+                        10
+                    )
+                    setOnClickListener {
+                        profilePrefs.edit()
+                            .putString(FilterListManager.KEY_FILTER_PROFILE, profile.filterProfileKey)
+                            .putBoolean(FilterListManager.KEY_SECURITY_ENABLED, profile.securityFilterEnabled)
+                            .putBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, profile.androidAdsFilterEnabled)
+                            .putString("premium_security_profile", profile.key)
+                            .apply()
+                        setFilterUpdateStatus("${profile.label} 프로필을 적용했습니다. 필터 목록을 갱신합니다.")
+                        startFilterUpdate()
+                        showTab("premium")
+                    }
+                }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
+            }
+            addView(text(
+                "참고: 프로필은 DNS 기반 필터 설정을 묶어 적용합니다. 앱별 트래픽 전체 검사나 자동 상황 감지는 수행하지 않습니다.",
+                10f, muted, false
+            ).withTop(8))
+        }.withTop(14))
+
         body.addView(card(panel, 16).apply {
             setPadding(dp(15), dp(15), dp(15), dp(15))
             addView(text("피싱 의심 URL 검사", 15f, white, true))
