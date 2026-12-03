@@ -134,17 +134,5 @@ jobs:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           NEON_PROJECT_ID: wispy-surf-33052072
           NEON_BRANCH_ID: br-shiny-mountain-bi4ia7g2
-          GUARDIAN_ADMIN_TOKEN: ${{ secrets.GUARDIAN_ADMIN_TOKEN }}
-          GUARDIAN_ADMIN_EMAIL: ${{ secrets.GUARDIAN_ADMIN_EMAIL }}
-          GUARDIAN_ADMIN_AUTH_SECRET: ${{ secrets.GUARDIAN_ADMIN_AUTH_SECRET }}
-          GUARDIAN_ADMIN_SMTP_HOST: ${{ secrets.GUARDIAN_ADMIN_SMTP_HOST }}
-          GUARDIAN_ADMIN_SMTP_PORT: ${{ secrets.GUARDIAN_ADMIN_SMTP_PORT }}
-          GUARDIAN_ADMIN_SMTP_SECURE: ${{ secrets.GUARDIAN_ADMIN_SMTP_SECURE }}
-          GUARDIAN_ADMIN_SMTP_USER: ${{ secrets.GUARDIAN_ADMIN_SMTP_USER }}
-          GUARDIAN_ADMIN_SMTP_PASS: ${{ secrets.GUARDIAN_ADMIN_SMTP_PASS }}
-          GUARDIAN_ADMIN_SMTP_FROM: ${{ secrets.GUARDIAN_ADMIN_SMTP_FROM }}
-          GUARDIAN_LICENSE_LOOKUP_SECRET: ${{ secrets.GUARDIAN_LICENSE_LOOKUP_SECRET }}
-          GUARDIAN_LICENSE_PRIVATE_KEY: ${{ secrets.GUARDIAN_LICENSE_PRIVATE_KEY }}
-          GUARDIAN_LICENSE_PUBLIC_KEY: ${{ vars.GUARDIAN_LICENSE_PUBLIC_KEY }}
           GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
         run: node scripts/deploy-neon-function.mjs "$RUNNER_TEMP/guardianapi.zip"
