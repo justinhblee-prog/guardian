@@ -2578,9 +2578,9 @@ class MainActivity : Activity() {
         val faqSurface = Color.rgb(250, 244, 245)
         val faqCard = Color.rgb(239, 234, 238)
         val faqHeader = Color.rgb(211, 209, 219)
-        val faqText = Color.rgb(65, 63, 70)
-        val faqAnswer = Color.rgb(105, 99, 101)
-        val faqArrow = Color.rgb(91, 105, 128)
+        val faqText = Color.rgb(43, 41, 46) // near-black: never use white on the pale FAQ header
+        val faqAnswer = Color.rgb(78, 73, 77)
+        val faqArrow = Color.rgb(55, 63, 78)
 
         val scroll = ScrollView(this).apply {
             isFillViewport = true
@@ -2608,7 +2608,7 @@ class MainActivity : Activity() {
                 setPadding(dp(8), dp(2), dp(4), dp(2))
                 contentDescription = "$question 답변 펼치기"
             }
-            header.addView(text(question, 14f, faqText, true), LinearLayout.LayoutParams(0, -2, 1f).apply {
+            header.addView(text(question, 14f, faqText, true).apply { setTextColor(Color.rgb(43, 41, 46)); setLinkTextColor(Color.rgb(43, 41, 46)) }, LinearLayout.LayoutParams(0, -2, 1f).apply {
                 topMargin = dp(7)
                 bottomMargin = dp(7)
             })
@@ -2616,6 +2616,7 @@ class MainActivity : Activity() {
             header.addView(arrow, LinearLayout.LayoutParams(dp(32), dp(38)))
             item.addView(header)
             val answer = text(answers[index], 13f, faqAnswer, false).apply {
+                setTextColor(Color.rgb(78, 73, 77))
                 visibility = View.GONE
                 alpha = 0f
                 setPadding(dp(8), dp(11), dp(8), dp(9))
