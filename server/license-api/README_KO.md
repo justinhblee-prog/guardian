@@ -4,6 +4,7 @@ Node.js 22 + PostgreSQL 기반의 라이선스 발급/기기 활성화 API와 �
 
 ## 포함 기능
 - 관리자 인증이 필요한 Pro 라이선스 발급, 최근 200건 조회, 고객명·이메일 기반 고객 디렉터리(최대 200명), 최근 100건 감사 기록 조회, 정지/활성 기기 해제
+- 관리자 이메일 OTP 로그인(10분 만료·최대 5회 입력), HttpOnly/Secure/SameSite=Strict 세션 쿠키(8시간), 서버 해시 세션 저장 및 로그아웃. SMTP 자격증명은 서버 환경변수에서만 읽습니다. 기존 Bearer 인증은 비상 호환 경로로 유지합니다.
 - 관리자 채널 인증 확인과 비공개 Stable/Beta/Dev 업데이트 채널. APK는 비공개 오브젝트 저장소에 올리고 SHA-256·서명 인증서·파일 크기를 서버에서 검증한 뒤 짧은 만료시간의 다운로드 URL을 발급
 - 라이선스 키는 화면에 발급 순간 한 번만 노출합니다. DB에는 임의 salt 기반 scrypt 해시와 서버 HMAC 조회 인덱스만 저장합니다.
 - 기기별 활성화 수 제한, 동일 기기 재활성화, 만료/정지 라이선스 거부
@@ -14,11 +15,14 @@ Node.js 22 + PostgreSQL 기반의 라이선스 발급/기기 활성화 API와 �
 - PostgreSQL 연결 5초, idle 연결 30초, statement 10초, query 12초, idle-in-transaction 15초 timeout
 - API JSON 본문은 최상위 객체만 허용하며, `null`·배열·문자열·숫자 등 잘못된 본문 형태는 HTTP 400으로 거부
 - 라이선스 발급/활성화/갱신/상태 및 관리자 기기 관리 API에 PostgreSQL 공유 요청 제한과 `429 Retry-After` 응답. 동일 DB를 사용하는 다중 API 인스턴스에서도 요청 카운터를 공유
-- 반응형 라이선스 관리자 대시보드: `/admin`. 전체/사용 가능/만료/정지 요약, 라이선스 검색·상태 필터·정렬, 발급·정지, 기기별 조회·해제, 최근 감사 기록을 제공합니다. 관리자 토큰은 페이지 메모리에서만 유지하고 브라우저 저장소에 저장하지 않습니다.
+- 반응형 라이선스 관리자 대시보드: `/admin`. 전체/사용 가능/만료/정지 요약, 라이선스 검색·상태 필터·정렬, 발급·정지, 기기별 조회·해제, 최근 감사 기록을 제공합니다. 관리자 이메일 OTP는 브라우저 저장소에 저장하지 않으며, 인증 후 HttpOnly 세션 쿠키를 사용합니다.
 
 ## 환경 변수
 - `DATABASE_URL`: PostgreSQL 접속 URL
-- `GUARDIAN_ADMIN_TOKEN`: 최소 32자 이상의 무작위 관리자 bearer token
+- `GUARDIAN_ADMIN_EMAIL`: 관리자 로그인 허용 이메일 주소(단일 주소)
+- `GUARDIAN_ADMIN_AUTH_SECRET`: OTP HMAC용 최소 32자 이상의 독립 비밀값
+- `GUARDIAN_ADMIN_SMTP_HOST`, `GUARDIAN_ADMIN_SMTP_PORT`, `GUARDIAN_ADMIN_SMTP_SECURE`, `GUARDIAN_ADMIN_SMTP_USER`, `GUARDIAN_ADMIN_SMTP_PASS`, `GUARDIAN_ADMIN_SMTP_FROM`: 관리자 OTP 메일 발송용 SMTP 설정
+- `GUARDIAN_ADMIN_TOKEN`: 기존 Bearer 비상 호환 경로용 최소 32자 이상의 무작위 토큰
 - `GUARDIAN_LICENSE_LOOKUP_SECRET`: 최소 32자 이상의 별도 무작위 HMAC 비밀값
 - `GUARDIAN_LICENSE_PRIVATE_KEY`: RSA 2048비트 이상 개인키 PEM. 전체 PRO 라이선스 발급에 필요하며 Secret Manager에서 주입하고 Git/앱에 넣지 않습니다. 환경 변수의 줄바꿈은 `\n` 형태를 지원합니다.
 - `NEON_DATABASE_URL`: 배포 대상 Neon 브랜치의 PostgreSQL URL. GitHub Actions Secret으로 저장하고 배포 workflow가 migration 006을 적용할 때만 사용합니다.
@@ -63,7 +67,7 @@ npm test
 npm start
 ```
 
-운영에서는 반드시 HTTPS reverse proxy 또는 HTTPS를 제공하는 호스팅 플랫폼 뒤에 배치하고, 관리자 페이지도 HTTPS로만 접근시켜야 합니다. API의 rate limit 카운터는 PostgreSQL에 저장되어 동일 DB를 사용하는 여러 API 인스턴스 사이에서 공유됩니다. 프록시 뒤에서는 소켓 peer 기준이 프록시 주소가 될 수 있으므로, 공개 운영 환경에서는 프록시/WAF에서 신뢰 가능한 실제 클라이언트 IP 기준 추가 분산 rate limit을 반드시 적용해야 합니다. `GUARDIAN_RATE_LIMIT_WINDOW_MS`(기본 60000)와 `GUARDIAN_RATE_LIMIT_MAX`(기본 30)로 앱 내부 창과 요청 수를 조정할 수 있습니다. 데이터베이스 백업, Secret Manager, 로그 접근통제, 분산 rate limit/WAF, 모니터링, 복구 계획을 추가로 구성한 후 공개해야 합니다. 2026-11-26 운영 확인 결과 Neon 프로젝트 `guardian-license-api`와 `production` 브랜치, 라이선스 관련 7개 테이블 및 기본 상품 레코드는 존재합니다. 그러나 Function `guardianapi`의 현재 배포 버전 2는 ZIP 루트에 `index.mjs` 진입점이 없어 로드에 실패했으며, 현재 정상 동작하는 활성 배포로 확인되지 않았습니다. GitHub Actions `Guardian License API` run 723은 테스트와 루트 `index.mjs`를 포함한 배포용 ZIP 패키징을 통과했고 `guardian-neon-function-bundle` 아티팩트를 생성했습니다. 이 아티팩트의 Neon 배포, 필수 비밀값(`GUARDIAN_ADMIN_TOKEN`, `GUARDIAN_LICENSE_LOOKUP_SECRET`, `GUARDIAN_LICENSE_PRIVATE_KEY`) 등록 여부, `/health`·`/ready` 실제 HTTP 응답 및 Android 실기기 발급·활성화 E2E가 모두 확인되기 전까지 운영 API가 준비되었다고 간주하지 않습니다. API 주소는 `https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech`입니다.
+운영에서는 반드시 HTTPS reverse proxy 또는 HTTPS를 제공하는 호스팅 플랫폼 뒤에 배치하고, 관리자 페이지도 HTTPS로만 접근시켜야 합니다. API의 rate limit 카운터는 PostgreSQL에 저장되어 동일 DB를 사용하는 여러 API 인스턴스 사이에서 공유됩니다. 프록시 뒤에서는 소켓 peer 기준이 프록시 주소가 될 수 있으므로, 공개 운영 환경에서는 프록시/WAF에서 신뢰 가능한 실제 클라이언트 IP 기준 추가 분산 rate limit을 반드시 적용해야 합니다. `GUARDIAN_RATE_LIMIT_WINDOW_MS`(기본 60000)와 `GUARDIAN_RATE_LIMIT_MAX`(기본 30)로 앱 내부 창과 요청 수를 조정할 수 있습니다. 데이터베이스 백업, Secret Manager, 로그 접근통제, 분산 rate limit/WAF, 모니터링, 복구 계획을 추가로 구성한 후 공개해야 합니다. 2026-11-26 운영 확인 결과 Neon 프로젝트 `guardian-license-api`와 `production` 브랜치, 라이선스 관련 7개 테이블 및 기본 상품 레코드는 존재합니다. 그러나 Function `guardianapi`의 현재 배포 버전 2는 ZIP 루트에 `index.mjs` 진입점이 없어 로드에 실패했으며, 현재 정상 동작하는 활성 배포로 확인되지 않았습니다. GitHub Actions `Guardian License API` run 723은 테스트와 루트 `index.mjs`를 포함한 배포용 ZIP 패키징을 통과했고 `guardian-neon-function-bundle` 아티팩트를 생성했습니다. 이 아티팩트의 Neon 배포, 필수 비밀값(`GUARDIAN_ADMIN_EMAIL`, `GUARDIAN_ADMIN_AUTH_SECRET`, SMTP 설정, `GUARDIAN_ADMIN_TOKEN`, `GUARDIAN_LICENSE_LOOKUP_SECRET`, `GUARDIAN_LICENSE_PRIVATE_KEY`) 등록 여부, `/health`·`/ready` 실제 HTTP 응답 및 Android 실기기 발급·활성화 E2E가 모두 확인되기 전까지 운영 API가 준비되었다고 간주하지 않습니다. API 주소는 `https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech`입니다.
 
 ## Docker Compose 배포 준비
 
@@ -96,7 +100,7 @@ PowerShell 7.2에서 저장소의 `server/license-api/windows` 폴더에서 다�
 ./Apply-GuardianLicenseMigrations.ps1
 ```
 
-이 스크립트는 PostgreSQL 준비 상태 확인 → 외부 보호 경로에 DB 백업 생성 → `002_shared_rate_limit_buckets.sql`부터 `006_private_update_channels.sql`까지 순차 적용 → 필수 테이블 존재 확인 → 최신 API 이미지 재빌드 → `/ready` 확인까지 수행합니다. SQL migration은 재실행해도 안전하도록 `IF NOT EXISTS`를 사용합니다. 자동 스크립트를 사용할 수 없는 환경에서는 `docker compose exec -T db psql -v ON_ERROR_STOP=1 -U guardian -d guardian`에 migration SQL을 순서대로 전달할 수 있지만, 반드시 먼저 백업하십시오. migration 실패 시 백업을 보존하고 원인을 확인한 뒤 재시도하며, 운영 DB를 임의로 삭제하거나 초기화하지 마십시오.
+이 스크립트는 PostgreSQL 준비 상태 확인 → 외부 보호 경로에 DB 백업 생성 → `002_shared_rate_limit_buckets.sql`부터 `007_admin_email_otp_sessions.sql`까지 순차 적용 → 필수 테이블 존재 확인 → 최신 API 이미지 재빌드 → `/ready` 확인까지 수행합니다. SQL migration은 재실행해도 안전하도록 `IF NOT EXISTS`를 사용합니다. 자동 스크립트를 사용할 수 없는 환경에서는 `docker compose exec -T db psql -v ON_ERROR_STOP=1 -U guardian -d guardian`에 migration SQL을 순서대로 전달할 수 있지만, 반드시 먼저 백업하십시오. migration 실패 시 백업을 보존하고 원인을 확인한 뒤 재시도하며, 운영 DB를 임의로 삭제하거나 초기화하지 마십시오.
 
 실제 결제 연동, 운영 도메인, TLS 인증서, Secret Manager, 백업 복구 리허설 및 다중 운영자 권한은 배포 환경에서 별도 구성해야 합니다.
 
@@ -141,7 +145,7 @@ PowerShell 7.2에서 저장소의 `server/license-api/windows` 폴더에서 다�
    ```
    배포 결과의 `invocation_url`이 실제 API HTTPS 주소입니다. 배포 후 `/health`와 `/ready`가 모두 HTTP 200인지 확인합니다. `/ready`는 DB 스키마와 RSA 서명키까지 검사합니다.
 7. Android 빌드에 `GUARDIAN_LICENSE_API_BASE_URL`을 발급된 함수 URL로, `GUARDIAN_LICENSE_PUBLIC_KEY`를 RSA 공개키로 설정합니다. 앱에는 공개키만 포함하며 개인키는 절대 포함하지 않습니다.
-8. 관리자 화면은 같은 주소의 `/admin`에서 사용합니다. 관리자 토큰은 안전하게 보관하고 브라우저 저장소에 영구 저장하지 않습니다.
+8. 관리자 화면은 같은 주소의 `/admin`에서 사용합니다. 관리자는 등록 이메일로 OTP 인증 후 HttpOnly 세션 쿠키를 사용합니다. 기존 Bearer 토큰은 비상 호환 경로로만 유지합니다.
 
 ### 보안·배포 원칙
 
