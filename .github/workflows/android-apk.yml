@@ -731,6 +731,7 @@ jobs:
             "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=guardian-update-publish" | python3 -c 'import json,sys; print(json.load(sys.stdin)["value"])')"
           test -n "$GUARDIAN_UPDATE_OIDC_TOKEN" || { echo "GitHub Actions OIDC token request returned no token"; exit 1; }
           export GUARDIAN_UPDATE_OIDC_TOKEN
+          echo "GitHub OIDC token acquired; continuing to the Neon publisher API."
           case "$GUARDIAN_LICENSE_API_BASE_URL" in https://*) ;; *) echo "GUARDIAN_LICENSE_API_BASE_URL must use HTTPS"; exit 1 ;; esac
           API_BASE="${GUARDIAN_LICENSE_API_BASE_URL%/}"
           python3 - "$MANIFEST" "$APK" "$GUARDIAN_VERSION_CODE" "$GUARDIAN_PREVIOUS_VERSION_CODE" > /tmp/guardian-dev-update-metadata.json <<'PY'
@@ -753,11 +754,12 @@ jobs:
           print(json.dumps(payload, separators=(",", ":")))
           PY
 
-          curl --fail --silent --show-error --retry 2 \
+          curl --fail-with-body --silent --show-error --retry 2 \
             -H "Authorization: Bearer $GUARDIAN_UPDATE_OIDC_TOKEN" \
             -H "Content-Type: application/json" \
             --data-binary @/tmp/guardian-dev-update-metadata.json \
             "$API_BASE/v1/admin/updates/upload-url" > /tmp/guardian-dev-upload.json
+          echo "Neon API returned an upload URL."
           python3 - <<'PY'
           import json, pathlib
           response = json.loads(pathlib.Path("/tmp/guardian-dev-upload.json").read_text())
@@ -769,9 +771,10 @@ jobs:
           PY
           UPLOAD_URL="$(cat /tmp/guardian-dev-upload-url)"
           OBJECT_KEY="$(cat /tmp/guardian-dev-object-key)"
-          curl --fail --silent --show-error --retry 2 \
+          curl --fail-with-body --silent --show-error --retry 2 \
             -X PUT -H "Content-Type: application/vnd.android.package-archive" \
             --upload-file "$APK" "$UPLOAD_URL"
+          echo "Neon Object Storage accepted the APK upload."
 
           python3 - "$OBJECT_KEY" <<'PY'
           import json, pathlib, sys
@@ -779,11 +782,12 @@ jobs:
           metadata["objectKey"] = sys.argv[1]
           pathlib.Path("/tmp/guardian-dev-publish.json").write_text(json.dumps(metadata, separators=(",", ":")))
           PY
-          curl --fail --silent --show-error --retry 2 \
+          curl --fail-with-body --silent --show-error --retry 2 \
             -H "Authorization: Bearer $GUARDIAN_UPDATE_OIDC_TOKEN" \
             -H "Content-Type: application/json" \
             --data-binary @/tmp/guardian-dev-publish.json \
             "$API_BASE/v1/admin/updates/publish" > /tmp/guardian-dev-published.json
+          echo "Neon API published the development manifest."
           curl --fail --silent --show-error \
             -H "Authorization: Bearer $GUARDIAN_UPDATE_OIDC_TOKEN" \
             -H "Accept: application/json" \
