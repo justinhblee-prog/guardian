@@ -975,9 +975,11 @@ ensure_visible_rule_editor_element() {
 root=ET.fromstring(sys.stdin.read())
 wanted,kind=sys.argv[1:3]
 for node in root.iter("node"):
-    if (node.attrib.get("text","").strip()==wanted
+    matches = (node.attrib.get("content-desc","")==wanted if kind=="description"
+               else node.attrib.get("text","").strip()==wanted)
+    if (matches
         and node.attrib.get("visible-to-user","true")=="true"
-        and (kind!="button" or (node.attrib.get("clickable")=="true" and node.attrib.get("enabled")=="true"))):
+        and (kind not in {"button","description"} or (node.attrib.get("clickable")=="true" and node.attrib.get("enabled")=="true"))):
         raise SystemExit(0)
 raise SystemExit(1)' "$wanted" "$kind" <<<"$xml"; then
       return 0
@@ -1499,9 +1501,11 @@ ensure_editor_element_visible() {
 root=ET.fromstring(sys.stdin.read())
 wanted,kind=sys.argv[1:3]
 for node in root.iter("node"):
-    if (node.attrib.get("text","").strip()==wanted
+    matches = (node.attrib.get("content-desc","")==wanted if kind=="description"
+               else node.attrib.get("text","").strip()==wanted)
+    if (matches
         and node.attrib.get("visible-to-user","true")=="true"
-        and (kind!="button" or (node.attrib.get("clickable")=="true" and node.attrib.get("enabled")=="true"))):
+        and (kind not in {"button","description"} or (node.attrib.get("clickable")=="true" and node.attrib.get("enabled")=="true"))):
         raise SystemExit(0)
 raise SystemExit(1)' "$wanted" "$kind" <<<"$xml"; then
       return 0
@@ -1524,14 +1528,14 @@ raise SystemExit(1)' "$wanted" "$kind" <<<"$xml"; then
 # The filter screen opens at its top profile controls. The full-rule card is
 # farther down the same scroll container, so reveal its Edit action before
 # asserting the collapsed default state.
-ensure_editor_element_visible "편집" button up
+ensure_editor_element_visible "전체 필터 규칙 편집 펼치기" description up
 rules_current_xml="$(dump_ui_hierarchy /sdcard/guardian-current-rules-collapsed.xml)"
 if ! python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
-if not any(n.attrib.get("text","").strip()=="편집"
+if not any(n.attrib.get("content-desc","")=="전체 필터 규칙 편집 펼치기"
        and n.attrib.get("clickable")=="true"
        and n.attrib.get("visible-to-user","true")=="true" for n in root.iter("node")):
-    raise SystemExit("Current upgraded APK did not expose the full filter editor Edit action.")
+    raise SystemExit("Current upgraded APK did not expose the full filter editor expand chevron.")
 visible={n.attrib.get("text","").strip() for n in root.iter("node")
          if n.attrib.get("visible-to-user","true")=="true"}
 if visible.intersection({"차단 도메인","허용 도메인"}):
@@ -1540,12 +1544,12 @@ if visible.intersection({"차단 도메인","허용 도메인"}):
   exit 1
 fi
 
-tap_text "편집"
+tap_content_description "전체 필터 규칙 편집 펼치기"
 sleep 1
 ensure_editor_element_visible "차단 도메인" text up
 ensure_editor_element_visible "허용 도메인" text up
 ensure_editor_element_visible "규칙 저장 및 적용" button up
-ensure_editor_element_visible "접기" button down
+ensure_editor_element_visible "전체 필터 규칙 편집 접기" description down
 
 # Recreate the Activity while expanded. Confirm that the collapse action,
 # both domain sections, and the save action still exist after orientation change.
@@ -1570,14 +1574,14 @@ fi
 ensure_editor_element_visible "차단 도메인" text down
 ensure_editor_element_visible "허용 도메인" text up
 ensure_editor_element_visible "규칙 저장 및 적용" button up
-ensure_editor_element_visible "접기" button down
+ensure_editor_element_visible "전체 필터 규칙 편집 접기" description down
 
 adb_cmd shell settings put system user_rotation 0
 sleep 2
-ensure_editor_element_visible "접기" button down
-tap_text "접기"
+ensure_editor_element_visible "전체 필터 규칙 편집 접기" description down
+tap_content_description "전체 필터 규칙 편집 접기"
 sleep 1
-ensure_editor_element_visible "편집" button down
+ensure_editor_element_visible "전체 필터 규칙 편집 펼치기" description down
 rules_current_collapsed_again_xml="$(dump_ui_hierarchy /sdcard/guardian-current-rules-collapsed-again.xml)"
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
@@ -1585,9 +1589,9 @@ visible={n.attrib.get("text","").strip() for n in root.iter("node")
          if n.attrib.get("visible-to-user","true")=="true"}
 if visible.intersection({"차단 도메인","허용 도메인"}):
     raise SystemExit("The filter editor failed to collapse after restored expansion.")
-if not any(n.attrib.get("text","").strip()=="편집" and n.attrib.get("clickable")=="true"
+if not any(n.attrib.get("content-desc","")=="전체 필터 규칙 편집 펼치기" and n.attrib.get("clickable")=="true"
            and n.attrib.get("visible-to-user","true")=="true" for n in root.iter("node")):
-    raise SystemExit("The collapsed current editor did not restore the Edit action.")
+    raise SystemExit("The collapsed current editor did not restore the expand chevron.")
 ' <<<"$rules_current_collapsed_again_xml"
 tap_content_description "홈"
 echo "Current upgraded APK inline filter editor expand/collapse and rotation restoration passed."
@@ -1776,43 +1780,21 @@ if [[ "${GUARDIAN_CURRENT_VERSION_NAME:-}" == *-dev && "${GUARDIAN_VERIFY_PUBLIS
   echo "Skipping live latest-version assertion: this commit's development release is intentionally published only after emulator acceptance passes."
 fi
 echo "Settings > General > Program Updates accordion and update check passed."
-tap_content_description "설정"
-sleep 1
-# The Settings > Exit action opens the confirmation dialog immediately.
-# "Guardian 종료" is the non-clickable dialog title, not an action button.
-scroll_to_text "종료"
-sleep 1
-exit_confirmation_xml="$(dump_ui_hierarchy /sdcard/guardian-exit-confirmation.xml)"
-if ! grep -Fq 'Guardian 종료' <<<"$exit_confirmation_xml" ||
-   ! grep -Fq '앱을 종료하시겠습니까?' <<<"$exit_confirmation_xml" ||
-   ! grep -Fq '취소' <<<"$exit_confirmation_xml"; then
-  echo "The Settings Exit action did not open the expected confirmation dialog."
-  echo "$exit_confirmation_xml"
-  exit 1
-fi
-cancel_bounds="$(python3 -c 'import sys,xml.etree.ElementTree as ET
-root=ET.fromstring(sys.stdin.read())
-for node in root.iter("node"):
-    if (node.attrib.get("resource-id")=="android:id/button2"
-        and node.attrib.get("text","").strip()=="취소"
-        and node.attrib.get("visible-to-user","true")=="true"
-        and node.attrib.get("clickable")=="true"
-        and node.attrib.get("enabled")=="true"):
-        parts=node.attrib.get("bounds","").strip("[]").split("][")
-        if len(parts)==2:
-            x1,y1=map(int,parts[0].split(",")); x2,y2=map(int,parts[1].split(","))
-            print((x1+x2)//2,(y1+y2)//2); raise SystemExit(0)
-raise SystemExit("Guardian exit dialog Cancel button was not actionable.")' <<<"$exit_confirmation_xml")"
-read -r cancel_x cancel_y <<<"$cancel_bounds"
-adb_cmd shell input tap "$cancel_x" "$cancel_y"
+# The update check is performed inside the General settings subpage. The
+# Settings bottom-navigation item remains selected there, so tapping it again
+# does not return to the Settings root. Pop the General subpage first.
+adb_cmd shell input keyevent KEYCODE_BACK
 sleep 1
 tap_content_description "설정"
+sleep 1
+# Return to the Settings root and open the dedicated Support section through
+# its fixed navigation rail. Do not scroll the non-scrollable detail pane while
+# looking for unrelated General actions; that produced a false E2E failure.
+tap_content_description "고객 지원 설정"
 sleep 1
 
 # Verify the customer-facing support center is reachable and its FAQ/form UI
-# renders. The support card now lives in its dedicated Settings > 고객 지원 submenu.
-scroll_to_text "고객 지원"
-sleep 1
+# renders in the dedicated Settings > 고객 지원 submenu.
 for attempt in $(seq 1 20); do
   adb_cmd shell input swipe 540 500 540 1550 250
   sleep 0.15

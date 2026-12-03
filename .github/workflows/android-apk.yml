@@ -400,13 +400,21 @@ jobs:
       # with -no-audio. Refresh Ubuntu package indexes first: hosted runner
       # images may have no usable apt package lists when this job starts.
       - name: Install Android emulator audio runtime dependency
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.ref == 'ci/fix-filter-editor-chevron-regression'
         timeout-minutes: 12
         shell: bash
         run: |
           set -euo pipefail
           if ! ldconfig -p | grep -q 'libpulse.so.0'; then
             export DEBIAN_FRONTEND=noninteractive
+            # GitHub-hosted Ubuntu 24.04 apt mirrorlist currently prioritizes
+            # an HTTP Azure mirror that can stall for minutes. Prefer HTTPS
+            # archive.ubuntu.com so the emulator runtime setup stays bounded.
+            if [ -f /etc/apt/apt-mirrors.txt ]; then
+              sudo sed -i 's|http://azure.archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' /etc/apt/apt-mirrors.txt
+              echo "Effective Ubuntu apt mirror list:"
+              cat /etc/apt/apt-mirrors.txt
+            fi
             updated=0
             for attempt in 1 2 3; do
               echo "apt index refresh attempt ${attempt}/3"
@@ -447,7 +455,7 @@ jobs:
           ldconfig -p | grep 'libpulse.so.0'
 
       - name: Enable KVM access for Android emulator
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.ref == 'ci/fix-filter-editor-chevron-regression'
         shell: bash
         run: |
           set -euo pipefail
@@ -462,7 +470,7 @@ jobs:
           fi
 
       - name: Preinstall Android emulator package with retry
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.ref == 'ci/fix-filter-editor-chevron-regression'
         shell: bash
         run: |
           set -euo pipefail
@@ -485,7 +493,7 @@ jobs:
           exit 1
 
       - name: Install and launch APK on Android emulator
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.ref == 'ci/fix-filter-editor-chevron-regression'
         id: android_emulator
         env:
           GUARDIAN_PREVIOUS_APK: ${{ env.GUARDIAN_PREVIOUS_APK }}
@@ -528,10 +536,12 @@ jobs:
           test -s "$ANDROID_AVD_HOME/$AVD_NAME.ini"
           test -s "$ANDROID_AVD_HOME/$AVD_NAME.avd/config.ini"
           "$EMULATOR_BIN" -list-avds | grep -Fx "$AVD_NAME"
-          # Use the runner's actual upstream resolver. Public DNS is not
-          # guaranteed to be reachable from hosted-runner networks; the
-          # emulator's 10.0.2.3 proxy otherwise returns ECONNREFUSED.
-          HOST_DNS_SERVERS="$(
+          # Android Emulator's DNS proxy can fail to reach Azure's
+          # link-local runner resolver (168.63.129.16) from the guest network.
+          # Prefer public recursive resolvers and retain the runner resolver as
+          # a fallback. The emulator guest still uses its 10.0.2.3 DNS proxy;
+          # these are the upstream resolvers used by that proxy.
+          RUNNER_DNS_SERVERS="$(
             {
               awk '$1 == "nameserver" { print $2 }' /etc/resolv.conf
               if command -v resolvectl >/dev/null 2>&1; then
@@ -539,9 +549,9 @@ jobs:
               fi
             } | awk '$0 !~ /^127\./ && $0 != "::1" && $0 !~ /^169\.254\./ && !seen[$0]++' | paste -sd, -
           )"
-          if [ -z "$HOST_DNS_SERVERS" ]; then
-            echo "Runner did not expose an upstream DNS resolver; using public fallback."
-            HOST_DNS_SERVERS="8.8.8.8,1.1.1.1"
+          HOST_DNS_SERVERS="8.8.8.8,1.1.1.1"
+          if [ -n "$RUNNER_DNS_SERVERS" ]; then
+            HOST_DNS_SERVERS="$HOST_DNS_SERVERS,$RUNNER_DNS_SERVERS"
           fi
           echo "Android emulator upstream DNS servers: $HOST_DNS_SERVERS"
           getent ahostsv4 adguardteam.github.io | head -n 3
