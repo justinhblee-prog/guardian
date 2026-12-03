@@ -13,7 +13,12 @@ const required = [
   'GUARDIAN_ADMIN_SMTP_HOST',
   'GUARDIAN_ADMIN_SMTP_USER',
   'GUARDIAN_ADMIN_SMTP_PASS',
-  'GUARDIAN_ADMIN_SMTP_FROM'
+  'GUARDIAN_ADMIN_SMTP_FROM',
+  // The current production Function already serves license activation. Require
+  // its signing material on every replacement deployment so an incomplete
+  // GitHub secret set can never silently disable existing license issuance.
+  'GUARDIAN_LICENSE_LOOKUP_SECRET',
+  'GUARDIAN_LICENSE_PRIVATE_KEY'
 ];
 
 function requiredValue(name) {
@@ -25,6 +30,10 @@ function requiredValue(name) {
 }
 
 async function validateSecrets() {
+  const missing = required.filter(name => typeof process.env[name] !== 'string' || !process.env[name].trim());
+  if (missing.length) {
+    throw new Error(`Required deployment configuration is missing: ${missing.join(', ')}.`);
+  }
   const values = Object.fromEntries(required.map(name => [name, requiredValue(name)]));
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.GUARDIAN_ADMIN_EMAIL)) {
     throw new Error('GUARDIAN_ADMIN_EMAIL must be a valid email address.');
