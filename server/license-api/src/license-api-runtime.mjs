@@ -29,7 +29,7 @@ const RATE_LIMITED_PATHS = new Set([
   '/v1/licenses/status', '/v1/admin/licenses', '/v1/admin/events', '/v1/admin/customers',
   '/v1/support/tickets', '/v1/admin/support/tickets', '/v1/support/tickets/lookup',
   '/v1/updates/stable', '/v1/updates/beta', '/v1/updates/dev',
-  '/v1/admin/auth/verify', '/v1/admin/auth/request-code', '/v1/admin/auth/verify-code', '/v1/admin/auth/logout', '/v1/admin/updates', '/v1/admin/updates/upload-url', '/v1/admin/updates/publish'
+  '/v1/admin/auth/verify', '/v1/admin/auth/request-code', '/v1/admin/auth/verify-code', '/v1/admin/auth/neon-session', '/v1/admin/auth/logout', '/v1/admin/updates', '/v1/admin/updates/upload-url', '/v1/admin/updates/publish'
 ]);
 const pool = DATABASE_URL ? new Pool({
   connectionString: DATABASE_URL,
@@ -247,6 +247,16 @@ async function verifyAdminOtp(body) {
     client.release();
   }
   return { authenticated: true, email: ADMIN_EMAIL, expiresIn: ADMIN_SESSION_TTL_SECONDS, cookie: adminSessionCookie(token) };
+}
+async function exchangeNeonAdminSession(body) {
+  requireDatabase();
+  const sessionToken = typeof body.sessionToken === 'string' ? body.sessionToken : '';
+  if (sessionToken.length < 32 || sessionToken.length > 512 || !/^[A-Za-z0-9._~-]+$/.test(sessionToken)) throw adminAuthError('Google 인증 세션이 올바르지 않습니다.', 401);
+  const verified = await pool.query(`SELECT u.email FROM neon_auth.session s JOIN neon_auth."user" u ON u.id=s."userId" WHERE s.token=$1 AND s."expiresAt">now() AND u.role='admin' AND u."emailVerified"=true AND COALESCE(u.banned,false)=false LIMIT 1`, [sessionToken]);
+  if (!verified.rowCount) throw adminAuthError('Google 계정 인증 또는 관리자 권한을 확인할 수 없습니다. 다시 로그인하세요.', 401);
+  const token = randomBytes(32).toString('base64url');
+  await pool.query('INSERT INTO guardian_admin_sessions(token_hash,email,expires_at) VALUES($1,$2,now()+($3 * interval \'1 second\'))', [adminSessionHash(token), verified.rows[0].email, ADMIN_SESSION_TTL_SECONDS]);
+  return { authenticated: true, email: verified.rows[0].email, expiresIn: ADMIN_SESSION_TTL_SECONDS, cookie: adminSessionCookie(token) };
 }
 async function logoutAdmin(req) {
   const token = cookieValue(req, ADMIN_SESSION_COOKIE);
@@ -818,8 +828,18 @@ async function listAdminUpdates(req) {
         return json(res, 429, { error: '요청이 너무 많습니다. 잠시 후 다시 시도하세요.' });
       }
     }
-    if (url.pathname.startsWith('/v1/admin/') && url.pathname !== '/v1/admin/auth/request-code' && url.pathname !== '/v1/admin/auth/verify-code') {
+    if (url.pathname.startsWith('/v1/admin/') && !['/v1/admin/auth/config','/v1/admin/auth/request-code','/v1/admin/auth/verify-code','/v1/admin/auth/neon-session'].includes(url.pathname)) {
       await authenticateAdminSession(req);
+    }
+    if (req.method === 'GET' && url.pathname === '/v1/admin/auth/config') {
+      const authBaseUrl = String(environment.NEON_AUTH_BASE_URL || '').trim().replace(/\/+$/, '');
+      if (!authBaseUrl.startsWith('https://')) throw adminAuthError('Neon Auth 주소가 서버에 구성되지 않았습니다.');
+      return json(res, 200, { authBaseUrl });
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/admin/auth/neon-session') {
+      const body = await readBody(req);
+      const result = await exchangeNeonAdminSession(body);
+      return json(res, 200, { authenticated: result.authenticated, email: result.email, expiresIn: result.expiresIn }, { 'set-cookie': result.cookie });
     }
     if (req.method === 'POST' && url.pathname === '/v1/admin/auth/request-code') {
       const body = await readBody(req);
@@ -879,7 +899,7 @@ async function listAdminUpdates(req) {
     }
     if (req.method === 'GET' && url.pathname === '/admin') {
       const html = options.adminAssets?.html ?? await readFile(new URL('../admin/index.html', import.meta.url));
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'self'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'" });
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': `default-src 'self'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self' ${String(environment.NEON_AUTH_BASE_URL || '').replace(/\/$/, '')}; object-src 'none'; base-uri 'none'; frame-ancestors 'none'` });
       return res.end(html);
     }
     const updateChannelMatch = /^\/v1\/updates\/(stable|beta|dev)$/.exec(url.pathname);
