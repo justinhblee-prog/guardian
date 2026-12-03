@@ -526,10 +526,11 @@ class MainActivity : Activity() {
         thread {
             var temp: File? = null
             try {
-                temp = File.createTempFile("guardian-apk-check-", ".apk", cacheDir)
+                val apkFile = File.createTempFile("guardian-apk-check-", ".apk", cacheDir)
+                temp = apkFile
                 val maxBytes = 150L * 1024L * 1024L
                 contentResolver.openInputStream(uri)?.use { input ->
-                    FileOutputStream(temp).use { output ->
+                    FileOutputStream(apkFile).use { output ->
                         val buffer = ByteArray(8192)
                         var total = 0L
                         while (true) {
@@ -548,11 +549,11 @@ class MainActivity : Activity() {
                     @Suppress("DEPRECATION")
                     PackageManager.GET_PERMISSIONS or PackageManager.GET_SIGNATURES
                 }
-                val info = packageManager.getPackageArchiveInfo(temp.absolutePath, flags)
+                val info = packageManager.getPackageArchiveInfo(apkFile.absolutePath, flags)
                     ?: error("정상적인 Android APK로 해석할 수 없습니다.")
                 val appInfo = info.applicationInfo ?: error("APK 애플리케이션 정보를 읽을 수 없습니다.")
-                appInfo.sourceDir = temp.absolutePath
-                appInfo.publicSourceDir = temp.absolutePath
+                appInfo.sourceDir = apkFile.absolutePath
+                appInfo.publicSourceDir = apkFile.absolutePath
                 val signatures = if (Build.VERSION.SDK_INT >= 28) {
                     info.signingInfo?.apkContentsSigners?.toList().orEmpty()
                 } else {
