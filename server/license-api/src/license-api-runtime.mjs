@@ -134,7 +134,9 @@ function cookieValue(req, name) {
   for (const item of cookie.split(';')) {
     const index = item.indexOf('=');
     if (index < 0) continue;
-    if (item.slice(0, index).trim() === name) return decodeURIComponent(item.slice(index + 1).trim());
+    if (item.slice(0, index).trim() === name) {
+      try { return decodeURIComponent(item.slice(index + 1).trim()); } catch { return ''; }
+    }
   }
   return '';
 }
@@ -174,9 +176,10 @@ async function requestAdminOtp(body) {
     'INSERT INTO guardian_admin_auth_challenges(id,email,code_hash,expires_at) VALUES($1,$2,$3,now()+($4 * interval \'1 second\'))',
     [id, ADMIN_EMAIL, adminCodeHash(id, code), ADMIN_OTP_TTL_SECONDS]
   );
+  let transport;
   try {
     const port = Number(environment.GUARDIAN_ADMIN_SMTP_PORT || 587);
-    const transport = nodemailer.createTransport({
+    transport = nodemailer.createTransport({
       host: environment.GUARDIAN_ADMIN_SMTP_HOST,
       port,
       secure: String(environment.GUARDIAN_ADMIN_SMTP_SECURE || '').toLowerCase() === 'true' || port === 465,
@@ -194,10 +197,11 @@ async function requestAdminOtp(body) {
       subject: '[Guardian] 관리자 로그인 인증 코드',
       text: `Guardian 관리자 로그인 인증 코드: ${code}\n유효 시간은 10분이며, 요청하지 않았다면 이 메일을 무시하세요.`
     });
-    transport.close();
   } catch (error) {
     await pool.query('UPDATE guardian_admin_auth_challenges SET consumed_at=now() WHERE id=$1', [id]);
     throw adminAuthError('관리자 인증 메일을 발송하지 못했습니다. SMTP 설정과 연결 상태를 확인하세요.');
+  } finally {
+    transport?.close();
   }
   return { sent: true, expiresIn: ADMIN_OTP_TTL_SECONDS };
 }
