@@ -355,7 +355,7 @@ async function startGoogleAdminSignIn() {
   setBusy(true);
   try {
     const config = await api('/v1/admin/auth/config');
-    const authBaseUrl = config.authBaseUrl.replace(/\\/$/, '');
+    const authBaseUrl = config.authBaseUrl;
     const callbackURL = new URL('/admin?auth=complete', window.location.origin).toString();
     const response = await fetch(authBaseUrl + '/sign-in/social', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'include', cache: 'no-store', body: JSON.stringify({ provider: 'google', callbackURL, errorCallbackURL: new URL('/admin?auth=error', window.location.origin).toString() }) });
     const result = await response.json().catch(() => ({}));
@@ -370,7 +370,7 @@ async function completeGoogleAdminSignIn() {
   setBusy(true);
   try {
     const config = await api('/v1/admin/auth/config');
-    const authBaseUrl = config.authBaseUrl.replace(/\\/$/, '');
+    const authBaseUrl = config.authBaseUrl;
     const response = await fetch(authBaseUrl + '/get-session', { method: 'GET', credentials: 'include', cache: 'no-store', headers: { accept: 'application/json' } });
     const auth = await response.json().catch(() => ({}));
     const sessionToken = auth.session && auth.session.token;
