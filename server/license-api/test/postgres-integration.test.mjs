@@ -112,8 +112,16 @@ if (!databaseUrl) {
     assert.equal(request.status, 200);
     assert.deepEqual(await request.json(), { sent: true, expiresIn: 600 });
     assert.match(capturedAdminEmail, /Guardian/);
-    const codeMatch = /관리자 로그인 인증 코드: (\d{6})/.exec(capturedAdminEmail);
-    assert.ok(codeMatch, 'SMTP message must contain the six digit OTP');
+    const bodyStart = capturedAdminEmail.indexOf('\\r\\n\\r\\n');
+    assert.ok(bodyStart >= 0, 'SMTP message must include MIME headers and a body');
+    let messageBody = capturedAdminEmail.slice(bodyStart + 4);
+    const transferEncoding = /Content-Transfer-Encoding:\\s*([^\\r\\n]+)/i.exec(capturedAdminEmail)?.[1]?.trim().toLowerCase();
+    if (transferEncoding === 'base64') messageBody = Buffer.from(messageBody.replace(/\\s/g, ''), 'base64').toString('utf8');
+    else if (transferEncoding === 'quoted-printable') {
+      messageBody = messageBody.replace(/=\\r\\n/g, '').replace(/=([A-F0-9]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+    }
+    const codeMatch = /관리자 로그인 인증 코드: (\\d{6})/.exec(messageBody);
+    assert.ok(codeMatch, 'decoded SMTP message body must contain the six digit OTP');
     const code = codeMatch[1];
 
     const invalid = await post('/v1/admin/auth/verify-code', {
