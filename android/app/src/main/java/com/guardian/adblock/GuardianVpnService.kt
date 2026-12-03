@@ -148,7 +148,7 @@ class GuardianVpnService : VpnService() {
             .putString(KEY_AUTO_CONTEXT_PROFILE_APPLIED, selected.key)
             .putString(KEY_STATUS, "자동 보안 프로필 적용: ${selected.label}")
             .commit()
-        if (running.get()) thread(name = "guardian-auto-profile-reload") { reloadUserRules() }
+        FilterUpdateScheduler.refreshNow(this)
     }
 
     @Volatile private var lastUpstreamFailure: String? = null
