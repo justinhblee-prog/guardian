@@ -18,7 +18,7 @@ test('Neon Function serves the shared license API health endpoint', async () => 
 
 test('Neon Function fails administrator authentication closed when the server token is absent', async () => {
   const response = await handler.fetch(new Request('https://guardian.example/v1/admin/auth/verify'));
-  assert.equal(response.status, 503);
+  assert.equal(response.status, 401);
 });
 
 test('Neon Function fails readiness closed until database and signing secrets exist', async () => {
@@ -62,7 +62,8 @@ test('Neon Function serves admin HTML and all ES module assets', async () => {
 
   const js = await handler.fetch(new Request('https://guardian.example/admin.js'));
   assert.equal(js.status, 200);
-  assert.match(await js.text(), /adminToken/);
+  assert.match(await js.text(), /adminEmail/);
+  assert.match(await js.text(), /verify-code/);
 
   const model = await handler.fetch(new Request('https://guardian.example/admin-model.mjs'));
   assert.equal(model.status, 200);
@@ -76,4 +77,13 @@ test('Neon Function rejects oversized request bodies', async () => {
     body: 'x'.repeat(16 * 1024 + 1)
   }));
   assert.equal(response.status, 413);
+});
+
+test('Neon Function refuses administrator email OTP until database and SMTP configuration are present', async () => {
+  const response = await handler.fetch(new Request('https://guardian.example/v1/admin/auth/request-code', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: 'admin@example.com' })
+  }));
+  assert.equal(response.status, 503);
 });
