@@ -567,10 +567,14 @@ class MainActivity : Activity() {
                 } ?: error("선택한 APK 파일을 읽을 수 없습니다.")
 
                 val flags = if (Build.VERSION.SDK_INT >= 28) {
-                    PackageManager.GET_PERMISSIONS or PackageManager.GET_SIGNING_CERTIFICATES
+                    PackageManager.GET_PERMISSIONS or PackageManager.GET_SIGNING_CERTIFICATES or
+                        PackageManager.GET_ACTIVITIES or PackageManager.GET_SERVICES or
+                        PackageManager.GET_RECEIVERS or PackageManager.GET_PROVIDERS
                 } else {
                     @Suppress("DEPRECATION")
-                    PackageManager.GET_PERMISSIONS or PackageManager.GET_SIGNATURES
+                    PackageManager.GET_PERMISSIONS or PackageManager.GET_SIGNATURES or
+                        PackageManager.GET_ACTIVITIES or PackageManager.GET_SERVICES or
+                        PackageManager.GET_RECEIVERS or PackageManager.GET_PROVIDERS
                 }
                 val info = packageManager.getPackageArchiveInfo(apkFile.absolutePath, flags)
                     ?: error("정상적인 Android APK로 해석할 수 없습니다.")
@@ -598,7 +602,16 @@ class MainActivity : Activity() {
                     requestedPermissions = info.requestedPermissions?.toList().orEmpty(),
                     debuggable = (appInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0,
                     testOnly = (appInfo.flags and ApplicationInfo.FLAG_TEST_ONLY) != 0,
-                    signerSha256 = signerHashes
+                    signerSha256 = signerHashes,
+                    targetSdk = appInfo.targetSdkVersion,
+                    usesCleartextTraffic = Build.VERSION.SDK_INT >= 23 &&
+                        (appInfo.flags and ApplicationInfo.FLAG_USES_CLEARTEXT_TRAFFIC) != 0,
+                    exportedUnprotectedComponentCount = listOfNotNull(
+                        info.activities?.filter { it.exported && it.permission.isNullOrBlank() },
+                        info.services?.filter { it.exported && it.permission.isNullOrBlank() },
+                        info.receivers?.filter { it.exported && it.permission.isNullOrBlank() },
+                        info.providers?.filter { it.exported && it.permission.isNullOrBlank() }
+                    ).sumOf { it.size }
                 )
                 val result = PremiumApkRiskScanner.analyze(metadata)
                 runOnUiThread {
@@ -611,7 +624,11 @@ class MainActivity : Activity() {
                         appendLine("분석 결과: $risk")
                         appendLine("패키지: ${result.packageName}")
                         appendLine("버전: ${result.versionName ?: "알 수 없음"} (${metadata.versionCode})")
+                        appendLine("정적 위험 점수: ${result.riskScore}/100")
                         appendLine("요청 권한 수: ${result.requestedPermissionCount}")
+                        appendLine("targetSdk: ${metadata.targetSdk}")
+                        appendLine("HTTP 평문 통신 허용: ${if (metadata.usesCleartextTraffic) "예" else "아니요"}")
+                        appendLine("외부 노출·무보호 구성요소: ${metadata.exportedUnprotectedComponentCount}개")
                         appendLine()
                         if (result.indicators.isEmpty()) appendLine("탐지된 정적 위험 신호가 없습니다.")
                         else result.indicators.forEach { appendLine("• $it") }
@@ -2077,7 +2094,7 @@ class MainActivity : Activity() {
             setPadding(dp(15), dp(15), dp(15), dp(15))
             addView(text("피싱 의심 URL 검사", 15f, white, true))
             addView(text(
-                "인터넷 조회 없이 주소 형식, 비표준 IP 표기, 국제화 도메인, URL 단축기, 브랜드 사칭 단서 등을 기기 안에서 분석합니다. 평판 조회나 악성코드 확정 판정은 아닙니다.",
+                "APK Manifest 권한 조합, 평문 통신, 외부 노출 구성요소, targetSdk 및 서명 메타데이터를 기기 안에서 정적 분석합니다. 코드 실행이나 악성코드 확정 판정은 아닙니다.",
                 11f, muted, false
             ).withTop(6))
             addView(Button(this@MainActivity).apply {
