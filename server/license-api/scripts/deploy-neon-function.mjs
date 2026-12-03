@@ -7,7 +7,13 @@ const required = [
   'NEON_API_KEY',
   'NEON_PROJECT_ID',
   'NEON_BRANCH_ID',
-  'GUARDIAN_ADMIN_TOKEN'
+  'GUARDIAN_ADMIN_TOKEN',
+  'GUARDIAN_ADMIN_EMAIL',
+  'GUARDIAN_ADMIN_AUTH_SECRET',
+  'GUARDIAN_ADMIN_SMTP_HOST',
+  'GUARDIAN_ADMIN_SMTP_USER',
+  'GUARDIAN_ADMIN_SMTP_PASS',
+  'GUARDIAN_ADMIN_SMTP_FROM'
 ];
 
 function requiredValue(name) {
@@ -20,6 +26,12 @@ function requiredValue(name) {
 
 async function validateSecrets() {
   const values = Object.fromEntries(required.map(name => [name, requiredValue(name)]));
+  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(values.GUARDIAN_ADMIN_EMAIL)) {
+    throw new Error('GUARDIAN_ADMIN_EMAIL must be a valid email address.');
+  }
+  if (values.GUARDIAN_ADMIN_AUTH_SECRET.length < 32) {
+    throw new Error('GUARDIAN_ADMIN_AUTH_SECRET must contain at least 32 characters.');
+  }
   if (values.GUARDIAN_ADMIN_TOKEN.length < 32) {
     throw new Error('GUARDIAN_ADMIN_TOKEN must contain at least 32 characters.');
   }
@@ -113,6 +125,14 @@ async function main() {
   const base = `https://console.neon.tech/api/v2/projects/${encodeURIComponent(values.NEON_PROJECT_ID)}/branches/${encodeURIComponent(values.NEON_BRANCH_ID)}/functions/guardianapi`;
   const environment = {
     GUARDIAN_ADMIN_TOKEN: values.GUARDIAN_ADMIN_TOKEN,
+    GUARDIAN_ADMIN_EMAIL: values.GUARDIAN_ADMIN_EMAIL,
+    GUARDIAN_ADMIN_AUTH_SECRET: values.GUARDIAN_ADMIN_AUTH_SECRET,
+    GUARDIAN_ADMIN_SMTP_HOST: values.GUARDIAN_ADMIN_SMTP_HOST,
+    GUARDIAN_ADMIN_SMTP_PORT: process.env.GUARDIAN_ADMIN_SMTP_PORT || '587',
+    GUARDIAN_ADMIN_SMTP_SECURE: process.env.GUARDIAN_ADMIN_SMTP_SECURE || 'false',
+    GUARDIAN_ADMIN_SMTP_USER: values.GUARDIAN_ADMIN_SMTP_USER,
+    GUARDIAN_ADMIN_SMTP_PASS: values.GUARDIAN_ADMIN_SMTP_PASS,
+    GUARDIAN_ADMIN_SMTP_FROM: values.GUARDIAN_ADMIN_SMTP_FROM,
     ...(values.GUARDIAN_LICENSE_LOOKUP_SECRET ? { GUARDIAN_LICENSE_LOOKUP_SECRET: values.GUARDIAN_LICENSE_LOOKUP_SECRET } : {}),
     ...(values.GUARDIAN_LICENSE_PRIVATE_KEY ? { GUARDIAN_LICENSE_PRIVATE_KEY: values.GUARDIAN_LICENSE_PRIVATE_KEY } : {}),
     PG_POOL_MAX: '5',
