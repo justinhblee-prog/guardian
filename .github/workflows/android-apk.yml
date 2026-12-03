@@ -407,6 +407,14 @@ jobs:
           set -euo pipefail
           if ! ldconfig -p | grep -q 'libpulse.so.0'; then
             export DEBIAN_FRONTEND=noninteractive
+            # GitHub-hosted Ubuntu 24.04 apt mirrorlist currently prioritizes
+            # an HTTP Azure mirror that can stall for minutes. Prefer HTTPS
+            # archive.ubuntu.com so the emulator runtime setup stays bounded.
+            if [ -f /etc/apt/apt-mirrors.txt ]; then
+              sudo sed -i 's|http://azure.archive.ubuntu.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' /etc/apt/apt-mirrors.txt
+              echo "Effective Ubuntu apt mirror list:"
+              cat /etc/apt/apt-mirrors.txt
+            fi
             updated=0
             for attempt in 1 2 3; do
               echo "apt index refresh attempt ${attempt}/3"
