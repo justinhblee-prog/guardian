@@ -899,7 +899,7 @@ async function listAdminUpdates(req) {
     }
     if (req.method === 'GET' && url.pathname === '/admin') {
       const html = options.adminAssets?.html ?? await readFile(new URL('../admin/index.html', import.meta.url));
-      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': `default-src 'self'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self' ${String(environment.NEON_AUTH_BASE_URL || '').replace(/\/$/, '')}; object-src 'none'; base-uri 'none'; frame-ancestors 'none'` });
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': `default-src 'self'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self' ${environment.NEON_AUTH_BASE_URL ? new URL(environment.NEON_AUTH_BASE_URL).origin : "'none'"}; object-src 'none'; base-uri 'none'; frame-ancestors 'none'` });
       return res.end(html);
     }
     const updateChannelMatch = /^\/v1\/updates\/(stable|beta|dev)$/.exec(url.pathname);
