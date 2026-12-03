@@ -118,7 +118,7 @@ internal object PremiumApkRiskScanner {
 
         val level = when {
             metadata.debuggable || metadata.testOnly || metadata.signerSha256.isEmpty() ||
-                score >= 55 -> ApkRiskLevel.HIGH
+                high.isNotEmpty() || score >= 55 -> ApkRiskLevel.HIGH
             score >= 7 -> ApkRiskLevel.REVIEW
             else -> ApkRiskLevel.LOW
         }
