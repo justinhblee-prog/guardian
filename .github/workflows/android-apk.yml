@@ -414,6 +414,16 @@ jobs:
             installed=0
             for attempt in 1 2 3; do
               echo "libpulse0 install attempt ${attempt}/3"
+              # Refresh package indexes first: hosted-runner mirror metadata can
+              # point at a package version that has already been rotated out.
+              if ! sudo apt-get update \
+                -o Acquire::Retries=3 \
+                -o Acquire::http::Timeout=30 \
+                -o Acquire::https::Timeout=30; then
+                echo "apt index refresh failed on attempt ${attempt}/3"
+                sleep 8
+                continue
+              fi
               if sudo apt-get --no-install-recommends \
                 -o Acquire::Retries=3 \
                 -o Acquire::http::Timeout=30 \
