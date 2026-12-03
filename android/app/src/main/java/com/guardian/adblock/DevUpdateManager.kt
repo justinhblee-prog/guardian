@@ -98,7 +98,7 @@ internal object DevUpdateManager {
         )
     }
 
-    private fun isSecureDownloadUrl(address: String): Boolean = runCatching {
+    internal fun isSecureDownloadUrl(address: String): Boolean = runCatching {
         val uri = java.net.URI(address)
         uri.scheme.equals("https", true) && !uri.host.isNullOrBlank() &&
             uri.userInfo == null && uri.fragment == null
