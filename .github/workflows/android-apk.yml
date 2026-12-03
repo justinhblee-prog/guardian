@@ -411,21 +411,33 @@ jobs:
           # failures rather than treating them as a Guardian source failure.
           if ! ldconfig -p | grep -q 'libpulse.so.0'; then
             export DEBIAN_FRONTEND=noninteractive
+            # Ubuntu 24.04 renamed the runtime package to libpulse0t64.
+            # Keep the legacy name as a fallback for other supported images.
+            if apt-cache show libpulse0t64 >/dev/null 2>&1; then
+              PULSE_PACKAGE=libpulse0t64
+            elif apt-cache show libpulse0 >/dev/null 2>&1; then
+              PULSE_PACKAGE=libpulse0
+            else
+              echo "Neither libpulse0t64 nor libpulse0 is available in the configured apt indexes."
+              apt-cache policy libpulse0t64 libpulse0 || true
+              exit 1
+            fi
             installed=0
             for attempt in 1 2 3; do
-              echo "libpulse0 install attempt ${attempt}/3"
+              echo "${PULSE_PACKAGE} install attempt ${attempt}/3"
               if sudo apt-get --no-install-recommends \
                 -o Acquire::Retries=3 \
                 -o Acquire::http::Timeout=30 \
                 -o Acquire::https::Timeout=30 \
-                install -y libpulse0; then
+                install -y "$PULSE_PACKAGE"; then
                 installed=1
                 break
               fi
               sleep 8
             done
             if [ "$installed" -ne 1 ]; then
-              echo "Could not install required qemu runtime library libpulse0."
+              echo "Could not install qemu runtime library package $PULSE_PACKAGE."
+              apt-cache policy "$PULSE_PACKAGE" || true
               exit 1
             fi
           fi
