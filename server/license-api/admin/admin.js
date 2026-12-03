@@ -2,7 +2,7 @@ import {
   effectiveLicenseStatus, filterLicenses, sortLicenses, summarizeLicenses, validateIssueInput
 } from "./admin-model.mjs";
 
-let adminToken = "";
+let adminSession = false;
 let licenseItems = [];
 let eventItems = [];
 let customerItems = [];
@@ -27,7 +27,7 @@ async function api(path, options = {}) {
     headers: {
       ...(options.headers || {}),
       "content-type": "application/json",
-      authorization: `Bearer ${adminToken}`
+      
     },
     cache: "no-store"
   });
@@ -38,7 +38,7 @@ async function api(path, options = {}) {
 
 function setBusy(value) {
   loading = value;
-  for (const id of ["connect", "issue", "refresh", "disconnect"]) $(id).disabled = value;
+  for (const id of ["connect", "verifyCode", "issue", "refresh", "disconnect"]) $(id).disabled = value;
 }
 
 function renderSummary() {
@@ -301,7 +301,7 @@ function statusText(message, kind = "neutral") {
 }
 
 async function mutateAndReload(action, successMessage) {
-  if (!adminToken || loading) return false;
+  if (!adminSession || loading) return false;
   setBusy(true);
   try {
     await action();
@@ -321,7 +321,7 @@ async function mutateAndReload(action, successMessage) {
 }
 
 async function load() {
-  if (!adminToken || loading) return;
+  if (!adminSession || loading) return;
   setBusy(true);
   try {
     const [licenses, audit, customers, support] = await Promise.all([
@@ -352,19 +352,32 @@ async function load() {
 
 $("connect").addEventListener("click", async () => {
   if (loading) return;
-  adminToken = $("token").value.trim();
-  $("token").value = "";
-  if (!adminToken) {
-    statusText("관리자 토큰을 입력하세요.", "error");
-    return;
-  }
+  const email = $("adminEmail").value.trim();
+  if (!email) { statusText("관리자 이메일을 입력하세요.", "error"); return; }
+  setBusy(true);
   try {
+    await api("/v1/admin/auth/request-code", { method: "POST", body: JSON.stringify({ email }) });
+    $("otpVerify").hidden = false;
+    $("adminCode").focus();
+    statusText("인증 코드를 이메일로 발송했습니다. 10분 이내에 입력하세요.", "ok");
+  } catch (error) { statusText(error.message, "error"); }
+  finally { setBusy(false); }
+});
+$("verifyCode").addEventListener("click", async () => {
+  if (loading) return;
+  const email = $("adminEmail").value.trim();
+  const code = $("adminCode").value.trim();
+  if (!/^\d{6}$/.test(code)) { statusText("6자리 인증 코드를 입력하세요.", "error"); return; }
+  setBusy(true);
+  try {
+    await api("/v1/admin/auth/verify-code", { method: "POST", body: JSON.stringify({ email, code }) });
+    adminSession = true;
+    $("adminCode").value = "";
     await load();
-  } catch {
-    adminToken = "";
-    $("dashboard").hidden = true;
-    $("authPanel").hidden = false;
-  }
+  } catch (error) {
+    adminSession = false;
+    statusText(error.message, "error");
+  } finally { setBusy(false); }
 });
 
 $("planPreset").addEventListener("change", () => {
@@ -372,7 +385,7 @@ $("planPreset").addEventListener("change", () => {
 });
 
 $("issue").addEventListener("click", async () => {
-  if (!adminToken || loading) {
+  if (!adminSession || loading) {
     statusText("먼저 관리자 인증을 진행하세요.", "error");
     return;
   }
@@ -427,8 +440,9 @@ $("refresh").addEventListener("click", async () => {
   try { await load(); }
   catch { /* The status line already contains the API error. */ }
 });
-$("disconnect").addEventListener("click", () => {
-  adminToken = "";
+$("disconnect").addEventListener("click", async () => {
+  try { await api("/v1/admin/auth/logout", { method: "POST", body: "{}" }); } catch {}
+  adminSession = false;
   licenseItems = [];
   eventItems = [];
   customerItems = [];
@@ -440,6 +454,8 @@ $("disconnect").addEventListener("click", () => {
   $("search").value = "";
   $("statusFilter").value = "all";
   $("sortOrder").value = "newest";
+  $("otpVerify").hidden = true;
+  $("adminCode").value = "";
   setStatus("관리자 연결이 종료되었습니다.");
 });
 $("search").addEventListener("input", renderLicenses);
@@ -454,3 +470,11 @@ $("refreshCustomers").addEventListener("click", async () => {
 });
 $("statusFilter").addEventListener("change", renderLicenses);
 $("sortOrder").addEventListener("change", renderLicenses);
+
+// Restore an existing HttpOnly session after a page refresh.
+(async () => {
+  try {
+    const result = await api("/v1/admin/auth/verify");
+    if (result.authenticated) { adminSession = true; await load(); }
+  } catch { /* No active administrator session. */ }
+})();
