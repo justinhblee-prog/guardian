@@ -768,7 +768,19 @@ jobs:
           assert int(update["versionCode"]) == int(sys.argv[1]), "Private dev channel returned a different versionCode."
           assert update["versionName"] == sys.argv[2], "Private dev channel returned a different versionName."
           assert update.get("apkUrl", "").startswith("https://"), "Private dev channel did not return a signed HTTPS APK URL."
+          pathlib.Path("/tmp/guardian-dev-readback-url").write_text(update["apkUrl"])
           print("Private dev channel publish and authenticated manifest read-back verified.")
+          PY
+          curl --fail --silent --show-error --retry 2 \
+            "$(cat /tmp/guardian-dev-readback-url)" \
+            --output /tmp/guardian-dev-readback.apk
+          python3 - "$APK" /tmp/guardian-dev-readback.apk <<'PY'
+          import hashlib, pathlib, sys
+          source = pathlib.Path(sys.argv[1]).read_bytes()
+          downloaded = pathlib.Path(sys.argv[2]).read_bytes()
+          assert len(downloaded) == len(source), "Private channel APK read-back size mismatch."
+          assert hashlib.sha256(downloaded).digest() == hashlib.sha256(source).digest(), "Private channel APK read-back SHA-256 mismatch."
+          print("Private object storage upload/download round-trip verified against the built APK.")
           PY
 
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
