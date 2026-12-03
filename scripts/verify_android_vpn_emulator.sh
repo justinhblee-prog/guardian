@@ -2117,16 +2117,21 @@ selected=any(node.attrib.get("content-desc")=="설정"
              and node.attrib.get("selected")=="true" for node in nodes)
 filter_destination=any(node.attrib.get("text","").strip()=="필터 규칙"
                         for node in nodes)
-filter_editor=any(node.attrib.get("text","").strip()=="허용 도메인"
-                   and node.attrib.get("visible-to-user","true")=="true"
-                   for node in nodes)
+filter_editor_label=any(node.attrib.get("text","").strip()=="허용 도메인"
+                         for node in nodes)
+editor_expanded=any(node.attrib.get("text","").strip()=="접기"
+                    and node.attrib.get("clickable")=="true"
+                    for node in nodes)
 draft=any("rotation-preserved.example" in node.attrib.get("text","") for node in nodes)
 if not selected:
     raise SystemExit("Activity rotation lost the Settings main destination.")
 if not filter_destination:
     raise SystemExit("Activity rotation lost the selected Filtering settings destination.")
-if not filter_editor:
-    raise SystemExit("Activity rotation did not restore the expanded rule editor after scrolling it into view.")
+# In landscape, the restored scroll anchor is the block-rule editor; the allow
+# label may be below the viewport. Verify that the editor is still expanded in
+# the accessibility hierarchy instead of requiring that lower label on-screen.
+if not filter_editor_label or not editor_expanded:
+    raise SystemExit("Activity rotation collapsed or omitted the expanded rule editor.")
 if not draft:
     raise SystemExit("Activity rotation lost the unsaved custom-rule draft.")' <<<"$rotation_xml"
 if ! adb_cmd logcat -d -s GuardianUI:I | grep -E "Activity restored after configuration change; tab=settings scrollY=[1-9][0-9]* hasRuleDraft=true"; then
