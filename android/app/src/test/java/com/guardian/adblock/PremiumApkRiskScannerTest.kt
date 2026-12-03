@@ -85,4 +85,20 @@ class PremiumApkRiskScannerTest {
         val result = PremiumApkRiskScanner.analyze(metadata(listOf("android.permission.CAMERA")))
         assertEquals(ApkRiskLevel.REVIEW, result.level)
     }
+
+    @Test fun dexApiReferenceContributesEvidenceAndRiskScore() {
+        val result = PremiumApkRiskScanner.analyze(
+            metadata().copy(dexIndicators = listOf("동적 코드 로딩 API 참조"))
+        )
+        assertEquals(ApkRiskLevel.REVIEW, result.level)
+        assertTrue(result.indicators.any { it.contains("DEX 코드 문자열 참조") })
+        assertEquals(8, result.riskScore)
+    }
+
+    @Test fun truncatedDexScanIsDisclosedInFindings() {
+        val result = PremiumApkRiskScanner.analyze(
+            metadata().copy(dexScanTruncated = true)
+        )
+        assertTrue(result.indicators.any { it.contains("용량 한도") })
+    }
 }
