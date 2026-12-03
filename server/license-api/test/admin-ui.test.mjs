@@ -48,7 +48,7 @@ test("license issue form accepts only bounded integer values", () => {
 
 test("admin dashboard exposes responsive management controls and visible operation status", async () => {
   const html = await readFile(new URL("../admin/index.html", import.meta.url), "utf8");
-  for (const id of ["status", "dashboard", "statTotal", "statActive", "statExpired", "statRevoked", "issue", "search", "statusFilter", "sortOrder", "refresh", "disconnect", "licenses", "events", "customerName", "customerEmail", "orderRef", "customerSearch", "refreshCustomers", "customers"]) {
+  for (const id of ["adminEmail", "adminCode", "connect", "verifyCode", "status", "dashboard", "statTotal", "statActive", "statExpired", "statRevoked", "issue", "search", "statusFilter", "sortOrder", "refresh", "disconnect", "licenses", "events", "customerName", "customerEmail", "orderRef", "customerSearch", "refreshCustomers", "customers"]) {
     assert.match(html, new RegExp(`id=["']${id}["']`));
   }
   assert.ok(html.indexOf('id="status"') < html.indexOf('id="authPanel"'), "operation status must remain visible after authentication");
@@ -62,7 +62,10 @@ test("admin browser code does not persist credentials or inject API data as HTML
   const js = await readFile(new URL("../admin/admin.js", import.meta.url), "utf8");
   assert.doesNotMatch(js, /\b(?:localStorage|sessionStorage)\b/);
   assert.doesNotMatch(js, /\.innerHTML\s*=/);
-  assert.match(js, /authorization:\s*`Bearer/);
+  assert.match(js, /credentials: "same-origin"/);
+  assert.match(js, /\/v1\/admin\/auth\/request-code/);
+  assert.match(js, /\/v1\/admin\/auth\/verify-code/);
+  assert.doesNotMatch(js, /authorization:\s*`Bearer/);
   assert.match(js, /textContent/);
 });
 
@@ -97,4 +100,19 @@ test("support inbox and license plan controls are wired without replacing the cu
   assert.match(js, /renderSupportTickets\(\)/);
   assert.match(js, /validateIssueInput\(\$\("days"\)\.value, \$\("devices"\)\.value, \$\("planPreset"\)\.value\)/);
   assert.doesNotMatch(js, /\.innerHTML\s*=/);
+});
+
+test("administrator OTP migration creates only additive challenge and hashed-session tables", async () => {
+  const migration = await readFile(new URL("../migrations/007_admin_email_otp_sessions.sql", import.meta.url), "utf8");
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS guardian_admin_auth_challenges/);
+  assert.match(migration, /CREATE TABLE IF NOT EXISTS guardian_admin_sessions/);
+  assert.match(migration, /code_hash/);
+  assert.match(migration, /token_hash/);
+  assert.doesNotMatch(migration, /DROP TABLE|TRUNCATE|DELETE FROM/i);
+});
+
+test("administrator email OTP settings are documented without committing credentials", async () => {
+  const env = await readFile(new URL("../.env.example", import.meta.url), "utf8");
+  for (const key of ["GUARDIAN_ADMIN_EMAIL=", "GUARDIAN_ADMIN_AUTH_SECRET=", "GUARDIAN_ADMIN_SMTP_HOST=", "GUARDIAN_ADMIN_SMTP_USER=", "GUARDIAN_ADMIN_SMTP_PASS=", "GUARDIAN_ADMIN_SMTP_FROM="]) assert.match(env, new RegExp(key));
+  assert.doesNotMatch(env, /smtp\\.gmail\\.com.*real-password/i);
 });
