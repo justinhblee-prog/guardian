@@ -1778,9 +1778,29 @@ fi
 echo "Settings > General > Program Updates accordion and update check passed."
 tap_content_description "설정"
 sleep 1
-# The Settings > Exit action opens the confirmation dialog immediately.
-# "Guardian 종료" is the non-clickable dialog title, not an action button.
-scroll_to_text "종료"
+# Exit is a system Back action, not a Settings list item. MainActivity
+# returns through the nested destinations (General -> Settings -> Home) before
+# showing the exit confirmation. Drive that real navigation path and inspect
+# the dialog after every Back press instead of searching for a nonexistent
+# visible "종료" control or swiping an unrelated Settings ScrollView.
+exit_confirmation_xml=""
+exit_confirmation_ready=0
+for attempt in $(seq 1 4); do
+  adb_cmd shell input keyevent KEYCODE_BACK
+  sleep 0.5
+  exit_confirmation_xml="$(dump_ui_hierarchy /sdcard/guardian-exit-confirmation.xml)"
+  if grep -Fq 'Guardian 종료' <<<"$exit_confirmation_xml" &&
+     grep -Fq '앱을 종료하시겠습니까?' <<<"$exit_confirmation_xml"; then
+    exit_confirmation_ready=1
+    echo "Exit confirmation reached through system Back navigation (attempt $attempt/4)."
+    break
+  fi
+done
+if [[ "$exit_confirmation_ready" -ne 1 ]]; then
+  echo "System Back navigation did not reach the expected Guardian exit confirmation."
+  echo "$exit_confirmation_xml"
+  exit 1
+fi
 sleep 1
 exit_confirmation_xml="$(dump_ui_hierarchy /sdcard/guardian-exit-confirmation.xml)"
 if ! grep -Fq 'Guardian 종료' <<<"$exit_confirmation_xml" ||
