@@ -2063,11 +2063,25 @@ class MainActivity : Activity() {
             contentDescription = "프로그램 업데이트 확인 펼치기"
         }
         updateHeader.addView(text("프로그램 업데이트 확인", 15f, white, true), LinearLayout.LayoutParams(0, dp(44), 1f))
-        val updateArrow = text("⌄", 25f, accent, true).apply {
+        val updateArrow = TextView(this).apply {
+            text = "⌄"
+            textSize = 20f
+            typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
+            setTextColor(Color.rgb(39, 52, 70))
             contentDescription = "아래로 펼치기"
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.rgb(65, 205, 244), Color.rgb(13, 157, 218))
+            ).apply {
+                cornerRadius = dp(5).toFloat()
+                setStroke(dp(1), Color.rgb(48, 91, 132))
+            }
+            elevation = dp(3).toFloat()
+            isClickable = false
+            isFocusable = false
         }
-        updateHeader.addView(updateArrow, LinearLayout.LayoutParams(dp(42), dp(44)))
+        updateHeader.addView(updateArrow, LinearLayout.LayoutParams(dp(34), dp(36)))
         updateSection.addView(updateHeader)
         val updateDetails = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -2574,36 +2588,71 @@ class MainActivity : Activity() {
             "라이선스 관리자에게 기존 기기 등록 해제 또는 키 상태 확인을 요청하세요. 만료·정지된 키는 서버 정책에 따라 갱신 또는 재발급이 필요할 수 있습니다."
         )
 
+        // Low-contrast, warm neutral colors based on the supplied FAQ reference.
+        val faqSurface = Color.rgb(250, 244, 245)
+        val faqCard = Color.rgb(239, 234, 238)
+        val faqHeader = Color.rgb(211, 209, 219)
+        val faqText = Color.rgb(43, 41, 46) // near-black: never use white on the pale FAQ header
+        val faqAnswer = Color.rgb(78, 73, 77)
+        val faqArrow = Color.rgb(39, 52, 70)
+        fun faqChevronButton(label: String, description: String, size: Int = 34): TextView =
+            text(label, 20f, faqArrow, true).apply {
+                gravity = Gravity.CENTER
+                contentDescription = description
+                background = GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    intArrayOf(Color.rgb(65, 205, 244), Color.rgb(13, 157, 218))
+                ).apply {
+                    cornerRadius = dp(5).toFloat()
+                    setStroke(dp(1), Color.rgb(48, 91, 132))
+                }
+                elevation = dp(3).toFloat()
+                isClickable = false
+                isFocusable = false
+            }
+
         val scroll = ScrollView(this).apply {
             isFillViewport = true
-            setPadding(dp(18), dp(8), dp(18), dp(8))
+            setBackgroundColor(faqSurface)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
         }
-        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(faqSurface)
+            setPadding(dp(2), dp(2), dp(2), dp(2))
+        }
         scroll.addView(list, ViewGroup.LayoutParams(-1, -2))
         questions.forEachIndexed { index, question ->
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                background = shape(panel, 12)
-                setPadding(dp(13), dp(10), dp(13), dp(10))
+                background = shape(faqCard, 10)
+                setPadding(dp(9), dp(7), dp(9), dp(7))
             }
             val header = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 isClickable = true
                 isFocusable = true
+                background = shape(faqHeader, 8)
+                setPadding(dp(8), dp(2), dp(4), dp(2))
                 contentDescription = "$question 답변 펼치기"
             }
-            header.addView(text(question, 13f, white, true), LinearLayout.LayoutParams(0, -2, 1f).apply {
-                topMargin = dp(5)
-                bottomMargin = dp(5)
+            header.addView(text(question, 14f, faqText, true).apply {
+                setTextColor(Color.rgb(43, 41, 46))
+                setLinkTextColor(Color.rgb(43, 41, 46))
+            }, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                topMargin = dp(7)
+                bottomMargin = dp(7)
             })
-            val arrow = text("⌄", 22f, accent, true).apply { gravity = Gravity.CENTER }
-            header.addView(arrow, LinearLayout.LayoutParams(dp(34), dp(38)))
+            val arrow = faqChevronButton("⌄", "$question 답변 펼치기")
+            header.addView(arrow, LinearLayout.LayoutParams(dp(34), dp(36)))
             item.addView(header)
-            val answer = text(answers[index], 12f, muted, false).apply {
+            val answer = text(answers[index], 13f, faqAnswer, false).apply {
+                setTextColor(Color.rgb(78, 73, 77))
                 visibility = View.GONE
                 alpha = 0f
-                setPadding(dp(2), dp(10), dp(2), dp(8))
+                setPadding(dp(8), dp(11), dp(8), dp(9))
+                setLineSpacing(dp(2).toFloat(), 1f)
             }
             item.addView(answer)
             header.setOnClickListener {
@@ -2612,15 +2661,22 @@ class MainActivity : Activity() {
                 answer.visibility = if (expand) View.VISIBLE else View.GONE
                 answer.animate().alpha(if (expand) 1f else 0f).setDuration(180).start()
                 arrow.text = if (expand) "⌃" else "⌄"
+                arrow.contentDescription = "$question " + if (expand) "답변 접기" else "답변 펼치기"
                 header.contentDescription = "$question " + if (expand) "답변 접기" else "답변 펼치기"
             }
-            list.addView(item, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+            list.addView(item, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
         }
-        AlertDialog.Builder(this)
+        val dialog = AlertDialog.Builder(this)
             .setTitle("Guardian 자주 묻는 질문")
             .setView(scroll)
             .setPositiveButton("닫기", null)
-            .show()
+            .create()
+        dialog.setOnShowListener {
+            dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(faqSurface))
+            dialog.findViewById<TextView>(android.R.id.title)?.setTextColor(faqText)
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(faqArrow)
+        }
+        dialog.show()
     }
 
     private fun showSupportSubmitDialog() {
