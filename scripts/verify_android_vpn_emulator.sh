@@ -975,9 +975,11 @@ ensure_visible_rule_editor_element() {
 root=ET.fromstring(sys.stdin.read())
 wanted,kind=sys.argv[1:3]
 for node in root.iter("node"):
-    if (node.attrib.get("text","").strip()==wanted
+    matches = (node.attrib.get("content-desc","")==wanted if kind=="description"
+               else node.attrib.get("text","").strip()==wanted)
+    if (matches
         and node.attrib.get("visible-to-user","true")=="true"
-        and (kind!="button" or (node.attrib.get("clickable")=="true" and node.attrib.get("enabled")=="true"))):
+        and (kind not in {"button","description"} or (node.attrib.get("clickable")=="true" and node.attrib.get("enabled")=="true"))):
         raise SystemExit(0)
 raise SystemExit(1)' "$wanted" "$kind" <<<"$xml"; then
       return 0
@@ -1524,14 +1526,14 @@ raise SystemExit(1)' "$wanted" "$kind" <<<"$xml"; then
 # The filter screen opens at its top profile controls. The full-rule card is
 # farther down the same scroll container, so reveal its Edit action before
 # asserting the collapsed default state.
-ensure_editor_element_visible "편집" button up
+ensure_editor_element_visible "전체 필터 규칙 편집 펼치기" description up
 rules_current_xml="$(dump_ui_hierarchy /sdcard/guardian-current-rules-collapsed.xml)"
 if ! python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
-if not any(n.attrib.get("text","").strip()=="편집"
+if not any(n.attrib.get("content-desc","")=="전체 필터 규칙 편집 펼치기"
        and n.attrib.get("clickable")=="true"
        and n.attrib.get("visible-to-user","true")=="true" for n in root.iter("node")):
-    raise SystemExit("Current upgraded APK did not expose the full filter editor Edit action.")
+    raise SystemExit("Current upgraded APK did not expose the full filter editor expand chevron.")
 visible={n.attrib.get("text","").strip() for n in root.iter("node")
          if n.attrib.get("visible-to-user","true")=="true"}
 if visible.intersection({"차단 도메인","허용 도메인"}):
@@ -1540,12 +1542,12 @@ if visible.intersection({"차단 도메인","허용 도메인"}):
   exit 1
 fi
 
-tap_text "편집"
+tap_content_description "전체 필터 규칙 편집 펼치기"
 sleep 1
 ensure_editor_element_visible "차단 도메인" text up
 ensure_editor_element_visible "허용 도메인" text up
 ensure_editor_element_visible "규칙 저장 및 적용" button up
-ensure_editor_element_visible "접기" button down
+ensure_editor_element_visible "전체 필터 규칙 편집 접기" description down
 
 # Recreate the Activity while expanded. Confirm that the collapse action,
 # both domain sections, and the save action still exist after orientation change.
@@ -1570,12 +1572,12 @@ fi
 ensure_editor_element_visible "차단 도메인" text down
 ensure_editor_element_visible "허용 도메인" text up
 ensure_editor_element_visible "규칙 저장 및 적용" button up
-ensure_editor_element_visible "접기" button down
+ensure_editor_element_visible "전체 필터 규칙 편집 접기" description down
 
 adb_cmd shell settings put system user_rotation 0
 sleep 2
-ensure_editor_element_visible "접기" button down
-tap_text "접기"
+ensure_editor_element_visible "전체 필터 규칙 편집 접기" description down
+tap_content_description "전체 필터 규칙 편집 접기"
 sleep 1
 ensure_editor_element_visible "편집" button down
 rules_current_collapsed_again_xml="$(dump_ui_hierarchy /sdcard/guardian-current-rules-collapsed-again.xml)"
@@ -1585,9 +1587,9 @@ visible={n.attrib.get("text","").strip() for n in root.iter("node")
          if n.attrib.get("visible-to-user","true")=="true"}
 if visible.intersection({"차단 도메인","허용 도메인"}):
     raise SystemExit("The filter editor failed to collapse after restored expansion.")
-if not any(n.attrib.get("text","").strip()=="편집" and n.attrib.get("clickable")=="true"
+if not any(n.attrib.get("content-desc","")=="전체 필터 규칙 편집 펼치기" and n.attrib.get("clickable")=="true"
            and n.attrib.get("visible-to-user","true")=="true" for n in root.iter("node")):
-    raise SystemExit("The collapsed current editor did not restore the Edit action.")
+    raise SystemExit("The collapsed current editor did not restore the expand chevron.")
 ' <<<"$rules_current_collapsed_again_xml"
 tap_content_description "홈"
 echo "Current upgraded APK inline filter editor expand/collapse and rotation restoration passed."
