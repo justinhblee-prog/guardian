@@ -606,12 +606,13 @@ class MainActivity : Activity() {
                     targetSdk = appInfo.targetSdkVersion,
                     usesCleartextTraffic = Build.VERSION.SDK_INT >= 23 &&
                         (appInfo.flags and ApplicationInfo.FLAG_USES_CLEARTEXT_TRAFFIC) != 0,
-                    exportedUnprotectedComponentCount = listOfNotNull(
-                        info.activities?.filter { it.exported && it.permission.isNullOrBlank() },
-                        info.services?.filter { it.exported && it.permission.isNullOrBlank() },
-                        info.receivers?.filter { it.exported && it.permission.isNullOrBlank() },
-                        info.providers?.filter { it.exported && it.permission.isNullOrBlank() }
-                    ).sumOf { it.size }
+                    exportedUnprotectedComponentCount =
+                        (info.activities?.count { it.exported } ?: 0) +
+                        (info.receivers?.count { it.exported } ?: 0) +
+                        (info.services?.count { it.exported && it.permission.isNullOrBlank() } ?: 0) +
+                        (info.providers?.count {
+                            it.exported && it.readPermission.isNullOrBlank() && it.writePermission.isNullOrBlank()
+                        } ?: 0)
                 )
                 val result = PremiumApkRiskScanner.analyze(metadata)
                 runOnUiThread {
