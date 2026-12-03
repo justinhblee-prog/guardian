@@ -367,7 +367,7 @@ $("verifyCode").addEventListener("click", async () => {
   if (loading) return;
   const email = $("adminEmail").value.trim();
   const code = $("adminCode").value.trim();
-  if (!/^\\d{6}$/.test(code)) { statusText("6자리 인증 코드를 입력하세요.", "error"); return; }
+  if (!/^\d{6}$/.test(code)) { statusText("6자리 인증 코드를 입력하세요.", "error"); return; }
   setBusy(true);
   try {
     await api("/v1/admin/auth/verify-code", { method: "POST", body: JSON.stringify({ email, code }) });
