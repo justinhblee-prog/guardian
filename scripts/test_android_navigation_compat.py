@@ -59,7 +59,7 @@ class PremiumNavigationCompatibilityTests(unittest.TestCase):
         self.assertEqual(resolve_premium_category(xml), "라이선스 및 프리미엄")
 
     def test_current_split_settings_category_uses_exact_clickable_accessibility_label(self):
-        xml = '<hierarchy><node content-desc="라이선스 및 프리미엄 설정" clickable="true" enabled="true" visible-to-user="true" />'
+        xml = '<hierarchy><node content-desc="라이선스 및 프리미엄 설정" clickable="true" enabled="true" visible-to-user="true" /></hierarchy>'
         self.assertEqual(resolve_premium_category(xml), "라이선스 및 프리미엄 설정")
 
     def test_current_app_exclusion_settings_label_is_supported(self):
