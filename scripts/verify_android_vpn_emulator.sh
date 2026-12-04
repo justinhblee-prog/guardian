@@ -1382,6 +1382,12 @@ fi
 
 echo "Automatic package-update recovery passed: receiver relaunched VPN, DNS queries resumed, and the test ad domain was blocked."
 
+# Package replacement closes the foreground Activity on Android. Reopen it before
+# continuing UI-state/rotation checks; VPN restoration is verified independently above.
+echo "Relaunching Guardian UI after the in-place APK update before rotation checks."
+adb_cmd shell am start -W -n "$PACKAGE/.MainActivity" >/dev/null
+wait_for_package_foreground "$PACKAGE" 30
+
 # Exercise a real Activity recreation in landscape while unsaved user-rule text
 # is present. The tab and draft must survive rotation without saving to prefs.
 echo "Verifying filter-screen and unsaved rule state survive device rotation."
