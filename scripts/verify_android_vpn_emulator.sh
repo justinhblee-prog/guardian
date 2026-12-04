@@ -347,7 +347,20 @@ raise SystemExit(1)' <<<"$xml"; then
       echo "$xml"
       return 1
     }
-    tap_content_description "$premium_category"
+    if grep -Fq "content-desc=\"$premium_category\"" <<<"$xml"; then
+      tap_content_description "$premium_category"
+    else
+      # Older Settings layouts expose a text-only category row. Preserve that
+      # route for legacy APKs; the redesigned split pane always uses the exact
+      # accessibility description above.
+      local legacy_target
+      legacy_target="$(python3 scripts/android_navigation_compat.py settings-item "$title" <<<"$xml")" || {
+        echo "Could not resolve the legacy text-only Premium category."
+        echo "$xml"
+        return 1
+      }
+      scroll_to_text "$legacy_target"
+    fi
     sleep 1
     return 0
   fi
