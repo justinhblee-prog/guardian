@@ -1807,6 +1807,7 @@ class MainActivity : Activity() {
             setTextColor(bg)
             background = shape(accent, 12)
             setOnClickListener {
+                val loginButton = this@MainActivity.findViewById<Button>(id)
                 val email = adminEmailInput.text?.toString()?.trim().orEmpty()
                 val otp = adminOtpInput.text?.toString()?.trim().orEmpty()
                 if (email.isBlank() || otp.isBlank()) {
@@ -1826,7 +1827,7 @@ class MainActivity : Activity() {
                             adminEmailInput.visibility = View.GONE
                             adminOtpInput.visibility = View.GONE
                             sendAdminOtpButton.visibility = View.GONE
-                            adminAuthButton.visibility = View.GONE
+                            loginButton.visibility = View.GONE
                             adminLogoutButton?.visibility = View.VISIBLE
                             getSharedPreferences(DEV_UPDATE_PREFS, MODE_PRIVATE).edit()
                                 .remove(KEY_LAST_DEV_UPDATE_CHECK).apply()
