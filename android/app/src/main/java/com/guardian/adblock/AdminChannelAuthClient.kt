@@ -55,7 +55,15 @@ internal object AdminChannelAuthClient {
     }
 
     internal fun clearLegacy(context: Context) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(TOKEN).commit()
+        val removed = try {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+                .edit().remove(TOKEN).commit()
+        } catch (error: Exception) {
+            throw GuardianAdminSessionStorageException("legacy_preferences_cleanup", error)
+        }
+        if (!removed) {
+            throw GuardianAdminSessionStorageException("legacy_preferences_cleanup")
+        }
         runCatching {
             val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
             if (store.containsAlias(KEY_ALIAS)) store.deleteEntry(KEY_ALIAS)
