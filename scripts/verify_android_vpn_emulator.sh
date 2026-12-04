@@ -387,12 +387,14 @@ scroll_to_text() {
   local wanted="$1" attempt center_x start_y end_y xml coordinates
   for attempt in $(seq 1 10); do
     xml="$(dump_ui_hierarchy /sdcard/guardian-scroll-target.xml)"
+    # A label may exist as a non-clickable heading in the selected detail
+    # pane while the actual category control is exposed as a clickable
+    # content-description in the navigation rail. Try both semantic routes
+    # before swiping; text presence alone does not prove the label is tappable.
     if grep -Fq "text=\"$wanted\"" <<<"$xml"; then
       if tap_text "$wanted"; then return 0; fi
-    elif grep -Fq "content-desc=\"$wanted\"" <<<"$xml"; then
-      # Collapsed Android settings rails expose category labels as accessibility
-      # descriptions instead of visible text nodes. Resolve the semantic target
-      # directly; swiping the content pane cannot scroll the sidebar item.
+    fi
+    if grep -Fq "content-desc=\"$wanted\"" <<<"$xml"; then
       if tap_content_description "$wanted"; then return 0; fi
     fi
     if ! coordinates="$(resolve_scroll_view_swipe "$xml" up)"; then
