@@ -2091,8 +2091,8 @@ class MainActivity : Activity() {
             return
         }
 
-        // Apply a tested preset to the existing DNS filter controls. This is
-        // an explicit user action; automatic context-based switching is not claimed.
+        // Apply a tested preset to the existing DNS filter controls. Optional
+        // power-context automation is handled by GuardianVpnService and remains opt-in.
         val profilePrefs = getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE)
         val currentSecurityProfile = PremiumSecurityProfilePolicy.profileForFilterSettings(
             FilterListManager.selectedProfile(this).key,
@@ -2179,27 +2179,6 @@ class MainActivity : Activity() {
                 10f, muted, false
             ).withTop(8))
 
-                addView(Button(this@MainActivity).apply {
-                    text = "${profile.label} · ${profile.description}"
-                    isAllCaps = false
-                    textSize = 12f
-                    setTextColor(if (currentSecurityProfile?.key == profile.key) bg else white)
-                    background = shape(
-                        if (currentSecurityProfile?.key == profile.key) accent else panel,
-                        10
-                    )
-                    setOnClickListener {
-                        profilePrefs.edit()
-                            .putString(FilterListManager.KEY_FILTER_PROFILE, profile.filterProfileKey)
-                            .putBoolean(FilterListManager.KEY_SECURITY_ENABLED, profile.securityFilterEnabled)
-                            .putBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, profile.androidAdsFilterEnabled)
-                            .putString("premium_security_profile", profile.key)
-                            .apply()
-                        setFilterUpdateStatus("${profile.label} 프로필을 적용했습니다. 필터 목록을 갱신합니다.")
-                        startFilterUpdate()
-                        showTab("premium")
-                    }
-                }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
         }.withTop(14))
 
         body.addView(card(panel, 16).apply {
