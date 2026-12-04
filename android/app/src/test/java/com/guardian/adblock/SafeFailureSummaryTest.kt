@@ -81,6 +81,17 @@ class SafeFailureSummaryTest {
         }
     }
 
+    @Test fun authFailureDiagnosticsRetainHttpStatusWithoutExposingResponseText() {
+        val failure = GuardianAdminAuthException(
+            GuardianAdminAuthStage.SERVER_VERIFICATION,
+            GuardianAdminApiException(403, "private response detail")
+        )
+        assertEquals(403, SafeFailureSummary.adminAuthHttpStatus(failure))
+        assertEquals("server_verification", SafeFailureSummary.adminAuthStage(failure))
+        assertEquals("GuardianAdminAuthException -> GuardianAdminApiException", SafeFailureSummary.diagnosticTypeChain(failure))
+        assertFalse(SafeFailureSummary.describe(failure).contains("private response detail"))
+    }
+
     @Test fun sessionStorageStageRemainsMoreSpecificThanAuthenticationStage() {
         val storage = GuardianAdminSessionStorageException("preferences_commit", IllegalStateException("private"))
         assertEquals("ADMIN_SESSION_STORAGE_FAILED", SafeFailureSummary.codeFor(storage))
