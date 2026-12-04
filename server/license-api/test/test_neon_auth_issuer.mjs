@@ -31,7 +31,7 @@ test('Neon Auth JWT with origin issuer is accepted when configured Auth URL has 
   clearNeonAuthJwksCacheForTests();
   const pool = {
     async query(sql, params) {
-      assert.match(sql, /neon_auth\\."user"/);
+      assert.match(sql, /neon_auth\."user"/);
       assert.deepEqual(params, [subject]);
       return { rowCount: 1, rows: [{ id: subject, email: 'admin@example.invalid' }] };
     }
