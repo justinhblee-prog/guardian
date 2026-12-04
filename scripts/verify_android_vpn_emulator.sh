@@ -291,7 +291,8 @@ root=ET.fromstring(sys.stdin.read())
 parents={child: parent for parent in root.iter() for child in parent}
 expected={"일반","필터링","라이선스 및 프리미엄","고객 지원","정보"}
 for node in root.iter("node"):
-    if node.attrib.get("text","").strip() not in expected or node.attrib.get("visible-to-user","true")!="true":
+    labels={node.attrib.get("text","").strip(),node.attrib.get("content-desc","").strip()}
+    if not labels.intersection(expected) or node.attrib.get("visible-to-user","true")!="true":
         continue
     target=node
     while target is not None:
@@ -307,7 +308,7 @@ raise SystemExit(1)' <<<"$xml"; then
     done
     if [[ "$index_ready" -ne 1 ]]; then
       echo "Settings navigation did not return to the phone category index."
-      echo "Expected one of the six category entries; current hierarchy follows:"
+      echo "Expected a visible category label in text or content-desc; current hierarchy follows:"
       echo "$xml"
       return 1
     fi
