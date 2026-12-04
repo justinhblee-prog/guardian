@@ -526,14 +526,14 @@ jobs:
             echo "/dev/kvm is absent; emulator will select software acceleration"
           fi
           AVDMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
-          "$AVDMANAGER" create avd --force --name "$AVD_NAME" --package 'system-images;android-35;google_apis;x86_64' --device 'pixel_2' <<< 'no'
+          timeout --signal=TERM --kill-after=5s 120s "$AVDMANAGER" create avd --force --name "$AVD_NAME" --package 'system-images;android-35;google_apis;x86_64' --device 'pixel_2' <<< 'no'
           echo "=== AVD manager inventory ==="
-          "$AVDMANAGER" list avd
+          timeout --signal=TERM --kill-after=5s 30s "$AVDMANAGER" list avd
           echo "=== AVD files ==="
           find "$ANDROID_AVD_HOME" -maxdepth 3 -type f -printf '%p (%s bytes)\n' || true
           test -s "$ANDROID_AVD_HOME/$AVD_NAME.ini"
           test -s "$ANDROID_AVD_HOME/$AVD_NAME.avd/config.ini"
-          "$EMULATOR_BIN" -list-avds | grep -Fx "$AVD_NAME"
+          timeout --signal=TERM --kill-after=5s 15s "$EMULATOR_BIN" -list-avds | grep -Fx "$AVD_NAME"
           # The hosted runner resolves names through its local systemd-resolved
           # stub (usually 127.0.0.53). Public DNS egress is refused from this
           # runner network, so passing 8.8.8.8/1.1.1.1 to the emulator causes
@@ -553,31 +553,32 @@ jobs:
             exit 1
           fi
           echo "Android emulator upstream DNS servers: $HOST_DNS_SERVERS"
-          getent ahostsv4 adguardteam.github.io | head -n 3
-          adb start-server
+          timeout --signal=TERM --kill-after=3s 15s getent ahostsv4 adguardteam.github.io | head -n 3
+          timeout --signal=TERM --kill-after=3s 30s adb start-server
           nohup "$EMULATOR_BIN" -avd "$AVD_NAME" -port 5554 -accel auto -no-window -gpu swiftshader_indirect -no-snapshot-load -no-snapshot-save -no-audio -no-boot-anim -camera-back none -camera-front none -dns-server "$HOST_DNS_SERVERS" -netfast > "$AVD_LOG" 2>&1 &
           EMULATOR_PID=$!
           echo "Started emulator PID=$EMULATOR_PID, log=$AVD_LOG"
           ready=0
-          # 480 x 2 seconds = 16 minutes maximum boot wait; the step
-          # has a 20-minute hard limit to leave time for diagnostics/reporting.
-          for attempt in $(seq 1 480); do
+          # Bound each ADB probe and the total boot polling window. The
+          # 240-attempt ceiling leaves time for app/VPN tests and diagnostics
+          # inside this step's 45-minute hard timeout.
+          for attempt in $(seq 1 240); do
             if ! kill -0 "$EMULATOR_PID" 2>/dev/null; then
               echo "Emulator process exited before ADB registration."
               break
             fi
-            state="$(timeout 8s adb devices | awk '$1=="emulator-5554" {print $2}')"
+            state="$(timeout --signal=TERM --kill-after=2s 2s adb devices | awk '$1=="emulator-5554" {print $2}')"
             if [ "$state" = "device" ]; then
-              boot="$(timeout 10s adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+              boot="$(timeout --signal=TERM --kill-after=2s 2s adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
               if [ "$boot" = "1" ]; then
                 ready=1
                 break
               fi
             fi
             if (( attempt % 15 == 0 )); then
-              echo "Waiting for emulator boot ($attempt/480); ADB state=${state:-missing}"
-              adb devices -l || true
-              tail -n 30 "$AVD_LOG" || true
+              echo "Waiting for emulator boot ($attempt/240); ADB state=${state:-missing}"
+              timeout --signal=TERM --kill-after=2s 8s adb devices -l || true
+              timeout --signal=TERM --kill-after=2s 8s tail -n 30 "$AVD_LOG" || true
             fi
             sleep 2
           done
