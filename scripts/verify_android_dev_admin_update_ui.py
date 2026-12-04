@@ -5,13 +5,15 @@ import sys
 
 SOURCE = Path("android/app/src/main/java/com/guardian/adblock/MainActivity.kt")
 MANAGER = Path("android/app/src/main/java/com/guardian/adblock/DevUpdateManager.kt")
+SESSION_STORE = Path("android/app/src/main/java/com/guardian/adblock/GuardianAdminSessionStore.kt")
 
 
 def main() -> int:
     ui = SOURCE.read_text(encoding="utf-8")
     manager = MANAGER.read_text(encoding="utf-8")
+    session_store = SESSION_STORE.read_text(encoding="utf-8")
     checks = {
-        "unauthenticated updater gate": "if (developmentBuild && !AdminChannelAuthClient.hasStoredToken(this))",
+        "unauthenticated updater gate": "if (developmentBuild && !adminSessionAvailable)",
         "unauthenticated-only login form": ("private fun buildPrivateChannelAuthSection" if "private fun buildPrivateChannelAuthSection" in ui else "private fun buildPrivateUpdateAuthentication"),
         "version selector": 'text("설치 버전 선택"',
         "version-specific update request": "DevUpdateManager.checkForUpdate(this@MainActivity, selectedVersionCode)",
@@ -26,7 +28,7 @@ def main() -> int:
     if missing:
         print("FAIL: missing admin updater UI contract: " + ", ".join(missing))
         return 1
-    gate = ui.index("if (developmentBuild && !AdminChannelAuthClient.hasStoredToken(this))")
+    gate = ui.index("if (developmentBuild && !adminSessionAvailable)")
     updater = ui.index("val feedback = text(", gate)
     if gate > updater:
         print("FAIL: private updater controls are built before the authentication gate")
@@ -47,6 +49,8 @@ def main() -> int:
         ui_checks = {
             "auth is preserved on app resume": "AdminChannelAuthClient.clear(" not in on_resume,
             "auth is preserved by updater actions": "AdminChannelAuthClient.clear(" not in updates,
+            "encrypted admin session is not deleted on read failure": "remove(key)" not in session_store and 'GuardianAdminSessionStorageException("keystore_decryption"' in session_store,
+            "session decryption never creates a replacement key": "existingSecretKey()" in session_store,
             "admin auth errors use operation-specific messaging": 'SafeFailureSummary.describeForOperation(error, "관리자 로그인 처리 중 예기치 않은 오류가 발생했습니다")' in ui,
             "dev update errors use operation-specific messaging": 'SafeFailureSummary.describeForOperation(error, "개발 업데이트 처리 중 예기치 않은 오류가 발생했습니다")' in ui,
             "PRO activation is not in General": "PRO 라이선스 활성화" not in general,
