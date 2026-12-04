@@ -183,8 +183,13 @@ open_license_premium_menu() {
     # through Home before reopening it, then selects the requested category.
     open_settings_menu_item "라이선스 및 프리미엄"
     xml="$(dump_ui_hierarchy /sdcard/guardian-settings-menu.xml)"
-    if ! grep -Fq 'text="Guardian Premium"' <<<"$xml"; then
-      echo "License/Premium navigation did not open the Premium detail screen."
+    if ! python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+if not any(node.attrib.get("text","").strip()=="Guardian Premium"
+           and node.attrib.get("visible-to-user","true")=="true"
+           for node in root.iter("node")):
+    raise SystemExit(1)' <<<"$xml"; then
+      echo "License/Premium navigation did not open a visible Premium detail heading."
       echo "$xml"
       return 1
     fi
@@ -329,6 +334,22 @@ raise SystemExit(1)' <<<"$xml"; then
       sleep 1
       return 0
     fi
+  fi
+
+  # Premium has a dedicated resolver because its split-pane category row
+  # exposes a clickable accessibility description while the visible label may
+  # be a non-clickable TextView. Never tap a similarly named detail heading.
+  if [[ "$title" == "라이선스 및 프리미엄" ]]; then
+    xml="$(dump_ui_hierarchy /sdcard/guardian-settings-menu.xml)"
+    local premium_category
+    premium_category="$(python3 scripts/android_navigation_compat.py category <<<"$xml")" || {
+      echo "Could not resolve the clickable Premium category from the Settings index."
+      echo "$xml"
+      return 1
+    }
+    tap_content_description "$premium_category"
+    sleep 1
+    return 0
   fi
 
   # The previous published APK uses the shorter "앱 제외" label, while the
