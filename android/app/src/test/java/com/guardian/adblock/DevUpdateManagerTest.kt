@@ -2,6 +2,7 @@ package com.guardian.adblock
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class DevUpdateManagerTest {
@@ -19,6 +20,15 @@ class DevUpdateManagerTest {
         assertFalse(DevUpdateManager.isNewerMatchingRelease(47, 49, 48))
         assertFalse(DevUpdateManager.isNewerMatchingRelease(47, 48, 49))
     }
+    @Test fun selectsOnlyPublishedNewerDevelopmentVersionsWithValidNames() {
+        assertTrue(DevUpdateManager.isSelectableDevVersion("dev", true, 3985, "0.7.76-dev", 3983))
+        assertFalse(DevUpdateManager.isSelectableDevVersion("stable", true, 9000, "1.0.0", 3983))
+        assertFalse(DevUpdateManager.isSelectableDevVersion("dev", false, 3986, "0.7.77-dev", 3983))
+        assertFalse(DevUpdateManager.isSelectableDevVersion("dev", true, 3983, "0.7.74-dev", 3983))
+        assertFalse(DevUpdateManager.isSelectableDevVersion("dev", true, 3987, "invalid", 3983))
+        assertFalse(DevUpdateManager.isSelectableDevVersion("dev", true, 3988, "0.7.79-dev", 3983, 3984))
+    }
+
     @Test fun acceptsOnlyCredentialFreeHttpsDownloadUrls() {
         assertTrue(DevUpdateManager.isSecureDownloadUrl(
             "https://storage.example.com/guardian/dev.apk?signature=short-lived"

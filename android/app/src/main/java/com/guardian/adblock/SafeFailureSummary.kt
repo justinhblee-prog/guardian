@@ -119,6 +119,16 @@ internal object SafeFailureSummary {
     }
 
     fun describe(error: Throwable): String = describeCode(codeFor(error))
+    /**
+     * Uses a caller-specific fallback for generic IllegalStateException values.
+     * Generic application state errors must not be mislabeled as VPN engine failures
+     * when surfaced by admin, updater, license, or support operations.
+     */
+    fun describeForOperation(error: Throwable, unexpectedStateMessage: String): String {
+        val code = codeFor(error)
+        return if (code == "INVALID_RUNTIME_STATE") unexpectedStateMessage else describeCode(code)
+    }
+
 
     internal fun describeCode(code: String): String = when (code) {
         "NETWORK_TIMEOUT" -> "네트워크 연결 시간 초과"

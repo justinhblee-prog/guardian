@@ -79,6 +79,20 @@ class LicenseApiClientTest {
     }
 
     @Test
+    fun exposesSeparateLicenseApplicationSubmissionAndStatusOperations() {
+        val client = LicenseApiClient::class.java
+        val submit = client.getDeclaredMethod(
+            "submitApplication",
+            Context::class.java, String::class.java, String::class.java, String::class.java, String::class.java
+        )
+        val status = client.getDeclaredMethod(
+            "applicationStatus", Context::class.java, String::class.java, String::class.java
+        )
+        assertTrue(Modifier.isPublic(submit.modifiers))
+        assertTrue(Modifier.isPublic(status.modifiers))
+    }
+
+    @Test
     fun decodesValidUtf8LicenseApiResponse() {
         assertEquals("{\"status\":\"ok\"}", decodeLicenseApiResponseUtf8("{\"status\":\"ok\"}".toByteArray(Charsets.UTF_8)))
     }

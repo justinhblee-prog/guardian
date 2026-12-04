@@ -5,6 +5,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
+import android.os.BatteryManager
+import android.os.PowerManager
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
@@ -30,6 +34,9 @@ class GuardianVpnService : VpnService() {
         const val ACTION_START = "com.guardian.adblock.START"
         const val ACTION_STOP = "com.guardian.adblock.STOP"
         const val ACTION_RELOAD_RULES = "com.guardian.adblock.RELOAD_RULES"
+        const val ACTION_CONTEXT_PROFILE_REFRESH = "com.guardian.adblock.CONTEXT_PROFILE_REFRESH"
+        const val KEY_AUTO_CONTEXT_PROFILE = "premium_auto_context_profile"
+        private const val KEY_AUTO_CONTEXT_PROFILE_APPLIED = "premium_auto_context_profile_applied"
         const val ACTION_RECONFIGURE_EXCLUDED_APPS = "com.guardian.adblock.RECONFIGURE_EXCLUDED_APPS"
         const val ACTION_STATUS_CHANGED = "com.guardian.adblock.STATUS_CHANGED"
         const val ACTION_TEST_UPSTREAM = "com.guardian.adblock.TEST_UPSTREAM"
@@ -92,6 +99,58 @@ class GuardianVpnService : VpnService() {
         fun isTunnelActive(): Boolean = tunnelActive
     }
 
+    private val contextProfileReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: Intent?) {
+            evaluateAutomaticContextProfile(intent)
+        }
+    }
+    private var contextProfileReceiverRegistered = false
+
+    override fun onCreate() {
+        super.onCreate()
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_BATTERY_CHANGED)
+            addAction(Intent.ACTION_POWER_CONNECTED)
+            addAction(Intent.ACTION_POWER_DISCONNECTED)
+            addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(contextProfileReceiver, filter, RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(contextProfileReceiver, filter)
+        }
+        contextProfileReceiverRegistered = true
+        evaluateAutomaticContextProfile(null)
+    }
+
+    private fun evaluateAutomaticContextProfile(batteryEvent: Intent?) {
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        if (!prefs.getBoolean(KEY_AUTO_CONTEXT_PROFILE, false)) return
+        // Only a server-verified, currently active entitlement can enable automatic PRO behavior.
+        if (LicenseEntitlementStore.current(this) == null) return
+        val battery = if (batteryEvent?.action == Intent.ACTION_BATTERY_CHANGED) batteryEvent
+            else registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+        val percent = if (level >= 0 && scale > 0) (level * 100 / scale).coerceIn(0, 100) else 100
+        val plugged = battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
+        val charging = plugged != 0 ||
+            batteryEvent?.action == Intent.ACTION_POWER_CONNECTED
+        val powerSave = (getSystemService(POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
+        val selected = PremiumContextProfilePolicy.choose(percent, charging, powerSave)
+        if (prefs.getString(KEY_AUTO_CONTEXT_PROFILE_APPLIED, null) == selected.key) return
+        prefs.edit()
+            .putString(FilterListManager.KEY_FILTER_PROFILE, selected.filterProfileKey)
+            .putBoolean(FilterListManager.KEY_SECURITY_ENABLED, selected.securityFilterEnabled)
+            .putBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, selected.androidAdsFilterEnabled)
+            .putString("premium_security_profile", selected.key)
+            .putString(KEY_AUTO_CONTEXT_PROFILE_APPLIED, selected.key)
+            .putString(KEY_STATUS, "자동 보안 프로필 적용: ${selected.label}")
+            .commit()
+        FilterUpdateScheduler.refreshNow(this)
+    }
+
     @Volatile private var lastUpstreamFailure: String? = null
     private var tun: ParcelFileDescriptor? = null
     @Volatile private var packetWorker: Thread? = null
@@ -136,6 +195,7 @@ class GuardianVpnService : VpnService() {
                 }
             }
             ACTION_RELOAD_RULES -> thread(name = "guardian-vpn-rule-reload") { reloadUserRules() }
+            ACTION_CONTEXT_PROFILE_REFRESH -> evaluateAutomaticContextProfile(null)
             ACTION_RECONFIGURE_EXCLUDED_APPS -> thread(name = "guardian-vpn-exclusion-reconfigure") {
                 reconfigureExcludedApplications(startId)
             }
@@ -1275,6 +1335,10 @@ class GuardianVpnService : VpnService() {
     }
 
     override fun onDestroy() {
+        if (contextProfileReceiverRegistered) {
+            try { unregisterReceiver(contextProfileReceiver) } catch (_: IllegalArgumentException) { }
+            contextProfileReceiverRegistered = false
+        }
         // Process/service teardown is not an explicit user stop. Preserve the durable
         // restore request so MY_PACKAGE_REPLACED and START_STICKY can rebuild the tunnel.
         stopProtection(preserveRestoreIntent = true)

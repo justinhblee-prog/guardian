@@ -505,6 +505,67 @@ object FilterListManager {
         )
     }
 
+    /**
+     * Remove downloaded filter cache generations while retaining anti-rollback
+     * timestamps and user-selected filter settings.
+     */
+    fun clearCachedSources(context: Context): Int {
+        val vpnPrefs = context.getSharedPreferences(GuardianVpnService.PREFS, Context.MODE_PRIVATE)
+        check(!ProtectionState.isActive(
+            vpnPrefs.getBoolean(GuardianVpnService.KEY_ACTIVE, false),
+            GuardianVpnService.isTunnelActive()
+        )) { "DNS 보호가 실행 중일 때는 필터 소스를 삭제할 수 없습니다." }
+
+        val cacheNames = listOf(CACHE_FILE, SECURITY_CACHE_FILE, ANDROID_ADS_CACHE_FILE)
+        val deleted = deleteCacheArtifacts(context.filesDir, cacheNames)
+        val editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        profiles.forEach { profile ->
+            val keys = manifestPreferenceKeys(CACHE_FILE, profile.key)
+            editor.remove(keys.first).remove(keys.second).remove(keys.third)
+        }
+        listOf(SECURITY_CACHE_FILE, ANDROID_ADS_CACHE_FILE).forEach { cacheName ->
+            val keys = manifestPreferenceKeys(cacheName)
+            editor.remove(keys.first).remove(keys.second).remove(keys.third)
+        }
+        editor.remove(KEY_CACHED_PROFILE)
+            .remove(KEY_UPDATED_AT)
+            .remove(KEY_BLOCK_COUNT)
+            .remove(KEY_IGNORED_COUNT)
+            .remove(KEY_SECURITY_UPDATED_AT)
+            .remove(KEY_SECURITY_BLOCK_COUNT)
+            .remove(KEY_SECURITY_IGNORED_COUNT)
+            .remove(KEY_ANDROID_ADS_UPDATED_AT)
+            .remove(KEY_ANDROID_ADS_BLOCK_COUNT)
+            .remove(KEY_ANDROID_ADS_IGNORED_COUNT)
+            .remove(KEY_LAST_ERROR)
+            .remove(KEY_SECURITY_LAST_ERROR)
+            .remove(KEY_ANDROID_ADS_LAST_ERROR)
+        check(editor.commit()) { "필터 소스 메타데이터를 초기화하지 못했습니다." }
+        // manifest_timestamps.properties is deliberately preserved to prevent
+        // an explicit cache deletion from resetting signed-manifest anti-rollback.
+        return deleted
+    }
+
+    internal fun deleteCacheArtifacts(directory: File, cacheNames: List<String>): Int {
+        val allowedNames = setOf(CACHE_FILE, SECURITY_CACHE_FILE, ANDROID_ADS_CACHE_FILE)
+        require(cacheNames.all { it in allowedNames }) { "허용되지 않은 필터 캐시 이름입니다." }
+        var deleted = 0
+        cacheNames.forEach { cacheName ->
+            listOf(
+                File(directory, cacheName),
+                File(directory, "$cacheName.bak"),
+                File(directory, "$cacheName.tmp")
+            ).forEach { candidate ->
+                try {
+                    if (Files.deleteIfExists(candidate.toPath())) deleted++
+                } catch (error: Exception) {
+                    throw IllegalStateException("필터 소스 파일을 삭제하지 못했습니다: ${candidate.name}", error)
+                }
+            }
+        }
+        return deleted
+    }
+
     fun lastUpdatedAt(context: Context): Long =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_UPDATED_AT, 0L)
 

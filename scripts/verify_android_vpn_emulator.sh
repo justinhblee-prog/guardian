@@ -291,7 +291,8 @@ root=ET.fromstring(sys.stdin.read())
 parents={child: parent for parent in root.iter() for child in parent}
 expected={"일반","필터링","라이선스 및 프리미엄","고객 지원","정보"}
 for node in root.iter("node"):
-    if node.attrib.get("text","").strip() not in expected or node.attrib.get("visible-to-user","true")!="true":
+    labels={node.attrib.get("text","").strip(),node.attrib.get("content-desc","").strip()}
+    if not labels.intersection(expected) or node.attrib.get("visible-to-user","true")!="true":
         continue
     target=node
     while target is not None:
@@ -307,7 +308,7 @@ raise SystemExit(1)' <<<"$xml"; then
     done
     if [[ "$index_ready" -ne 1 ]]; then
       echo "Settings navigation did not return to the phone category index."
-      echo "Expected one of the six category entries; current hierarchy follows:"
+      echo "Expected a visible category label in text or content-desc; current hierarchy follows:"
       echo "$xml"
       return 1
     fi
@@ -438,7 +439,7 @@ scroll_to_text() {
     # pane while the actual category control is exposed as a clickable
     # content-description in the navigation rail. Try both semantic routes
     # before swiping; text presence alone does not prove the label is tappable.
-    if grep -Fq "text=\"$wanted\"" <<<"$xml"; then
+    if grep -Fq "text=\"$wanted\"" <<<"$xml" || grep -Fq "content-desc=\"$wanted\"" <<<"$xml"; then
       if tap_text "$wanted"; then return 0; fi
     fi
     if grep -Fq "content-desc=\"$wanted\"" <<<"$xml"; then
@@ -1818,12 +1819,14 @@ settings_tab_xml="$(adb_cmd shell cat /sdcard/guardian-settings-tab.xml | tr -d 
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 nodes=list(root.iter("node"))
-texts={node.attrib.get("text","") for node in nodes}
+labels={label.strip() for node in nodes
+        for label in (node.attrib.get("text",""),node.attrib.get("content-desc",""))
+        if label.strip()}
 selected_settings=any(node.attrib.get("content-desc")=="설정"
                       and node.attrib.get("selected")=="true"
                       for node in nodes)
-required_settings = {"설정", "일반", "필터링", "라이선스 및 프리미엄"}
-missing_settings = required_settings - texts
+required_settings = {"일반", "필터링", "라이선스 및 프리미엄"}
+missing_settings = required_settings - labels
 if missing_settings or not selected_settings:
     raise SystemExit("Guardian Settings landing page is missing agreed categories: " + repr(sorted(missing_settings)))' <<<"$settings_tab_xml"
 # The Settings page is a vertically scrollable list. A single accessibility
@@ -1844,7 +1847,13 @@ ensure_text_visible() {
   end_y=$((height / 5))
   for attempt in $(seq 1 10); do
     xml="$(dump_ui_hierarchy /sdcard/guardian-scroll-target.xml)"
-    if grep -Fq "text=\"$wanted\"" <<<"$xml"; then
+    # In the redesigned split-pane Settings layout, category labels are
+    # decorative TextViews whose Korean label is exposed through content-desc,
+    # while the clickable parent carries a longer accessibility description.
+    # Treat either exact semantic label as visible; do not swipe the detail pane
+    # looking for text that is already present in the fixed navigation rail.
+    if grep -Fq "text=\"$wanted\"" <<<"$xml" ||
+       grep -Fq "content-desc=\"$wanted\"" <<<"$xml"; then
       echo "Visible without activation: $wanted"
       return 0
     fi
@@ -1866,11 +1875,16 @@ if ! grep -Fq '라이선스 및 프리미엄' <<<"$license_menu_xml"; then
   exit 1
 fi
 
-# Verify the General settings update accordion. The update controls are
-# intentionally nested under Settings > General in the current product UI.
-scroll_to_text "일반"
+# Select the General category by its exact accessibility description.
+# A plain-text search for "일반" is ambiguous and may leave the previous detail pane active.
+tap_content_description "일반 설정"
 sleep 1
 general_xml="$(dump_ui_hierarchy /sdcard/guardian-general-settings.xml)"
+if ! grep -Fq 'Guardian 앱 업데이트와 운영 서버 연결을 관리합니다.' <<<"$general_xml"; then
+  echo "Settings > General category did not become the active detail pane."
+  echo "$general_xml"
+  exit 1
+fi
 if ! grep -Fq '프로그램 업데이트 확인 펼치기' <<<"$general_xml"; then
   echo "Settings > General does not expose the agreed update accordion."
   echo "$general_xml"
@@ -1879,84 +1893,40 @@ fi
 tap_content_description "프로그램 업데이트 확인 펼치기"
 sleep 1
 updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates.xml)"
-if ! grep -Fq '프로그램 업데이트' <<<"$updates_xml"; then
-  echo "The expanded General update accordion is missing its title."
+if ! grep -Fq '프로그램 업데이트' <<<"$updates_xml" ||
+   ! grep -Fq '관리자 인증 후 사용할 수 있습니다.' <<<"$updates_xml"; then
+  echo "The unauthenticated updater did not show its explicit administrator-authentication gate."
   echo "$updates_xml"
   exit 1
 fi
-# The expanded content can extend below the phone viewport. Scroll within
-# General before deciding that the update actions are absent.
-update_actions_visible=0
-for attempt in $(seq 1 8); do
-  updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates-actions.xml)"
-  if grep -Eq '개발 업데이트 확인|정식 업데이트 확인' <<<"$updates_xml" &&
-     grep -Fq '업데이트 설치' <<<"$updates_xml"; then
-    update_actions_visible=1
-    break
-  fi
-  adb_cmd shell input swipe 540 1500 540 650 400
-  sleep 0.4
-done
-if [[ "$update_actions_visible" -ne 1 ]]; then
-  echo "The expanded General update accordion did not expose update actions after scrolling."
+if grep -Eq '설치 버전 선택|개발 업데이트 확인|업데이트 설치' <<<"$updates_xml"; then
+  echo "Private update controls are visible before administrator authentication."
   echo "$updates_xml"
   exit 1
 fi
-if [[ "${GUARDIAN_CURRENT_VERSION_NAME:-}" == *-dev && "${GUARDIAN_VERIFY_PUBLISHED_DEV_UPDATE:-false}" == "true" ]]; then
-  tap_text "개발 업데이트 확인"
-  update_check_ready=0
-  admin_auth_required=0
-  for attempt in $(seq 1 20); do
-    sleep 1
-    updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates-result.xml)"
-    if grep -Fq '현재 설치된 개발 버전이 최신입니다.' <<<"$updates_xml"; then
-      update_check_ready=1
-      break
-    fi
-    if grep -Fq '개발 업데이트 관리자 인증 필요' <<<"$updates_xml"; then
-      admin_auth_required=1
-      break
-    fi
-    if grep -Eq '업데이트 확인에 실패|업데이트를 확인할 수 없습니다|오류' <<<"$updates_xml"; then
-      echo "Development update check returned an unexpected error."
-      echo "$updates_xml"
-      exit 1
-    fi
-  done
-  if [[ "$update_check_ready" -ne 1 && "$admin_auth_required" -ne 1 ]]; then
-    echo "Development update check did not reach either the authenticated latest-version state or the explicit admin-auth-required state."
-    echo "$updates_xml"
-    exit 1
-  fi
-  if [[ "$admin_auth_required" -eq 1 ]]; then
-    echo "Development update check is correctly gated by administrator OTP authentication."
-  else
-    echo "Development update check reached the expected latest-version state."
-  fi
+echo "Private updater correctly hides version selection and install actions before admin authentication."
+
+# Administrator authentication is a separate General accordion, not embedded
+# inside the updater controls. The CI emulator does not submit a real OTP.
+scroll_to_text "비공개 업데이터 채널 인증"
+sleep 1
+auth_xml="$(dump_ui_hierarchy /sdcard/guardian-admin-otp-controls.xml)"
+if ! grep -Fq '관리자 인증 전' <<<"$auth_xml" ||
+   ! grep -Fq '1. 이메일로 관리자 로그인 코드 받기' <<<"$auth_xml" ||
+   ! grep -Fq '2. 인증 코드로 관리자 로그인' <<<"$auth_xml" ||
+   ! grep -Fq '관리자 이메일 입력란' <<<"$auth_xml" ||
+   ! grep -Fq '이메일 인증 코드 입력란' <<<"$auth_xml"; then
+  echo "The separate private updater authentication accordion does not expose the expected OTP controls."
+  echo "$auth_xml"
+  exit 1
 fi
-if [[ "${GUARDIAN_CURRENT_VERSION_NAME:-}" == *-dev ]]; then
-  admin_otp_visible=0
-  for attempt in $(seq 1 10); do
-    updates_xml="$(dump_ui_hierarchy /sdcard/guardian-admin-otp-controls.xml)"
-    if grep -Fq '로그인 코드 이메일로 받기' <<<"$updates_xml" &&
-       grep -Fq '인증 코드로 관리자 로그인' <<<"$updates_xml"; then
-      admin_otp_visible=1
-      break
-    fi
-    adb_cmd shell input swipe 540 1500 540 650 400
-    sleep 0.4
-  done
-  if [[ "$admin_otp_visible" -ne 1 ]]; then
-    echo "The private development update section does not expose Neon email OTP sign-in controls."
-    echo "$updates_xml"
-    exit 1
-  fi
-  echo "Neon admin email OTP controls are visible in Settings > General."
+if grep -Fq '관리자 인증 해제' <<<"$auth_xml"; then
+  echo "The unauthenticated state incorrectly exposes an administrator sign-out action."
+  echo "$auth_xml"
+  exit 1
 fi
-if [[ "${GUARDIAN_CURRENT_VERSION_NAME:-}" == *-dev && "${GUARDIAN_VERIFY_PUBLISHED_DEV_UPDATE:-false}" != "true" ]]; then
-  echo "Skipping live latest-version assertion: this commit's development release is intentionally published only after emulator acceptance passes."
-fi
-echo "Settings > General > Program Updates accordion, admin OTP controls and update check passed."
+echo "Separate private-channel authentication accordion exposes OTP controls and keeps sign-out hidden before login."
+echo "Settings > General updater and private-channel authentication accordions passed."
 # The update check is performed inside the General settings subpage. The
 # Settings bottom-navigation item remains selected there, so tapping it again
 # does not return to the Settings root. Pop the General subpage first.
@@ -2102,6 +2072,9 @@ else
   ensure_text_visible "일반"
   tap_text "일반"
 fi
+sleep 1
+ensure_text_visible "앱 실행 중 VPN 자동 일시중지"
+tap_content_description "앱 실행 중 VPN 자동 일시중지 펼치기"
 sleep 1
 auto_pause_picker_visible=0
 for attempt in $(seq 1 24); do

@@ -100,10 +100,10 @@ export async function verifyNeonAdminJwt(token, {
     throw Object.assign(new Error('neon_auth_signature_invalid'), { status: 401 });
   }
 
-  // Neon Managed Auth sets both iss and aud to the Auth URL origin.
-  const audienceMatches = claims.aud === issuer ||
-    (Array.isArray(claims.aud) && claims.aud.includes(issuer));
-  if (claims.iss !== issuer || !audienceMatches || typeof claims.sub !== 'string' ||
+  // Neon Functions' Managed Auth contract verifies the Auth URL origin as
+  // issuer and does not define an audience requirement. Do not reject valid
+  // provider-signed tokens based on an optional audience value.
+  if (claims.iss !== issuer || typeof claims.sub !== 'string' ||
       !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(claims.sub)) {
     throw Object.assign(new Error('neon_auth_claims_invalid'), { status: 401 });
   }

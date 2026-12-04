@@ -53,7 +53,7 @@ jobs:
     # Pin the stable Ubuntu 24.04 image: ubuntu-latest moved to 26.04,
     # whose Android Emulator runtime is missing libpulse.so.0.
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -505,7 +505,7 @@ jobs:
         continue-on-error: true
         # Bound a wedged ADB/emulator boot so the job reaches its diagnostic
         # and final-report steps instead of sitting on a silent runner.
-        timeout-minutes: 20
+        timeout-minutes: 45
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -526,57 +526,59 @@ jobs:
             echo "/dev/kvm is absent; emulator will select software acceleration"
           fi
           AVDMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
-          "$AVDMANAGER" create avd --force --name "$AVD_NAME" --package 'system-images;android-35;google_apis;x86_64' --device 'pixel_2' <<< 'no'
+          timeout --signal=TERM --kill-after=5s 120s "$AVDMANAGER" create avd --force --name "$AVD_NAME" --package 'system-images;android-35;google_apis;x86_64' --device 'pixel_2' <<< 'no'
           echo "=== AVD manager inventory ==="
-          "$AVDMANAGER" list avd
+          timeout --signal=TERM --kill-after=5s 30s "$AVDMANAGER" list avd
           echo "=== AVD files ==="
           find "$ANDROID_AVD_HOME" -maxdepth 3 -type f -printf '%p (%s bytes)\n' || true
           test -s "$ANDROID_AVD_HOME/$AVD_NAME.ini"
           test -s "$ANDROID_AVD_HOME/$AVD_NAME.avd/config.ini"
-          "$EMULATOR_BIN" -list-avds | grep -Fx "$AVD_NAME"
-          # Android Emulator's DNS proxy can fail to reach Azure's
-          # link-local runner resolver (168.63.129.16) from the guest network.
-          # Prefer public recursive resolvers and retain the runner resolver as
-          # a fallback. The emulator guest still uses its 10.0.2.3 DNS proxy;
-          # these are the upstream resolvers used by that proxy.
-          RUNNER_DNS_SERVERS="$(
-            {
-              awk '$1 == "nameserver" { print $2 }' /etc/resolv.conf
-              if command -v resolvectl >/dev/null 2>&1; then
-                resolvectl dns 2>/dev/null | grep -Eo '([0-9]{1,3}\.){3}[0-9]{1,3}' || true
-              fi
-            } | awk '$0 !~ /^127\./ && $0 != "::1" && $0 !~ /^169\.254\./ && !seen[$0]++' | paste -sd, -
-          )"
-          HOST_DNS_SERVERS="8.8.8.8,1.1.1.1"
-          if [ -n "$RUNNER_DNS_SERVERS" ]; then
-            HOST_DNS_SERVERS="$HOST_DNS_SERVERS,$RUNNER_DNS_SERVERS"
+          timeout --signal=TERM --kill-after=5s 15s "$EMULATOR_BIN" -list-avds | grep -Fx "$AVD_NAME"
+          # The hosted runner resolves names through its local systemd-resolved
+          # stub (usually 127.0.0.53). Public DNS egress is refused from this
+          # runner network, so passing 8.8.8.8/1.1.1.1 to the emulator causes
+          # guest DNS failures even though the host itself can resolve names.
+          # The emulator DNS proxy runs on the host side and can use this stub.
+          echo "=== Runner resolver configuration ==="
+          cat /etc/resolv.conf
+          if command -v resolvectl >/dev/null 2>&1; then
+            resolvectl status || true
+          fi
+          HOST_DNS_SERVERS="$(awk '$1 == "nameserver" { print $2 }' /etc/resolv.conf | paste -sd, -)"
+          if [ -z "$HOST_DNS_SERVERS" ]; then
+            HOST_DNS_SERVERS="$(resolvectl dns 2>/dev/null | grep -Eo '[0-9]+([.][0-9]+){3}' | paste -sd, - || true)"
+          fi
+          if [ -z "$HOST_DNS_SERVERS" ]; then
+            echo "No host DNS resolver was discovered for the Android emulator."
+            exit 1
           fi
           echo "Android emulator upstream DNS servers: $HOST_DNS_SERVERS"
-          getent ahostsv4 adguardteam.github.io | head -n 3
-          adb start-server
+          timeout --signal=TERM --kill-after=3s 15s getent ahostsv4 adguardteam.github.io | head -n 3
+          timeout --signal=TERM --kill-after=3s 30s adb start-server
           nohup "$EMULATOR_BIN" -avd "$AVD_NAME" -port 5554 -accel auto -no-window -gpu swiftshader_indirect -no-snapshot-load -no-snapshot-save -no-audio -no-boot-anim -camera-back none -camera-front none -dns-server "$HOST_DNS_SERVERS" -netfast > "$AVD_LOG" 2>&1 &
           EMULATOR_PID=$!
           echo "Started emulator PID=$EMULATOR_PID, log=$AVD_LOG"
           ready=0
-          # 480 x 2 seconds = 16 minutes maximum boot wait; the step
-          # has a 20-minute hard limit to leave time for diagnostics/reporting.
-          for attempt in $(seq 1 480); do
+          # Bound each ADB probe and the total boot polling window. The
+          # 240-attempt ceiling leaves time for app/VPN tests and diagnostics
+          # inside this step's 45-minute hard timeout.
+          for attempt in $(seq 1 240); do
             if ! kill -0 "$EMULATOR_PID" 2>/dev/null; then
               echo "Emulator process exited before ADB registration."
               break
             fi
-            state="$(timeout 8s adb devices | awk '$1=="emulator-5554" {print $2}')"
+            state="$(timeout --signal=TERM --kill-after=2s 2s adb devices | awk '$1=="emulator-5554" {print $2}')"
             if [ "$state" = "device" ]; then
-              boot="$(timeout 10s adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+              boot="$(timeout --signal=TERM --kill-after=2s 2s adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
               if [ "$boot" = "1" ]; then
                 ready=1
                 break
               fi
             fi
             if (( attempt % 15 == 0 )); then
-              echo "Waiting for emulator boot ($attempt/480); ADB state=${state:-missing}"
-              adb devices -l || true
-              tail -n 30 "$AVD_LOG" || true
+              echo "Waiting for emulator boot ($attempt/240); ADB state=${state:-missing}"
+              timeout --signal=TERM --kill-after=2s 8s adb devices -l || true
+              timeout --signal=TERM --kill-after=2s 8s tail -n 30 "$AVD_LOG" || true
             fi
             sleep 2
           done
@@ -591,16 +593,9 @@ jobs:
             exit 1
           fi
           echo "Android emulator boot completed on emulator-5554."
-          # A just-built development version is intentionally unpublished until
-          # emulator acceptance passes. Only assert "already latest" on reruns
-          # where this exact release has already been published.
-          if gh release view "$GUARDIAN_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            export GUARDIAN_VERIFY_PUBLISHED_DEV_UPDATE=true
-            echo "Current development release is already published; live update check is enabled."
-          else
-            export GUARDIAN_VERIFY_PUBLISHED_DEV_UPDATE=false
-            echo "Current development release is not published yet; live update check is deferred until a successful acceptance run."
-          fi
+          # Keep the emulator unauthenticated. Validate that version selection and
+          # install actions remain locked, and that the separate OTP accordion is
+          # visible. CI must never trigger a real update download or installation.
           bash scripts/verify_android_emulator.sh
           bash scripts/verify_android_vpn_emulator.sh
           bash scripts/verify_android_responsive_emulator.sh

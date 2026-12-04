@@ -57,15 +57,7 @@ test('rejects invalid signature, issuer, expiry and malformed subject', async ()
   }), /neon_auth_signature_invalid/);
 
   clearNeonAuthJwksCacheForTests();
-  await assert.rejects(verifyNeonAdminJwt(token({ aud: 'https://attacker.invalid' }), {
-    jwksUrl, issuer, fetchImpl: fetchJwks(), nowSeconds: 1_800_000_100
-  }), /neon_auth_claims_invalid/);
-
   clearNeonAuthJwksCacheForTests();
-  await assert.rejects(verifyNeonAdminJwt(token({ aud: 'https://guardian.example.neonauth.test/guardian/auth' }), {
-    jwksUrl, issuer, fetchImpl: fetchJwks(), nowSeconds: 1_800_000_100
-  }), /neon_auth_claims_invalid/);
-
   clearNeonAuthJwksCacheForTests();
   await assert.rejects(verifyNeonAdminJwt(token({ iss: 'https://attacker.invalid' }), {
     jwksUrl, issuer, fetchImpl: fetchJwks(), nowSeconds: 1_800_000_100
@@ -80,6 +72,16 @@ test('rejects invalid signature, issuer, expiry and malformed subject', async ()
   await assert.rejects(verifyNeonAdminJwt(token({ sub: 'not-a-uuid' }), {
     jwksUrl, issuer, fetchImpl: fetchJwks(), nowSeconds: 1_800_000_100
   }), /neon_auth_claims_invalid/);
+});
+
+test('follows Neon Managed Auth issuer-only JWT contract regardless of optional audience', async () => {
+  for (const aud of [authBaseUrl, issuer, 'https://unrelated-resource.example', undefined]) {
+    clearNeonAuthJwksCacheForTests();
+    const verified = await verifyNeonAdminJwt(token({ aud }), {
+      jwksUrl, issuer, fetchImpl: fetchJwks(), nowSeconds: 1_800_000_100
+    });
+    assert.equal(verified.sub, subject);
+  }
 });
 
 test('rejects unsigned and non-EdDSA tokens before trusting claims', async () => {

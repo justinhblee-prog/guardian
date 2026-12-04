@@ -151,6 +151,9 @@ async function main() {
     if (!verified) throw new Error(`Neon deployment completed, but /${path} did not pass its expected live check (HTTP ${expectedStatus}).`);
   }
   await verifyEndpoint('health', 200, payload => payload?.ok === true);
+  // The private version-list and selected-manifest routes must exist after deployment and reject unauthenticated callers.
+  await verifyEndpoint('v1/admin/updates?channel=dev', 401);
+  await verifyEndpoint('v1/updates/dev?versionCode=3985', 401);
   if (expectedReadyStatus === 200) {
     await verifyEndpoint('ready', 200, payload => payload?.ok === true);
     console.log('Guardian API code deployment completed; database and license readiness were preserved.');

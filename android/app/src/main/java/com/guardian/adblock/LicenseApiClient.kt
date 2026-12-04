@@ -118,14 +118,58 @@ internal object LicenseApiClient {
         require(licenseKey.isNotBlank() && licenseKey.length <= 100) { "라이선스 키를 확인하세요." }
         // Fail locally before the server allocates a device activation slot.
         validateLicensePublicKeyConfiguration(BuildConfig.LICENSE_PUBLIC_KEY)
+        val deviceBinding = LicenseEntitlementStore.deviceBinding(context)
         val response = post(context,
             "/v1/licenses/activate",
             JSONObject()
                 .put("licenseKey", licenseKey.trim().uppercase())
-                .put("deviceBinding", LicenseEntitlementStore.deviceBinding(context))
+                .put("deviceBinding", deviceBinding)
                 .put("appVersion", appVersion.take(40))
         )
-        return persistToken(context, response)
+        // Persist the signed entitlement before asking the server to erase the
+        // recoverable application key. If this acknowledgement is lost, the
+        // receipt remains locally and the user can safely retry activation.
+        val entitlement = persistToken(context, response)
+        runCatching {
+            val receipt = LicenseApplicationStore.read(context) ?: return@runCatching
+            post(context, "/v1/licenses/applications/acknowledge",
+                JSONObject()
+                    .put("requestRef", receipt.first)
+                    .put("accessToken", receipt.second)
+                    .put("licenseRef", entitlement.licenseRef)
+                    .put("deviceBinding", deviceBinding)
+            )
+            LicenseApplicationStore.clear(context)
+        }
+        return entitlement
+    }
+
+    fun submitApplication(
+        context: Context,
+        name: String,
+        email: String,
+        orderRef: String,
+        note: String
+    ): JSONObject {
+        require(name.trim().isNotEmpty() && name.length <= 120) { "이름을 확인하세요." }
+        require(email.trim().matches(Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) && email.length <= 254) { "이메일 주소를 확인하세요." }
+        require(orderRef.length <= 120 && note.length <= 1000) { "입력 내용이 너무 깁니다." }
+        return post(context, "/v1/licenses/applications",
+            JSONObject()
+                .put("name", name.trim())
+                .put("email", email.trim())
+                .put("orderRef", orderRef.trim())
+                .put("note", note.trim())
+        )
+    }
+
+    fun applicationStatus(context: Context, requestRef: String, accessToken: String): JSONObject {
+        require(requestRef.matches(Regex("^[0-9a-fA-F-]{36}$")) && accessToken.length in 32..128) {
+            "신청 조회 정보가 올바르지 않습니다."
+        }
+        return post(context, "/v1/licenses/applications/status",
+            JSONObject().put("requestRef", requestRef).put("accessToken", accessToken)
+        )
     }
 
     @Synchronized
