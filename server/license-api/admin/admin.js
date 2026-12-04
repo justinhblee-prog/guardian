@@ -4,6 +4,7 @@ import {
 
 let adminSession = false;
 let licenseItems = [];
+let applicationItems = [];
 let eventItems = [];
 let customerItems = [];
 let supportItems = [];
@@ -38,7 +39,7 @@ async function api(path, options = {}) {
 
 function setBusy(value) {
   loading = value;
-  for (const id of ["connect", "issue", "refresh", "disconnect"]) $(id).disabled = value;
+  for (const id of ["connect", "sendCode", "issue", "refresh", "disconnect"]) $(id).disabled = value;
 }
 
 function renderSummary() {
@@ -120,6 +121,70 @@ function renderActivations(license, root, items) {
       row.append(button);
     }
     root.append(row);
+  }
+}
+
+function renderLicenseApplications() {
+  const root = $("applications");
+  root.replaceChildren();
+  if (!applicationItems.length) {
+    const empty = document.createElement("div"); empty.className = "empty";
+    empty.textContent = "접수된 PRO 라이선스 신청이 없습니다."; root.append(empty); return;
+  }
+  for (const item of applicationItems) {
+    const card = document.createElement("article"); card.className = "license-card";
+    const top = document.createElement("div"); top.className = "license-top";
+    const name = document.createElement("strong"); name.textContent = item.customer_name + " · " + item.customer_email;
+    const pill = document.createElement("span"); pill.className = "pill " + (item.status === "pending" ? "active" : item.status);
+    pill.textContent = item.status === "pending" ? "승인 대기" : item.status === "approved" ? "승인 완료" : "거절";
+    top.append(name, pill);
+    const meta = document.createElement("p"); meta.className = "muted";
+    meta.textContent = "신청: " + dateLabel(item.created_at) + (item.order_ref ? " · 주문번호: " + item.order_ref : "");
+    const note = document.createElement("p"); note.style.whiteSpace = "pre-wrap";
+    note.textContent = item.request_note || "추가 요청 사항 없음";
+    card.append(top, meta, note);
+    if (item.admin_note) {
+      const oldNote = document.createElement("p"); oldNote.className = "notice";
+      oldNote.textContent = "관리자 메모: " + item.admin_note; card.append(oldNote);
+    }
+    if (item.status === "pending") {
+      const controls = document.createElement("div"); controls.className = "issue-grid";
+      const planLabel = document.createElement("label"); planLabel.className = "field"; planLabel.textContent = "승인 기간";
+      const plan = document.createElement("select");
+      for (const [value,label] of [["monthly_30d","월간 · 30일"],["quarterly_90d","분기 · 90일"],["annual_365d","연간 · 365일"],["short_7d","단기 · 7일"]]) {
+        const option = document.createElement("option"); option.value = value; option.textContent = label; plan.append(option);
+      }
+      plan.value = "annual_365d"; planLabel.append(plan);
+      const devicesLabel = document.createElement("label"); devicesLabel.className = "field"; devicesLabel.textContent = "최대 기기 수";
+      const devices = document.createElement("input"); devices.type = "number"; devices.min = "1"; devices.max = "20"; devices.step = "1"; devices.value = "1";
+      devicesLabel.append(devices); controls.append(planLabel, devicesLabel);
+      const adminNote = document.createElement("textarea"); adminNote.rows = 2; adminNote.maxLength = 1000; adminNote.placeholder = "관리자 메모 (선택)";
+      adminNote.style.cssText = "width:100%;margin:8px 0;padding:12px;border-radius:10px;background:#0b1424;color:#f1f6ff;border:1px solid #344765;resize:vertical";
+      const actions = document.createElement("div"); actions.className = "actions";
+      const approve = createButton("승인 및 PRO 키 발급", "", async () => {
+        const count = Number(devices.value);
+        if (!Number.isInteger(count) || count < 1 || count > 20) { setStatus("최대 기기 수는 1~20대로 입력하세요.", "error"); return; }
+        approve.disabled = true;
+        try {
+          await api("/v1/admin/licenses/applications/" + encodeURIComponent(item.id) + "/approve", {
+            method: "POST", body: JSON.stringify({ planCode: plan.value, maxDevices: count, adminNote: adminNote.value.trim() })
+          });
+          await load(); setStatus("신청 승인 및 PRO 키 발급 완료. 신청자는 앱에서 신청 상태 확인을 눌러 발급 키를 불러올 수 있습니다.", "ok");
+        } catch (error) { setStatus(error.message, "error"); approve.disabled = false; }
+      });
+      const reject = createButton("거절", "danger", async () => {
+        if (!confirm("이 PRO 라이선스 신청을 거절하시겠습니까?")) return;
+        reject.disabled = true;
+        try {
+          await api("/v1/admin/licenses/applications/" + encodeURIComponent(item.id) + "/reject", {
+            method: "POST", body: JSON.stringify({ adminNote: adminNote.value.trim() })
+          });
+          await load(); setStatus("라이선스 신청을 거절했습니다.", "ok");
+        } catch (error) { setStatus(error.message, "error"); reject.disabled = false; }
+      });
+      actions.append(approve, reject); card.append(controls, adminNote, actions);
+    }
+    root.append(card);
   }
 }
 
@@ -287,17 +352,13 @@ function renderSupportTickets() {
     for (const pair of [['answered','답변 완료'],['in_progress','처리 중'],['closed','종료']]) { const option = document.createElement('option'); option.value = pair[0]; option.textContent = pair[1]; status.append(option); }
     status.value = item.status === 'open' ? 'answered' : item.status;
     const send = createButton('답변 저장', 'secondary', async () => {
-      if (reply.value.trim().length < 2) { statusText('답변을 2자 이상 입력하세요.', 'error'); return; }
+      if (reply.value.trim().length < 2) { setStatus('답변을 2자 이상 입력하세요.', 'error'); return; }
       send.disabled = true;
-      try { await api('/v1/admin/support/tickets/' + encodeURIComponent(item.id) + '/reply', { method: 'POST', body: JSON.stringify({ reply: reply.value.trim(), status: status.value }) }); await load(); statusText('고객 문의 답변을 저장했습니다.', 'ok'); }
-      catch (error) { statusText(error.message, 'error'); send.disabled = false; }
+      try { await api('/v1/admin/support/tickets/' + encodeURIComponent(item.id) + '/reply', { method: 'POST', body: JSON.stringify({ reply: reply.value.trim(), status: status.value }) }); await load(); setStatus('고객 문의 답변을 저장했습니다.', 'ok'); }
+      catch (error) { setStatus(error.message, 'error'); send.disabled = false; }
     });
     actions.append(status, send); card.append(reply, actions); root.append(card);
   }
-}
-
-function statusText(message, kind = "neutral") {
-  setStatus(message, kind);
 }
 
 async function mutateAndReload(action, successMessage) {
@@ -306,14 +367,14 @@ async function mutateAndReload(action, successMessage) {
   try {
     await action();
   } catch (error) {
-    statusText(error.message, "error");
+    setStatus(error.message, "error");
     return false;
   } finally {
     setBusy(false);
   }
   try {
     await load();
-    statusText(successMessage, "ok");
+    setStatus(successMessage, "ok");
     return true;
   } catch {
     return false;
@@ -324,17 +385,20 @@ async function load() {
   if (!adminSession || loading) return;
   setBusy(true);
   try {
-    const [licenses, audit, customers, support] = await Promise.all([
+    const [licenses, applications, audit, customers, support] = await Promise.all([
       api("/v1/admin/licenses"),
+      api("/v1/admin/licenses/applications"),
       api("/v1/admin/events"),
       api("/v1/admin/customers"),
       api("/v1/admin/support/tickets")
     ]);
     licenseItems = licenses.licenses || [];
+    applicationItems = applications.applications || [];
     eventItems = audit.events || [];
     customerItems = customers.customers || [];
     supportItems = support.tickets || [];
     renderSummary();
+    renderLicenseApplications();
     renderLicenses();
     renderEvents();
     renderCustomers();
@@ -343,59 +407,101 @@ async function load() {
     $("authPanel").hidden = true;
     setStatus("관리자 인증 성공", "ok");
   } catch (error) {
-    statusText(error.message, "error");
+    setStatus(error.message, "error");
     throw error;
   } finally {
     setBusy(false);
   }
 }
 
-async function startGoogleAdminSignIn() {
+async function authConfiguration() {
+  const config = await api('/v1/admin/auth/config');
+  if (!config.enabled || typeof config.authBaseUrl !== 'string' || !config.authBaseUrl.startsWith('https://')) {
+    throw new Error('Neon Managed Auth 설정을 확인할 수 없습니다.');
+  }
+  return config.authBaseUrl.replace(/\/+$/, '');
+}
+async function neonAuthRequest(authBaseUrl, path, method, body = null) {
+  const response = await fetch(authBaseUrl + path, {
+    method,
+    credentials: 'include',
+    cache: 'no-store',
+    headers: { accept: 'application/json', ...(body ? { 'content-type': 'application/json' } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {})
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.message || data.error || `Neon Auth 요청에 실패했습니다. (HTTP ${response.status})`);
+  return data;
+}
+async function sendAdminOtp() {
   if (loading) return;
+  const email = $('adminEmail').value.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+    setStatus('관리자 이메일 주소를 확인하세요.', 'error');
+    return;
+  }
   setBusy(true);
   try {
-    const config = await api('/v1/admin/auth/config');
-    const authBaseUrl = config.authBaseUrl;
-    const callbackURL = new URL('/admin?auth=complete', window.location.origin).toString();
-    const response = await fetch(authBaseUrl + '/sign-in/social', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'include', cache: 'no-store', body: JSON.stringify({ provider: 'google', callbackURL, errorCallbackURL: new URL('/admin?auth=error', window.location.origin).toString() }) });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok || !result.url) throw new Error(result.message || result.error || 'Google 인증을 시작하지 못했습니다.');
-    window.location.assign(result.url);
-  } catch (error) { statusText(error.message, 'error'); setBusy(false); }
+    const authBaseUrl = await authConfiguration();
+    await neonAuthRequest(authBaseUrl, '/email-otp/send-verification-otp', 'POST', { email, type: 'sign-in' });
+    $('otpRow').hidden = false;
+    $('adminOtp').focus();
+    setStatus('관리자 이메일로 인증 코드를 발송했습니다. 받은 코드를 입력하세요.', 'ok');
+  } catch (error) {
+    setStatus(error.message, 'error');
+  } finally {
+    setBusy(false);
+  }
 }
-async function completeGoogleAdminSignIn() {
-  const params = new URLSearchParams(window.location.search);
-  if (params.get('auth') === 'error') { history.replaceState({}, '', '/admin'); statusText('Google 인증이 취소되었거나 실패했습니다. 다시 시도하세요.', 'error'); return true; }
-  if (params.get('auth') !== 'complete') return false;
+async function completeAdminOtpSignIn() {
+  if (loading) return;
+  const email = $('adminEmail').value.trim();
+  const otp = $('adminOtp').value.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+    setStatus('관리자 이메일 주소를 확인하세요.', 'error');
+    return;
+  }
+  if (!/^\d{4,8}$/.test(otp)) {
+    setStatus('이메일로 받은 4~8자리 인증 코드를 입력하세요.', 'error');
+    return;
+  }
   setBusy(true);
   try {
-    const config = await api('/v1/admin/auth/config');
-    const authBaseUrl = config.authBaseUrl;
-    const response = await fetch(authBaseUrl + '/get-session', { method: 'GET', credentials: 'include', cache: 'no-store', headers: { accept: 'application/json' } });
-    const auth = await response.json().catch(() => ({}));
-    const sessionToken = auth.session && auth.session.token;
-    if (!response.ok || typeof sessionToken !== 'string') throw new Error('Google 로그인 세션을 확인하지 못했습니다. 다시 로그인하세요.');
+    const authBaseUrl = await authConfiguration();
+    await neonAuthRequest(authBaseUrl, '/sign-in/email-otp', 'POST', { email, otp });
+    const sessionResponse = await neonAuthRequest(authBaseUrl, '/get-session', 'GET');
+    const sessionToken = sessionResponse.session && sessionResponse.session.token;
+    if (typeof sessionToken !== 'string' || sessionToken.length < 32 || sessionToken.length > 512) {
+      throw new Error('Neon Auth에서 유효한 관리자 세션 토큰을 받지 못했습니다.');
+    }
     await api('/v1/admin/auth/neon-session', { method: 'POST', body: JSON.stringify({ sessionToken }) });
-    history.replaceState({}, '', '/admin'); adminSession = true; await load();
-  } catch (error) { adminSession = false; statusText(error.message, 'error'); }
-  finally { setBusy(false); }
-  return true;
+    adminSession = true;
+    // load() owns the loading flag; release the OTP form's busy lock first.
+    setBusy(false);
+    await load();
+  } catch (error) {
+    adminSession = false;
+    setStatus(error.message, 'error');
+  } finally {
+    setBusy(false);
+  }
 }
-$('connect').addEventListener('click', startGoogleAdminSignIn);
+$('sendCode').addEventListener('click', sendAdminOtp);
+$('connect').addEventListener('click', completeAdminOtpSignIn);
 $("planPreset").addEventListener("change", () => {
   if ($("planPreset").value !== "custom") $("days").value = ({ annual_365d: 365, monthly_30d: 30, quarterly_90d: 90, short_7d: 7 })[$("planPreset").value];
 });
 
 $("issue").addEventListener("click", async () => {
   if (!adminSession || loading) {
-    statusText("먼저 관리자 인증을 진행하세요.", "error");
+    setStatus("먼저 관리자 인증을 진행하세요.", "error");
     return;
   }
   let input;
   try {
     input = validateIssueInput($("days").value, $("devices").value, $("planPreset").value);
   } catch (error) {
-    statusText(error.message, "error");
+    setStatus(error.message, "error");
     return;
   }
   setBusy(true);
@@ -405,7 +511,7 @@ $("issue").addEventListener("click", async () => {
     const email = $("customerEmail").value.trim();
     const orderRef = $("orderRef").value.trim();
     if ((name || email || orderRef) && (!name || !email)) {
-      statusText("고객명과 이메일을 함께 입력하세요.", "error");
+      setStatus("고객명과 이메일을 함께 입력하세요.", "error");
       return;
     }
     data = await api("/v1/admin/licenses", {
@@ -413,7 +519,7 @@ $("issue").addEventListener("click", async () => {
       body: JSON.stringify({ ...input, ...(name && email ? { customer: { name, email, orderRef } } : {}) })
     });
   } catch (error) {
-    statusText(error.message, "error");
+    setStatus(error.message, "error");
     return;
   } finally {
     setBusy(false);
@@ -422,9 +528,9 @@ $("issue").addEventListener("click", async () => {
   $("issued").hidden = false;
   try {
     await load();
-    statusText("발급 완료. 키는 지금 한 번만 표시됩니다.", "ok");
+    setStatus("발급 완료. 키는 지금 한 번만 표시됩니다.", "ok");
   } catch {
-    statusText("라이선스는 발급됐지만 목록 새로고침에 실패했습니다. 발급 키를 안전하게 보관하세요.", "error");
+    setStatus("라이선스는 발급됐지만 목록 새로고침에 실패했습니다. 발급 키를 안전하게 보관하세요.", "error");
   }
 });
 
@@ -432,12 +538,16 @@ $("copy").addEventListener("click", async () => {
   const value = $("key").textContent;
   try {
     await navigator.clipboard.writeText(value);
-    statusText("라이선스 키를 복사했습니다.", "ok");
+    setStatus("라이선스 키를 복사했습니다.", "ok");
   } catch {
-    statusText("복사할 수 없습니다. 키를 직접 선택해 복사하세요.", "error");
+    setStatus("복사할 수 없습니다. 키를 직접 선택해 복사하세요.", "error");
   }
 });
 
+$("refreshApplications").addEventListener("click", async () => {
+  try { await load(); setStatus("PRO 신청 목록을 새로고침했습니다.", "ok"); }
+  catch (error) { setStatus(error.message, "error"); }
+});
 $("refresh").addEventListener("click", async () => {
   try { await load(); }
   catch { /* The status line already contains the API error. */ }
@@ -446,6 +556,7 @@ $("disconnect").addEventListener("click", async () => {
   try { await api("/v1/admin/auth/logout", { method: "POST", body: "{}" }); } catch {}
   adminSession = false;
   licenseItems = [];
+  applicationItems = [];
   eventItems = [];
   customerItems = [];
   supportItems = [];
@@ -465,15 +576,14 @@ $("refreshCustomers").addEventListener("click", async () => {
     const data = await api("/v1/admin/customers");
     customerItems = data.customers || [];
     renderCustomers();
-    statusText("고객 목록을 새로고침했습니다.", "ok");
-  } catch (error) { statusText(error.message, "error"); }
+    setStatus("고객 목록을 새로고침했습니다.", "ok");
+  } catch (error) { setStatus(error.message, "error"); }
 });
 $("statusFilter").addEventListener("change", renderLicenses);
 $("sortOrder").addEventListener("change", renderLicenses);
 
-// Complete Google OAuth callback before restoring an existing Guardian session.
+// Restore the revocable Guardian administrator cookie after a page reload.
 (async () => {
-  if (await completeGoogleAdminSignIn()) return;
   try {
     const result = await api("/v1/admin/auth/verify");
     if (result.authenticated) { adminSession = true; await load(); }

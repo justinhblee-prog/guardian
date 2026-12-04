@@ -1,4 +1,4 @@
-import { createHash, createHmac, createPrivateKey, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, createPrivateKey, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { verifyNeonAdminJwt } from './neon-admin-auth.mjs';
 import nodemailer from 'nodemailer';
 import { createPresignedObjectUrl } from './update-storage.mjs';
@@ -39,7 +39,9 @@ const rateLimitOptions = {
 };
 const RATE_LIMITED_PATHS = new Set([
   '/v1/licenses/activate', '/v1/licenses/refresh', '/v1/licenses/deactivate',
-  '/v1/licenses/status', '/v1/admin/licenses', '/v1/admin/events', '/v1/admin/customers',
+  '/v1/licenses/status', '/v1/licenses/applications', '/v1/licenses/applications/status', '/v1/licenses/applications/acknowledge',
+  '/v1/admin/licenses/applications', '/v1/admin/licenses/applications/*/approve', '/v1/admin/licenses/applications/*/reject',
+  '/v1/admin/licenses', '/v1/admin/events', '/v1/admin/customers',
   '/v1/support/tickets', '/v1/admin/support/tickets', '/v1/support/tickets/lookup',
   '/v1/updates/stable', '/v1/updates/beta', '/v1/updates/dev',
   '/v1/admin/auth/verify', '/v1/admin/auth/request-code', '/v1/admin/auth/verify-code', '/v1/admin/auth/neon-session', '/v1/admin/auth/logout', '/v1/admin/updates', '/v1/admin/updates/upload-url', '/v1/admin/updates/publish'
@@ -170,7 +172,7 @@ async function authenticateAdminSession(req) {
     const claims = await verifyNeonAdminJwt(bearer, {
       jwksUrl: NEON_AUTH_JWKS_URL,
       // NEON_AUTH_BASE_URL includes the database/auth path; Neon JWT `iss`
-      // is the URL origin (the same contract used by Neon's Functions guide).
+      // is the URL origin. Neon Managed Auth's Functions contract does not require an audience.
       issuer: new URL(NEON_AUTH_BASE_URL).origin,
       fetchImpl: fetchObject
     });
@@ -575,6 +577,248 @@ async function replySupportTicket(id, body, req) {
   if (!result.rowCount) throw Object.assign(new Error('문의를 찾을 수 없습니다.'), { status: 404 });
   return { ticket: result.rows[0] };
 }
+
+function encryptApplicationLicenseKey(licenseKey) {
+  const key = createHash('sha256')
+    .update('guardian-license-application-key-v1\\0', 'utf8')
+    .update(LOOKUP_SECRET, 'utf8')
+    .digest();
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', key, iv);
+  const ciphertext = Buffer.concat([cipher.update(licenseKey, 'utf8'), cipher.final()]);
+  return {
+    ciphertext: ciphertext.toString('base64url'),
+    iv: iv.toString('base64url'),
+    tag: cipher.getAuthTag().toString('base64url')
+  };
+}
+function decryptApplicationLicenseKey(row) {
+  const key = createHash('sha256')
+    .update('guardian-license-application-key-v1\\0', 'utf8')
+    .update(LOOKUP_SECRET, 'utf8')
+    .digest();
+  const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(row.license_key_iv, 'base64url'));
+  decipher.setAuthTag(Buffer.from(row.license_key_tag, 'base64url'));
+  return Buffer.concat([
+    decipher.update(Buffer.from(row.license_key_ciphertext, 'base64url')),
+    decipher.final()
+  ]).toString('utf8');
+}
+function applicationTokenHash(token) {
+  return createHash('sha256').update(token, 'utf8').digest('hex');
+}
+function validateApplicationRef(value) {
+  if (typeof value !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)) {
+    throw Object.assign(new Error('라이선스 신청 번호 형식이 올바르지 않습니다.'), { status: 400 });
+  }
+  return value;
+}
+function validateApplicationCustomer(body) {
+  const name = typeof body.name === 'string' ? body.name.trim() : '';
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const orderRef = typeof body.orderRef === 'string' ? body.orderRef.trim() : '';
+  const note = typeof body.note === 'string' ? body.note.trim() : '';
+  if (!name || name.length > 120 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 ||
+      orderRef.length > 120 || note.length > 1000 || /\0/.test(note) ||
+      /[\r\n\0]/.test(name + email + orderRef)) {
+    throw Object.assign(new Error('이름, 이메일, 주문번호를 확인해 주세요.'), { status: 400 });
+  }
+  return { name, email, orderRef: orderRef || null, note };
+}
+async function createLicenseApplication(body) {
+  requireEnv();
+  const customer = validateApplicationCustomer(body);
+  const requestRef = randomUUID();
+  const accessToken = randomBytes(32).toString('base64url');
+  const result = await pool.query(
+    `INSERT INTO license_applications(request_ref,access_token_hash,customer_name,customer_email,order_ref,request_note)
+     VALUES($1,$2,$3,$4,$5,$6)
+     RETURNING request_ref,status,created_at`,
+    [requestRef, applicationTokenHash(accessToken), customer.name, customer.email, customer.orderRef, customer.note]
+  );
+  return { application: result.rows[0], accessToken };
+}
+async function getLicenseApplication(body) {
+  requireEnv();
+  const requestRef = validateApplicationRef(body.requestRef);
+  const accessToken = typeof body.accessToken === 'string' ? body.accessToken : '';
+  if (accessToken.length < 32 || accessToken.length > 128) {
+    throw Object.assign(new Error('신청 내역을 찾을 수 없습니다.'), { status: 404 });
+  }
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await client.query(
+      "SELECT request_ref,status,delivery_status,license_key_ciphertext,license_key_iv,license_key_tag,created_at,updated_at,reviewed_at FROM license_applications WHERE request_ref=$1 AND access_token_hash=$2 LIMIT 1 FOR UPDATE",
+      [requestRef, applicationTokenHash(accessToken)]
+    );
+    if (!result.rowCount) throw Object.assign(new Error('신청 내역을 찾을 수 없습니다.'), { status: 404 });
+    const row = result.rows[0];
+    let licenseKey = null;
+    if (row.status === 'approved' && row.delivery_status === 'available' &&
+        row.license_key_ciphertext && row.license_key_iv && row.license_key_tag) {
+      try { licenseKey = decryptApplicationLicenseKey(row); }
+      catch { throw Object.assign(new Error('발급 키를 안전하게 복호화하지 못했습니다.'), { status: 503 }); }
+    }
+    await client.query('COMMIT');
+    const application = {
+      request_ref: row.request_ref,
+      status: row.status,
+      delivery_status: row.delivery_status,
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+      reviewed_at: row.reviewed_at
+    };
+    return { application, ...(licenseKey ? { licenseKey } : {}) };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+async function acknowledgeLicenseApplicationDelivery(body) {
+  requireEnv();
+  const requestRef = validateApplicationRef(body.requestRef);
+  const accessToken = typeof body.accessToken === 'string' ? body.accessToken : '';
+  if (accessToken.length < 32 || accessToken.length > 128) {
+    throw Object.assign(new Error('신청 내역을 찾을 수 없습니다.'), { status: 404 });
+  }
+  const licenseRef = validateLicenseRef(body.licenseRef);
+  const device = validateDeviceBinding(body.deviceBinding);
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const found = await client.query(
+      `SELECT a.id,a.delivery_status
+       FROM license_applications a
+       JOIN licenses l ON l.id=a.license_id
+       JOIN activations d ON d.license_id=l.id
+       WHERE a.request_ref=$1 AND a.access_token_hash=$2
+         AND a.status='approved' AND a.license_id IS NOT NULL
+         AND l.license_ref=$3 AND d.device_binding=$4 AND d.deactivated_at IS NULL
+       LIMIT 1 FOR UPDATE OF a,l,d`,
+      [requestRef, applicationTokenHash(accessToken), licenseRef, device]
+    );
+    if (!found.rowCount) {
+      throw Object.assign(new Error('활성화된 기기와 라이선스 신청 정보를 확인할 수 없습니다.'), { status: 404 });
+    }
+    if (found.rows[0].delivery_status === 'available') {
+      await client.query(
+        `UPDATE license_applications
+         SET delivery_status='delivered',license_key_ciphertext=NULL,license_key_iv=NULL,
+             license_key_tag=NULL,updated_at=now()
+         WHERE id=$1 AND delivery_status='available'`,
+        [found.rows[0].id]
+      );
+    }
+    await client.query('COMMIT');
+    return { acknowledged: true, deliveryStatus: 'delivered' };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+async function listLicenseApplications(req) {
+  requireEnv();
+  requireAdmin(req);
+  const result = await pool.query(
+    `SELECT id,request_ref,customer_name,customer_email,order_ref,request_note,status,
+       admin_note,license_id,created_at,updated_at,reviewed_at
+     FROM license_applications
+     ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END,created_at DESC
+     LIMIT 200`
+  );
+  return { applications: result.rows };
+}
+async function reviewLicenseApplication(id, body, req, decision) {
+  requireEnv();
+  requireAdmin(req);
+  if (typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+    throw Object.assign(new Error('신청 ID 형식이 올바르지 않습니다.'), { status: 400 });
+  }
+  const adminNote = typeof body.adminNote === 'string' ? body.adminNote.trim() : '';
+  if (adminNote.length > 1000 || /[\0]/.test(adminNote)) {
+    throw Object.assign(new Error('관리자 메모는 1,000자 이내로 입력해 주세요.'), { status: 400 });
+  }
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const found = await client.query(
+      `SELECT id,request_ref,customer_name,customer_email,order_ref,status
+       FROM license_applications WHERE id=$1 FOR UPDATE`,
+      [id]
+    );
+    if (!found.rowCount) throw Object.assign(new Error('라이선스 신청을 찾을 수 없습니다.'), { status: 404 });
+    const application = found.rows[0];
+    if (application.status !== 'pending') {
+      throw Object.assign(new Error('이미 처리된 신청입니다.'), { status: 409 });
+    }
+    if (decision === 'reject') {
+      const updated = await client.query(
+        `UPDATE license_applications
+         SET status='rejected',delivery_status='not_applicable',admin_note=$2,reviewed_by=$3,reviewed_at=now(),updated_at=now()
+         WHERE id=$1 RETURNING request_ref,status,reviewed_at`,
+        [id, adminNote, req.guardianAdminEmail || 'admin']
+      );
+      await client.query('COMMIT');
+      return { application: updated.rows[0] };
+    }
+    const planDurations = { monthly_30d: 30, quarterly_90d: 90, annual_365d: 365, short_7d: 7 };
+    const planCode = typeof body.planCode === 'string' ? body.planCode : 'annual_365d';
+    const days = Number.isInteger(body.validDays) ? body.validDays : planDurations[planCode];
+    const maxDevices = Number.isInteger(body.maxDevices) ? body.maxDevices : 1;
+    if (!Object.hasOwn(planDurations, planCode) || days !== planDurations[planCode] ||
+        maxDevices < 1 || maxDevices > 20) {
+      throw Object.assign(new Error('승인할 요금제 또는 기기 수가 올바르지 않습니다.'), { status: 400 });
+    }
+    const product = await client.query("SELECT id FROM products WHERE code='guardian-pro' AND active=true");
+    if (!product.rowCount) throw Object.assign(new Error('활성 PRO 제품을 찾을 수 없습니다.'), { status: 503 });
+    const saved = await client.query(
+      `INSERT INTO customers(name,email) VALUES($1,$2)
+       ON CONFLICT (lower(email)) DO UPDATE SET name=EXCLUDED.name,updated_at=now()
+       RETURNING id`,
+      [application.customer_name, application.customer_email]
+    );
+    const key = newLicenseKey();
+    const encryptedKey = encryptApplicationLicenseKey(key);
+    const hashed = await hashLicenseKey(key, LOOKUP_SECRET);
+    const licenseRef = randomUUID();
+    const issued = await client.query(
+      `INSERT INTO licenses(license_ref,product_id,customer_id,order_ref,key_salt,key_hash,key_lookup,expires_at,max_devices)
+       VALUES($1,$2,$3,$4,$5,$6,$7,now()+($8::int * interval '1 day'),$9)
+       RETURNING id,license_ref,status,expires_at,max_devices,created_at`,
+      [licenseRef, product.rows[0].id, saved.rows[0].id, application.order_ref,
+       hashed.saltHex, hashed.hashHex, hashed.keyLookup, days, maxDevices]
+    );
+    await client.query(
+      `UPDATE license_applications
+       SET status='approved',delivery_status='available',license_id=$2,
+           license_key_ciphertext=$3,license_key_iv=$4,license_key_tag=$5,
+           admin_note=$6,reviewed_by=$7,reviewed_at=now(),updated_at=now()
+       WHERE id=$1`,
+      [id, issued.rows[0].id, encryptedKey.ciphertext, encryptedKey.iv, encryptedKey.tag,
+       adminNote, req.guardianAdminEmail || 'admin']
+    );
+    await recordEvent(client, issued.rows[0].id, 'issued', 'admin', {
+      source: 'license_application', applicationRef: application.request_ref, planCode, maxDevices, days
+    });
+    await client.query('COMMIT');
+    return {
+      application: { requestRef: application.request_ref, status: 'approved', deliveryStatus: 'available' },
+      license: issued.rows[0]
+    };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 async function createLicense(body) {
   requireEnv();
   requireAdmin(body.req);
@@ -934,9 +1178,10 @@ async function listAdminUpdates(req, channel = null) {
              to_regclass('public.customers') AS customers,
              to_regclass('public.guardian_update_manifests') AS guardian_update_manifests,
              to_regclass('public.guardian_admin_auth_challenges') AS guardian_admin_auth_challenges,
-             to_regclass('public.guardian_admin_sessions') AS guardian_admin_sessions`
+             to_regclass('public.guardian_admin_sessions') AS guardian_admin_sessions,
+             to_regclass('public.license_applications') AS license_applications`
         );
-        const requiredTables = ['products', 'licenses', 'activations', 'license_events', 'api_rate_limit_buckets', 'support_tickets', 'customers', 'guardian_update_manifests', 'guardian_admin_auth_challenges', 'guardian_admin_sessions'];
+        const requiredTables = ['products', 'licenses', 'activations', 'license_events', 'api_rate_limit_buckets', 'support_tickets', 'customers', 'guardian_update_manifests', 'guardian_admin_auth_challenges', 'guardian_admin_sessions', 'license_applications'];
         if (requiredTables.some(table => !schema.rows[0]?.[table])) {
           throw new Error('license_database_schema_not_initialized');
         }
@@ -968,6 +1213,7 @@ async function listAdminUpdates(req, channel = null) {
     if (req.method === 'GET' && url.pathname === '/v1/admin/updates') {
       return json(res, 200, await listAdminUpdates(req, url.searchParams.get('channel')));
     }
+    if (req.method === 'GET' && url.pathname === '/v1/admin/licenses/applications') return json(res, 200, await listLicenseApplications(req));
     if (req.method === 'GET' && url.pathname === '/v1/admin/licenses') return json(res, 200, await listLicenses(req));
     if (req.method === 'GET' && url.pathname === '/v1/admin/support/tickets') return json(res, 200, await listSupportTickets(req));
     if (req.method === 'GET' && url.pathname === '/v1/admin/events') return json(res, 200, await listAuditEvents(req));
@@ -979,7 +1225,14 @@ async function listAdminUpdates(req, channel = null) {
     if (req.method !== 'POST') return json(res, 405, { error: 'method_not_allowed' });
     const body = await readBody(req);
     let result;
-    if (url.pathname === '/v1/admin/updates/upload-url') result = await createUpdateUploadUrl(body, req);
+    if (url.pathname === '/v1/licenses/applications') result = await createLicenseApplication(body);
+    else if (url.pathname === '/v1/licenses/applications/status') result = await getLicenseApplication(body);
+    else if (url.pathname === '/v1/licenses/applications/acknowledge') result = await acknowledgeLicenseApplicationDelivery(body);
+    else if (/^\/v1\/admin\/licenses\/applications\/[^/]+\/approve$/.test(url.pathname)) {
+      result = await reviewLicenseApplication(url.pathname.split('/')[5], body, req, 'approve');
+    } else if (/^\/v1\/admin\/licenses\/applications\/[^/]+\/reject$/.test(url.pathname)) {
+      result = await reviewLicenseApplication(url.pathname.split('/')[5], body, req, 'reject');
+    } else if (url.pathname === '/v1/admin/updates/upload-url') result = await createUpdateUploadUrl(body, req);
     else if (url.pathname === '/v1/admin/updates/publish') result = await publishUpdate(body, req);
     else if (url.pathname === '/v1/support/tickets') result = await createSupportTicket(body);
     else if (url.pathname === '/v1/support/tickets/lookup') result = await getSupportTicket(body.ticketRef, body.accessToken);

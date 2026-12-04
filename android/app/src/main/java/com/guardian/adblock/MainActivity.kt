@@ -2898,6 +2898,7 @@ class MainActivity : Activity() {
                 setTextColor(white)
                 textSize = 13f
                 setSingleLine(true)
+                isSaveEnabled = false
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
                 setPadding(dp(12), dp(12), dp(12), dp(12))
                 background = shape(panel2, 11)
@@ -2988,6 +2989,127 @@ class MainActivity : Activity() {
                 addView(deactivateButton, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
             }
         }.withTop(12))
+
+        licenseContent.addView(card(panel, 14).apply {
+            setPadding(dp(15), dp(15), dp(15), dp(15))
+            addView(text("PRO 라이선스 신청", 15f, white, true))
+            addView(text(
+                "라이선스가 없다면 신청서를 제출하세요. 관리자가 확인 후 승인하면 라이선스 키를 발급합니다.",
+                11f, muted, false
+            ).withTop(6))
+            fun applicationInput(hintText: String, description: String, type: Int = InputType.TYPE_CLASS_TEXT): EditText =
+                EditText(this@MainActivity).apply {
+                    hint = hintText
+                    contentDescription = description
+                    setHintTextColor(muted)
+                    setTextColor(white)
+                    textSize = 13f
+                    inputType = type
+                    setPadding(dp(12), dp(12), dp(12), dp(12))
+                    background = shape(panel2, 11)
+                }
+            val applicantName = applicationInput("이름", "PRO 라이선스 신청자 이름")
+            val applicantEmail = applicationInput(
+                "이메일 주소", "PRO 라이선스 신청자 이메일",
+                InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+            )
+            val applicantOrder = applicationInput("주문번호 (선택)", "PRO 라이선스 주문번호")
+            val applicantNote = applicationInput("신청 내용 또는 확인 사항 (선택)", "PRO 라이선스 신청 내용").apply {
+                minLines = 2
+                maxLines = 4
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            }
+            listOf(applicantName, applicantEmail, applicantOrder, applicantNote).forEach { field ->
+                addView(field, LinearLayout.LayoutParams(-1, if (field === applicantNote) dp(82) else dp(46)).apply {
+                    topMargin = dp(8)
+                })
+            }
+            val applicationFeedback = text(
+                if (runCatching { LicenseApplicationStore.read(this@MainActivity) }.getOrNull() != null)
+                    "저장된 PRO 라이선스 신청이 있습니다. 신청 상태를 확인할 수 있습니다."
+                else "신청 정보는 서버에 전달되며 조회용 비밀 토큰은 이 기기의 Android Keystore로 암호화해 보관합니다.",
+                10f, muted, false
+            ).withTop(8) as TextView
+            addView(applicationFeedback)
+            val submitApplication = Button(this@MainActivity).apply {
+                text = "PRO 라이선스 신청 제출"
+                isAllCaps = false
+                setTextColor(bg)
+                background = shape(accent, 12)
+                setOnClickListener {
+                    val name = applicantName.text.toString().trim()
+                    val email = applicantEmail.text.toString().trim()
+                    if (name.isBlank() || email.isBlank()) {
+                        applicationFeedback.text = "이름과 이메일 주소를 입력하세요."
+                        return@setOnClickListener
+                    }
+                    isEnabled = false
+                    applicationFeedback.text = "PRO 라이선스 신청을 서버에 제출하고 있습니다."
+                    thread {
+                        try {
+                            val result = LicenseApiClient.submitApplication(
+                                this@MainActivity, name, email,
+                                applicantOrder.text.toString(), applicantNote.text.toString()
+                            )
+                            val requestRef = result.optJSONObject("application")?.optString("request_ref").orEmpty()
+                            val accessToken = result.optString("accessToken")
+                            LicenseApplicationStore.save(this@MainActivity, requestRef, accessToken)
+                            runOnUiThread {
+                                applicationFeedback.text = "신청이 접수되었습니다. 신청 번호: ${requestRef}\n관리자 승인 후 발급 키 전달 안내를 확인하세요."
+                                isEnabled = true
+                            }
+                        } catch (error: Exception) {
+                            runOnUiThread {
+                                applicationFeedback.text = "신청 제출 실패: ${SafeFailureSummary.describeForOperation(error, "PRO 라이선스 신청 중 오류가 발생했습니다")}"
+                                isEnabled = true
+                            }
+                        }
+                    }
+                }
+            }
+            addView(submitApplication, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(10) })
+            val checkApplication = Button(this@MainActivity).apply {
+                text = "신청 상태 확인"
+                isAllCaps = false
+                setTextColor(white)
+                background = shape(panel2, 12)
+                setOnClickListener {
+                    isEnabled = false
+                    applicationFeedback.text = "신청 상태를 확인하고 있습니다."
+                    thread {
+                        try {
+                            val receipt = LicenseApplicationStore.read(this@MainActivity)
+                                ?: throw IllegalStateException("저장된 신청 정보가 없습니다. 먼저 신청을 제출하세요.")
+                            val response = LicenseApiClient.applicationStatus(this@MainActivity, receipt.first, receipt.second)
+                            val status = response.optJSONObject("application")
+                                ?: throw IllegalStateException("신청 상태 응답 형식이 올바르지 않습니다.")
+                            val issuedKey = response.optString("licenseKey")
+                            val label = when (status.optString("status")) {
+                                "pending" -> "관리자 검토 대기 중입니다."
+                                "approved" -> if (issuedKey.isNotBlank())
+                                    "신청이 승인되었습니다. 발급 키를 활성화 입력란에 채웠습니다. 라이선스 활성화 버튼을 눌러주세요."
+                                else
+                                    "신청이 승인되었습니다. 이미 키를 받아 활성화한 상태라면 PRO 상태를 확인하세요."
+                                "rejected" -> "신청이 거절되었습니다. 자세한 내용은 관리자에게 확인해 주세요."
+                                else -> "신청 상태를 확인할 수 없습니다."
+                            }
+                            runOnUiThread {
+                                if (issuedKey.isNotBlank()) this@MainActivity.licenseKeyInput?.setText(issuedKey)
+                                applicationFeedback.text = label
+                                isEnabled = true
+                            }
+                        } catch (error: Exception) {
+                            runOnUiThread {
+                                applicationFeedback.text = "상태 확인 실패: ${SafeFailureSummary.describeForOperation(error, "신청 상태를 확인하지 못했습니다")}"
+                                isEnabled = true
+                            }
+                        }
+                    }
+                }
+            }
+            addView(checkApplication, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+        }.withTop(10))
+
         body.addView(settingsAccordion("PRO 라이선스 활성화", licenseContent, focusLicenseActivationOnBuild).withTop(10))
     }
 
