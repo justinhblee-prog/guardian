@@ -2485,7 +2485,7 @@ class MainActivity : Activity() {
         body.addView(listHeader.withTop(18))
         body.addView(licenseList.withTop(8))
         body.addView(Button(this).apply {
-            text = "관리자 로그아웃"
+            text = "관리자 인증 해제"
             isAllCaps = false
             setTextColor(white)
             background = shape(panel, 10)
