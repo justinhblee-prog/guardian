@@ -837,6 +837,13 @@ if (!databaseUrl) {
     });
     assert.equal(activation.status, 200);
     assertSignedToken(await activation.json());
+    // Replaying the same activation is safe and returns a fresh signed token
+    // while the application receipt has not acknowledged successful storage.
+    const retryActivation = await post('/v1/licenses/activate', {
+      licenseKey: applicationStatus.licenseKey, deviceBinding: 'd'.repeat(64), appVersion: 'application-approval-retry'
+    });
+    assert.equal(retryActivation.status, 200);
+    assertSignedToken(await retryActivation.json());
 
     // Activation may commit while its HTTP response is lost. Keep the key
     // recoverable until the app confirms its signed entitlement was persisted.
@@ -862,6 +869,12 @@ if (!databaseUrl) {
     });
     assert.equal(acknowledged.status, 200);
     assert.equal((await acknowledged.json()).deliveryStatus, 'delivered');
+    const repeatedAcknowledgement = await post('/v1/licenses/applications/acknowledge', {
+      requestRef: receipt.application.request_ref, accessToken: receipt.accessToken,
+      licenseRef: approval.license.license_ref, deviceBinding: 'd'.repeat(64)
+    });
+    assert.equal(repeatedAcknowledgement.status, 200);
+    assert.equal((await repeatedAcknowledgement.json()).acknowledged, true);
     const afterAcknowledgement = await post('/v1/licenses/applications/status', {
       requestRef: receipt.application.request_ref, accessToken: receipt.accessToken
     });
