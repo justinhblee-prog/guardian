@@ -6,12 +6,14 @@ import sys
 SOURCE = Path("android/app/src/main/java/com/guardian/adblock/MainActivity.kt")
 MANAGER = Path("android/app/src/main/java/com/guardian/adblock/DevUpdateManager.kt")
 SESSION_STORE = Path("android/app/src/main/java/com/guardian/adblock/GuardianAdminSessionStore.kt")
+FILTER_MANAGER = Path("android/app/src/main/java/com/guardian/adblock/FilterListManager.kt")
 
 
 def main() -> int:
     ui = SOURCE.read_text(encoding="utf-8")
     manager = MANAGER.read_text(encoding="utf-8")
     session_store = SESSION_STORE.read_text(encoding="utf-8")
+    filter_manager = FILTER_MANAGER.read_text(encoding="utf-8")
     checks = {
         "unauthenticated updater gate": "if (developmentBuild && !adminSessionAvailable)",
         "unauthenticated-only login form": ("private fun buildPrivateChannelAuthSection" if "private fun buildPrivateChannelAuthSection" in ui else "private fun buildPrivateUpdateAuthentication"),
@@ -75,7 +77,7 @@ def main() -> int:
             "phone bottom navigation is larger": "LinearLayout.LayoutParams(0, dp(56), 1f)" in ui,
             "filter source deletion has a separate settings menu": 'Triple("filter-sources", "⌫", "보호 및 필터 소스 삭제")' in settings and '"filter-sources" -> buildFilterSourceMaintenance(content)' in settings,
             "app exit is a separate settings menu": 'Triple("exit", "⏻", "앱 종료")' in settings and '"exit" -> buildExitSettings(content)' in settings,
-            "filter cleanup preserves anti-rollback history": "manifest_timestamps.properties is deliberately preserved" in filters,
+            "filter cleanup preserves anti-rollback history": "manifest_timestamps.properties is deliberately preserved" in filter_manager,
             "private update description is manual": "실행 시 비공개 개발 채널을 자동 확인" not in ui,
         }
         failed_ui = [name for name, passed in ui_checks.items() if not passed]
