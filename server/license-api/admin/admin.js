@@ -4,6 +4,7 @@ import {
 
 let adminSession = false;
 let licenseItems = [];
+let applicationItems = [];
 let eventItems = [];
 let customerItems = [];
 let supportItems = [];
@@ -120,6 +121,71 @@ function renderActivations(license, root, items) {
       row.append(button);
     }
     root.append(row);
+  }
+}
+
+function renderLicenseApplications() {
+  const root = $("applications");
+  root.replaceChildren();
+  if (!applicationItems.length) {
+    const empty = document.createElement("div"); empty.className = "empty";
+    empty.textContent = "접수된 PRO 라이선스 신청이 없습니다."; root.append(empty); return;
+  }
+  for (const item of applicationItems) {
+    const card = document.createElement("article"); card.className = "license-card";
+    const top = document.createElement("div"); top.className = "license-top";
+    const name = document.createElement("strong"); name.textContent = item.customer_name + " · " + item.customer_email;
+    const pill = document.createElement("span"); pill.className = "pill " + (item.status === "pending" ? "active" : item.status);
+    pill.textContent = item.status === "pending" ? "승인 대기" : item.status === "approved" ? "승인 완료" : "거절";
+    top.append(name, pill);
+    const meta = document.createElement("p"); meta.className = "muted";
+    meta.textContent = "신청: " + dateLabel(item.created_at) + (item.order_ref ? " · 주문번호: " + item.order_ref : "");
+    const note = document.createElement("p"); note.style.whiteSpace = "pre-wrap";
+    note.textContent = item.request_note || "추가 요청 사항 없음";
+    card.append(top, meta, note);
+    if (item.admin_note) {
+      const oldNote = document.createElement("p"); oldNote.className = "notice";
+      oldNote.textContent = "관리자 메모: " + item.admin_note; card.append(oldNote);
+    }
+    if (item.status === "pending") {
+      const controls = document.createElement("div"); controls.className = "issue-grid";
+      const planLabel = document.createElement("label"); planLabel.className = "field"; planLabel.textContent = "승인 기간";
+      const plan = document.createElement("select");
+      for (const [value,label] of [["monthly_30d","월간 · 30일"],["quarterly_90d","분기 · 90일"],["annual_365d","연간 · 365일"],["short_7d","단기 · 7일"]]) {
+        const option = document.createElement("option"); option.value = value; option.textContent = label; plan.append(option);
+      }
+      plan.value = "annual_365d"; planLabel.append(plan);
+      const devicesLabel = document.createElement("label"); devicesLabel.className = "field"; devicesLabel.textContent = "최대 기기 수";
+      const devices = document.createElement("input"); devices.type = "number"; devices.min = "1"; devices.max = "20"; devices.step = "1"; devices.value = "1";
+      devicesLabel.append(devices); controls.append(planLabel, devicesLabel);
+      const adminNote = document.createElement("textarea"); adminNote.rows = 2; adminNote.maxLength = 1000; adminNote.placeholder = "관리자 메모 (선택)";
+      adminNote.style.cssText = "width:100%;margin:8px 0;padding:12px;border-radius:10px;background:#0b1424;color:#f1f6ff;border:1px solid #344765;resize:vertical";
+      const actions = document.createElement("div"); actions.className = "actions";
+      const approve = createButton("승인 및 PRO 키 발급", "", async () => {
+        const count = Number(devices.value);
+        if (!Number.isInteger(count) || count < 1 || count > 20) { statusText("최대 기기 수는 1~20대로 입력하세요.", "error"); return; }
+        approve.disabled = true;
+        try {
+          const result = await api("/v1/admin/licenses/applications/" + encodeURIComponent(item.id) + "/approve", {
+            method: "POST", body: JSON.stringify({ planCode: plan.value, maxDevices: count, adminNote: adminNote.value.trim() })
+          });
+          $("key").textContent = result.licenseKey; $("issued").hidden = false;
+          await load(); statusText("신청 승인 및 PRO 키 발급 완료. 키를 고객에게 안전하게 전달하세요.", "ok");
+        } catch (error) { statusText(error.message, "error"); approve.disabled = false; }
+      });
+      const reject = createButton("거절", "danger", async () => {
+        if (!confirm("이 PRO 라이선스 신청을 거절하시겠습니까?")) return;
+        reject.disabled = true;
+        try {
+          await api("/v1/admin/licenses/applications/" + encodeURIComponent(item.id) + "/reject", {
+            method: "POST", body: JSON.stringify({ adminNote: adminNote.value.trim() })
+          });
+          await load(); statusText("라이선스 신청을 거절했습니다.", "ok");
+        } catch (error) { statusText(error.message, "error"); reject.disabled = false; }
+      });
+      actions.append(approve, reject); card.append(controls, adminNote, actions);
+    }
+    root.append(card);
   }
 }
 
@@ -324,17 +390,20 @@ async function load() {
   if (!adminSession || loading) return;
   setBusy(true);
   try {
-    const [licenses, audit, customers, support] = await Promise.all([
+    const [licenses, applications, audit, customers, support] = await Promise.all([
       api("/v1/admin/licenses"),
+      api("/v1/admin/licenses/applications"),
       api("/v1/admin/events"),
       api("/v1/admin/customers"),
       api("/v1/admin/support/tickets")
     ]);
     licenseItems = licenses.licenses || [];
+    applicationItems = applications.applications || [];
     eventItems = audit.events || [];
     customerItems = customers.customers || [];
     supportItems = support.tickets || [];
     renderSummary();
+    renderLicenseApplications();
     renderLicenses();
     renderEvents();
     renderCustomers();
@@ -438,6 +507,10 @@ $("copy").addEventListener("click", async () => {
   }
 });
 
+$("refreshApplications").addEventListener("click", async () => {
+  try { await load(); statusText("PRO 신청 목록을 새로고침했습니다.", "ok"); }
+  catch (error) { statusText(error.message, "error"); }
+});
 $("refresh").addEventListener("click", async () => {
   try { await load(); }
   catch { /* The status line already contains the API error. */ }
@@ -446,6 +519,7 @@ $("disconnect").addEventListener("click", async () => {
   try { await api("/v1/admin/auth/logout", { method: "POST", body: "{}" }); } catch {}
   adminSession = false;
   licenseItems = [];
+  applicationItems = [];
   eventItems = [];
   customerItems = [];
   supportItems = [];
