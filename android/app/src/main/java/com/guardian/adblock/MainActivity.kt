@@ -567,10 +567,14 @@ class MainActivity : Activity() {
                 } ?: error("선택한 APK 파일을 읽을 수 없습니다.")
 
                 val flags = if (Build.VERSION.SDK_INT >= 28) {
-                    PackageManager.GET_PERMISSIONS or PackageManager.GET_SIGNING_CERTIFICATES
+                    PackageManager.GET_PERMISSIONS or PackageManager.GET_SIGNING_CERTIFICATES or
+                        PackageManager.GET_ACTIVITIES or PackageManager.GET_SERVICES or
+                        PackageManager.GET_RECEIVERS or PackageManager.GET_PROVIDERS
                 } else {
                     @Suppress("DEPRECATION")
-                    PackageManager.GET_PERMISSIONS or PackageManager.GET_SIGNATURES
+                    PackageManager.GET_PERMISSIONS or PackageManager.GET_SIGNATURES or
+                        PackageManager.GET_ACTIVITIES or PackageManager.GET_SERVICES or
+                        PackageManager.GET_RECEIVERS or PackageManager.GET_PROVIDERS
                 }
                 val info = packageManager.getPackageArchiveInfo(apkFile.absolutePath, flags)
                     ?: error("정상적인 Android APK로 해석할 수 없습니다.")
@@ -591,6 +595,7 @@ class MainActivity : Activity() {
                     @Suppress("DEPRECATION")
                     info.versionCode.toLong()
                 }
+                val dexScan = PremiumDexStringScanner.scan(apkFile)
                 val metadata = PremiumApkMetadata(
                     packageName = info.packageName.orEmpty(),
                     versionName = info.versionName,
@@ -598,7 +603,19 @@ class MainActivity : Activity() {
                     requestedPermissions = info.requestedPermissions?.toList().orEmpty(),
                     debuggable = (appInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0,
                     testOnly = (appInfo.flags and ApplicationInfo.FLAG_TEST_ONLY) != 0,
-                    signerSha256 = signerHashes
+                    signerSha256 = signerHashes,
+                    targetSdk = appInfo.targetSdkVersion,
+                    usesCleartextTraffic = Build.VERSION.SDK_INT >= 23 &&
+                        (appInfo.flags and ApplicationInfo.FLAG_USES_CLEARTEXT_TRAFFIC) != 0,
+                    exportedUnprotectedComponentCount =
+                        (info.activities?.count { it.exported } ?: 0) +
+                        (info.receivers?.count { it.exported } ?: 0) +
+                        (info.services?.count { it.exported && it.permission.isNullOrBlank() } ?: 0) +
+                        (info.providers?.count {
+                            it.exported && it.readPermission.isNullOrBlank() && it.writePermission.isNullOrBlank()
+                        } ?: 0),
+                    dexIndicators = dexScan.indicators,
+                    dexScanTruncated = dexScan.truncated
                 )
                 val result = PremiumApkRiskScanner.analyze(metadata)
                 runOnUiThread {
@@ -611,7 +628,12 @@ class MainActivity : Activity() {
                         appendLine("분석 결과: $risk")
                         appendLine("패키지: ${result.packageName}")
                         appendLine("버전: ${result.versionName ?: "알 수 없음"} (${metadata.versionCode})")
+                        appendLine("정적 위험 점수: ${result.riskScore}/100")
                         appendLine("요청 권한 수: ${result.requestedPermissionCount}")
+                        appendLine("targetSdk: ${metadata.targetSdk}")
+                        appendLine("HTTP 평문 통신 허용: ${if (metadata.usesCleartextTraffic) "예" else "아니요"}")
+                        appendLine("외부 노출·무보호 구성요소: ${metadata.exportedUnprotectedComponentCount}개")
+                        appendLine("DEX 검사 크기: ${dexScan.scannedBytes / 1024}KB${if (dexScan.truncated) " (용량 제한으로 일부 검사)" else ""}")
                         appendLine()
                         if (result.indicators.isEmpty()) appendLine("탐지된 정적 위험 신호가 없습니다.")
                         else result.indicators.forEach { appendLine("• $it") }
@@ -620,7 +642,7 @@ class MainActivity : Activity() {
                         if (result.signerSha256.isEmpty()) appendLine("확인 불가")
                         else result.signerSha256.forEach { appendLine(it) }
                         appendLine()
-                        append("주의: APK Manifest와 서명 메타데이터만 검사했습니다. 코드 디컴파일·행위 분석·평판 조회는 하지 않으며, 안전을 보증하거나 악성 여부를 확정하지 않습니다.")
+                        append("주의: Manifest·서명 및 제한된 DEX 문자열의 API 참조를 검사했습니다. 메서드 디컴파일, 호출 경로·실행 행위 분석, 온라인 평판 조회는 하지 않으며 API 참조만으로 악성 여부를 확정하지 않습니다.")
                     }
                     AlertDialog.Builder(this@MainActivity)
                         .setTitle("Guardian APK 정적 검사")
@@ -1968,10 +1990,10 @@ class MainActivity : Activity() {
             setPadding(dp(15), dp(15), dp(15), dp(15))
             addView(text("피싱 링크 · APK 위험 신호 검사", 15f, white, true))
             addView(text(
-                "URL 휴리스틱 검사와 APK Manifest 권한·디버그 표시·서명 지문을 확인하는 오프라인 정적 검사가 연결되어 있습니다. APK 코드 디컴파일, 실행 행위 분석, 온라인 평판 조회 및 자동 차단은 아직 지원하지 않습니다.",
+                "URL 휴리스틱과 APK Manifest·서명·DEX 민감 API 문자열을 기기 안에서 검사합니다. DEX 검사는 API 참조 단서만 찾으며 메서드 디컴파일·실행 행위 분석·온라인 평판 조회는 수행하지 않습니다.",
                 11f, muted, false
             ).withTop(6))
-            addView(text("URL 휴리스틱 + APK 정적 메타데이터 검사 연결 · 코드/행위 분석은 미구현", 10f, Color.rgb(238, 176, 82), true).withTop(9))
+            addView(text("URL 휴리스틱 + APK Manifest/DEX 문자열 정적 분석 연결", 10f, Color.rgb(238, 176, 82), true).withTop(9))
         }.withTop(10))
         body.addView(card(panel, 16).apply {
             setPadding(dp(15), dp(15), dp(15), dp(15))
@@ -1991,7 +2013,7 @@ class MainActivity : Activity() {
             Triple("앱별 세밀한 보호 제어", "앱 단위 보호 제외와 예외 정책을 관리하는 기능", "현재 개발 중 · 기기별 VPN 검증 필요"),
             Triple("DNS 활동 요약·분석", "차단 이벤트 요약, 누적·일별 통계 및 최근 차단 도메인 확인", "로컬 분석 엔진 연결 완료 · 실기기 정확도 검증 필요"),
             Triple("보안 프로필 및 자동화", "DNS 보호 정책을 프리셋으로 묶어 빠르게 적용하는 기능", "수동 프로필 적용 연결 완료 · 상황 자동 전환은 미구현"),
-            Triple("피싱 링크·APK 위험 신호 검사", "오프라인 URL 휴리스틱과 APK Manifest·서명 메타데이터 분석", "URL 및 APK 정적 검사 연결 · 코드 디컴파일/행위 분석은 미구현"),
+            Triple("피싱 링크·APK 위험 신호 검사", "오프라인 URL 휴리스틱과 APK Manifest·서명·DEX API 문자열 분석", "URL 휴리스틱 및 APK Manifest/DEX 문자열 정적 검사 연결"),
             Triple("프리미엄 리포트 및 통계", "기기 누적 DNS 통계와 최근 7일 DNS 추이를 요약하는 기능", "누적 리포트 · 일별 통계 연결 완료")
         )
         previewFeatures.forEach { (name, description, status) ->
@@ -2077,7 +2099,7 @@ class MainActivity : Activity() {
             setPadding(dp(15), dp(15), dp(15), dp(15))
             addView(text("피싱 의심 URL 검사", 15f, white, true))
             addView(text(
-                "인터넷 조회 없이 주소 형식, 비표준 IP 표기, 국제화 도메인, URL 단축기, 브랜드 사칭 단서 등을 기기 안에서 분석합니다. 평판 조회나 악성코드 확정 판정은 아닙니다.",
+                "APK Manifest 권한 조합, 평문 통신, 외부 노출 구성요소, targetSdk 및 서명 메타데이터를 기기 안에서 정적 분석합니다. 코드 실행이나 악성코드 확정 판정은 아닙니다.",
                 11f, muted, false
             ).withTop(6))
             addView(Button(this@MainActivity).apply {
@@ -2129,7 +2151,7 @@ class MainActivity : Activity() {
                 }
             }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(12) })
             addView(text(
-                "APK 파일의 요청 권한, 디버그·테스트 표시 및 서명 지문을 오프라인으로 확인합니다. 앱 코드를 디컴파일하거나 실행하지 않습니다.",
+                "APK 권한·서명·Manifest 노출 정보와 DEX 내부의 민감 API 문자열 참조를 기기 안에서 제한적으로 검사합니다. 앱을 실행하지 않으며 API 참조는 악성 행위의 증거가 아닙니다.",
                 11f, muted, false
             ).withTop(12))
             addView(Button(this@MainActivity).apply {
