@@ -15,6 +15,9 @@ test('Neon deployment guard consumes the same build-time key and API URL as Andr
   assert.match(workflow, /NEON_DATABASE_URL is not configured/);
   assert.match(workflow, /NEON_DATABASE_URL does not point to the configured Neon project\/branch/);
   assert.match(workflow, /migrations\/007_admin_email_otp_sessions\.sql/);
+  assert.match(workflow, /migrations\/008_default_license_device_cap\.sql/);
+  assert.match(workflow, /migrations\/009_license_applications\.sql/);
+  assert.match(neonConfig, /auth: true/);
   const neonConfig = await readFile(new URL('../neon.ts', import.meta.url), 'utf8');
   for (const key of ['GUARDIAN_ADMIN_EMAIL', 'GUARDIAN_ADMIN_AUTH_SECRET', 'GUARDIAN_ADMIN_SMTP_HOST', 'GUARDIAN_ADMIN_SMTP_USER', 'GUARDIAN_ADMIN_SMTP_PASS', 'GUARDIAN_ADMIN_SMTP_FROM']) {
     assert.match(neonConfig, new RegExp(key + ': \\{ value: process\\.env\\.' + key + ', required: true \\}'));
