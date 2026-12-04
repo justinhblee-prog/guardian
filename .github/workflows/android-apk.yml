@@ -53,7 +53,7 @@ jobs:
     # Pin the stable Ubuntu 24.04 image: ubuntu-latest moved to 26.04,
     # whose Android Emulator runtime is missing libpulse.so.0.
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -505,7 +505,7 @@ jobs:
         continue-on-error: true
         # Bound a wedged ADB/emulator boot so the job reaches its diagnostic
         # and final-report steps instead of sitting on a silent runner.
-        timeout-minutes: 20
+        timeout-minutes: 45
         shell: bash
         run: |
           set -Eeuo pipefail
