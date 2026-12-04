@@ -711,21 +711,22 @@ if (!databaseUrl) {
 
 
   test('existing license databases can apply migrations 002 through 007 repeatedly', async () => {
-    await pool.query('DROP TABLE IF EXISTS guardian_admin_sessions; DROP TABLE IF EXISTS guardian_admin_auth_challenges; DROP TABLE IF EXISTS guardian_update_manifests; DROP TABLE IF EXISTS support_tickets; DROP TABLE IF EXISTS api_rate_limit_buckets;');
+    await pool.query('DROP TABLE IF EXISTS license_applications; DROP TABLE IF EXISTS guardian_admin_sessions; DROP TABLE IF EXISTS guardian_admin_auth_challenges; DROP TABLE IF EXISTS guardian_update_manifests; DROP TABLE IF EXISTS support_tickets; DROP TABLE IF EXISTS api_rate_limit_buckets;');
     for (const migrationPath of [
       new URL('../migrations/002_shared_rate_limit_buckets.sql', import.meta.url),
       new URL('../migrations/003_support_tickets.sql', import.meta.url),
       new URL('../migrations/004_customers.sql', import.meta.url),
       new URL('../migrations/005_shared_guardian_product.sql', import.meta.url),
       new URL('../migrations/006_private_update_channels.sql', import.meta.url),
-      new URL('../migrations/007_admin_email_otp_sessions.sql', import.meta.url)
+      new URL('../migrations/007_admin_email_otp_sessions.sql', import.meta.url),
+      new URL('../migrations/009_license_applications.sql', import.meta.url)
     ]) {
       const sql = readFileSync(migrationPath, 'utf8');
       await pool.query(sql);
       await pool.query(sql);
     }
     const tables = await pool.query(
-      "SELECT to_regclass('public.api_rate_limit_buckets') AS rate_limits, to_regclass('public.support_tickets') AS support_tickets, to_regclass('public.customers') AS customers, to_regclass('public.guardian_update_manifests') AS update_manifests, to_regclass('public.guardian_admin_auth_challenges') AS admin_challenges, to_regclass('public.guardian_admin_sessions') AS admin_sessions, (SELECT code FROM products WHERE code='guardian-pro' AND active=true LIMIT 1) AS shared_product"
+      "SELECT to_regclass('public.api_rate_limit_buckets') AS rate_limits, to_regclass('public.support_tickets') AS support_tickets, to_regclass('public.customers') AS customers, to_regclass('public.guardian_update_manifests') AS update_manifests, to_regclass('public.guardian_admin_auth_challenges') AS admin_challenges, to_regclass('public.guardian_admin_sessions') AS admin_sessions, to_regclass('public.license_applications') AS license_applications, (SELECT code FROM products WHERE code='guardian-pro' AND active=true LIMIT 1) AS shared_product"
     );
     assert.equal(tables.rows[0].rate_limits, 'api_rate_limit_buckets');
     assert.equal(tables.rows[0].support_tickets, 'support_tickets');
@@ -733,6 +734,7 @@ if (!databaseUrl) {
     assert.equal(tables.rows[0].update_manifests, 'guardian_update_manifests');
     assert.equal(tables.rows[0].admin_challenges, 'guardian_admin_auth_challenges');
     assert.equal(tables.rows[0].admin_sessions, 'guardian_admin_sessions');
+    assert.equal(tables.rows[0].license_applications, 'license_applications');
     assert.equal(tables.rows[0].shared_product, 'guardian-pro');
   });
 
@@ -758,6 +760,91 @@ if (!databaseUrl) {
     assert.match((await mismatch.json()).error, /기간 설정/);
   });
 
+
+  test('PRO license application requires a customer request and admin approval before activation', async () => {
+    const submitted = await post('/v1/licenses/applications', {
+      name: '승인 테스트 고객', email: 'pro-application@example.com',
+      orderRef: 'ORDER-QA-001', note: 'PRO 신청 통합 테스트'
+    });
+    assert.equal(submitted.status, 200);
+    const receipt = await submitted.json();
+    assert.match(receipt.application.request_ref, /^[0-9a-f-]{36}$/i);
+    assert.equal(receipt.application.status, 'pending');
+    assert.equal(typeof receipt.accessToken, 'string');
+    assert.ok(receipt.accessToken.length >= 40);
+
+    const stored = await pool.query(
+      'SELECT id,access_token_hash,status,license_id FROM license_applications WHERE request_ref=$1',
+      [receipt.application.request_ref]
+    );
+    assert.equal(stored.rowCount, 1);
+    assert.equal(stored.rows[0].status, 'pending');
+    assert.equal(stored.rows[0].license_id, null);
+    assert.notEqual(stored.rows[0].access_token_hash, receipt.accessToken);
+    assert.equal(stored.rows[0].access_token_hash.length, 64);
+
+    const wrongLookup = await post('/v1/licenses/applications/status', {
+      requestRef: receipt.application.request_ref, accessToken: 'z'.repeat(43)
+    });
+    assert.equal(wrongLookup.status, 404);
+    const pending = await post('/v1/licenses/applications/status', {
+      requestRef: receipt.application.request_ref, accessToken: receipt.accessToken
+    });
+    assert.equal(pending.status, 200);
+    assert.equal((await pending.json()).application.status, 'pending');
+
+    const unauthenticated = await fetch(\`\${baseUrl}/v1/admin/licenses/applications\`);
+    assert.equal(unauthenticated.status, 401);
+    const inbox = await fetch(\`\${baseUrl}/v1/admin/licenses/applications\`, { headers: adminHeaders });
+    assert.equal(inbox.status, 200);
+    const item = (await inbox.json()).applications.find(row => row.request_ref === receipt.application.request_ref);
+    assert.ok(item);
+    assert.equal(item.status, 'pending');
+    assert.equal(Object.hasOwn(item, 'access_token_hash'), false);
+
+    const approved = await post(\`/v1/admin/licenses/applications/\${item.id}/approve\`, {
+      planCode: 'annual_365d', maxDevices: 1, adminNote: 'QA 승인'
+    }, adminHeaders);
+    assert.equal(approved.status, 200);
+    const approval = await approved.json();
+    assert.equal(approval.application.status, 'approved');
+    assert.match(approval.licenseKey, /^GDN-(?:[A-F0-9]{8}-){5}[A-F0-9]{8}$/);
+
+    const afterApproval = await post('/v1/licenses/applications/status', {
+      requestRef: receipt.application.request_ref, accessToken: receipt.accessToken
+    });
+    assert.equal(afterApproval.status, 200);
+    assert.equal((await afterApproval.json()).application.status, 'approved');
+
+    const duplicateApproval = await post(\`/v1/admin/licenses/applications/\${item.id}/approve\`, {
+      planCode: 'annual_365d', maxDevices: 1
+    }, adminHeaders);
+    assert.equal(duplicateApproval.status, 409);
+
+    const activation = await post('/v1/licenses/activate', {
+      licenseKey: approval.licenseKey, deviceBinding: 'd'.repeat(64), appVersion: 'application-approval-test'
+    });
+    assert.equal(activation.status, 200);
+    assertSignedToken(await activation.json());
+
+    const rejectedRequest = await post('/v1/licenses/applications', {
+      name: '거절 테스트 고객', email: 'pro-rejected@example.com'
+    });
+    assert.equal(rejectedRequest.status, 200);
+    const rejectedReceipt = await rejectedRequest.json();
+    const rejectedRow = await pool.query(
+      'SELECT id FROM license_applications WHERE request_ref=$1', [rejectedReceipt.application.request_ref]
+    );
+    const rejected = await post(\`/v1/admin/licenses/applications/\${rejectedRow.rows[0].id}/reject\`, {
+      adminNote: '신청 정보 확인 필요'
+    }, adminHeaders);
+    assert.equal(rejected.status, 200);
+    assert.equal((await rejected.json()).application.status, 'rejected');
+    const rejectedStatus = await post('/v1/licenses/applications/status', {
+      requestRef: rejectedReceipt.application.request_ref, accessToken: rejectedReceipt.accessToken
+    });
+    assert.equal((await rejectedStatus.json()).application.status, 'rejected');
+  });
 
   test('customers can submit and privately track support tickets while admins reply securely', async () => {
     const submitted = await post('/v1/support/tickets', {
