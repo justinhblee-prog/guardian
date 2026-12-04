@@ -101,7 +101,7 @@ test('legacy static admin token remains supported during migration', async () =>
 function createUpdateRuntime() {
   const pool = {
     async query(sql, params) {
-      if (/neon_auth\\.\"user\"/.test(sql)) {
+      if (sql.includes('neon_auth."user"')) {
         assert.deepEqual(params, [subject]);
         return { rowCount: 1, rows: [{ id: subject, email: 'admin@example.invalid' }] };
       }
