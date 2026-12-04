@@ -75,13 +75,17 @@ internal object DevUpdateManager {
         } finally {
             connection.disconnect()
         }
-        val updates = response.optJSONArray("updates") ?: return emptyList()
+        return parseAvailableVersions(response.toString(), BuildConfig.VERSION_CODE)
+    }
+
+    internal fun parseAvailableVersions(responseBody: String, installedVersionCode: Int): List<GuardianDevUpdateVersion> {
+        val updates = JSONObject(responseBody).optJSONArray("updates") ?: return emptyList()
         return (0 until updates.length()).mapNotNull { index ->
             val item = updates.optJSONObject(index) ?: return@mapNotNull null
             val code = item.optInt("version_code", item.optInt("versionCode", 0))
             val name = item.optString("version_name", item.optString("versionName"))
             if (item.optString("channel") != "dev" || !item.optBoolean("published", false) ||
-                code <= BuildConfig.VERSION_CODE || !name.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+-dev"))) return@mapNotNull null
+                code <= installedVersionCode || !name.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+-dev"))) return@mapNotNull null
             GuardianDevUpdateVersion(name, code, item.optString("release_notes", item.optString("releaseNotes")).take(2000),
                 item.optString("published_at", item.optString("publishedAt")))
         }.sortedByDescending { it.versionCode }
