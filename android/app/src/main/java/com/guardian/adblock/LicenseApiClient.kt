@@ -153,7 +153,7 @@ internal object LicenseApiClient {
         }
         return post(context, "/v1/licenses/applications/status",
             JSONObject().put("requestRef", requestRef).put("accessToken", accessToken)
-        ).optJSONObject("application") ?: throw IllegalStateException("신청 상태 응답 형식이 올바르지 않습니다.")
+        )
     }
 
     @Synchronized
