@@ -159,18 +159,16 @@ class MainActivity : Activity() {
         }
         val restoreLicenseFocus = savedInstanceState?.getBoolean(STATE_FOCUS_LICENSE_ACTIVATION, false) == true
         showTab(restoredTab, focusLicenseActivation = restoreLicenseFocus)
-        if (restoredTab == "rules") {
-            retainedRuleDraft?.let { draft ->
-                blockRulesInput.setText(draft.blockRules)
-                allowRulesInput.setText(draft.allowRules)
-            }
+        if (retainedRuleDraft != null && (restoredTab == "rules" || restoredTab == "settings")) {
+            blockRulesInput.setText(retainedRuleDraft.blockRules)
+            allowRulesInput.setText(retainedRuleDraft.allowRules)
         }
         if (restoredScrollY > 0 && !restoreLicenseFocus) {
             contentScrollView?.let { scroll ->
                 scroll.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
                     override fun onGlobalLayout() {
                         scroll.viewTreeObserver.removeOnGlobalLayoutListener(this)
-                        if (restoredTab == "rules" && retainedRuleDraft != null) {
+                        if (retainedRuleDraft != null && (restoredTab == "rules" || restoredTab == "settings")) {
                             val editorBounds = android.graphics.Rect()
                             blockRulesInput.getDrawingRect(editorBounds)
                             scroll.offsetDescendantRectToMyCoords(blockRulesInput, editorBounds)
@@ -309,7 +307,13 @@ class MainActivity : Activity() {
     )
 
     override fun onRetainNonConfigurationInstance(): Any? {
-        if (currentTab != "rules" || !::blockRulesInput.isInitialized || !::allowRulesInput.isInitialized) return null
+        // The redesigned UI hosts the expanded filter editor inside the Settings
+        // detail pane, so currentTab remains "settings" while these draft fields
+        // are active. Retain that inline editor across Activity recreation too.
+        val retainingInlineSettingsEditor = currentTab == "settings" && ruleEditorExpandedOnBuild
+        if ((currentTab != "rules" && !retainingInlineSettingsEditor) ||
+            !::blockRulesInput.isInitialized || !::allowRulesInput.isInitialized
+        ) return null
         val draft = RuleEditorDraft(
             blockRulesInput.text.toString(),
             allowRulesInput.text.toString(),
