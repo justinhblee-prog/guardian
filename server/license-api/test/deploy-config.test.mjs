@@ -28,4 +28,6 @@ test('Neon deployment guard consumes the same build-time key and API URL as Andr
   assert.match(deployScript, /expectedReadyStatus = beforeReady\.status/);
   assert.match(deployScript, /database and license readiness were preserved/);
   assert.match(deployScript, /pre-existing non-ready license state was preserved/);
+  assert.match(deployScript, /verifyEndpoint\('v1\/admin\/updates\?channel=dev', 401\)/);
+  assert.match(deployScript, /verifyEndpoint\('v1\/updates\/dev\?versionCode=3985', 401\)/);
 });
