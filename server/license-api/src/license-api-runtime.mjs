@@ -794,14 +794,31 @@ async function getUpdateManifest(channel, req) {
     await authenticateAdminSession(req);
     requireAdmin(req);
   }
-  const result = await pool.query(
-    `SELECT channel,version_code,version_name,object_key,sha256,signer_sha256,size_bytes,
-       min_supported_version_code,release_notes,published_at
-     FROM guardian_update_manifests
-     WHERE channel=$1 AND published=true
-     ORDER BY version_code DESC LIMIT 1`,
-    [channel]
-  );
+  const requestUrl = new URL(req.url || '/', 'http://localhost');
+  const requestedVersion = requestUrl.searchParams.get('versionCode');
+  let result;
+  if (requestedVersion !== null) {
+    if (!/^[1-9][0-9]{0,9}$/.test(requestedVersion) || !Number.isSafeInteger(Number(requestedVersion))) {
+      throw Object.assign(new Error('요청한 업데이트 버전 번호가 올바르지 않습니다.'), { status: 400 });
+    }
+    result = await pool.query(
+      `SELECT channel,version_code,version_name,object_key,sha256,signer_sha256,size_bytes,
+         min_supported_version_code,release_notes,published_at
+       FROM guardian_update_manifests
+       WHERE channel=$1 AND version_code=$2 AND published=true
+       LIMIT 1`,
+      [channel, Number(requestedVersion)]
+    );
+  } else {
+    result = await pool.query(
+      `SELECT channel,version_code,version_name,object_key,sha256,signer_sha256,size_bytes,
+         min_supported_version_code,release_notes,published_at
+       FROM guardian_update_manifests
+       WHERE channel=$1 AND published=true
+       ORDER BY version_code DESC LIMIT 1`,
+      [channel]
+    );
+  }
   if (!result.rowCount) return { update: null };
   const row = result.rows[0];
   const signed = createPresignedObjectUrl({
