@@ -1847,7 +1847,13 @@ ensure_text_visible() {
   end_y=$((height / 5))
   for attempt in $(seq 1 10); do
     xml="$(dump_ui_hierarchy /sdcard/guardian-scroll-target.xml)"
-    if grep -Fq "text=\"$wanted\"" <<<"$xml"; then
+    # In the redesigned split-pane Settings layout, category labels are
+    # decorative TextViews whose Korean label is exposed through content-desc,
+    # while the clickable parent carries a longer accessibility description.
+    # Treat either exact semantic label as visible; do not swipe the detail pane
+    # looking for text that is already present in the fixed navigation rail.
+    if grep -Fq "text=\"$wanted\"" <<<"$xml" ||
+       grep -Fq "content-desc=\"$wanted\"" <<<"$xml"; then
       echo "Visible without activation: $wanted"
       return 0
     fi
