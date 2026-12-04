@@ -45,7 +45,7 @@ class SafeFailureSummaryTest {
     }
 
     @Test fun adminSessionStorageFailuresNeverMasqueradeAsProtectionEngineFailures() {
-        val stages = listOf("keystore_encryption", "preferences_prepare", "preferences_commit")
+        val stages = listOf("keystore_encryption", "preferences_prepare", "preferences_commit", "legacy_preferences_cleanup")
         stages.forEach { stage ->
             val error = GuardianAdminSessionStorageException(stage, IllegalStateException("private storage detail"))
             assertEquals("ADMIN_SESSION_STORAGE_FAILED", SafeFailureSummary.codeFor(error))
