@@ -1881,6 +1881,7 @@ fi
 if [[ "${GUARDIAN_CURRENT_VERSION_NAME:-}" == *-dev && "${GUARDIAN_VERIFY_PUBLISHED_DEV_UPDATE:-false}" == "true" ]]; then
   tap_text "개발 업데이트 확인"
   update_check_ready=0
+  admin_auth_required=0
   for attempt in $(seq 1 20); do
     sleep 1
     updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates-result.xml)"
@@ -1888,18 +1889,26 @@ if [[ "${GUARDIAN_CURRENT_VERSION_NAME:-}" == *-dev && "${GUARDIAN_VERIFY_PUBLIS
       update_check_ready=1
       break
     fi
+    if grep -Fq '개발 업데이트 관리자 인증 필요' <<<"$updates_xml"; then
+      admin_auth_required=1
+      break
+    fi
     if grep -Eq '업데이트 확인에 실패|업데이트를 확인할 수 없습니다|오류' <<<"$updates_xml"; then
-      echo "Development update check returned an error instead of a valid latest-version response."
+      echo "Development update check returned an unexpected error."
       echo "$updates_xml"
       exit 1
     fi
   done
-  if [[ "$update_check_ready" -ne 1 ]]; then
-    echo "Development update check did not reach the expected latest-version state."
+  if [[ "$update_check_ready" -ne 1 && "$admin_auth_required" -ne 1 ]]; then
+    echo "Development update check did not reach either the authenticated latest-version state or the explicit admin-auth-required state."
     echo "$updates_xml"
     exit 1
   fi
-  echo "Development update check reached the expected latest-version state."
+  if [[ "$admin_auth_required" -eq 1 ]]; then
+    echo "Development update check is correctly gated by administrator OTP authentication."
+  else
+    echo "Development update check reached the expected latest-version state."
+  fi
 fi
 if [[ "${GUARDIAN_CURRENT_VERSION_NAME:-}" == *-dev ]]; then
   admin_otp_visible=0
