@@ -1,4 +1,5 @@
 import { createHash, createHmac, createPrivateKey, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
+import { verifyNeonAdminJwt } from './neon-admin-auth.mjs';
 import nodemailer from 'nodemailer';
 import { createPresignedObjectUrl } from './update-storage.mjs';
 import { readFile } from 'node:fs/promises';
@@ -14,6 +15,8 @@ const { Pool } = pg;
 const fetchObject = options.fetch ?? ((...args) => globalThis.fetch(...args));
 const DATABASE_URL = environment.DATABASE_URL;
 const ADMIN_TOKEN = environment.GUARDIAN_ADMIN_TOKEN;
+const NEON_AUTH_BASE_URL = String(environment.NEON_AUTH_BASE_URL || '').trim().replace(/\\/+$/, '');
+const NEON_AUTH_JWKS_URL = String(environment.NEON_AUTH_JWKS_URL || '').trim();
 const ADMIN_EMAIL = String(environment.GUARDIAN_ADMIN_EMAIL || '').trim().toLowerCase();
 const ADMIN_AUTH_SECRET = environment.GUARDIAN_ADMIN_AUTH_SECRET || '';
 const PRIVATE_KEY = environment.GUARDIAN_LICENSE_PRIVATE_KEY;
@@ -147,8 +150,29 @@ function adminSessionCookie(token, maxAge = ADMIN_SESSION_TTL_SECONDS) {
   return `${ADMIN_SESSION_COOKIE}=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${maxAge}`;
 }
 async function authenticateAdminSession(req) {
+  if (!pool) return false;
+  const authorization = req.headers.authorization || '';
+  const bearer = /^Bearer\\s+([^\\s]+)$/i.exec(authorization)?.[1] || '';
+  if (bearer.split('.').length === 3 && NEON_AUTH_BASE_URL && NEON_AUTH_JWKS_URL) {
+    const claims = await verifyNeonAdminJwt(bearer, {
+      jwksUrl: NEON_AUTH_JWKS_URL,
+      issuer: NEON_AUTH_BASE_URL,
+      fetchImpl: fetchObject
+    });
+    const verified = await pool.query(
+      `SELECT email FROM neon_auth."user"
+       WHERE id=$1::uuid AND role='admin' AND "emailVerified"=true
+         AND coalesce(banned,false)=false AND ("banExpires" IS NULL OR "banExpires">now())
+       LIMIT 1`,
+      [claims.sub]
+    );
+    if (!verified.rowCount) throw Object.assign(new Error('관리자 계정 권한 또는 이메일 인증을 확인할 수 없습니다.'), { status: 403 });
+    req.guardianAdminAuthenticated = true;
+    req.guardianAdminEmail = verified.rows[0].email;
+    return true;
+  }
   const token = cookieValue(req, ADMIN_SESSION_COOKIE);
-  if (!token || token.length < 32 || !pool) return false;
+  if (!token || token.length < 32) return false;
   const hash = adminSessionHash(token);
   const result = await pool.query(
     'SELECT email FROM guardian_admin_sessions WHERE token_hash=$1 AND expires_at>now()',
@@ -762,6 +786,7 @@ async function getUpdateManifest(channel, req) {
   if (!pool) throw Object.assign(new Error('서버 데이터베이스가 구성되지 않았습니다.'), { status: 503 });
   if (channel !== 'stable') {
     requireDatabase();
+    await authenticateAdminSession(req);
     requireAdmin(req);
   }
   const result = await pool.query(
