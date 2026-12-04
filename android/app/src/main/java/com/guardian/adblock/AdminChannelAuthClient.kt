@@ -208,7 +208,12 @@ internal object AdminChannelAuthClient {
             val response = runCatching { JSONObject(decodeLicenseApiResponseUtf8(bytes)) }.getOrNull()
             if (status != 200) {
                 val detail = response?.optString("error").orEmpty()
-                throw IllegalStateException(detail.ifBlank { "관리자 계정 인증에 실패했습니다. (HTTP $status)" })
+                // Keep the HTTP status so SafeFailureSummary classifies this as an
+                // administrator-auth failure, never as a Guardian protection-engine failure.
+                throw GuardianAdminApiException(
+                    status,
+                    detail.ifBlank { "관리자 계정 인증에 실패했습니다. (HTTP $status)" }
+                )
             }
             require(response?.optBoolean("authenticated", false) == true &&
                 response.optJSONArray("channels")?.let { a -> (0 until a.length()).any { a.optString(it) == "admin" } } == true) {

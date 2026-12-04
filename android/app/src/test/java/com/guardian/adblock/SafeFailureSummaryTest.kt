@@ -34,6 +34,16 @@ class SafeFailureSummaryTest {
         assertEquals("IO_FAILURE", SafeFailureSummary.codeFor(first))
     }
 
+
+    @Test fun classifiesAdminJwtVerificationHttpFailuresSeparatelyFromProtectionState() {
+        assertEquals("ADMIN_AUTH_FAILED", SafeFailureSummary.codeFor(GuardianAdminApiException(401, "private server detail")))
+        assertEquals("ADMIN_AUTH_FAILED", SafeFailureSummary.codeFor(GuardianAdminApiException(403, "private server detail")))
+        assertEquals("ADMIN_RATE_LIMITED", SafeFailureSummary.codeFor(GuardianAdminApiException(429, "private server detail")))
+        assertEquals("ADMIN_SERVER_ERROR", SafeFailureSummary.codeFor(GuardianAdminApiException(503, "private server detail")))
+        assertEquals("관리자 인증 정보가 올바르지 않습니다", SafeFailureSummary.describe(GuardianAdminApiException(403, "private server detail")))
+        assertEquals("관리자 서버에서 일시적인 오류가 발생했습니다", SafeFailureSummary.describe(GuardianAdminApiException(503, "private server detail")))
+    }
+
     @Test fun unknownLegacyOrArbitraryCodeIsGeneric() {
         assertEquals("원인을 안전하게 분류할 수 없는 오류", SafeFailureSummary.describeCode("https://token.invalid/key"))
     }
