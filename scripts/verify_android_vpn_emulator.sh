@@ -1572,7 +1572,7 @@ sleep 1
 if [[ "$editor_modal" -eq 1 ]]; then
   tap_content_description "전체 필터 규칙 편집 닫기"
 else
-  scroll_to_text "접기"
+  tap_content_description "전체 필터 규칙 편집 접기"
   echo "Collapsed the full filter editor after saving the rotation draft."
 fi
 adb_cmd shell input keyevent KEYCODE_BACK || true
