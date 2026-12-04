@@ -1630,7 +1630,7 @@ class MainActivity : Activity() {
         val stableUpdaterEnabled = BuildConfig.GUARDIAN_STABLE_UPDATER_ENABLED
         val feedback = text(
             when {
-                developmentBuild -> "앱 실행 시 비공개 개발 채널을 자동 확인합니다."
+                developmentBuild -> "관리자 인증 후 비공개 개발 채널에서 새 버전을 확인할 수 있습니다."
                 stableUpdaterEnabled -> "정식 업데이트 확인 전"
                 else -> "이 배포 유형에서는 인앱 업데이트가 비활성화되어 있습니다."
             },
@@ -1660,6 +1660,10 @@ class MainActivity : Activity() {
             background = shape(accent, 12)
             setUpdateActionState(actionButton, developmentBuild || stableUpdaterEnabled)
             setOnClickListener {
+                android.util.Log.i(
+                    "GuardianDevUpdate",
+                    "Manual update check requested: channel=${if (developmentBuild) "dev" else "stable"} installedVersionCode=${BuildConfig.VERSION_CODE} adminTokenStored=${AdminChannelAuthClient.hasStoredToken(this@MainActivity)}"
+                )
                 setUpdateActionState(actionButton, false)
                 setUpdateActionState(installButton, false)
                 downloaded = null
@@ -1667,7 +1671,12 @@ class MainActivity : Activity() {
                 thread(name = "guardian-app-update-menu") {
                     try {
                         if (developmentBuild) {
+                            android.util.Log.i("GuardianDevUpdate", "Manual dev update request started")
                             val update = DevUpdateManager.checkForUpdate(this@MainActivity)
+                            android.util.Log.i(
+                                "GuardianDevUpdate",
+                                "Manual dev update response: result=${if (update == null) "up_to_date" else "update_available"} versionCode=${update?.versionCode ?: BuildConfig.VERSION_CODE}"
+                            )
                             if (update == null) {
                                 runOnUiThread {
                                     feedback.text = "현재 설치된 개발 버전이 최신입니다."
@@ -1706,6 +1715,10 @@ class MainActivity : Activity() {
                             }
                         }
                     } catch (error: Exception) {
+                        android.util.Log.e(
+                            "GuardianDevUpdate",
+                            "Manual update check failed: failureCode=${SafeFailureSummary.codeFor(error)} causeTypes=${SafeFailureSummary.diagnosticTypeChain(error)}"
+                        )
                         runOnUiThread {
                             downloaded = null
                             setUpdateActionState(installButton, false)
