@@ -1753,7 +1753,7 @@ class MainActivity : Activity() {
 
 
     }
-    private fun buildPrivateChannelAuthSection(): View {
+    private fun buildPrivateChannelAuthSection(sectionTitle: String = "비공개 업데이터 채널 인증"): View {
         val developmentBuild = BuildConfig.DEBUG
         val privateChannelAuth = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         var hasStoredToken = false
@@ -1909,11 +1909,11 @@ class MainActivity : Activity() {
             if (developmentBuild) {
                 "개발판은 관리자 인증 후 설치할 버전을 선택하고, 업데이트 확인을 누르면 APK를 검증·다운로드합니다. 설치는 업데이트 설치 버튼과 Android 시스템 확인 후 진행됩니다."
             } else {
-                "정식판은 공식 HTTPS Release manifest, APK SHA-256, 패키지 ID, 버전 및 운영 서명 인증서를 검증한 뒤 Android 설치 화면을 엽니다."
+                "관리자 인증은 서버에서 권한을 확인하며, 라이선스 발급·조회 및 관리자 기능에 사용됩니다."
             },
             11f, muted, false
         ).withTop(14))
-        return settingsAccordion("비공개 업데이터 채널 인증", privateChannelAuth)
+        return settingsAccordion(sectionTitle, privateChannelAuth)
     }
 
     private fun buildPremium(body: LinearLayout) {
@@ -2865,9 +2865,8 @@ class MainActivity : Activity() {
             }
         }
         body.addView(updateSection, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
-        if (BuildConfig.DEBUG) {
-            body.addView(buildPrivateChannelAuthSection(), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-        }
+        val adminAuthTitle = if (BuildConfig.DEBUG) "비공개 업데이터 채널 인증" else "관리자 인증"
+        body.addView(buildPrivateChannelAuthSection(adminAuthTitle), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         body.addView(settingsAccordion("운영 서버 주소", card(panel, 14).apply {
             setPadding(dp(15), dp(15), dp(15), dp(15))
             addView(text("운영 서버 주소 (노트북)", 15f, white, true))
