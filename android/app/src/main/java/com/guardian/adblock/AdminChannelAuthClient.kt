@@ -281,7 +281,7 @@ internal object AdminChannelAuthClient {
                 throw GuardianAdminApiException(status, message)
             }
             val cookies = connection.headerFields.entries
-                .filter { it.key.equals("Set-Cookie", true) }
+                .filter { it.key?.equals("Set-Cookie", true) == true }
                 .flatMap { it.value.orEmpty() }
                 .mapNotNull { it.substringBefore(';').trim().takeIf(String::isNotBlank) }
             val cookieValues = linkedMapOf<String, String>()
