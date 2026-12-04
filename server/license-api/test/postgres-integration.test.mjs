@@ -838,12 +838,36 @@ if (!databaseUrl) {
     assert.equal(activation.status, 200);
     assertSignedToken(await activation.json());
 
+    // Activation may commit while its HTTP response is lost. Keep the key
+    // recoverable until the app confirms its signed entitlement was persisted.
     const afterActivation = await post('/v1/licenses/applications/status', {
       requestRef: receipt.application.request_ref, accessToken: receipt.accessToken
     });
     const activatedApplication = await afterActivation.json();
-    assert.equal(activatedApplication.application.delivery_status, 'delivered');
-    assert.equal(Object.hasOwn(activatedApplication, 'licenseKey'), false);
+    assert.equal(activatedApplication.application.delivery_status, 'available');
+    assert.equal(activatedApplication.licenseKey, applicationStatus.licenseKey);
+    const stillEncrypted = await pool.query(
+      'SELECT license_key_ciphertext,license_key_iv,license_key_tag FROM license_applications WHERE id=$1',
+      [item.id]
+    );
+    assert.ok(stillEncrypted.rows[0].license_key_ciphertext);
+    const badAcknowledgement = await post('/v1/licenses/applications/acknowledge', {
+      requestRef: receipt.application.request_ref, accessToken: receipt.accessToken,
+      licenseRef: approval.license.license_ref, deviceBinding: 'x'.repeat(64)
+    });
+    assert.equal(badAcknowledgement.status, 404);
+    const acknowledged = await post('/v1/licenses/applications/acknowledge', {
+      requestRef: receipt.application.request_ref, accessToken: receipt.accessToken,
+      licenseRef: approval.license.license_ref, deviceBinding: 'd'.repeat(64)
+    });
+    assert.equal(acknowledged.status, 200);
+    assert.equal((await acknowledged.json()).deliveryStatus, 'delivered');
+    const afterAcknowledgement = await post('/v1/licenses/applications/status', {
+      requestRef: receipt.application.request_ref, accessToken: receipt.accessToken
+    });
+    const deliveredApplication = await afterAcknowledgement.json();
+    assert.equal(deliveredApplication.application.delivery_status, 'delivered');
+    assert.equal(Object.hasOwn(deliveredApplication, 'licenseKey'), false);
     const clearedKey = await pool.query(
       'SELECT license_key_ciphertext,license_key_iv,license_key_tag FROM license_applications WHERE id=$1',
       [item.id]
