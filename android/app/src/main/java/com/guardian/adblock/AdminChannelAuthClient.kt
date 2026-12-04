@@ -28,6 +28,27 @@ internal object AdminChannelAuthClient {
     internal fun isValidTokenFormat(token: String): Boolean =
         token.length in 32..MAX_TOKEN_LENGTH && token.none { it.isWhitespace() }
 
+    /** Headers for a native client. Deliberately omit Origin/Referer: Managed Auth
+     * validates any supplied browser origin against its trusted-origin allowlist.
+     */
+    internal fun nativeAuthHeaders(): Map<String, String> = mapOf(
+        "Accept" to "application/json",
+        "Cache-Control" to "no-store",
+        "User-Agent" to "Guardian-AdBlock-Android"
+    )
+
+    private fun <T> authStage(stage: GuardianAdminAuthStage, action: () -> T): T {
+        return try {
+            action()
+        } catch (error: GuardianAdminAuthException) {
+            throw error
+        } catch (error: GuardianAdminSessionStorageException) {
+            throw error
+        } catch (error: Exception) {
+            throw GuardianAdminAuthException(stage, error)
+        }
+    }
+
     fun hasStoredToken(context: Context): Boolean = loadToken(context) != null
 
     fun loadToken(context: Context): String? {
@@ -125,11 +146,6 @@ internal object AdminChannelAuthClient {
         }
     }
 
-    private fun authOrigin(authBase: String): String {
-        val url = URL(authBase)
-        return "${url.protocol}://${url.authority}"
-    }
-
     private fun authBaseUrl(context: Context): Pair<String, String> {
         val apiBase = parseLicenseApiBaseUrl(LicenseApiClient.configuredBaseUrl(context)).toExternalForm().trimEnd('/')
         val discovery = requestJson(URL(apiBase + "/v1/admin/auth/config"), "GET", null, null)
@@ -145,14 +161,15 @@ internal object AdminChannelAuthClient {
         require(email.isNotBlank() && email.length <= 254 && android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
             "관리자 이메일 주소를 확인하세요."
         }
-        val (apiBase, authBase) = authBaseUrl(context)
-        requestJson(
-            URL(authBase + ADMIN_SIGN_IN_OTP_SEND_PATH),
-            "POST",
-            JSONObject().put("email", email.trim()).put("type", ADMIN_SIGN_IN_OTP_TYPE),
-            null,
-            authOrigin(apiBase)
-        )
+        val (_, authBase) = authStage(GuardianAdminAuthStage.CONFIG_DISCOVERY) { authBaseUrl(context) }
+        authStage(GuardianAdminAuthStage.OTP_SEND) {
+            requestJson(
+                URL(authBase + ADMIN_SIGN_IN_OTP_SEND_PATH),
+                "POST",
+                JSONObject().put("email", email.trim()).put("type", ADMIN_SIGN_IN_OTP_TYPE),
+                null
+            )
+        }
     }
 
     fun verifyAdminSignInOtp(context: Context, email: String, otp: String) {
@@ -163,23 +180,29 @@ internal object AdminChannelAuthClient {
         require(code.matches(Regex("[0-9]{4,8}"))) {
             "이메일로 받은 4~8자리 인증 코드를 입력하세요."
         }
-        val (apiBase, authBase) = authBaseUrl(context)
-        val (signInResponse, sessionCookie) = requestJsonWithCookies(
-            URL(authBase + ADMIN_SIGN_IN_OTP_VERIFY_PATH),
-            "POST",
-            JSONObject().put("email", email.trim()).put("otp", code),
-            null,
-            authOrigin(apiBase)
-        )
-        require(sessionCookie.isNotBlank()) {
-            "관리자 로그인 OTP는 승인됐지만 로그인 세션 쿠키를 받지 못했습니다. 새 로그인 코드를 요청하세요."
+        val (apiBase, authBase) = authStage(GuardianAdminAuthStage.CONFIG_DISCOVERY) { authBaseUrl(context) }
+        val (_, sessionCookie) = authStage(GuardianAdminAuthStage.OTP_VERIFICATION) {
+            requestJsonWithCookies(
+                URL(authBase + ADMIN_SIGN_IN_OTP_VERIFY_PATH),
+                "POST",
+                JSONObject().put("email", email.trim()).put("otp", code),
+                null
+            )
         }
-        val (jwtResponse, refreshedCookie) = requestJsonWithCookies(
-            URL(authBase + "/token"), "GET", null, sessionCookie, authOrigin(apiBase)
-        )
-        val jwt = jwtResponse.optString("token")
-        require(jwt.length in 32..16_384) {
-            "인증 서버에서 유효한 관리자 세션 토큰을 받지 못했습니다."
+        authStage(GuardianAdminAuthStage.SESSION_COOKIE) {
+            require(sessionCookie.isNotBlank()) {
+                "관리자 로그인 OTP는 승인됐지만 로그인 세션 쿠키를 받지 못했습니다. 새 로그인 코드를 요청하세요."
+            }
+        }
+        val (jwtResponse, refreshedCookie) = authStage(GuardianAdminAuthStage.TOKEN_EXCHANGE) {
+            requestJsonWithCookies(URL(authBase + "/token"), "GET", null, sessionCookie)
+        }
+        val jwt = authStage(GuardianAdminAuthStage.ACCESS_TOKEN_VALIDATION) {
+            jwtResponse.optString("token").also {
+                require(it.length in 32..16_384) {
+                    "인증 서버에서 유효한 관리자 세션 토큰을 받지 못했습니다."
+                }
+            }
         }
         verifyJwtAndStore(context, apiBase, jwt, refreshedCookie)
     }
@@ -191,7 +214,7 @@ internal object AdminChannelAuthClient {
         require(discovery.optBoolean("enabled", false)) { "계정 기반 관리자 인증 설정을 확인할 수 없습니다." }
         val authBase = discovery.optString("authBaseUrl").trimEnd('/')
         val (tokenResponse, refreshedCookie) = requestJsonWithCookies(
-            URL(authBase + "/token"), "GET", null, cookie, authOrigin(base)
+            URL(authBase + "/token"), "GET", null, cookie
         )
         val refreshed = tokenResponse.optString("token")
         require(refreshed.length in 32..16_384) { "관리자 세션이 만료되었습니다. 다시 로그인하세요." }
@@ -200,54 +223,62 @@ internal object AdminChannelAuthClient {
     }
 
     private fun verifyJwtAndStore(context: Context, apiBase: String, jwt: String, cookie: String) {
-        val connection = (URL(apiBase + "/v1/admin/auth/verify").openConnection() as HttpURLConnection).apply {
-            requestMethod = "GET"
-            connectTimeout = 10_000
-            readTimeout = 10_000
-            instanceFollowRedirects = false
-            setRequestProperty("Authorization", "Bearer $jwt")
-            setRequestProperty("Accept", "application/json")
-            setRequestProperty("Cache-Control", "no-store")
-        }
-        try {
-            val status = connection.responseCode
-            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            val bytes = stream?.use { it.readBytes() } ?: ByteArray(0)
-            val response = runCatching { JSONObject(decodeLicenseApiResponseUtf8(bytes)) }.getOrNull()
-            if (status != 200) {
-                val detail = response?.optString("error").orEmpty()
-                // Keep the HTTP status so SafeFailureSummary classifies this as an
-                // administrator-auth failure, never as a Guardian protection-engine failure.
-                throw GuardianAdminApiException(
-                    status,
-                    detail.ifBlank { "관리자 계정 인증에 실패했습니다. (HTTP $status)" }
-                )
+        val response = authStage(GuardianAdminAuthStage.SERVER_VERIFICATION) {
+            val connection = (URL(apiBase + "/v1/admin/auth/verify").openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 10_000
+                readTimeout = 10_000
+                instanceFollowRedirects = false
+                setRequestProperty("Authorization", "Bearer $jwt")
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("Cache-Control", "no-store")
             }
-            require(response?.optBoolean("authenticated", false) == true &&
-                response.optJSONArray("channels")?.let { a -> (0 until a.length()).any { a.optString(it) == "admin" } } == true) {
+            try {
+                val status = connection.responseCode
+                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                val bytes = stream?.use { it.readBytes() } ?: ByteArray(0)
+                val parsed = try {
+                    JSONObject(decodeLicenseApiResponseUtf8(bytes))
+                } catch (error: Exception) {
+                    throw GuardianAdminAuthResponseException(error)
+                }
+                if (status != 200) {
+                    throw GuardianAdminApiException(
+                        status,
+                        parsed.optString("error").ifBlank { "관리자 계정 인증에 실패했습니다. (HTTP $status)" }
+                    )
+                }
+                parsed
+            } finally {
+                connection.disconnect()
+            }
+        }
+        authStage(GuardianAdminAuthStage.ADMIN_ROLE_CHECK) {
+            require(response.optBoolean("authenticated", false) &&
+                response.optJSONArray("channels")?.let { a ->
+                    (0 until a.length()).any { a.optString(it) == "admin" }
+                } == true) {
                 "서버가 관리자 권한을 확인하지 못했습니다."
             }
-            GuardianAdminSessionStore.saveNeonSession(context, jwt, cookie)
-            clearLegacy(context)
-        } finally {
-            connection.disconnect()
         }
+        // Keep storage exceptions typed so their failure is not hidden by the
+        // broader authentication-stage wrapper.
+        GuardianAdminSessionStore.saveNeonSession(context, jwt, cookie)
+        clearLegacy(context)
     }
 
     private fun requestJson(
         url: URL,
         method: String,
         body: JSONObject?,
-        cookie: String?,
-        trustedOrigin: String? = null
-    ): JSONObject = requestJsonWithCookies(url, method, body, cookie, trustedOrigin).first
+        cookie: String?
+    ): JSONObject = requestJsonWithCookies(url, method, body, cookie).first
 
     private fun requestJsonWithCookies(
         url: URL,
         method: String,
         body: JSONObject?,
-        cookie: String?,
-        trustedOrigin: String? = null
+        cookie: String?
     ): Pair<JSONObject, String> {
         require(url.protocol == "https") { "관리자 인증은 HTTPS 연결만 허용합니다." }
         val connection = (url.openConnection() as HttpURLConnection).apply {
@@ -255,10 +286,7 @@ internal object AdminChannelAuthClient {
             connectTimeout = 10_000
             readTimeout = 10_000
             instanceFollowRedirects = false
-            setRequestProperty("Accept", "application/json")
-            setRequestProperty("Cache-Control", "no-store")
-            setRequestProperty("User-Agent", "Guardian-AdBlock-Android")
-            setRequestProperty("Origin", trustedOrigin ?: "${url.protocol}://${url.authority}")
+            nativeAuthHeaders().forEach { (name, value) -> setRequestProperty(name, value) }
             if (!cookie.isNullOrBlank()) setRequestProperty("Cookie", cookie)
             if (body != null) {
                 doOutput = true
