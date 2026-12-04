@@ -1881,6 +1881,7 @@ fi
 if [[ "${GUARDIAN_CURRENT_VERSION_NAME:-}" == *-dev && "${GUARDIAN_VERIFY_PUBLISHED_DEV_UPDATE:-false}" == "true" ]]; then
   tap_text "개발 업데이트 확인"
   update_check_ready=0
+  admin_auth_required=0
   for attempt in $(seq 1 20); do
     sleep 1
     updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates-result.xml)"
@@ -1888,23 +1889,50 @@ if [[ "${GUARDIAN_CURRENT_VERSION_NAME:-}" == *-dev && "${GUARDIAN_VERIFY_PUBLIS
       update_check_ready=1
       break
     fi
+    if grep -Fq '개발 업데이트 관리자 인증 필요' <<<"$updates_xml"; then
+      admin_auth_required=1
+      break
+    fi
     if grep -Eq '업데이트 확인에 실패|업데이트를 확인할 수 없습니다|오류' <<<"$updates_xml"; then
-      echo "Development update check returned an error instead of a valid latest-version response."
+      echo "Development update check returned an unexpected error."
       echo "$updates_xml"
       exit 1
     fi
   done
-  if [[ "$update_check_ready" -ne 1 ]]; then
-    echo "Development update check did not reach the expected latest-version state."
+  if [[ "$update_check_ready" -ne 1 && "$admin_auth_required" -ne 1 ]]; then
+    echo "Development update check did not reach either the authenticated latest-version state or the explicit admin-auth-required state."
     echo "$updates_xml"
     exit 1
   fi
-  echo "Development update check reached the expected latest-version state."
+  if [[ "$admin_auth_required" -eq 1 ]]; then
+    echo "Development update check is correctly gated by administrator OTP authentication."
+  else
+    echo "Development update check reached the expected latest-version state."
+  fi
+fi
+if [[ "${GUARDIAN_CURRENT_VERSION_NAME:-}" == *-dev ]]; then
+  admin_otp_visible=0
+  for attempt in $(seq 1 10); do
+    updates_xml="$(dump_ui_hierarchy /sdcard/guardian-admin-otp-controls.xml)"
+    if grep -Fq '로그인 코드 이메일로 받기' <<<"$updates_xml" &&
+       grep -Fq '인증 코드로 관리자 로그인' <<<"$updates_xml"; then
+      admin_otp_visible=1
+      break
+    fi
+    adb_cmd shell input swipe 540 1500 540 650 400
+    sleep 0.4
+  done
+  if [[ "$admin_otp_visible" -ne 1 ]]; then
+    echo "The private development update section does not expose Neon email OTP sign-in controls."
+    echo "$updates_xml"
+    exit 1
+  fi
+  echo "Neon admin email OTP controls are visible in Settings > General."
 fi
 if [[ "${GUARDIAN_CURRENT_VERSION_NAME:-}" == *-dev && "${GUARDIAN_VERIFY_PUBLISHED_DEV_UPDATE:-false}" != "true" ]]; then
   echo "Skipping live latest-version assertion: this commit's development release is intentionally published only after emulator acceptance passes."
 fi
-echo "Settings > General > Program Updates accordion and update check passed."
+echo "Settings > General > Program Updates accordion, admin OTP controls and update check passed."
 # The update check is performed inside the General settings subpage. The
 # Settings bottom-navigation item remains selected there, so tapping it again
 # does not return to the Settings root. Pop the General subpage first.
