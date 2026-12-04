@@ -166,7 +166,7 @@ async function authenticateAdminSession(req) {
        LIMIT 1`,
       [claims.sub]
     );
-    if (!verified.rowCount) throw Object.assign(new Error('관리자 계정 권한 또는 이메일 인증을 확인할 수 없습니다.'), { status: 403 });
+    if (!verified.rowCount) throw Object.assign(new Error('관리자 계정 권한이 없거나 이메일 인증이 완료되지 않았습니다.'), { status: 403 });
     req.guardianAdminAuthenticated = true;
     req.guardianAdminEmail = verified.rows[0].email;
     return true;
