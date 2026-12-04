@@ -38,7 +38,17 @@ def main() -> int:
         premium_end = ui.find("\n    private fun ", premium_start + 1)
         general = ui[general_start:general_end if general_end >= 0 else len(ui)]
         premium = ui[premium_start:premium_end if premium_end >= 0 else len(ui)]
+        on_resume_start = ui.index("override fun onResume")
+        on_resume_end = ui.find("\\n    override fun ", on_resume_start + 1)
+        on_resume = ui[on_resume_start:on_resume_end if on_resume_end >= 0 else on_resume_start + 1200]
+        updates_start = ui.index("private fun buildUpdates(body: LinearLayout)")
+        updates_end = ui.find("\\n    private fun ", updates_start + 1)
+        updates = ui[updates_start:updates_end if updates_end >= 0 else len(ui)]
         ui_checks = {
+            "auth is preserved on app resume": "AdminChannelAuthClient.clear(" not in on_resume,
+            "auth is preserved by updater actions": "AdminChannelAuthClient.clear(" not in updates,
+            "admin auth errors use operation-specific messaging": 'SafeFailureSummary.describeForOperation(error, "관리자 로그인 처리 중 예기치 않은 오류가 발생했습니다")' in ui,
+            "dev update errors use operation-specific messaging": 'SafeFailureSummary.describeForOperation(error, "개발 업데이트 처리 중 예기치 않은 오류가 발생했습니다")' in ui,
             "PRO activation is not in General": "PRO 라이선스 활성화" not in general,
             "PRO activation is inside Premium": "buildLicenseActivationSection(body)" in premium,
             "operating server is collapsed": 'settingsAccordion("운영 서버 주소"' in general,
