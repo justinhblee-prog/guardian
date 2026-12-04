@@ -118,14 +118,30 @@ internal object LicenseApiClient {
         require(licenseKey.isNotBlank() && licenseKey.length <= 100) { "라이선스 키를 확인하세요." }
         // Fail locally before the server allocates a device activation slot.
         validateLicensePublicKeyConfiguration(BuildConfig.LICENSE_PUBLIC_KEY)
+        val deviceBinding = LicenseEntitlementStore.deviceBinding(context)
         val response = post(context,
             "/v1/licenses/activate",
             JSONObject()
                 .put("licenseKey", licenseKey.trim().uppercase())
-                .put("deviceBinding", LicenseEntitlementStore.deviceBinding(context))
+                .put("deviceBinding", deviceBinding)
                 .put("appVersion", appVersion.take(40))
         )
-        return persistToken(context, response)
+        // Persist the signed entitlement before asking the server to erase the
+        // recoverable application key. If this acknowledgement is lost, the
+        // receipt remains locally and the user can safely retry activation.
+        val entitlement = persistToken(context, response)
+        runCatching {
+            val receipt = LicenseApplicationStore.read(context) ?: return@runCatching
+            post(context, "/v1/licenses/applications/acknowledge",
+                JSONObject()
+                    .put("requestRef", receipt.first)
+                    .put("accessToken", receipt.second)
+                    .put("licenseRef", entitlement.licenseRef)
+                    .put("deviceBinding", deviceBinding)
+            )
+            LicenseApplicationStore.clear(context)
+        }
+        return entitlement
     }
 
     fun submitApplication(
