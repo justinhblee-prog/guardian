@@ -163,14 +163,14 @@ function renderLicenseApplications() {
       const actions = document.createElement("div"); actions.className = "actions";
       const approve = createButton("승인 및 PRO 키 발급", "", async () => {
         const count = Number(devices.value);
-        if (!Number.isInteger(count) || count < 1 || count > 20) { statusText("최대 기기 수는 1~20대로 입력하세요.", "error"); return; }
+        if (!Number.isInteger(count) || count < 1 || count > 20) { setStatus("최대 기기 수는 1~20대로 입력하세요.", "error"); return; }
         approve.disabled = true;
         try {
           await api("/v1/admin/licenses/applications/" + encodeURIComponent(item.id) + "/approve", {
             method: "POST", body: JSON.stringify({ planCode: plan.value, maxDevices: count, adminNote: adminNote.value.trim() })
           });
-          await load(); statusText("신청 승인 및 PRO 키 발급 완료. 신청자는 앱에서 신청 상태 확인을 눌러 발급 키를 불러올 수 있습니다.", "ok");
-        } catch (error) { statusText(error.message, "error"); approve.disabled = false; }
+          await load(); setStatus("신청 승인 및 PRO 키 발급 완료. 신청자는 앱에서 신청 상태 확인을 눌러 발급 키를 불러올 수 있습니다.", "ok");
+        } catch (error) { setStatus(error.message, "error"); approve.disabled = false; }
       });
       const reject = createButton("거절", "danger", async () => {
         if (!confirm("이 PRO 라이선스 신청을 거절하시겠습니까?")) return;
@@ -179,8 +179,8 @@ function renderLicenseApplications() {
           await api("/v1/admin/licenses/applications/" + encodeURIComponent(item.id) + "/reject", {
             method: "POST", body: JSON.stringify({ adminNote: adminNote.value.trim() })
           });
-          await load(); statusText("라이선스 신청을 거절했습니다.", "ok");
-        } catch (error) { statusText(error.message, "error"); reject.disabled = false; }
+          await load(); setStatus("라이선스 신청을 거절했습니다.", "ok");
+        } catch (error) { setStatus(error.message, "error"); reject.disabled = false; }
       });
       actions.append(approve, reject); card.append(controls, adminNote, actions);
     }
@@ -352,16 +352,16 @@ function renderSupportTickets() {
     for (const pair of [['answered','답변 완료'],['in_progress','처리 중'],['closed','종료']]) { const option = document.createElement('option'); option.value = pair[0]; option.textContent = pair[1]; status.append(option); }
     status.value = item.status === 'open' ? 'answered' : item.status;
     const send = createButton('답변 저장', 'secondary', async () => {
-      if (reply.value.trim().length < 2) { statusText('답변을 2자 이상 입력하세요.', 'error'); return; }
+      if (reply.value.trim().length < 2) { setStatus('답변을 2자 이상 입력하세요.', 'error'); return; }
       send.disabled = true;
-      try { await api('/v1/admin/support/tickets/' + encodeURIComponent(item.id) + '/reply', { method: 'POST', body: JSON.stringify({ reply: reply.value.trim(), status: status.value }) }); await load(); statusText('고객 문의 답변을 저장했습니다.', 'ok'); }
-      catch (error) { statusText(error.message, 'error'); send.disabled = false; }
+      try { await api('/v1/admin/support/tickets/' + encodeURIComponent(item.id) + '/reply', { method: 'POST', body: JSON.stringify({ reply: reply.value.trim(), status: status.value }) }); await load(); setStatus('고객 문의 답변을 저장했습니다.', 'ok'); }
+      catch (error) { setStatus(error.message, 'error'); send.disabled = false; }
     });
     actions.append(status, send); card.append(reply, actions); root.append(card);
   }
 }
 
-function statusText(message, kind = "neutral") {
+function setStatus(message, kind = "neutral") {
   setStatus(message, kind);
 }
 
@@ -371,14 +371,14 @@ async function mutateAndReload(action, successMessage) {
   try {
     await action();
   } catch (error) {
-    statusText(error.message, "error");
+    setStatus(error.message, "error");
     return false;
   } finally {
     setBusy(false);
   }
   try {
     await load();
-    statusText(successMessage, "ok");
+    setStatus(successMessage, "ok");
     return true;
   } catch {
     return false;
@@ -411,7 +411,7 @@ async function load() {
     $("authPanel").hidden = true;
     setStatus("관리자 인증 성공", "ok");
   } catch (error) {
-    statusText(error.message, "error");
+    setStatus(error.message, "error");
     throw error;
   } finally {
     setBusy(false);
@@ -441,7 +441,7 @@ async function sendAdminOtp() {
   if (loading) return;
   const email = $('adminEmail').value.trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
-    statusText('관리자 이메일 주소를 확인하세요.', 'error');
+    setStatus('관리자 이메일 주소를 확인하세요.', 'error');
     return;
   }
   setBusy(true);
@@ -450,9 +450,9 @@ async function sendAdminOtp() {
     await neonAuthRequest(authBaseUrl, '/email-otp/send-verification-otp', 'POST', { email, type: 'sign-in' });
     $('otpRow').hidden = false;
     $('adminOtp').focus();
-    statusText('관리자 이메일로 인증 코드를 발송했습니다. 받은 코드를 입력하세요.', 'ok');
+    setStatus('관리자 이메일로 인증 코드를 발송했습니다. 받은 코드를 입력하세요.', 'ok');
   } catch (error) {
-    statusText(error.message, 'error');
+    setStatus(error.message, 'error');
   } finally {
     setBusy(false);
   }
@@ -462,11 +462,11 @@ async function completeAdminOtpSignIn() {
   const email = $('adminEmail').value.trim();
   const otp = $('adminOtp').value.trim();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
-    statusText('관리자 이메일 주소를 확인하세요.', 'error');
+    setStatus('관리자 이메일 주소를 확인하세요.', 'error');
     return;
   }
   if (!/^\d{4,8}$/.test(otp)) {
-    statusText('이메일로 받은 4~8자리 인증 코드를 입력하세요.', 'error');
+    setStatus('이메일로 받은 4~8자리 인증 코드를 입력하세요.', 'error');
     return;
   }
   setBusy(true);
@@ -485,7 +485,7 @@ async function completeAdminOtpSignIn() {
     await load();
   } catch (error) {
     adminSession = false;
-    statusText(error.message, 'error');
+    setStatus(error.message, 'error');
   } finally {
     setBusy(false);
   }
@@ -498,14 +498,14 @@ $("planPreset").addEventListener("change", () => {
 
 $("issue").addEventListener("click", async () => {
   if (!adminSession || loading) {
-    statusText("먼저 관리자 인증을 진행하세요.", "error");
+    setStatus("먼저 관리자 인증을 진행하세요.", "error");
     return;
   }
   let input;
   try {
     input = validateIssueInput($("days").value, $("devices").value, $("planPreset").value);
   } catch (error) {
-    statusText(error.message, "error");
+    setStatus(error.message, "error");
     return;
   }
   setBusy(true);
@@ -515,7 +515,7 @@ $("issue").addEventListener("click", async () => {
     const email = $("customerEmail").value.trim();
     const orderRef = $("orderRef").value.trim();
     if ((name || email || orderRef) && (!name || !email)) {
-      statusText("고객명과 이메일을 함께 입력하세요.", "error");
+      setStatus("고객명과 이메일을 함께 입력하세요.", "error");
       return;
     }
     data = await api("/v1/admin/licenses", {
@@ -523,7 +523,7 @@ $("issue").addEventListener("click", async () => {
       body: JSON.stringify({ ...input, ...(name && email ? { customer: { name, email, orderRef } } : {}) })
     });
   } catch (error) {
-    statusText(error.message, "error");
+    setStatus(error.message, "error");
     return;
   } finally {
     setBusy(false);
@@ -532,9 +532,9 @@ $("issue").addEventListener("click", async () => {
   $("issued").hidden = false;
   try {
     await load();
-    statusText("발급 완료. 키는 지금 한 번만 표시됩니다.", "ok");
+    setStatus("발급 완료. 키는 지금 한 번만 표시됩니다.", "ok");
   } catch {
-    statusText("라이선스는 발급됐지만 목록 새로고침에 실패했습니다. 발급 키를 안전하게 보관하세요.", "error");
+    setStatus("라이선스는 발급됐지만 목록 새로고침에 실패했습니다. 발급 키를 안전하게 보관하세요.", "error");
   }
 });
 
@@ -542,15 +542,15 @@ $("copy").addEventListener("click", async () => {
   const value = $("key").textContent;
   try {
     await navigator.clipboard.writeText(value);
-    statusText("라이선스 키를 복사했습니다.", "ok");
+    setStatus("라이선스 키를 복사했습니다.", "ok");
   } catch {
-    statusText("복사할 수 없습니다. 키를 직접 선택해 복사하세요.", "error");
+    setStatus("복사할 수 없습니다. 키를 직접 선택해 복사하세요.", "error");
   }
 });
 
 $("refreshApplications").addEventListener("click", async () => {
-  try { await load(); statusText("PRO 신청 목록을 새로고침했습니다.", "ok"); }
-  catch (error) { statusText(error.message, "error"); }
+  try { await load(); setStatus("PRO 신청 목록을 새로고침했습니다.", "ok"); }
+  catch (error) { setStatus(error.message, "error"); }
 });
 $("refresh").addEventListener("click", async () => {
   try { await load(); }
@@ -580,8 +580,8 @@ $("refreshCustomers").addEventListener("click", async () => {
     const data = await api("/v1/admin/customers");
     customerItems = data.customers || [];
     renderCustomers();
-    statusText("고객 목록을 새로고침했습니다.", "ok");
-  } catch (error) { statusText(error.message, "error"); }
+    setStatus("고객 목록을 새로고침했습니다.", "ok");
+  } catch (error) { setStatus(error.message, "error"); }
 });
 $("statusFilter").addEventListener("change", renderLicenses);
 $("sortOrder").addEventListener("change", renderLicenses);
