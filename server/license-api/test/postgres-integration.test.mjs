@@ -853,7 +853,7 @@ if (!databaseUrl) {
     assert.ok(stillEncrypted.rows[0].license_key_ciphertext);
     const badAcknowledgement = await post('/v1/licenses/applications/acknowledge', {
       requestRef: receipt.application.request_ref, accessToken: receipt.accessToken,
-      licenseRef: approval.license.license_ref, deviceBinding: 'x'.repeat(64)
+      licenseRef: approval.license.license_ref, deviceBinding: 'e'.repeat(64)
     });
     assert.equal(badAcknowledgement.status, 404);
     const acknowledged = await post('/v1/licenses/applications/acknowledge', {
