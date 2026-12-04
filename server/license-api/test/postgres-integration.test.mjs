@@ -808,9 +808,7 @@ if (!databaseUrl) {
     assert.equal(approved.status, 200);
     const approval = await approved.json();
     assert.equal(approval.application.status, 'approved');
-    assert.match(approval.licenseKey, /^GDN-(?:[A-F0-9]{8}-){5}[A-F0-9]{8}$/);
-    assert.equal(approval.application.deliveryStatus, 'sent');
-    assert.ok(capturedAdminEmail.toLowerCase().includes('pro-application@example.com'));
+    assert.equal(approval.application.deliveryStatus, 'available');
 
     const afterApproval = await post('/v1/licenses/applications/status', {
       requestRef: receipt.application.request_ref, accessToken: receipt.accessToken
@@ -818,7 +816,8 @@ if (!databaseUrl) {
     assert.equal(afterApproval.status, 200);
     const applicationStatus = await afterApproval.json();
     assert.equal(applicationStatus.application.status, 'approved');
-    assert.equal(applicationStatus.application.delivery_status, 'sent');
+    assert.equal(applicationStatus.application.delivery_status, 'available');
+    assert.match(applicationStatus.licenseKey, /^GDN-(?:[A-F0-9]{8}-){5}[A-F0-9]{8}$/);
 
     const duplicateApproval = await post(`/v1/admin/licenses/applications/${item.id}/approve`, {
       planCode: 'annual_365d', maxDevices: 1
@@ -826,10 +825,17 @@ if (!databaseUrl) {
     assert.equal(duplicateApproval.status, 409);
 
     const activation = await post('/v1/licenses/activate', {
-      licenseKey: approval.licenseKey, deviceBinding: 'd'.repeat(64), appVersion: 'application-approval-test'
+      licenseKey: applicationStatus.licenseKey, deviceBinding: 'd'.repeat(64), appVersion: 'application-approval-test'
     });
     assert.equal(activation.status, 200);
     assertSignedToken(await activation.json());
+
+    const afterActivation = await post('/v1/licenses/applications/status', {
+      requestRef: receipt.application.request_ref, accessToken: receipt.accessToken
+    });
+    const activatedApplication = await afterActivation.json();
+    assert.equal(activatedApplication.application.delivery_status, 'delivered');
+    assert.equal(Object.hasOwn(activatedApplication, 'licenseKey'), false);
 
     const rejectedRequest = await post('/v1/licenses/applications', {
       name: '거절 테스트 고객', email: 'pro-rejected@example.com'
