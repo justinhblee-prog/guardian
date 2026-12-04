@@ -2219,7 +2219,7 @@ class MainActivity : Activity() {
         val sections = listOf(
             Triple("general", "⚙", "일반"),
             Triple("filtering", "⛨", "필터링"),
-            Triple("premium", "◇", "라이선스 및 프리미엄"),
+            Triple("premium", "◇", GuardianNavigation.LICENSE_PREMIUM_LABEL),
             Triple("support", "?", "고객 지원"),
             Triple("admin", "♙", "관리자"),
             Triple("info", "ⓘ", "정보")
