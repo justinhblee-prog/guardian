@@ -1,6 +1,7 @@
 import { defineConfig } from '@neon/config/v1';
 
 export default defineConfig({
+  auth: true,
   buckets: {
     // Beta/Dev APKs and manifests must never be anonymously readable.
     'guardian-private-updates': { access: 'private' }
