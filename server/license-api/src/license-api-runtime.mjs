@@ -786,6 +786,16 @@ async function publishUpdate(body, req) {
     releaseNotes: row.release_notes, publishedAt: row.published_at
   } };
 }
+export function parseRequestedUpdateVersion(requestUrl) {
+  const parsed = new URL(requestUrl || '/', 'http://localhost');
+  const requestedVersion = parsed.searchParams.get('versionCode');
+  if (requestedVersion === null) return null;
+  if (!/^[1-9][0-9]{0,9}$/.test(requestedVersion) || !Number.isSafeInteger(Number(requestedVersion))) {
+    throw Object.assign(new Error('요청한 업데이트 버전 번호가 올바르지 않습니다.'), { status: 400 });
+  }
+  return Number(requestedVersion);
+}
+
 async function getUpdateManifest(channel, req) {
   validateUpdateChannel(channel);
   if (!pool) throw Object.assign(new Error('서버 데이터베이스가 구성되지 않았습니다.'), { status: 503 });
@@ -794,20 +804,16 @@ async function getUpdateManifest(channel, req) {
     await authenticateAdminSession(req);
     requireAdmin(req);
   }
-  const requestUrl = new URL(req.url || '/', 'http://localhost');
-  const requestedVersion = requestUrl.searchParams.get('versionCode');
+  const requestedVersion = parseRequestedUpdateVersion(req.url);
   let result;
   if (requestedVersion !== null) {
-    if (!/^[1-9][0-9]{0,9}$/.test(requestedVersion) || !Number.isSafeInteger(Number(requestedVersion))) {
-      throw Object.assign(new Error('요청한 업데이트 버전 번호가 올바르지 않습니다.'), { status: 400 });
-    }
     result = await pool.query(
       `SELECT channel,version_code,version_name,object_key,sha256,signer_sha256,size_bytes,
          min_supported_version_code,release_notes,published_at
        FROM guardian_update_manifests
        WHERE channel=$1 AND version_code=$2 AND published=true
        LIMIT 1`,
-      [channel, Number(requestedVersion)]
+      [channel, requestedVersion]
     );
   } else {
     result = await pool.query(
