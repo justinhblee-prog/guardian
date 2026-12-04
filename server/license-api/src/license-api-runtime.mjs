@@ -39,7 +39,7 @@ const rateLimitOptions = {
 };
 const RATE_LIMITED_PATHS = new Set([
   '/v1/licenses/activate', '/v1/licenses/refresh', '/v1/licenses/deactivate',
-  '/v1/licenses/status', '/v1/licenses/applications', '/v1/licenses/applications/status',
+  '/v1/licenses/status', '/v1/licenses/applications', '/v1/licenses/applications/status', '/v1/licenses/applications/acknowledge',
   '/v1/admin/licenses/applications', '/v1/admin/licenses/applications/*/approve', '/v1/admin/licenses/applications/*/reject',
   '/v1/admin/licenses', '/v1/admin/events', '/v1/admin/customers',
   '/v1/support/tickets', '/v1/admin/support/tickets', '/v1/support/tickets/lookup',
@@ -446,10 +446,6 @@ async function activate(body) {
       await client.query('UPDATE activations SET last_seen_at=now(),app_version=$3 WHERE license_id=$1 AND device_binding=$2 AND deactivated_at IS NULL', [license.id, device, appVersion]);
     }
     const token = tokenFor(license, device);
-    await client.query(
-      "UPDATE license_applications SET delivery_status='delivered',license_key_ciphertext=NULL,license_key_iv=NULL,license_key_tag=NULL,updated_at=now() WHERE license_id=$1 AND delivery_status='available'",
-      [license.id]
-    );
     await client.query('COMMIT');
     return { ...token, licenseStatus: 'pro', licenseRef: license.license_ref };
   } catch (error) {
@@ -676,6 +672,50 @@ async function getLicenseApplication(body) {
       reviewed_at: row.reviewed_at
     };
     return { application, ...(licenseKey ? { licenseKey } : {}) };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+async function acknowledgeLicenseApplicationDelivery(body) {
+  requireEnv();
+  const requestRef = validateApplicationRef(body.requestRef);
+  const accessToken = typeof body.accessToken === 'string' ? body.accessToken : '';
+  if (accessToken.length < 32 || accessToken.length > 128) {
+    throw Object.assign(new Error('신청 내역을 찾을 수 없습니다.'), { status: 404 });
+  }
+  const licenseRef = validateLicenseRef(body.licenseRef);
+  const device = validateDeviceBinding(body.deviceBinding);
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const found = await client.query(
+      `SELECT a.id,a.delivery_status
+       FROM license_applications a
+       JOIN licenses l ON l.id=a.license_id
+       JOIN activations d ON d.license_id=l.id
+       WHERE a.request_ref=$1 AND a.access_token_hash=$2
+         AND a.status='approved' AND a.license_id IS NOT NULL
+         AND l.license_ref=$3 AND d.device_binding=$4 AND d.deactivated_at IS NULL
+       LIMIT 1 FOR UPDATE OF a,l,d`,
+      [requestRef, applicationTokenHash(accessToken), licenseRef, device]
+    );
+    if (!found.rowCount) {
+      throw Object.assign(new Error('활성화된 기기와 라이선스 신청 정보를 확인할 수 없습니다.'), { status: 404 });
+    }
+    if (found.rows[0].delivery_status === 'available') {
+      await client.query(
+        `UPDATE license_applications
+         SET delivery_status='delivered',license_key_ciphertext=NULL,license_key_iv=NULL,
+             license_key_tag=NULL,updated_at=now()
+         WHERE id=$1 AND delivery_status='available'`,
+        [found.rows[0].id]
+      );
+    }
+    await client.query('COMMIT');
+    return { acknowledged: true, deliveryStatus: 'delivered' };
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;
@@ -1188,6 +1228,7 @@ async function listAdminUpdates(req, channel = null) {
     let result;
     if (url.pathname === '/v1/licenses/applications') result = await createLicenseApplication(body);
     else if (url.pathname === '/v1/licenses/applications/status') result = await getLicenseApplication(body);
+    else if (url.pathname === '/v1/licenses/applications/acknowledge') result = await acknowledgeLicenseApplicationDelivery(body);
     else if (/^\/v1\/admin\/licenses\/applications\/[^/]+\/approve$/.test(url.pathname)) {
       result = await reviewLicenseApplication(url.pathname.split('/')[5], body, req, 'approve');
     } else if (/^\/v1\/admin\/licenses\/applications\/[^/]+\/reject$/.test(url.pathname)) {
