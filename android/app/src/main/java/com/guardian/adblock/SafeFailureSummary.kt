@@ -17,6 +17,22 @@ internal class GuardianAdminSessionStorageException(
     cause: Throwable? = null
 ) : IOException("admin_session_storage_failed:$stage", cause)
 
+internal enum class GuardianAdminAuthStage(val id: String, val failureCode: String) {
+    CONFIG_DISCOVERY("config_discovery", "ADMIN_AUTH_CONFIG_FAILED"),
+    OTP_SEND("otp_send", "ADMIN_OTP_SEND_FAILED"),
+    OTP_VERIFICATION("otp_verification", "ADMIN_OTP_VERIFY_FAILED"),
+    SESSION_COOKIE("session_cookie", "ADMIN_SESSION_COOKIE_FAILED"),
+    TOKEN_EXCHANGE("token_exchange", "ADMIN_TOKEN_EXCHANGE_FAILED"),
+    ACCESS_TOKEN_VALIDATION("access_token_validation", "ADMIN_ACCESS_TOKEN_INVALID"),
+    SERVER_VERIFICATION("server_verification", "ADMIN_SERVER_VERIFY_FAILED"),
+    ADMIN_ROLE_CHECK("admin_role_check", "ADMIN_ROLE_DENIED")
+}
+
+internal class GuardianAdminAuthException(
+    val stage: GuardianAdminAuthStage,
+    cause: Throwable
+) : IOException("guardian_admin_auth_failed:${stage.id}", cause)
+
 /**
  * Produces user-safe failure descriptions for VPN startup and DNS transport paths.
  * Throwable messages can contain resolver addresses, URLs, local paths, or response text.
@@ -39,6 +55,7 @@ internal object SafeFailureSummary {
                 is AdminChannelAuthenticationRequiredException -> "ADMIN_AUTH_REQUIRED"
                 is GuardianAdminAuthResponseException -> "ADMIN_AUTH_RESPONSE_INVALID"
                 is GuardianAdminSessionStorageException -> "ADMIN_SESSION_STORAGE_FAILED"
+                is GuardianAdminAuthException -> current.stage.failureCode
                 is GuardianAdminApiException -> when (current.statusCode) {
                     401, 403 -> "ADMIN_AUTH_FAILED"
                     429 -> "ADMIN_RATE_LIMITED"
@@ -58,6 +75,22 @@ internal object SafeFailureSummary {
             depth++
         }
         return fallback
+    }
+
+    /** Returns only a fixed internal stage identifier; never emits server or credential data. */
+    fun adminAuthStage(error: Throwable): String? {
+        val seen = Collections.newSetFromMap(IdentityHashMap<Throwable, Boolean>())
+        var current: Throwable? = error
+        var depth = 0
+        while (current != null && depth < 8 && seen.add(current)) {
+            when (current) {
+                is GuardianAdminAuthException -> return current.stage.id
+                is GuardianAdminSessionStorageException -> return "session_storage:${current.stage}"
+            }
+            current = current.cause
+            depth++
+        }
+        return null
     }
 
     /** Exception type chain for CI diagnostics; never emits messages, URLs, paths, or resolver data. */
@@ -83,6 +116,14 @@ internal object SafeFailureSummary {
         "ADMIN_AUTH_REQUIRED" -> "개발 업데이트 관리자 인증 필요"
         "ADMIN_AUTH_RESPONSE_INVALID" -> "관리자 인증 서버 응답 형식이 올바르지 않습니다"
         "ADMIN_SESSION_STORAGE_FAILED" -> "관리자 로그인은 확인됐지만 기기 내 세션 저장에 실패했습니다"
+        "ADMIN_AUTH_CONFIG_FAILED" -> "관리자 인증 서버 설정 조회에 실패했습니다"
+        "ADMIN_OTP_SEND_FAILED" -> "관리자 로그인 코드 발송에 실패했습니다"
+        "ADMIN_OTP_VERIFY_FAILED" -> "이메일 관리자 인증 코드 확인에 실패했습니다"
+        "ADMIN_SESSION_COOKIE_FAILED" -> "관리자 로그인 세션을 받지 못했습니다"
+        "ADMIN_TOKEN_EXCHANGE_FAILED" -> "관리자 로그인 세션 토큰 발급에 실패했습니다"
+        "ADMIN_ACCESS_TOKEN_INVALID" -> "관리자 로그인 세션 토큰이 올바르지 않습니다"
+        "ADMIN_SERVER_VERIFY_FAILED" -> "Guardian 서버의 관리자 인증 확인에 실패했습니다"
+        "ADMIN_ROLE_DENIED" -> "해당 계정에 Guardian 관리자 권한이 없습니다"
         "ADMIN_AUTH_FAILED" -> "관리자 인증 정보가 올바르지 않습니다"
         "ADMIN_RATE_LIMITED" -> "관리자 요청이 많습니다. 잠시 후 다시 시도하세요"
         "ADMIN_SERVER_ERROR" -> "관리자 서버에서 일시적인 오류가 발생했습니다"
