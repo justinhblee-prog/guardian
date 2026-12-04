@@ -1800,6 +1800,7 @@ class MainActivity : Activity() {
             }
         }
         body.addView(sendAdminOtpButton, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+        lateinit var adminLogoutButton: Button
         val adminAuthButton = Button(this).apply {
             text = "2. 관리자 로그인"
             isAllCaps = false
@@ -1841,7 +1842,7 @@ class MainActivity : Activity() {
             }
         }
         body.addView(adminAuthButton, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
-        val adminLogoutButton = Button(this).apply {
+        adminLogoutButton = Button(this).apply {
             text = "관리자 로그아웃"
             isAllCaps = false
             setTextColor(Color.WHITE)
