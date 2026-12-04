@@ -49,6 +49,9 @@ def main() -> int:
         admin_start = ui.index("private fun buildAdmin(body: LinearLayout)")
         admin_end = ui.find("\n    private fun ", admin_start + 1)
         admin = ui[admin_start:admin_end if admin_end >= 0 else len(ui)]
+        settings_start = ui.index("private fun buildSettings(body: LinearLayout)")
+        settings_end = ui.find("\n    private fun ", settings_start + 1)
+        settings = ui[settings_start:settings_end if settings_end >= 0 else len(ui)]
         auth_logout_start = ui.index("adminLogoutButton = Button(this).apply")
         auth_logout_end = ui.index("privateChannelAuth.addView(adminLogoutButton", auth_logout_start)
         auth_logout = ui[auth_logout_start:auth_logout_end]
@@ -70,6 +73,9 @@ def main() -> int:
             "admin workspace has its own OTP login in all build variants": 'buildPrivateChannelAuthSection(\n                sectionTitle = "관리자 인증",\n                isPrivateUpdater = false' in admin,
             "mobile settings rail is icon-only": "val compactRail = resources.configuration.screenWidthDp < 600" in ui and "if (!compactRail)" in ui and "LinearLayout.LayoutParams(dp(if (compactRail) 58 else 104), -1)" in ui,
             "phone bottom navigation is larger": "LinearLayout.LayoutParams(0, dp(56), 1f)" in ui,
+            "filter source deletion has a separate settings menu": 'Triple("filter-sources", "⌫", "보호 및 필터 소스 삭제")' in settings and '"filter-sources" -> buildFilterSourceMaintenance(content)' in settings,
+            "app exit is a separate settings menu": 'Triple("exit", "⏻", "앱 종료")' in settings and '"exit" -> buildExitSettings(content)' in settings,
+            "filter cleanup preserves anti-rollback history": "manifest_timestamps.properties is deliberately preserved" in filters,
             "private update description is manual": "실행 시 비공개 개발 채널을 자동 확인" not in ui,
         }
         failed_ui = [name for name, passed in ui_checks.items() if not passed]

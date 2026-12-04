@@ -2337,10 +2337,12 @@ class MainActivity : Activity() {
         val sections = listOf(
             Triple("general", "⚙", "일반"),
             Triple("filtering", "⛨", "필터링"),
+            Triple("filter-sources", "⌫", "보호 및 필터 소스 삭제"),
             Triple("premium", "◇", "라이선스 및 프리미엄"),
             Triple("support", "?", "고객 지원"),
             Triple("admin", "♙", "관리자"),
-            Triple("info", "ⓘ", "정보")
+            Triple("info", "ⓘ", "정보"),
+            Triple("exit", "⏻", "앱 종료")
         )
         val prefs = getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE)
         val selected = prefs.getString("settings_selected_section_v1", "general")
@@ -2396,10 +2398,12 @@ class MainActivity : Activity() {
         }
         when (selected) {
             "filtering" -> buildRules(content)
+            "filter-sources" -> buildFilterSourceMaintenance(content)
             "premium" -> buildPremium(content)
             "support" -> buildSettingsSupport(content)
             "admin" -> buildAdmin(content)
             "info" -> buildSettingsInfo(content)
+            "exit" -> buildExitSettings(content)
             else -> buildSettingsGeneral(content)
         }
         // Keep the category rail fixed while only the selected detail pane scrolls.
@@ -2416,6 +2420,110 @@ class MainActivity : Activity() {
         body.addView(workspace, LinearLayout.LayoutParams(-1, 0, 1f).apply {
             topMargin = dp(12)
         })
+    }
+
+    private fun buildFilterSourceMaintenance(body: LinearLayout) {
+        body.addView(text("보호 및 필터 소스 삭제", 25f, white, true))
+        body.addView(text(
+            "다운로드된 광고·추적, 악성코드·피싱, Android 앱 광고 필터 캐시를 별도로 삭제합니다. 사용자 차단·허용 규칙과 필터 선택 설정은 유지됩니다.",
+            12f, muted, false
+        ).withTop(5))
+
+        val vpnPrefs = getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE)
+        val protectionActive = ProtectionState.isActive(
+            vpnPrefs.getBoolean(GuardianVpnService.KEY_ACTIVE, false),
+            GuardianVpnService.isTunnelActive()
+        )
+        val hasBaseCache = FilterListManager.hasCachedList(this)
+        val hasSecurityCache = FilterListManager.hasCachedSecurityList(this)
+        val hasAndroidAdsCache = FilterListManager.hasCachedAndroidAdsList(this)
+        body.addView(infoRow(
+            "광고·추적 필터",
+            "선택 프로필의 다운로드 캐시",
+            if (hasBaseCache) "캐시 있음" else "캐시 없음",
+            if (hasBaseCache) accent else muted
+        ).withTop(14))
+        body.addView(infoRow(
+            "악성코드 · 피싱 필터",
+            "HaGeZi 보안 필터 캐시",
+            if (hasSecurityCache) "캐시 있음" else "캐시 없음",
+            if (hasSecurityCache) accent else muted
+        ))
+        body.addView(infoRow(
+            "Android 앱 광고 필터",
+            "AWAvenue 앱 광고 SDK 캐시",
+            if (hasAndroidAdsCache) "캐시 있음" else "캐시 없음",
+            if (hasAndroidAdsCache) accent else muted
+        ))
+
+        val feedback = text(
+            if (protectionActive) "안전한 삭제를 위해 먼저 홈 화면에서 DNS 보호를 중지하세요."
+            else "삭제 시 보호를 중지한 상태여야 합니다. 다음 필터 업데이트에서 다시 다운로드할 수 있습니다.",
+            11f, if (protectionActive) Color.rgb(238, 176, 82) else muted, false
+        ).withTop(14) as TextView
+        body.addView(feedback)
+        body.addView(Button(this).apply {
+            text = "보호 및 필터 소스 삭제"
+            isAllCaps = false
+            setTextColor(white)
+            background = shape(panel2, 12)
+            isEnabled = !protectionActive
+            alpha = if (isEnabled) 1f else 0.48f
+            setOnClickListener {
+                val stillActive = ProtectionState.isActive(
+                    vpnPrefs.getBoolean(GuardianVpnService.KEY_ACTIVE, false),
+                    GuardianVpnService.isTunnelActive()
+                )
+                if (stillActive) {
+                    feedback.text = "DNS 보호가 실행 중입니다. 먼저 홈 화면에서 보호를 중지하세요."
+                    return@setOnClickListener
+                }
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("보호 및 필터 소스를 삭제할까요?")
+                    .setMessage(
+                        "다운로드된 필터 캐시와 임시 파일만 삭제합니다. 사용자 규칙, 선택한 필터 프로필, 자동 업데이트 설정과 서명 필터의 롤백 방지 기록은 유지됩니다."
+                    )
+                    .setNegativeButton("취소", null)
+                    .setPositiveButton("삭제") { _, _ ->
+                        isEnabled = false
+                        try {
+                            val deleted = FilterListManager.clearCachedSources(this@MainActivity)
+                            feedback.text = "필터 소스 캐시 삭제 완료 · 파일 $deleted개 삭제 · 필요하면 필터 목록 업데이트를 실행하세요."
+                            Toast.makeText(this@MainActivity, "보호 및 필터 소스를 삭제했습니다.", Toast.LENGTH_SHORT).show()
+                            showTab("settings")
+                        } catch (error: Exception) {
+                            feedback.text = "필터 소스 삭제 실패: " + SafeFailureSummary.describeForOperation(
+                                error,
+                                "보호 및 필터 소스를 삭제하는 중 예기치 않은 오류가 발생했습니다"
+                            )
+                            isEnabled = true
+                        }
+                    }
+                    .show()
+            }
+        }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+    }
+
+    private fun buildExitSettings(body: LinearLayout) {
+        body.addView(text("앱 종료", 25f, white, true))
+        body.addView(text(
+            "Guardian 화면을 종료합니다. 실행 중인 DNS 보호 VPN 서비스는 별도로 중지하지 않는 한 계속 작동합니다.",
+            12f, muted, false
+        ).withTop(5))
+        body.addView(Button(this).apply {
+            text = "앱 종료"
+            isAllCaps = false
+            setTextColor(bg)
+            background = shape(accent, 12)
+            setOnClickListener {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Guardian을 종료할까요?")
+                    .setMessage("앱 화면만 종료합니다. 현재 실행 중인 DNS 보호는 유지됩니다.")
+                    .setNegativeButton("취소", null)
+                    .setPositiveButton("종료") { _, _ -> finish() }
+                    .show()
+            }
+        }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(16) })
     }
 
     private fun buildAdmin(body: LinearLayout) {
