@@ -840,13 +840,20 @@ async function getUpdateManifest(channel, req) {
     }
   };
 }
-async function listAdminUpdates(req) {
+async function listAdminUpdates(req, channel = null) {
   requireDatabase();
   requireAdmin(req);
-  const result = await pool.query(
-    `SELECT channel,version_code,version_name,sha256,size_bytes,published,published_at
-     FROM guardian_update_manifests ORDER BY channel,version_code DESC LIMIT 100`
-  );
+  if (channel !== null) validateUpdateChannel(channel);
+  const result = channel
+    ? await pool.query(
+        `SELECT channel,version_code,version_name,sha256,size_bytes,min_supported_version_code,published,published_at
+         FROM guardian_update_manifests WHERE channel=$1 ORDER BY version_code DESC LIMIT 100`,
+        [channel]
+      )
+    : await pool.query(
+        `SELECT channel,version_code,version_name,sha256,size_bytes,min_supported_version_code,published,published_at
+         FROM guardian_update_manifests ORDER BY channel,version_code DESC LIMIT 100`
+      );
   return { updates: result.rows };
 }
 
@@ -959,7 +966,7 @@ async function listAdminUpdates(req) {
       return json(res, 200, await getUpdateManifest(updateChannelMatch[1], req));
     }
     if (req.method === 'GET' && url.pathname === '/v1/admin/updates') {
-      return json(res, 200, await listAdminUpdates(req));
+      return json(res, 200, await listAdminUpdates(req, url.searchParams.get('channel')));
     }
     if (req.method === 'GET' && url.pathname === '/v1/admin/licenses') return json(res, 200, await listLicenses(req));
     if (req.method === 'GET' && url.pathname === '/v1/admin/support/tickets') return json(res, 200, await listSupportTickets(req));
