@@ -39,6 +39,15 @@ internal object DevUpdateManager {
     internal fun isNewerMatchingRelease(installedVersionCode: Int, tagVersion: Int, manifestVersionCode: Int): Boolean =
         tagVersion > installedVersionCode && manifestVersionCode == tagVersion
 
+    internal fun isSelectableDevVersion(
+        channel: String,
+        published: Boolean,
+        versionCode: Int,
+        versionName: String,
+        installedVersionCode: Int
+    ): Boolean = channel == "dev" && published && versionCode > installedVersionCode &&
+        versionName.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+-dev"))
+
     fun listAvailableVersions(context: Context): List<GuardianDevUpdateVersion> {
         val base = LicenseApiClient.configuredBaseUrl(context).trim()
         require(base.isNotBlank()) { "개발 업데이트 서버 주소가 설정되지 않았습니다." }
@@ -84,8 +93,9 @@ internal object DevUpdateManager {
             val item = updates.optJSONObject(index) ?: return@mapNotNull null
             val code = item.optInt("version_code", item.optInt("versionCode", 0))
             val name = item.optString("version_name", item.optString("versionName"))
-            if (item.optString("channel") != "dev" || !item.optBoolean("published", false) ||
-                code <= installedVersionCode || !name.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+-dev"))) return@mapNotNull null
+            if (!isSelectableDevVersion(
+                    item.optString("channel"), item.optBoolean("published", false), code, name, installedVersionCode
+                )) return@mapNotNull null
             GuardianDevUpdateVersion(name, code, item.optString("release_notes", item.optString("releaseNotes")).take(2000),
                 item.optString("published_at", item.optString("publishedAt")))
         }.sortedByDescending { it.versionCode }
