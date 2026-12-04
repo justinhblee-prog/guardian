@@ -1528,12 +1528,12 @@ if not (any(node.attrib.get("content-desc","").strip()=="전체 필터 규칙 �
   sleep 1
 fi
 tap_first_edit_text
-adb_cmd shell input text 'rotation-preserved.example'
+adb_cmd shell input text 'rotation-preserved.invalid'
 adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
 before_rotation_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
-if not any("rotation-preserved.example" in node.attrib.get("text","") for node in root.iter("node")):
+if not any("rotation-preserved.invalid" in node.attrib.get("text","") for node in root.iter("node")):
     raise SystemExit("Synthetic rule text was not entered before rotation.")' <<<"$before_rotation_xml"
 adb_cmd shell settings put system accelerometer_rotation 0
 adb_cmd shell settings put system user_rotation 1
@@ -1546,7 +1546,7 @@ nodes=list(root.iter("node"))
 selected=any(node.attrib.get("content-desc") in {"전체 메뉴","필터 규칙","설정"}
              and node.attrib.get("selected")=="true" for node in nodes)
 filter_editor=any(node.attrib.get("text","")=="허용 도메인" for node in nodes)
-draft=any("rotation-preserved.example" in node.attrib.get("text","") for node in nodes)
+draft=any("rotation-preserved.invalid" in node.attrib.get("text","") for node in nodes)
 if not (selected and filter_editor and draft):
     raise SystemExit("Activity rotation lost the selected filter destination, filter editor, or unsaved rule draft.")' <<<"$rotation_xml"
 if ! adb_cmd logcat -d -s GuardianUI:I | grep -E "Activity restored after configuration change; tab=settings scrollY=[1-9][0-9]* hasRuleDraft=true"; then
@@ -1582,7 +1582,7 @@ echo "Activity rotation state restoration and custom-rule save passed."
 echo "Triggering a domain blocked only by the saved user rule."
 before_custom_blocked="$(sed -n 's/.*name="dns_blocked"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
 before_custom_blocked="${before_custom_blocked:-0}"
-adb_cmd shell ping -c 1 -W 5 "rotation-preserved.example" >/tmp/guardian-custom-blocked-dns.txt 2>&1 || true
+adb_cmd shell ping -c 1 -W 5 "rotation-preserved.invalid" >/tmp/guardian-custom-blocked-dns.txt 2>&1 || true
 sleep 2
 prefs="$(read_prefs)"
 after_custom_blocked="$(sed -n 's/.*name="dns_blocked"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
