@@ -44,6 +44,23 @@ class SafeFailureSummaryTest {
         assertEquals("관리자 서버에서 일시적인 오류가 발생했습니다", SafeFailureSummary.describe(GuardianAdminApiException(503, "private server detail")))
     }
 
+    @Test fun adminSessionStorageFailuresNeverMasqueradeAsProtectionEngineFailures() {
+        val stages = listOf("keystore_encryption", "preferences_prepare", "preferences_commit")
+        stages.forEach { stage ->
+            val error = GuardianAdminSessionStorageException(stage, IllegalStateException("private storage detail"))
+            assertEquals("ADMIN_SESSION_STORAGE_FAILED", SafeFailureSummary.codeFor(error))
+            assertEquals(
+                "관리자 로그인은 확인됐지만 기기 내 세션 저장에 실패했습니다",
+                SafeFailureSummary.describe(error)
+            )
+        }
+    }
+
+    @Test fun wrappedAdminSessionStorageFailureKeepsItsSpecificClassification() {
+        val wrapped = IllegalStateException("generic wrapper", GuardianAdminSessionStorageException("preferences_commit"))
+        assertEquals("ADMIN_SESSION_STORAGE_FAILED", SafeFailureSummary.codeFor(wrapped))
+    }
+
     @Test fun unknownLegacyOrArbitraryCodeIsGeneric() {
         assertEquals("원인을 안전하게 분류할 수 없는 오류", SafeFailureSummary.describeCode("https://token.invalid/key"))
     }
