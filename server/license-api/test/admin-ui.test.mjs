@@ -57,7 +57,7 @@ test("new license issuance defaults to three devices in the UI and API", async (
 
 test("admin dashboard exposes responsive management controls and visible operation status", async () => {
   const html = await readFile(new URL("../admin/index.html", import.meta.url), "utf8");
-  for (const id of ["connect", "status", "dashboard", "statTotal", "statActive", "statExpired", "statRevoked", "issue", "search", "statusFilter", "sortOrder", "refresh", "disconnect", "licenses", "events", "customerName", "customerEmail", "orderRef", "customerSearch", "refreshCustomers", "customers"]) {
+  for (const id of ["connect", "status", "dashboard", "statTotal", "statActive", "statExpired", "statRevoked", "issue", "search", "statusFilter", "sortOrder", "refresh", "disconnect", "licenses", "applications", "refreshApplications", "events", "customerName", "customerEmail", "orderRef", "customerSearch", "refreshCustomers", "customers"]) {
     assert.match(html, new RegExp(`id=["']${id}["']`));
   }
   assert.ok(html.indexOf('id="status"') < html.indexOf('id="authPanel"'), "operation status must remain visible after authentication");
@@ -65,6 +65,17 @@ test("admin dashboard exposes responsive management controls and visible operati
   assert.match(html, /@media\(max-width:850px\)/);
   assert.match(html, /@media\(max-width:560px\)/);
   assert.match(html, /<script type="module" src="\/admin\.js"><\/script>/);
+});
+
+test("PRO license applications are visible in the authenticated admin approval inbox", async () => {
+  const html = await readFile(new URL("../admin/index.html", import.meta.url), "utf8");
+  const js = await readFile(new URL("../admin/admin.js", import.meta.url), "utf8");
+  assert.match(html, /PRO 라이선스 신청/);
+  assert.match(html, /id="applications"/);
+  assert.match(js, /\/v1\/admin\/licenses\/applications/);
+  assert.match(js, /승인 및 PRO 키 발급/);
+  assert.match(js, /\/approve/);
+  assert.match(js, /\/reject/);
 });
 
 test("admin browser code does not persist credentials or inject API data as HTML", async () => {
