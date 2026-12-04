@@ -594,7 +594,7 @@ function validateApplicationCustomer(body) {
   const note = typeof body.note === 'string' ? body.note.trim() : '';
   if (!name || name.length > 120 ||
       !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 ||
-      orderRef.length > 120 || note.length > 1000 ||
+      orderRef.length > 120 || note.length > 1000 || /\0/.test(note) ||
       /[\r\n\0]/.test(name + email + orderRef)) {
     throw Object.assign(new Error('이름, 이메일, 주문번호를 확인해 주세요.'), { status: 400 });
   }
