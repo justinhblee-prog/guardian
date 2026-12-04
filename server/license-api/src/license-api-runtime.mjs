@@ -606,9 +606,9 @@ async function createLicenseApplication(body) {
   const requestRef = randomUUID();
   const accessToken = randomBytes(32).toString('base64url');
   const result = await pool.query(
-    \`INSERT INTO license_applications(request_ref,access_token_hash,customer_name,customer_email,order_ref,request_note)
+    `INSERT INTO license_applications(request_ref,access_token_hash,customer_name,customer_email,order_ref,request_note)
      VALUES($1,$2,$3,$4,$5,$6)
-     RETURNING request_ref,status,created_at\`,
+     RETURNING request_ref,status,created_at`,
     [requestRef, applicationTokenHash(accessToken), customer.name, customer.email, customer.orderRef, customer.note]
   );
   return { application: result.rows[0], accessToken };
@@ -621,10 +621,10 @@ async function getLicenseApplication(body) {
     throw Object.assign(new Error('신청 내역을 찾을 수 없습니다.'), { status: 404 });
   }
   const result = await pool.query(
-    \`SELECT request_ref,status,admin_note,created_at,updated_at,reviewed_at
+    `SELECT request_ref,status,admin_note,created_at,updated_at,reviewed_at
      FROM license_applications
      WHERE request_ref=$1 AND access_token_hash=$2
-     LIMIT 1\`,
+     LIMIT 1`,
     [requestRef, applicationTokenHash(accessToken)]
   );
   if (!result.rowCount) throw Object.assign(new Error('신청 내역을 찾을 수 없습니다.'), { status: 404 });
@@ -634,11 +634,11 @@ async function listLicenseApplications(req) {
   requireEnv();
   requireAdmin(req);
   const result = await pool.query(
-    \`SELECT id,request_ref,customer_name,customer_email,order_ref,request_note,status,
+    `SELECT id,request_ref,customer_name,customer_email,order_ref,request_note,status,
        admin_note,license_id,created_at,updated_at,reviewed_at
      FROM license_applications
      ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END,created_at DESC
-     LIMIT 200\`
+     LIMIT 200`
   );
   return { applications: result.rows };
 }
@@ -656,8 +656,8 @@ async function reviewLicenseApplication(id, body, req, decision) {
   try {
     await client.query('BEGIN');
     const found = await client.query(
-      \`SELECT id,request_ref,customer_name,customer_email,order_ref,status
-       FROM license_applications WHERE id=$1 FOR UPDATE\`,
+      `SELECT id,request_ref,customer_name,customer_email,order_ref,status
+       FROM license_applications WHERE id=$1 FOR UPDATE`,
       [id]
     );
     if (!found.rowCount) throw Object.assign(new Error('라이선스 신청을 찾을 수 없습니다.'), { status: 404 });
@@ -667,9 +667,9 @@ async function reviewLicenseApplication(id, body, req, decision) {
     }
     if (decision === 'reject') {
       const updated = await client.query(
-        \`UPDATE license_applications
+        `UPDATE license_applications
          SET status='rejected',admin_note=$2,reviewed_by=$3,reviewed_at=now(),updated_at=now()
-         WHERE id=$1 RETURNING request_ref,status,reviewed_at\`,
+         WHERE id=$1 RETURNING request_ref,status,reviewed_at`,
         [id, adminNote, req.guardianAdminEmail || 'admin']
       );
       await client.query('COMMIT');
@@ -686,25 +686,25 @@ async function reviewLicenseApplication(id, body, req, decision) {
     const product = await client.query("SELECT id FROM products WHERE code='guardian-pro' AND active=true");
     if (!product.rowCount) throw Object.assign(new Error('활성 PRO 제품을 찾을 수 없습니다.'), { status: 503 });
     const saved = await client.query(
-      \`INSERT INTO customers(name,email) VALUES($1,$2)
+      `INSERT INTO customers(name,email) VALUES($1,$2)
        ON CONFLICT (lower(email)) DO UPDATE SET name=EXCLUDED.name,updated_at=now()
-       RETURNING id\`,
+       RETURNING id`,
       [application.customer_name, application.customer_email]
     );
     const key = newLicenseKey();
     const hashed = await hashLicenseKey(key, LOOKUP_SECRET);
     const licenseRef = randomUUID();
     const issued = await client.query(
-      \`INSERT INTO licenses(license_ref,product_id,customer_id,order_ref,key_salt,key_hash,key_lookup,expires_at,max_devices)
+      `INSERT INTO licenses(license_ref,product_id,customer_id,order_ref,key_salt,key_hash,key_lookup,expires_at,max_devices)
        VALUES($1,$2,$3,$4,$5,$6,$7,now()+($8::int * interval '1 day'),$9)
-       RETURNING id,license_ref,status,expires_at,max_devices,created_at\`,
+       RETURNING id,license_ref,status,expires_at,max_devices,created_at`,
       [licenseRef, product.rows[0].id, saved.rows[0].id, application.order_ref,
        hashed.saltHex, hashed.hashHex, hashed.keyLookup, days, maxDevices]
     );
     await client.query(
-      \`UPDATE license_applications
+      `UPDATE license_applications
        SET status='approved',license_id=$2,admin_note=$3,reviewed_by=$4,reviewed_at=now(),updated_at=now()
-       WHERE id=$1\`,
+       WHERE id=$1`,
       [id, issued.rows[0].id, adminNote, req.guardianAdminEmail || 'admin']
     );
     await recordEvent(client, issued.rows[0].id, 'issued', 'admin', {
