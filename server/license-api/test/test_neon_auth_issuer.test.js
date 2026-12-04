@@ -19,6 +19,7 @@ function makeJwt() {
   // the database/Auth path, and the documented contract does not require aud.
   const claims = encode({
     iss: issuer,
+    aud: issuer,
     sub: subject,
     iat: Math.floor(Date.now() / 1000),
     exp: Math.floor(Date.now() / 1000) + 300
