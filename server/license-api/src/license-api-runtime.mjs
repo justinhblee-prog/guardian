@@ -739,7 +739,7 @@ async function reviewLicenseApplication(id, body, req, decision) {
             '앱의 Premium 메뉴에서 라이선스 키를 입력해 기기를 활성화하세요.',
             '',
             '보안을 위해 이 이메일과 라이선스 키를 타인과 공유하지 마세요.'
-          ].join('\\n')
+          ].join('\n')
         });
         deliveryStatus = 'sent';
       } catch {
