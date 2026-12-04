@@ -44,9 +44,9 @@ const pool = DATABASE_URL ? new Pool({
   idle_in_transaction_session_timeout: 15_000,
   ssl: environment.PGSSLMODE === 'require' ? { rejectUnauthorized: true } : undefined
 }) : null;
-const rateLimit = pool
+const rateLimit = options.rateLimit ?? (pool
   ? createPostgresRateLimiter(pool, rateLimitOptions)
-  : createRateLimiter(rateLimitOptions);
+  : createRateLimiter(rateLimitOptions));
 
 function json(res, status, value, extraHeaders = {}) {
   const body = JSON.stringify(value);
