@@ -1548,7 +1548,8 @@ nodes=list(root.iter("node"))
 selected=any(node.attrib.get("content-desc") in {"전체 메뉴","필터 규칙","설정"}
              and node.attrib.get("selected")=="true" for node in nodes)
 filter_editor=any(node.attrib.get("text","")=="허용 도메인" for node in nodes)
-draft=any("rotation-preserved.invalid" in node.attrib.get("text","") for node in nodes)
+domain=sys.argv[1]
+draft=any(domain in node.attrib.get("text","") for node in nodes)
 if not (selected and filter_editor and draft):
     raise SystemExit("Activity rotation lost the selected filter destination, filter editor, or unsaved rule draft.")' "$custom_block_domain" <<<"$rotation_xml"
 if ! adb_cmd logcat -d -s GuardianUI:I | grep -E "Activity restored after configuration change; tab=settings scrollY=[1-9][0-9]* hasRuleDraft=true"; then
