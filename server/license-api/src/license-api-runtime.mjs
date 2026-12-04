@@ -621,7 +621,7 @@ async function getLicenseApplication(body) {
     throw Object.assign(new Error('신청 내역을 찾을 수 없습니다.'), { status: 404 });
   }
   const result = await pool.query(
-    `SELECT request_ref,status,admin_note,created_at,updated_at,reviewed_at
+    `SELECT request_ref,status,delivery_status,created_at,updated_at,reviewed_at
      FROM license_applications
      WHERE request_ref=$1 AND access_token_hash=$2
      LIMIT 1`,
@@ -668,7 +668,7 @@ async function reviewLicenseApplication(id, body, req, decision) {
     if (decision === 'reject') {
       const updated = await client.query(
         `UPDATE license_applications
-         SET status='rejected',admin_note=$2,reviewed_by=$3,reviewed_at=now(),updated_at=now()
+         SET status='rejected',delivery_status='not_configured',admin_note=$2,reviewed_by=$3,reviewed_at=now(),updated_at=now()
          WHERE id=$1 RETURNING request_ref,status,reviewed_at`,
         [id, adminNote, req.guardianAdminEmail || 'admin']
       );
@@ -711,7 +711,51 @@ async function reviewLicenseApplication(id, body, req, decision) {
       source: 'license_application', applicationRef: application.request_ref, planCode, maxDevices, days
     });
     await client.query('COMMIT');
-    return { application: { requestRef: application.request_ref, status: 'approved' }, license: issued.rows[0], licenseKey: key };
+    let deliveryStatus = 'not_configured';
+    const smtpConfigured = environment.GUARDIAN_ADMIN_SMTP_HOST &&
+      environment.GUARDIAN_ADMIN_SMTP_USER && environment.GUARDIAN_ADMIN_SMTP_PASS &&
+      environment.GUARDIAN_ADMIN_SMTP_FROM;
+    if (smtpConfigured) {
+      let transport;
+      try {
+        const port = Number(environment.GUARDIAN_ADMIN_SMTP_PORT || 587);
+        transport = nodemailer.createTransport({
+          host: environment.GUARDIAN_ADMIN_SMTP_HOST,
+          port,
+          secure: String(environment.GUARDIAN_ADMIN_SMTP_SECURE || '').toLowerCase() === 'true' || port === 465,
+          auth: { user: environment.GUARDIAN_ADMIN_SMTP_USER, pass: environment.GUARDIAN_ADMIN_SMTP_PASS },
+          connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 10000
+        });
+        await transport.sendMail({
+          from: environment.GUARDIAN_ADMIN_SMTP_FROM,
+          to: application.customer_email,
+          subject: '[Guardian] PRO 라이선스 신청 승인 및 발급',
+          text: [
+            application.customer_name + '님, Guardian PRO 라이선스 신청이 승인되었습니다.',
+            '',
+            '라이선스 키: ' + key,
+            '유효 기간: ' + days + '일',
+            '최대 등록 기기: ' + maxDevices + '대',
+            '앱의 Premium 메뉴에서 라이선스 키를 입력해 기기를 활성화하세요.',
+            '',
+            '보안을 위해 이 이메일과 라이선스 키를 타인과 공유하지 마세요.'
+          ].join('\\n')
+        });
+        deliveryStatus = 'sent';
+      } catch {
+        deliveryStatus = 'failed';
+      } finally {
+        transport?.close();
+      }
+    }
+    await pool.query(
+      'UPDATE license_applications SET delivery_status=$2,updated_at=now() WHERE id=$1',
+      [id, deliveryStatus]
+    );
+    return {
+      application: { requestRef: application.request_ref, status: 'approved', deliveryStatus },
+      license: issued.rows[0], licenseKey: key
+    };
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;
