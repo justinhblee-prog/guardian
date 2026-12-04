@@ -173,10 +173,10 @@ PowerShell 7.2에서 저장소의 `server/license-api/windows` 폴더에서 다�
 - `GUARDIAN_ADMIN_TOKEN`은 기존 호환을 위한 선택적 레거시 Bearer 인증 경로입니다. Neon Auth를 사용하는 기본 로그인 경로에는 필요하지 않습니다. 레거시 토큰을 사용한다면 GitHub Actions Secret과 Neon Function 환경 변수를 함께 교체해야 합니다.
 - 관리자 인증 비밀값과 OTP를 Git, APK, 공개 로그 또는 공개 이슈에 넣지 않습니다.
 
-- `GET /v1/admin/licenses`: `Authorization: Bearer <GUARDIAN_ADMIN_TOKEN>`
+- `GET /v1/admin/licenses`: Neon Auth 관리자 Bearer JWT 또는 Guardian 관리자 세션 쿠키 인증(레거시 관리자 토큰 호환)
 - `GET /v1/admin/events`: 최근 발급/활성화/비활성화/정지 감사 기록 100건
 - `POST /v1/admin/licenses`: 관리자 인증 + `{ "validDays": 365, "maxDevices": 1 }`
-- `POST /v1/admin/licenses/{uuid}/revoke`: `Authorization: Bearer <GUARDIAN_ADMIN_TOKEN>` 및 UUID 형식의 라이선스 ID 필요
+- `POST /v1/admin/licenses/{uuid}/revoke`: 관리자 세션 인증 및 UUID 형식의 라이선스 ID 필요
 - `GET /v1/admin/licenses/{uuid}/activations`: 라이선스의 최근 활성화 기록 최대 50건 조회. 기기 식별자는 해시 마지막 8자리만 반환
 - `POST /v1/admin/licenses/{uuid}/activations/{activationUuid}/deactivate`: 지정한 기기 등록만 해제하고 감사 이벤트 기록. 다른 기기와 라이선스 상태는 유지
 - `/admin`: Neon Auth 이메일 OTP로 관리자 로그인 후 라이선스 발급·정지, PRO 신청 승인/거절, 기기별 최근 확인 정보 조회 및 개별 기기 해제를 수행합니다. 고객명·이메일·선택 주문번호를 발급 시 연결하고 고객별 라이선스 수 및 사용 가능 건수를 조회합니다. 관리자 권한은 API에서 다시 확인합니다.
