@@ -1048,182 +1048,7 @@ done
 tap_content_description "홈"
 echo "Single home protection control and all five bottom-navigation destinations passed."
 
-# Exercise a real Activity recreation in landscape while unsaved user-rule text
-# is present. The tab and draft must survive rotation without saving to prefs.
-echo "Verifying filter-screen and unsaved rule state survive device rotation."
-ensure_visible_rule_editor_element() {
-  local wanted="$1" kind="$2" attempt xml coordinates center_x start_y end_y
-  for attempt in $(seq 1 12); do
-    xml="$(dump_ui_hierarchy /sdcard/guardian-rule-editor-visibility.xml)"
-    if python3 -c 'import sys,xml.etree.ElementTree as ET
-root=ET.fromstring(sys.stdin.read())
-wanted,kind=sys.argv[1:3]
-for node in root.iter("node"):
-    matches = (node.attrib.get("content-desc","")==wanted if kind=="description"
-               else node.attrib.get("text","").strip()==wanted)
-    if (matches
-        and node.attrib.get("visible-to-user","true")=="true"
-        and (kind not in {"button","description"} or (node.attrib.get("clickable")=="true" and node.attrib.get("enabled")=="true"))):
-        raise SystemExit(0)
-raise SystemExit(1)' "$wanted" "$kind" <<<"$xml"; then
-      return 0
-    fi
-    if ! coordinates="$(resolve_scroll_view_swipe "$xml" up)"; then
-      echo "Could not calculate a safe ScrollView swipe while locating rule-editor element: $wanted ($kind)."
-      echo "$xml"
-      return 1
-    fi
-    read -r center_x start_y end_y <<<"$coordinates"
-    echo "Scrolling to rule-editor element '$wanted' (attempt $attempt/12; x=$center_x y=$start_y->$end_y)."
-    adb_cmd shell input swipe "$center_x" "$start_y" "$center_x" "$end_y" 450
-    sleep 0.4
-  done
-  echo "Rule-editor element did not enter the visible viewport: $wanted ($kind)"
-  dump_ui_hierarchy /sdcard/guardian-rule-editor-visibility.xml
-  return 1
-}
-open_settings_menu_item "필터 관리"
-# The current inline editor exposes an icon-only toggle via contentDescription,
-# not a text-labeled "Edit" button. Keep compatibility with the older modal UI.
-rules_screen_xml=""
-for attempt in $(seq 1 10); do
-  rules_screen_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-collapsed.xml)"
-  if python3 -c 'import sys,xml.etree.ElementTree as ET
-root=ET.fromstring(sys.stdin.read())
-if any(node.attrib.get("content-desc","").strip()=="전체 필터 규칙 편집 펼치기"
-       and node.attrib.get("clickable")=="true"
-       and node.attrib.get("visible-to-user","true")=="true"
-       for node in root.iter("node")) or any(
-       node.attrib.get("text","").strip()=="편집"
-       and node.attrib.get("clickable")=="true"
-       and node.attrib.get("visible-to-user","true")=="true"
-       for node in root.iter("node")):
-    raise SystemExit(0)
-raise SystemExit(1)' <<<"$rules_screen_xml"; then break; fi
-  adb_cmd shell input swipe 540 1500 540 600 450
-  sleep 0.4
-done
-editor_modal=0
-has_current_toggle=0
-if python3 -c 'import sys,xml.etree.ElementTree as ET
-root=ET.fromstring(sys.stdin.read())
-if not any(node.attrib.get("content-desc","").strip()=="전체 필터 규칙 편집 펼치기"
-           and node.attrib.get("clickable")=="true"
-           and node.attrib.get("visible-to-user","true")=="true"
-           for node in root.iter("node")):
-    raise SystemExit(1)' <<<"$rules_screen_xml"; then
-  has_current_toggle=1
-  echo "Opening the current icon-only full filter-rule editor toggle."
-  tap_content_description "전체 필터 규칙 편집 펼치기"
-else
-  if ! python3 -c 'import sys,xml.etree.ElementTree as ET
-root=ET.fromstring(sys.stdin.read())
-raise SystemExit(0 if any(node.attrib.get("text","").strip()=="편집"
- and node.attrib.get("clickable")=="true"
- and node.attrib.get("visible-to-user","true")=="true" for node in root.iter("node")) else 1)' <<<"$rules_screen_xml"; then
-    echo "Neither current filter-editor toggle nor legacy Edit control became visible."
-    dump_ui_hierarchy /sdcard/guardian-rules-editor-not-found.xml
-    exit 1
-  fi
-  echo "Opening the legacy text-labeled filter editor."
-  tap_text "편집"
-fi
-sleep 1
-opened_editor_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-opened.xml)"
-if grep -Fq 'content-desc="전체 필터 규칙 편집 닫기"' <<<"$opened_editor_xml"; then
-  editor_modal=1
-  ensure_visible_rule_editor_element "차단 도메인" text up
-  ensure_visible_rule_editor_element "허용 도메인" text down
-  ensure_visible_rule_editor_element "규칙 저장 및 적용" button down
-  echo "Legacy modal rule editor detected; editable sections are visible."
-else
-  ensure_visible_rule_editor_element "차단 도메인" text
-  ensure_visible_rule_editor_element "허용 도메인" text
-  ensure_visible_rule_editor_element "규칙 저장 및 적용" button
-  if [[ "$has_current_toggle" -eq 1 ]]; then
-    ensure_visible_rule_editor_element "전체 필터 규칙 편집 접기" description
-    rules_expanded_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-expanded.xml)"
-    python3 -c 'import sys,xml.etree.ElementTree as ET
-root=ET.fromstring(sys.stdin.read())
-if not any(node.attrib.get("content-desc","").strip()=="전체 필터 규칙 편집 접기"
- and node.attrib.get("clickable")=="true"
- and node.attrib.get("visible-to-user","true")=="true" for node in root.iter("node")):
-    raise SystemExit("Expanded inline editor did not expose its collapse toggle.")' <<<"$rules_expanded_xml"
-    tap_content_description "전체 필터 규칙 편집 접기"
-  else
-    ensure_visible_rule_editor_element "접기" button
-    tap_text "접기"
-  fi
-  sleep 1
-  rules_recollapsed_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-recollapsed.xml)"
-  python3 -c 'import sys,xml.etree.ElementTree as ET
-root=ET.fromstring(sys.stdin.read())
-if any(node.attrib.get("text","").strip() in {"차단 도메인","허용 도메인"}
-       and node.attrib.get("visible-to-user","true")=="true" for node in root.iter("node")):
-    raise SystemExit("Full filter editor did not collapse.")
-if not (any(node.attrib.get("content-desc","").strip()=="전체 필터 규칙 편집 펼치기"
-            and node.attrib.get("clickable")=="true" for node in root.iter("node"))
-        or any(node.attrib.get("text","").strip()=="편집"
-            and node.attrib.get("clickable")=="true" for node in root.iter("node"))):
-    raise SystemExit("Collapsed editor did not restore its expand/Edit control.")' <<<"$rules_recollapsed_xml"
-  if [[ "$has_current_toggle" -eq 1 ]]; then
-    tap_content_description "전체 필터 규칙 편집 펼치기"
-  else
-    tap_text "편집"
-  fi
-  sleep 1
-fi
-tap_first_edit_text
-adb_cmd shell input text 'rotation-preserved.example'
-adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-before_rotation_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
-python3 -c 'import sys,xml.etree.ElementTree as ET
-root=ET.fromstring(sys.stdin.read())
-if not any("rotation-preserved.example" in node.attrib.get("text","") for node in root.iter("node")):
-    raise SystemExit("Synthetic rule text was not entered before rotation.")' <<<"$before_rotation_xml"
-adb_cmd shell settings put system accelerometer_rotation 0
-adb_cmd shell settings put system user_rotation 1
-sleep 3
-adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-rotation_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
-python3 -c 'import sys,xml.etree.ElementTree as ET
-root=ET.fromstring(sys.stdin.read())
-nodes=list(root.iter("node"))
-selected=any(node.attrib.get("content-desc") in {"전체 메뉴","필터 규칙","설정"}
-             and node.attrib.get("selected")=="true" for node in nodes)
-filter_editor=any(node.attrib.get("text","")=="허용 도메인" for node in nodes)
-draft=any("rotation-preserved.example" in node.attrib.get("text","") for node in nodes)
-if not (selected and filter_editor and draft):
-    raise SystemExit("Activity rotation lost the selected filter destination, filter editor, or unsaved rule draft.")' <<<"$rotation_xml"
-if ! adb_cmd logcat -d -s GuardianUI:I | grep -E "Activity restored after configuration change; tab=settings scrollY=[1-9][0-9]* hasRuleDraft=true"; then
-  echo "Activity did not retain the unsaved rule editor draft across rotation."
-  adb_cmd logcat -d -s GuardianUI:I | tail -80
-  exit 1
-fi
-if ! adb_cmd logcat -d -s GuardianUI:I | grep -E "Saving Activity state; tab=settings scrollY=[1-9][0-9]*"; then
-  echo "Activity did not save the scrolled filter-editor position before rotation."
-  exit 1
-fi
-adb_cmd shell settings put system user_rotation 0
-sleep 2
-# Commit the rule entered before rotation. This verifies that the retained draft
-# can be saved after Activity recreation and reaches the VPN rule engine.
-adb_cmd shell input swipe 540 1500 540 600 450
-sleep 1
-scroll_to_text "규칙 저장 및 적용"
-sleep 1
-# The rotation/draft test above deliberately re-opened the editor. Collapse it
-# before leaving the tab so the next independent editor test starts from its
-# documented collapsed state rather than inheriting the previous test state.
-if [[ "$editor_modal" -eq 1 ]]; then
-  tap_content_description "전체 필터 규칙 편집 닫기"
-else
-  scroll_to_text "접기"
-  echo "Collapsed the full filter editor after saving the rotation draft."
-fi
-adb_cmd shell input keyevent KEYCODE_BACK || true
-tap_content_description "홈"
-echo "Activity rotation state restoration and custom-rule save passed."
+
 
 prefs="$(read_prefs)"
 if grep -q 'name="protection_active".*value="true"' <<<"$prefs"; then
@@ -1577,6 +1402,183 @@ if grep -Eq 'PING guardian-after-update-[^ ]*\.doubleclick\.net \([^)]*\)' /tmp/
 fi
 
 echo "Automatic package-update recovery passed: receiver relaunched VPN, DNS queries resumed, and the test ad domain was blocked."
+
+# Exercise a real Activity recreation in landscape while unsaved user-rule text
+# is present. The tab and draft must survive rotation without saving to prefs.
+echo "Verifying filter-screen and unsaved rule state survive device rotation."
+ensure_visible_rule_editor_element() {
+  local wanted="$1" kind="$2" attempt xml coordinates center_x start_y end_y
+  for attempt in $(seq 1 12); do
+    xml="$(dump_ui_hierarchy /sdcard/guardian-rule-editor-visibility.xml)"
+    if python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+wanted,kind=sys.argv[1:3]
+for node in root.iter("node"):
+    matches = (node.attrib.get("content-desc","")==wanted if kind=="description"
+               else node.attrib.get("text","").strip()==wanted)
+    if (matches
+        and node.attrib.get("visible-to-user","true")=="true"
+        and (kind not in {"button","description"} or (node.attrib.get("clickable")=="true" and node.attrib.get("enabled")=="true"))):
+        raise SystemExit(0)
+raise SystemExit(1)' "$wanted" "$kind" <<<"$xml"; then
+      return 0
+    fi
+    if ! coordinates="$(resolve_scroll_view_swipe "$xml" up)"; then
+      echo "Could not calculate a safe ScrollView swipe while locating rule-editor element: $wanted ($kind)."
+      echo "$xml"
+      return 1
+    fi
+    read -r center_x start_y end_y <<<"$coordinates"
+    echo "Scrolling to rule-editor element '$wanted' (attempt $attempt/12; x=$center_x y=$start_y->$end_y)."
+    adb_cmd shell input swipe "$center_x" "$start_y" "$center_x" "$end_y" 450
+    sleep 0.4
+  done
+  echo "Rule-editor element did not enter the visible viewport: $wanted ($kind)"
+  dump_ui_hierarchy /sdcard/guardian-rule-editor-visibility.xml
+  return 1
+}
+open_settings_menu_item "필터 관리"
+# The current inline editor exposes an icon-only toggle via contentDescription,
+# not a text-labeled "Edit" button. Keep compatibility with the older modal UI.
+rules_screen_xml=""
+for attempt in $(seq 1 10); do
+  rules_screen_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-collapsed.xml)"
+  if python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+if any(node.attrib.get("content-desc","").strip()=="전체 필터 규칙 편집 펼치기"
+       and node.attrib.get("clickable")=="true"
+       and node.attrib.get("visible-to-user","true")=="true"
+       for node in root.iter("node")) or any(
+       node.attrib.get("text","").strip()=="편집"
+       and node.attrib.get("clickable")=="true"
+       and node.attrib.get("visible-to-user","true")=="true"
+       for node in root.iter("node")):
+    raise SystemExit(0)
+raise SystemExit(1)' <<<"$rules_screen_xml"; then break; fi
+  adb_cmd shell input swipe 540 1500 540 600 450
+  sleep 0.4
+done
+editor_modal=0
+has_current_toggle=0
+if python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+if not any(node.attrib.get("content-desc","").strip()=="전체 필터 규칙 편집 펼치기"
+           and node.attrib.get("clickable")=="true"
+           and node.attrib.get("visible-to-user","true")=="true"
+           for node in root.iter("node")):
+    raise SystemExit(1)' <<<"$rules_screen_xml"; then
+  has_current_toggle=1
+  echo "Opening the current icon-only full filter-rule editor toggle."
+  tap_content_description "전체 필터 규칙 편집 펼치기"
+else
+  if ! python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+raise SystemExit(0 if any(node.attrib.get("text","").strip()=="편집"
+ and node.attrib.get("clickable")=="true"
+ and node.attrib.get("visible-to-user","true")=="true" for node in root.iter("node")) else 1)' <<<"$rules_screen_xml"; then
+    echo "Neither current filter-editor toggle nor legacy Edit control became visible."
+    dump_ui_hierarchy /sdcard/guardian-rules-editor-not-found.xml
+    exit 1
+  fi
+  echo "Opening the legacy text-labeled filter editor."
+  tap_text "편집"
+fi
+sleep 1
+opened_editor_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-opened.xml)"
+if grep -Fq 'content-desc="전체 필터 규칙 편집 닫기"' <<<"$opened_editor_xml"; then
+  editor_modal=1
+  ensure_visible_rule_editor_element "차단 도메인" text up
+  ensure_visible_rule_editor_element "허용 도메인" text down
+  ensure_visible_rule_editor_element "규칙 저장 및 적용" button down
+  echo "Legacy modal rule editor detected; editable sections are visible."
+else
+  ensure_visible_rule_editor_element "차단 도메인" text
+  ensure_visible_rule_editor_element "허용 도메인" text
+  ensure_visible_rule_editor_element "규칙 저장 및 적용" button
+  if [[ "$has_current_toggle" -eq 1 ]]; then
+    ensure_visible_rule_editor_element "전체 필터 규칙 편집 접기" description
+    rules_expanded_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-expanded.xml)"
+    python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+if not any(node.attrib.get("content-desc","").strip()=="전체 필터 규칙 편집 접기"
+ and node.attrib.get("clickable")=="true"
+ and node.attrib.get("visible-to-user","true")=="true" for node in root.iter("node")):
+    raise SystemExit("Expanded inline editor did not expose its collapse toggle.")' <<<"$rules_expanded_xml"
+    tap_content_description "전체 필터 규칙 편집 접기"
+  else
+    ensure_visible_rule_editor_element "접기" button
+    tap_text "접기"
+  fi
+  sleep 1
+  rules_recollapsed_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-recollapsed.xml)"
+  python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+if any(node.attrib.get("text","").strip() in {"차단 도메인","허용 도메인"}
+       and node.attrib.get("visible-to-user","true")=="true" for node in root.iter("node")):
+    raise SystemExit("Full filter editor did not collapse.")
+if not (any(node.attrib.get("content-desc","").strip()=="전체 필터 규칙 편집 펼치기"
+            and node.attrib.get("clickable")=="true" for node in root.iter("node"))
+        or any(node.attrib.get("text","").strip()=="편집"
+            and node.attrib.get("clickable")=="true" for node in root.iter("node"))):
+    raise SystemExit("Collapsed editor did not restore its expand/Edit control.")' <<<"$rules_recollapsed_xml"
+  if [[ "$has_current_toggle" -eq 1 ]]; then
+    tap_content_description "전체 필터 규칙 편집 펼치기"
+  else
+    tap_text "편집"
+  fi
+  sleep 1
+fi
+tap_first_edit_text
+adb_cmd shell input text 'rotation-preserved.example'
+adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
+before_rotation_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
+python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+if not any("rotation-preserved.example" in node.attrib.get("text","") for node in root.iter("node")):
+    raise SystemExit("Synthetic rule text was not entered before rotation.")' <<<"$before_rotation_xml"
+adb_cmd shell settings put system accelerometer_rotation 0
+adb_cmd shell settings put system user_rotation 1
+sleep 3
+adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
+rotation_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
+python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+nodes=list(root.iter("node"))
+selected=any(node.attrib.get("content-desc") in {"전체 메뉴","필터 규칙","설정"}
+             and node.attrib.get("selected")=="true" for node in nodes)
+filter_editor=any(node.attrib.get("text","")=="허용 도메인" for node in nodes)
+draft=any("rotation-preserved.example" in node.attrib.get("text","") for node in nodes)
+if not (selected and filter_editor and draft):
+    raise SystemExit("Activity rotation lost the selected filter destination, filter editor, or unsaved rule draft.")' <<<"$rotation_xml"
+if ! adb_cmd logcat -d -s GuardianUI:I | grep -E "Activity restored after configuration change; tab=settings scrollY=[1-9][0-9]* hasRuleDraft=true"; then
+  echo "Activity did not retain the unsaved rule editor draft across rotation."
+  adb_cmd logcat -d -s GuardianUI:I | tail -80
+  exit 1
+fi
+if ! adb_cmd logcat -d -s GuardianUI:I | grep -E "Saving Activity state; tab=settings scrollY=[1-9][0-9]*"; then
+  echo "Activity did not save the scrolled filter-editor position before rotation."
+  exit 1
+fi
+adb_cmd shell settings put system user_rotation 0
+sleep 2
+# Commit the rule entered before rotation. This verifies that the retained draft
+# can be saved after Activity recreation and reaches the VPN rule engine.
+adb_cmd shell input swipe 540 1500 540 600 450
+sleep 1
+scroll_to_text "규칙 저장 및 적용"
+sleep 1
+# The rotation/draft test above deliberately re-opened the editor. Collapse it
+# before leaving the tab so the next independent editor test starts from its
+# documented collapsed state rather than inheriting the previous test state.
+if [[ "$editor_modal" -eq 1 ]]; then
+  tap_content_description "전체 필터 규칙 편집 닫기"
+else
+  scroll_to_text "접기"
+  echo "Collapsed the full filter editor after saving the rotation draft."
+fi
+adb_cmd shell input keyevent KEYCODE_BACK || true
+tap_content_description "홈"
+echo "Activity rotation state restoration and custom-rule save passed."
 
 echo "Verifying the newly installed APK's inline full filter-rule editor."
 # The package replacement broadcast can leave the launcher on top after the
