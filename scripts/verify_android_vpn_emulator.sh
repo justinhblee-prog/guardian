@@ -185,8 +185,21 @@ open_license_premium_menu() {
     xml="$(dump_ui_hierarchy /sdcard/guardian-settings-menu.xml)"
     if ! python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
+def on_screen(node):
+    bounds=node.attrib.get("bounds","").strip("[]").split("][")
+    if len(bounds)!=2:
+        return False
+    try:
+        x1,y1=map(int,bounds[0].split(",")); x2,y2=map(int,bounds[1].split(","))
+    except ValueError:
+        return False
+    # UIAutomator omits visible-to-user on some Android 15 nodes. Require
+    # actual intersection with the app content viewport instead of defaulting
+    # missing visibility metadata to true.
+    return x2>x1 and y2>y1 and x2>0 and y2>63 and x1<1080 and y1<1689
 if not any(node.attrib.get("text","").strip()=="Guardian Premium"
            and node.attrib.get("visible-to-user","true")=="true"
+           and on_screen(node)
            for node in root.iter("node")):
     raise SystemExit(1)' <<<"$xml"; then
       echo "License/Premium navigation did not open a visible Premium detail heading."
