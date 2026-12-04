@@ -150,6 +150,9 @@ function adminSessionCookie(token, maxAge = ADMIN_SESSION_TTL_SECONDS) {
   return `${ADMIN_SESSION_COOKIE}=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${maxAge}`;
 }
 async function authenticateAdminSession(req) {
+  // The Fetch adapter sets this flag only after validating the GitHub Actions
+  // OIDC token against the repository/workflow publishing policy.
+  if (req.guardianUpdatePublisherAuthenticated === true) return true;
   if (!pool) return false;
   const authorization = req.headers.authorization || '';
   const bearer = /^Bearer\s+([^\s]+)$/i.exec(authorization)?.[1] || '';
