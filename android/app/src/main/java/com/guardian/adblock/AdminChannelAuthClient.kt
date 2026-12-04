@@ -208,7 +208,12 @@ internal object AdminChannelAuthClient {
             val response = runCatching { JSONObject(decodeLicenseApiResponseUtf8(bytes)) }.getOrNull()
             if (status != 200) {
                 val detail = response?.optString("error").orEmpty()
-                throw IllegalStateException(detail.ifBlank { "관리자 계정 인증에 실패했습니다. (HTTP $status)" })
+                // Keep HTTP failures typed so the settings UI reports the actual
+                // admin-auth/server category instead of the VPN engine fallback.
+                throw GuardianAdminApiException(
+                    status,
+                    detail.ifBlank { "관리자 계정 인증에 실패했습니다. (HTTP $status)" }
+                )
             }
             require(response?.optBoolean("authenticated", false) == true &&
                 response.optJSONArray("channels")?.let { a -> (0 until a.length()).any { a.optString(it) == "admin" } } == true) {
