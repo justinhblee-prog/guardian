@@ -159,7 +159,9 @@ async function authenticateAdminSession(req) {
   if (bearer.split('.').length === 3 && NEON_AUTH_BASE_URL && NEON_AUTH_JWKS_URL) {
     const claims = await verifyNeonAdminJwt(bearer, {
       jwksUrl: NEON_AUTH_JWKS_URL,
-      issuer: NEON_AUTH_BASE_URL,
+      // NEON_AUTH_BASE_URL includes the database/auth path; Neon JWT `iss`
+      // is the URL origin (the same contract used by Neon's Functions guide).
+      issuer: new URL(NEON_AUTH_BASE_URL).origin,
       fetchImpl: fetchObject
     });
     const verified = await pool.query(

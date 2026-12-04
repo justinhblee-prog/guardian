@@ -5,8 +5,9 @@ import { createLicenseApiRuntime } from '../src/license-api-runtime.mjs';
 import { clearNeonAuthJwksCacheForTests } from '../src/neon-admin-auth.mjs';
 import { handleFetchRequest } from '../src/fetch-adapter.mjs';
 
-const issuer = 'https://guardian.example.neonauth.test/guardian/auth';
-const jwksUrl = issuer + '/.well-known/jwks.json';
+const authBaseUrl = 'https://guardian.example.neonauth.test/guardian/auth';
+const issuer = new URL(authBaseUrl).origin;
+const jwksUrl = authBaseUrl + '/.well-known/jwks.json';
 const subject = '2f8c91a1-3b1e-4b5d-9c71-2d8f7a3e5c11';
 const { privateKey, publicKey } = generateKeyPairSync('ed25519');
 const jwk = { ...publicKey.export({ format: 'jwk' }), kid: 'admin-test-key', use: 'sig', alg: 'EdDSA' };
@@ -40,7 +41,7 @@ function createRuntime({ isAdmin = true } = {}) {
   };
   return createLicenseApiRuntime({
     DATABASE_URL: 'postgres://test.invalid/guardian',
-    NEON_AUTH_BASE_URL: issuer,
+    NEON_AUTH_BASE_URL: authBaseUrl,
     NEON_AUTH_JWKS_URL: jwksUrl
   }, {
     pool,
@@ -51,12 +52,12 @@ function createRuntime({ isAdmin = true } = {}) {
 
 test('Neon Auth discovery endpoint exposes only the public base URL', async () => {
   const runtime = createLicenseApiRuntime({
-    NEON_AUTH_BASE_URL: issuer,
+    NEON_AUTH_BASE_URL: authBaseUrl,
     NEON_AUTH_JWKS_URL: jwksUrl
   });
   const response = await handleFetchRequest(new Request('https://guardian.test/v1/admin/auth/config'), runtime);
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { enabled: true, authBaseUrl: issuer });
+  assert.deepEqual(await response.json(), { enabled: true, authBaseUrl });
 });
 
 test('Neon Auth administrator JWT passes the protected verify endpoint with a live admin role', async () => {
@@ -117,7 +118,7 @@ function createUpdateRuntime() {
   };
   return createLicenseApiRuntime({
     DATABASE_URL: 'postgres://test.invalid/guardian',
-    NEON_AUTH_BASE_URL: issuer,
+    NEON_AUTH_BASE_URL: authBaseUrl,
     NEON_AUTH_JWKS_URL: jwksUrl
   }, {
     pool,
