@@ -439,7 +439,7 @@ scroll_to_text() {
     # pane while the actual category control is exposed as a clickable
     # content-description in the navigation rail. Try both semantic routes
     # before swiping; text presence alone does not prove the label is tappable.
-    if grep -Fq "text=\"$wanted\"" <<<"$xml"; then
+    if grep -Fq "text=\"$wanted\"" <<<"$xml" || grep -Fq "content-desc=\"$wanted\"" <<<"$xml"; then
       if tap_text "$wanted"; then return 0; fi
     fi
     if grep -Fq "content-desc=\"$wanted\"" <<<"$xml"; then
@@ -1819,12 +1819,14 @@ settings_tab_xml="$(adb_cmd shell cat /sdcard/guardian-settings-tab.xml | tr -d 
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 nodes=list(root.iter("node"))
-texts={node.attrib.get("text","") for node in nodes}
+labels={label.strip() for node in nodes
+        for label in (node.attrib.get("text",""),node.attrib.get("content-desc",""))
+        if label.strip()}
 selected_settings=any(node.attrib.get("content-desc")=="설정"
                       and node.attrib.get("selected")=="true"
                       for node in nodes)
-required_settings = {"설정", "일반", "필터링", "라이선스 및 프리미엄"}
-missing_settings = required_settings - texts
+required_settings = {"일반", "필터링", "라이선스 및 프리미엄"}
+missing_settings = required_settings - labels
 if missing_settings or not selected_settings:
     raise SystemExit("Guardian Settings landing page is missing agreed categories: " + repr(sorted(missing_settings)))' <<<"$settings_tab_xml"
 # The Settings page is a vertically scrollable list. A single accessibility
