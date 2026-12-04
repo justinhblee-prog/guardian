@@ -152,7 +152,7 @@ function adminSessionCookie(token, maxAge = ADMIN_SESSION_TTL_SECONDS) {
 async function authenticateAdminSession(req) {
   if (!pool) return false;
   const authorization = req.headers.authorization || '';
-  const bearer = /^Bearer\\s+([^\\s]+)$/i.exec(authorization)?.[1] || '';
+  const bearer = /^Bearer\s+([^\s]+)$/i.exec(authorization)?.[1] || '';
   if (bearer.split('.').length === 3 && NEON_AUTH_BASE_URL && NEON_AUTH_JWKS_URL) {
     const claims = await verifyNeonAdminJwt(bearer, {
       jwksUrl: NEON_AUTH_JWKS_URL,
