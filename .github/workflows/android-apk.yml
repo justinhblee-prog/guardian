@@ -591,16 +591,9 @@ jobs:
             exit 1
           fi
           echo "Android emulator boot completed on emulator-5554."
-          # A just-built development version is intentionally unpublished until
-          # emulator acceptance passes. Only assert "already latest" on reruns
-          # where this exact release has already been published.
-          if gh release view "$GUARDIAN_RELEASE_TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            export GUARDIAN_VERIFY_PUBLISHED_DEV_UPDATE=true
-            echo "Current development release is already published; live update check is enabled."
-          else
-            export GUARDIAN_VERIFY_PUBLISHED_DEV_UPDATE=false
-            echo "Current development release is not published yet; live update check is deferred until a successful acceptance run."
-          fi
+          # Keep the emulator unauthenticated. Validate that version selection and
+          # install actions remain locked, and that the separate OTP accordion is
+          # visible. CI must never trigger a real update download or installation.
           bash scripts/verify_android_emulator.sh
           bash scripts/verify_android_vpn_emulator.sh
           bash scripts/verify_android_responsive_emulator.sh
