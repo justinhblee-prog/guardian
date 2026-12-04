@@ -13,6 +13,15 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
+internal data class GuardianDevUpdateVersion(
+    val versionName: String,
+    val versionCode: Int,
+    val releaseNotes: String,
+    val publishedAt: String
+) {
+    override fun toString(): String = "$versionName  ·  #$versionCode"
+}
+
 internal data class GuardianDevUpdate(
     val versionName: String,
     val versionCode: Int,
@@ -30,14 +39,66 @@ internal object DevUpdateManager {
     internal fun isNewerMatchingRelease(installedVersionCode: Int, tagVersion: Int, manifestVersionCode: Int): Boolean =
         tagVersion > installedVersionCode && manifestVersionCode == tagVersion
 
-    fun checkForUpdate(context: Context): GuardianDevUpdate? {
+    fun listAvailableVersions(context: Context): List<GuardianDevUpdateVersion> {
+        val base = LicenseApiClient.configuredBaseUrl(context).trim()
+        require(base.isNotBlank()) { "개발 업데이트 서버 주소가 설정되지 않았습니다." }
+        val token = AdminChannelAuthClient.loadToken(context) ?: throw AdminChannelAuthenticationRequiredException()
+        val activeToken = AdminChannelAuthClient.currentAccessToken(context, token)
+        val endpoint = URL(parseLicenseApiBaseUrl(base).toExternalForm().trimEnd('/') + "/v1/admin/updates")
+        val connection = (endpoint.openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 12_000
+            readTimeout = 15_000
+            instanceFollowRedirects = false
+            setRequestProperty("Authorization", "Bearer $activeToken")
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Cache-Control", "no-store")
+            setRequestProperty("User-Agent", "Guardian-AdBlock-Android")
+        }
+        val response = try {
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val bytes = stream?.use { input ->
+                val output = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(4096)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    check(output.size() + count <= 64 * 1024) { "개발 버전 목록 응답이 너무 큽니다." }
+                    output.write(buffer, 0, count)
+                }
+                output.toByteArray()
+            } ?: ByteArray(0)
+            if (status == 401 || status == 403) throw AdminChannelAuthenticationRequiredException()
+            check(status in 200..299) { "개발 버전 목록 조회 실패: HTTP $status" }
+            JSONObject(bytes.toString(Charsets.UTF_8))
+        } finally {
+            connection.disconnect()
+        }
+        val updates = response.optJSONArray("updates") ?: return emptyList()
+        return (0 until updates.length()).mapNotNull { index ->
+            val item = updates.optJSONObject(index) ?: return@mapNotNull null
+            val code = item.optInt("version_code", item.optInt("versionCode", 0))
+            val name = item.optString("version_name", item.optString("versionName"))
+            if (item.optString("channel") != "dev" || !item.optBoolean("published", false) ||
+                code <= BuildConfig.VERSION_CODE || !name.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+-dev"))) return@mapNotNull null
+            GuardianDevUpdateVersion(name, code, item.optString("release_notes", item.optString("releaseNotes")).take(2000),
+                item.optString("published_at", item.optString("publishedAt")))
+        }.sortedByDescending { it.versionCode }
+    }
+
+    fun checkForUpdate(context: Context, selectedVersionCode: Int? = null): GuardianDevUpdate? {
         val base = LicenseApiClient.configuredBaseUrl(context).trim()
         require(base.isNotBlank()) { "개발 업데이트 서버 주소가 설정되지 않았습니다. 관리자 서버 설정을 확인하세요." }
         val token = AdminChannelAuthClient.loadToken(context)
             ?: throw AdminChannelAuthenticationRequiredException()
         val activeToken = AdminChannelAuthClient.currentAccessToken(context, token)
         val apiBase = parseLicenseApiBaseUrl(base).toExternalForm().trimEnd('/')
-        val endpoint = URL("$apiBase/v1/updates/dev")
+        require(selectedVersionCode == null || selectedVersionCode > BuildConfig.VERSION_CODE) {
+            "현재 설치 버전보다 높은 버전만 선택할 수 있습니다."
+        }
+        val versionQuery = selectedVersionCode?.let { "?versionCode=$it" }.orEmpty()
+        val endpoint = URL("$apiBase/v1/updates/dev$versionQuery")
         val connection = (endpoint.openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 12000
