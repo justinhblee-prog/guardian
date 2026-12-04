@@ -1936,11 +1936,8 @@ if [[ "${GUARDIAN_CURRENT_VERSION_NAME:-}" == *-dev && "${GUARDIAN_VERIFY_PUBLIS
 fi
 if [[ "${GUARDIAN_CURRENT_VERSION_NAME:-}" == *-dev ]]; then
   # The OTP controls live inside a separate, initially collapsed accordion.
-  # Expand that section before asserting its child buttons are in the UI tree.
-  if ! grep -Fq 'content-desc="비공개 업데이터 채널 인증 펼치기"' <<<"$(dump_ui_hierarchy /sdcard/guardian-admin-otp-section.xml)"; then
-    echo "Private development channel authentication accordion is missing."
-    exit 1
-  fi
+  # Resolve and expand it through the live ScrollView so off-screen headers are
+  # scrolled into view instead of being misreported as missing.
   scroll_to_text "비공개 업데이터 채널 인증 펼치기"
   sleep 1
   admin_otp_visible=0
