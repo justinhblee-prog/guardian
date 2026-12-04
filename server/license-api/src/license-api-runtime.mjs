@@ -10,6 +10,16 @@ import {
   validateDeviceBinding, verifyLicenseKey
 } from './license-core.mjs';
 
+export function parseRequestedUpdateVersion(requestUrl) {
+  const parsed = new URL(requestUrl || '/', 'http://localhost');
+  const requestedVersion = parsed.searchParams.get('versionCode');
+  if (requestedVersion === null) return null;
+  if (!/^[1-9][0-9]{0,9}$/.test(requestedVersion) || !Number.isSafeInteger(Number(requestedVersion))) {
+    throw Object.assign(new Error('요청한 업데이트 버전 번호가 올바르지 않습니다.'), { status: 400 });
+  }
+  return Number(requestedVersion);
+}
+
 export function createLicenseApiRuntime(environment = process.env, options = {}) {
 const { Pool } = pg;
 const fetchObject = options.fetch ?? ((...args) => globalThis.fetch(...args));
@@ -786,16 +796,6 @@ async function publishUpdate(body, req) {
     releaseNotes: row.release_notes, publishedAt: row.published_at
   } };
 }
-export function parseRequestedUpdateVersion(requestUrl) {
-  const parsed = new URL(requestUrl || '/', 'http://localhost');
-  const requestedVersion = parsed.searchParams.get('versionCode');
-  if (requestedVersion === null) return null;
-  if (!/^[1-9][0-9]{0,9}$/.test(requestedVersion) || !Number.isSafeInteger(Number(requestedVersion))) {
-    throw Object.assign(new Error('요청한 업데이트 버전 번호가 올바르지 않습니다.'), { status: 400 });
-  }
-  return Number(requestedVersion);
-}
-
 async function getUpdateManifest(channel, req) {
   validateUpdateChannel(channel);
   if (!pool) throw Object.assign(new Error('서버 데이터베이스가 구성되지 않았습니다.'), { status: 503 });
