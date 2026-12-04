@@ -560,8 +560,7 @@ class MainActivity : Activity() {
                         (info.receivers?.count { it.exported && it.permission.isNullOrBlank() } ?: 0) +
                         (info.services?.count { it.exported && it.permission.isNullOrBlank() } ?: 0) +
                         (info.providers?.count {
-                            it.exported && it.permission.isNullOrBlank() &&
-                                it.readPermission.isNullOrBlank() && it.writePermission.isNullOrBlank()
+                            it.exported && it.readPermission.isNullOrBlank() && it.writePermission.isNullOrBlank()
                         } ?: 0),
                     dexIndicators = dexScan.indicators,
                     dexScanTruncated = dexScan.truncated
