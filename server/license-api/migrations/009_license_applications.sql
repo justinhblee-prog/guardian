@@ -9,7 +9,10 @@ CREATE TABLE IF NOT EXISTS license_applications (
   request_note varchar(1000) NOT NULL DEFAULT '',
   status text NOT NULL DEFAULT 'pending'
     CHECK (status IN ('pending','approved','rejected')),
-  delivery_status text NOT NULL DEFAULT 'pending' CHECK (delivery_status IN ('pending','sent','failed','not_configured')),
+  delivery_status text NOT NULL DEFAULT 'pending' CHECK (delivery_status IN ('pending','available','delivered','not_applicable')),
+  license_key_ciphertext text,
+  license_key_iv varchar(32),
+  license_key_tag varchar(32),
   license_id uuid REFERENCES licenses(id) ON DELETE SET NULL,
   admin_note varchar(1000) NOT NULL DEFAULT '',
   reviewed_by varchar(254),
