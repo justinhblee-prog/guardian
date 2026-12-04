@@ -1806,8 +1806,8 @@ class MainActivity : Activity() {
             isAllCaps = false
             setTextColor(bg)
             background = shape(accent, 12)
-            setOnClickListener {
-                val loginButton = this@MainActivity.findViewById<Button>(id)
+            setOnClickListener { clickedView ->
+                val loginButton = clickedView as Button
                 val email = adminEmailInput.text?.toString()?.trim().orEmpty()
                 val otp = adminOtpInput.text?.toString()?.trim().orEmpty()
                 if (email.isBlank() || otp.isBlank()) {
