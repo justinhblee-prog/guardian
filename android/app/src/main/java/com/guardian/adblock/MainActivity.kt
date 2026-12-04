@@ -1829,6 +1829,7 @@ class MainActivity : Activity() {
                         android.util.Log.e(
                             "GuardianAdminAuth",
                             "OTP login failed: stage=${SafeFailureSummary.adminAuthStage(error) ?: SafeFailureSummary.codeFor(error)}; " +
+                                "httpStatus=${SafeFailureSummary.adminAuthHttpStatus(error) ?: "none"}; " +
                                 "causeTypes=${SafeFailureSummary.diagnosticTypeChain(error)}"
                         )
                         runOnUiThread {
