@@ -1873,6 +1873,12 @@ class MainActivity : Activity() {
                             runAutomaticDevUpdateCheck()
                         }
                     } catch (error: Exception) {
+                        android.util.Log.e(
+                            "GuardianAdminAuth",
+                            "OTP login failed: stage=" + (SafeFailureSummary.adminAuthStage(error) ?: SafeFailureSummary.codeFor(error)) +
+                                "; httpStatus=" + (SafeFailureSummary.adminAuthHttpStatus(error) ?: "none") +
+                                "; causeTypes=" + SafeFailureSummary.diagnosticTypeChain(error)
+                        )
                         runOnUiThread { status.text = "관리자 로그인 실패: " + SafeFailureSummary.describe(error); isEnabled = true }
                     }
                 }, "guardian-admin-channel-otp-verify").start()
