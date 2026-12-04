@@ -2174,9 +2174,19 @@ class MainActivity : Activity() {
                             .putBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, profile.androidAdsFilterEnabled)
                             .putString("premium_security_profile", profile.key)
                             .apply()
+                        // Update the selected state in place. Rebuilding the Premium
+                        // tab here via showTab() resets the ScrollView to the top and
+                        // steals focus from the quick-apply profile row.
+                        for (index in 0 until profileRow.childCount) {
+                            val profileButton = profileRow.getChildAt(index) as? Button ?: continue
+                            val selected = PremiumSecurityProfilePolicy.profiles
+                                .getOrNull(index)?.key == profile.key
+                            profileButton.setTextColor(if (selected) bg else white)
+                            profileButton.background = shape(if (selected) accent else panel, 10)
+                            profileButton.isSelected = selected
+                        }
                         setFilterUpdateStatus("${profile.label} 프로필을 적용했습니다. 필터 목록을 갱신합니다.")
                         startFilterUpdate()
-                        showTab("premium")
                     }
                 }, LinearLayout.LayoutParams(0, dp(46), 1f).apply {
                     marginStart = dp(3)
