@@ -2064,6 +2064,9 @@ else
   tap_text "일반"
 fi
 sleep 1
+ensure_text_visible "앱 실행 중 VPN 자동 일시중지"
+tap_content_description "앱 실행 중 VPN 자동 일시중지 펼치기"
+sleep 1
 auto_pause_picker_visible=0
 for attempt in $(seq 1 24); do
   auto_pause_settings_xml="$(dump_ui_hierarchy /sdcard/guardian-compatibility-settings.xml)"
