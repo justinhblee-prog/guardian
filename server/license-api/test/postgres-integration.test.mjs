@@ -809,12 +809,17 @@ if (!databaseUrl) {
     const approval = await approved.json();
     assert.equal(approval.application.status, 'approved');
     assert.match(approval.licenseKey, /^GDN-(?:[A-F0-9]{8}-){5}[A-F0-9]{8}$/);
+    assert.equal(approval.application.deliveryStatus, 'sent');
+    assert.match(capturedAdminEmail, /pro-application@example\\.com/i);
+    assert.match(capturedAdminEmail, new RegExp(approval.licenseKey.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\assert.equal(approval.application.status, 'approved');
+    assert.match(approval.licenseKey, /^GDN-(?:[A-F0-9]{8}-){5}[A-F0-9]{8}$/);')));
 
     const afterApproval = await post('/v1/licenses/applications/status', {
       requestRef: receipt.application.request_ref, accessToken: receipt.accessToken
     });
     assert.equal(afterApproval.status, 200);
     assert.equal((await afterApproval.json()).application.status, 'approved');
+    assert.equal((await afterApproval.json()).application.delivery_status, 'sent');
 
     const duplicateApproval = await post(`/v1/admin/licenses/applications/${item.id}/approve`, {
       planCode: 'annual_365d', maxDevices: 1
