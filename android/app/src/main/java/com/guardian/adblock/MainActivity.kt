@@ -1690,7 +1690,7 @@ class MainActivity : Activity() {
                         runOnUiThread {
                             downloaded = null
                             setUpdateActionState(installButton, false)
-                            feedback.text = "업데이트 확인 또는 다운로드 실패: " + SafeFailureSummary.describe(error)
+                            feedback.text = "업데이트 확인 또는 다운로드 실패: " + SafeFailureSummary.describeForOperation(error, "개발 업데이트 처리 중 예기치 않은 오류가 발생했습니다")
                             setUpdateActionState(actionButton, true)
                         }
                     }
@@ -1714,7 +1714,7 @@ class MainActivity : Activity() {
                     runOnUiThread {
                         versionSelector.adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, listOf("버전 목록 조회 실패"))
                         versionSelector.isEnabled = false
-                        feedback.text = "개발 버전 목록 조회 실패: " + SafeFailureSummary.describe(error)
+                        feedback.text = "개발 버전 목록 조회 실패: " + SafeFailureSummary.describeForOperation(error, "개발 버전 목록 조회 중 예기치 않은 오류가 발생했습니다")
                         setUpdateActionState(checkButton, false)
                     }
                 }
@@ -1734,7 +1734,7 @@ class MainActivity : Activity() {
                     "알 수 없는 앱 설치 권한을 허용한 뒤 다시 설치를 누르세요."
                 }
             } catch (error: Exception) {
-                feedback.text = "설치 화면을 열지 못했습니다: " + SafeFailureSummary.describe(error)
+                feedback.text = "설치 화면을 열지 못했습니다: " + SafeFailureSummary.describeForOperation(error, "업데이트 설치 화면을 여는 중 예기치 않은 오류가 발생했습니다")
             }
         }
         body.addView(installButton, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
@@ -1800,7 +1800,7 @@ class MainActivity : Activity() {
                         }
                     } catch (error: Exception) {
                         runOnUiThread {
-                            adminAuthStatus.text = "코드 발송 실패: " + SafeFailureSummary.describe(error)
+                            adminAuthStatus.text = "코드 발송 실패: " + SafeFailureSummary.describeForOperation(error, "관리자 인증 코드 발송 중 예기치 않은 오류가 발생했습니다")
                             isEnabled = true
                         }
                     }
@@ -1842,7 +1842,7 @@ class MainActivity : Activity() {
                         }
                     } catch (error: Exception) {
                         runOnUiThread {
-                            adminAuthStatus.text = "관리자 로그인 실패: " + SafeFailureSummary.describe(error)
+                            adminAuthStatus.text = "관리자 로그인 실패: " + SafeFailureSummary.describeForOperation(error, "관리자 로그인 처리 중 예기치 않은 오류가 발생했습니다")
                             isEnabled = true
                         }
                     }
@@ -2460,7 +2460,7 @@ class MainActivity : Activity() {
                             }
                         } catch (error: Exception) {
                             runOnUiThread {
-                                feedback.text = "라이선스 발급 실패: " + SafeFailureSummary.describe(error)
+                                feedback.text = "라이선스 발급 실패: " + SafeFailureSummary.describeForOperation(error, "관리자 라이선스 발급 중 예기치 않은 오류가 발생했습니다")
                                 isEnabled = true
                             }
                         }
@@ -2542,7 +2542,7 @@ class MainActivity : Activity() {
                                                         }
                                                     } catch (error: Exception) {
                                                         runOnUiThread {
-                                                            feedback?.text = "라이선스 정지 실패: " + SafeFailureSummary.describe(error)
+                                                            feedback?.text = "라이선스 정지 실패: " + SafeFailureSummary.describeForOperation(error, "관리자 라이선스 정지 중 예기치 않은 오류가 발생했습니다")
                                                             isEnabled = true
                                                         }
                                                     }
@@ -2558,7 +2558,7 @@ class MainActivity : Activity() {
                 }
             } catch (error: Exception) {
                 runOnUiThread {
-                    feedback?.text = "라이선스 목록 조회 실패: " + SafeFailureSummary.describe(error)
+                    feedback?.text = "라이선스 목록 조회 실패: " + SafeFailureSummary.describeForOperation(error, "관리자 라이선스 목록 조회 중 예기치 않은 오류가 발생했습니다")
                 }
             }
         }, "guardian-license-list").start()
@@ -2701,7 +2701,7 @@ class MainActivity : Activity() {
                             runOnUiThread { showTab("premium") }
                         } catch (error: Exception) {
                             runOnUiThread {
-                                licenseFeedback.text = "라이선스 활성화 실패: ${SafeFailureSummary.describe(error)}"
+                                licenseFeedback.text = "라이선스 활성화 실패: ${SafeFailureSummary.describeForOperation(error, "라이선스 활성화 중 예기치 않은 오류가 발생했습니다")}"
                                 isEnabled = true
                             }
                         }
@@ -2728,7 +2728,7 @@ class MainActivity : Activity() {
                                         // Rebuild settings after the local signed token was cleared.
                                         showTab("premium")
                                     } else {
-                                        licenseFeedback.text = "라이선스 갱신 실패: ${SafeFailureSummary.describe(error)}"
+                                        licenseFeedback.text = "라이선스 갱신 실패: ${SafeFailureSummary.describeForOperation(error, "라이선스 갱신 중 예기치 않은 오류가 발생했습니다")}"
                                         isEnabled = true
                                     }
                                 }
@@ -2750,7 +2750,7 @@ class MainActivity : Activity() {
                                 runOnUiThread { showTab("premium") }
                             } catch (error: Exception) {
                                 runOnUiThread {
-                                    licenseFeedback.text = "기기 등록 해제 실패: ${SafeFailureSummary.describe(error)}"
+                                    licenseFeedback.text = "기기 등록 해제 실패: ${SafeFailureSummary.describeForOperation(error, "기기 등록 해제 중 예기치 않은 오류가 발생했습니다")}"
                                     isEnabled = true
                                 }
                             }
