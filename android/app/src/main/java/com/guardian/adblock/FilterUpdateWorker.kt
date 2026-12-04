@@ -13,7 +13,8 @@ class FilterUpdateWorker(
 
     override fun doWork(): Result {
         val prefs = applicationContext.getSharedPreferences(GuardianVpnService.PREFS, Context.MODE_PRIVATE)
-        if (!prefs.getBoolean(FilterListManager.KEY_AUTO_UPDATE, true)) return Result.success()
+        val forceRefresh = inputData.getBoolean(KEY_FORCE_REFRESH, false)
+        if (!forceRefresh && !prefs.getBoolean(FilterListManager.KEY_AUTO_UPDATE, true)) return Result.success()
 
         return try {
             val now = System.currentTimeMillis()
@@ -27,7 +28,7 @@ class FilterUpdateWorker(
 
             // A retry caused by an optional list failure must not download the
             // already successful base list again. Each source has its own age.
-            val baseUpdateDue = FilterUpdatePolicy.isDue(
+            val baseUpdateDue = forceRefresh || FilterUpdatePolicy.isDue(
                 baseCacheReady, FilterListManager.lastUpdatedAt(applicationContext), interval, now
             )
             var baseUpdateSucceeded = false
@@ -43,10 +44,10 @@ class FilterUpdateWorker(
             val securityEnabled = prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false)
             val securityCacheReady = FilterListManager.hasCachedSecurityList(applicationContext)
             if (securityEnabled &&
-                FilterUpdatePolicy.isDue(
+                (forceRefresh || FilterUpdatePolicy.isDue(
                     securityCacheReady,
                     FilterListManager.lastSecurityUpdatedAt(applicationContext), interval, now
-                )) {
+                ))) {
                 try {
                     FilterListManager.updateSecurity(applicationContext)
                     prefs.edit().remove(FilterListManager.KEY_SECURITY_LAST_ERROR).apply()
@@ -65,10 +66,10 @@ class FilterUpdateWorker(
             val androidAdsEnabled = prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, true)
             val androidAdsCacheReady = FilterListManager.hasCachedAndroidAdsList(applicationContext)
             if (androidAdsEnabled &&
-                FilterUpdatePolicy.isDue(
+                (forceRefresh || FilterUpdatePolicy.isDue(
                     androidAdsCacheReady,
                     FilterListManager.lastAndroidAdsUpdatedAt(applicationContext), interval, now
-                )) {
+                ))) {
                 try {
                     FilterListManager.updateAndroidAds(applicationContext)
                     prefs.edit().remove(FilterListManager.KEY_ANDROID_ADS_LAST_ERROR).apply()
@@ -113,6 +114,7 @@ class FilterUpdateWorker(
     }
 
     companion object {
+        const val KEY_FORCE_REFRESH = "force_filter_refresh"
         const val ACTION_FILTERS_CHANGED = "com.guardian.adblock.FILTERS_CHANGED"
     }
 }

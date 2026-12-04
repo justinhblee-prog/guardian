@@ -1990,7 +1990,7 @@ class MainActivity : Activity() {
             Triple("고급 광고·추적 차단", "필터 엔진 기반 차단 정책과 사용자 규칙을 확장하는 기능", "필터 엔진 기반 · 적용 범위 검증 필요"),
             Triple("앱별 세밀한 보호 제어", "앱 단위 보호 제외와 예외 정책을 관리하는 기능", "현재 개발 중 · 기기별 VPN 검증 필요"),
             Triple("DNS 활동 요약·분석", "차단 이벤트 요약, 누적·일별 통계 및 최근 차단 도메인 확인", "로컬 분석 엔진 연결 완료 · 실기기 정확도 검증 필요"),
-            Triple("보안 프로필 및 자동화", "DNS 보호 정책을 프리셋으로 묶어 빠르게 적용하는 기능", "수동 프로필 적용 연결 완료 · 상황 자동 전환은 미구현"),
+            Triple("보안 프로필 및 자동화", "DNS 보호 정책을 프리셋으로 묶어 빠르게 적용하는 기능", "수동·전원 상태 기반 자동 전환 구현 · 실기기 전환/필터 갱신 검증 대기"),
             Triple("피싱 링크·APK 위험 신호 검사", "오프라인 URL 휴리스틱과 APK Manifest·서명 메타데이터 분석", "URL 및 APK 정적 검사 연결 · 코드 디컴파일/행위 분석은 미구현"),
             Triple("프리미엄 리포트 및 통계", "기기 누적 DNS 통계와 최근 7일 DNS 추이를 요약하는 기능", "누적 리포트 · 일별 통계 연결 완료")
         )
@@ -2044,6 +2044,35 @@ class MainActivity : Activity() {
                 "현재 설정: ${currentSecurityProfile?.label ?: "직접 설정"}",
                 11f, accent, true
             ).withTop(9))
+            val autoContextEnabled = profilePrefs.getBoolean(
+                GuardianVpnService.KEY_AUTO_CONTEXT_PROFILE, false
+            )
+            addView(Button(this@MainActivity).apply {
+                text = if (autoContextEnabled) "자동 상황별 전환: 켬" else "자동 상황별 전환: 끔"
+                isAllCaps = false
+                textSize = 12f
+                setTextColor(if (autoContextEnabled) bg else white)
+                background = shape(if (autoContextEnabled) accent else panel, 10)
+                setOnClickListener {
+                    val enabled = !profilePrefs.getBoolean(
+                        GuardianVpnService.KEY_AUTO_CONTEXT_PROFILE, false
+                    )
+                    profilePrefs.edit()
+                        .putBoolean(GuardianVpnService.KEY_AUTO_CONTEXT_PROFILE, enabled)
+                        .remove("premium_auto_context_profile_applied")
+                        .apply()
+                    if (GuardianVpnService.isTunnelActive()) {
+                        startService(Intent(this@MainActivity, GuardianVpnService::class.java).apply {
+                            action = GuardianVpnService.ACTION_CONTEXT_PROFILE_REFRESH
+                        })
+                    }
+                    showTab("premium")
+                }
+            }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(9) })
+            addView(text(
+                "자동 전환은 충전 중 강력, 일반 사용 중 균형, 절전 모드 또는 배터리 20% 이하에서 가벼움 프로필을 적용합니다. 유효한 PRO 라이선스와 VPN 보호가 필요합니다.",
+                10f, muted, false
+            ).withTop(6))
             PremiumSecurityProfilePolicy.profiles.forEach { profile ->
                 addView(Button(this@MainActivity).apply {
                     text = "${profile.label} · ${profile.description}"
@@ -2068,7 +2097,7 @@ class MainActivity : Activity() {
                 }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
             }
             addView(text(
-                "참고: 프로필은 DNS 기반 필터 설정을 묶어 적용합니다. 앱별 트래픽 전체 검사나 자동 상황 감지는 수행하지 않습니다.",
+                "참고: 프로필은 DNS 기반 필터 설정을 묶어 적용합니다. 자동 전환은 기기의 전원·배터리 상태를 기준으로 동작하며 앱별 트래픽 전체 검사는 수행하지 않습니다.",
                 10f, muted, false
             ).withTop(8))
         }.withTop(14))

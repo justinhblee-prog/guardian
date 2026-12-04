@@ -3,6 +3,9 @@ package com.guardian.adblock
 import android.content.Context
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.workDataOf
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -45,6 +48,28 @@ object FilterUpdateScheduler {
     internal fun selectionIndex(intervalMs: Long, supportedIntervals: List<Long>, defaultIndex: Int): Int {
         val index = supportedIntervals.indexOf(intervalMs)
         return if (index >= 0) index else defaultIndex.coerceIn(0, (supportedIntervals.size - 1).coerceAtLeast(0))
+    }
+
+    /** Force a one-shot refresh after an automatic profile switch, even when periodic updates are disabled. */
+    fun refreshNow(context: Context) {
+        val request = OneTimeWorkRequestBuilder<FilterUpdateWorker>()
+            .setInputData(workDataOf(FilterUpdateWorker.KEY_FORCE_REFRESH to true))
+            .setConstraints(
+                Constraints.Builder()
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
+                    .build()
+            )
+            .setBackoffCriteria(
+                androidx.work.BackoffPolicy.EXPONENTIAL,
+                30L,
+                TimeUnit.SECONDS
+            )
+            .build()
+        WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
+            "guardian_context_filter_refresh",
+            ExistingWorkPolicy.REPLACE,
+            request
+        )
     }
 
     fun sync(context: Context) {
