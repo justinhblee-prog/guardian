@@ -12,7 +12,7 @@ def main() -> int:
     manager = MANAGER.read_text(encoding="utf-8")
     checks = {
         "unauthenticated updater gate": "if (developmentBuild && !AdminChannelAuthClient.hasStoredToken(this))",
-        "unauthenticated-only login form": "private fun buildPrivateUpdateAuthentication",
+        "unauthenticated-only login form": ("private fun buildPrivateChannelAuthSection" if "private fun buildPrivateChannelAuthSection" in ui else "private fun buildPrivateUpdateAuthentication"),
         "version selector": 'text("설치 버전 선택"',
         "version-specific update request": "DevUpdateManager.checkForUpdate(this@MainActivity, selectedVersionCode)",
         "logout clears credentials": "AdminChannelAuthClient.clear(this@MainActivity)",
@@ -31,7 +31,26 @@ def main() -> int:
     if gate > updater:
         print("FAIL: private updater controls are built before the authentication gate")
         return 1
-    print("PASS: private updater is locked before admin auth and exposes explicit version selection after auth.")
+    if "private fun buildPrivateChannelAuthSection" in ui:
+        general_start = ui.index("private fun buildSettingsGeneral")
+        general_end = ui.find("\\n    private fun ", general_start + 1)
+        premium_start = ui.index("private fun buildPremium")
+        premium_end = ui.find("\\n    private fun ", premium_start + 1)
+        general = ui[general_start:general_end if general_end >= 0 else len(ui)]
+        premium = ui[premium_start:premium_end if premium_end >= 0 else len(ui)]
+        ui_checks = {
+            "PRO activation is not in General": "PRO 라이선스 활성화" not in general,
+            "PRO activation is inside Premium": "buildLicenseActivationSection(body)" in premium,
+            "operating server is collapsed": 'settingsAccordion("운영 서버 주소"' in general,
+            "filter server is collapsed": 'settingsAccordion("서명 필터 배포 서버"' in general,
+            "DNS settings are collapsed": 'settingsAccordion("DNS 업스트림 서버 · 암호화 연결"' in general,
+            "app VPN pause is collapsed": 'settingsAccordion("앱 실행 중 VPN 자동 일시중지"' in ui,
+        }
+        failed_ui = [name for name, passed in ui_checks.items() if not passed]
+        if failed_ui:
+            print("FAIL: Guardian 1.0 settings UI contract: " + ", ".join(failed_ui))
+            return 1
+    print("PASS: private updater is locked before admin auth, explicit version selection is required, and 1.0 settings are grouped.")
     return 0
 
 
