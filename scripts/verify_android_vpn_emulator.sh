@@ -1866,11 +1866,17 @@ if ! grep -Fq '라이선스 및 프리미엄' <<<"$license_menu_xml"; then
   exit 1
 fi
 
-# Verify the General settings update accordion. The update controls are
-# intentionally nested under Settings > General in the current product UI.
-scroll_to_text "일반"
+# Select the General category by its exact accessibility description.
+# A plain-text search for "일반" is ambiguous: it can match a pane heading
+# before the clickable category rail and leave the previous detail pane active.
+tap_content_description "일반 설정"
 sleep 1
 general_xml="$(dump_ui_hierarchy /sdcard/guardian-general-settings.xml)"
+if ! grep -Fq 'Guardian 앱 업데이트와 운영 서버 연결을 관리합니다.' <<<"$general_xml"; then
+  echo "Settings > General category did not become the active detail pane."
+  echo "$general_xml"
+  exit 1
+fi
 if ! grep -Fq '프로그램 업데이트 확인 펼치기' <<<"$general_xml"; then
   echo "Settings > General does not expose the agreed update accordion."
   echo "$general_xml"
