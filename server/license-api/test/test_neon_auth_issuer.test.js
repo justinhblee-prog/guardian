@@ -15,11 +15,11 @@ const jwk = { ...publicKey.export({ format: 'jwk' }), kid: 'origin-test-key', us
 function makeJwt() {
   const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
   const header = encode({ alg: 'EdDSA', typ: 'JWT', kid: 'origin-test-key' });
-  // Neon Managed Auth's issuer is the origin. The configured base URL contains
-  // the database/Auth path, and the documented contract does not require aud.
+  // Neon Functions verifies iss against the origin; Better Auth may set aud to
+  // the full Managed Auth base URL including its database/Auth path.
   const claims = encode({
     iss: issuer,
-    aud: issuer,
+    aud: authBaseUrl,
     sub: subject,
     iat: Math.floor(Date.now() / 1000),
     exp: Math.floor(Date.now() / 1000) + 300
