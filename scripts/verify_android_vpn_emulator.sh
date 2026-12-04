@@ -178,6 +178,15 @@ open_license_premium_menu() {
       return 1
       ;;
   esac
+  if [[ "$entry" == "settings" ]]; then
+    # Back from the PRO activation field can leave the Settings detail pane
+    # selected. Re-selecting the already-active Settings tab does not reliably
+    # restore its category index on Android 15. Route through Home first so the
+    # second Premium lookup starts from a known navigation root.
+    tap_content_description "홈"
+    sleep 0.5
+    tap_content_description "설정"
+  fi
   if [[ "$entry" == "settings" || "$entry" == "all-menu" ]]; then
     sleep 1
     xml="$(dump_ui_hierarchy /sdcard/guardian-settings-menu.xml)"
