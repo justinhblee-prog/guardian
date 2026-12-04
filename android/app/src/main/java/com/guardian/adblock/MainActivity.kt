@@ -689,7 +689,7 @@ class MainActivity : Activity() {
         getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE).edit()
             .putString(PREF_LAST_SELECTED_TAB, tab)
             .apply()
-        focusLicenseActivationOnBuild = focusLicenseActivation && tab == "settings-general"
+        focusLicenseActivationOnBuild = focusLicenseActivation && tab == "premium"
         focusAppExclusionsOnBuild = focusAppExclusions && tab == "settings"
         licenseKeyInput = null
         startButton = null
@@ -780,7 +780,7 @@ class MainActivity : Activity() {
                 Gravity.TOP or Gravity.CENTER_HORIZONTAL
             )
         )
-        if (focusLicenseActivationOnBuild && tab == "settings-general") {
+        if (focusLicenseActivationOnBuild && tab == "premium") {
             scroll.post {
                 licenseKeyInput?.let { input ->
                     val bounds = android.graphics.Rect()
@@ -1619,7 +1619,6 @@ class MainActivity : Activity() {
     }
 
     private fun buildUpdates(body: LinearLayout) {
-        body.addView(text("프로그램 업데이트", 25f, white, true))
         body.addView(text("Guardian 앱 자체 업데이트입니다. 광고·보안 필터 목록 갱신과 별개입니다.", 13f, muted, false).withTop(5))
         val versionName = try {
             packageManager.getPackageInfo(packageName, 0).versionName ?: "확인 불가"
@@ -1736,8 +1735,13 @@ class MainActivity : Activity() {
         }
         body.addView(installButton, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
 
-        body.addView(text("관리자 인증", 16f, white, true).withTop(24))
-        body.addView(text(
+    }
+
+    private fun buildPrivateChannelAuthSection(): View {
+        val developmentBuild = BuildConfig.DEBUG
+        val privateChannelAuth = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        privateChannelAuth.addView(text("관리자 이메일 인증", 16f, white, true))
+        privateChannelAuth.addView(text(
             "아래 순서대로 진행하세요. 이메일로 일회용 코드를 받은 다음, 코드를 입력해 관리자 권한을 확인합니다.",
             12f, Color.WHITE, false
         ).withTop(5))
@@ -1751,7 +1755,7 @@ class MainActivity : Activity() {
             background = shape(Color.rgb(242, 247, 251), 10)
             contentDescription = "관리자 이메일 입력란"
         }
-        body.addView(adminEmailInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+        privateChannelAuth.addView(adminEmailInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
         val adminOtpInput = EditText(this).apply {
             hint = "2단계 · 이메일로 받은 로그인 코드 4~8자리"
             setHintTextColor(Color.rgb(105, 119, 132))
@@ -1762,15 +1766,15 @@ class MainActivity : Activity() {
             background = shape(Color.rgb(242, 247, 251), 10)
             contentDescription = "이메일 인증 코드 입력란"
         }
-        body.addView(adminOtpInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+        privateChannelAuth.addView(adminOtpInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
         val adminAuthStatus = text(
             if (AdminChannelAuthClient.hasStoredToken(this)) "관리자 인증 완료 · 이 기기에 보안 세션이 저장되어 있습니다."
             else "관리자 인증 전 · 로그인 후 비공개 개발 채널에 접근할 수 있습니다.",
             12f, Color.WHITE, false
         ).withTop(8) as TextView
-        body.addView(adminAuthStatus)
+        privateChannelAuth.addView(adminAuthStatus)
         val sendAdminOtpButton = Button(this).apply {
-            text = "1. 로그인 코드 받기"
+            text = "1. 이메일로 관리자 로그인 코드 받기"
             isAllCaps = false
             setTextColor(Color.WHITE)
             background = shape(panel, 12)
@@ -1799,10 +1803,10 @@ class MainActivity : Activity() {
                 }, "guardian-admin-channel-otp-send").start()
             }
         }
-        body.addView(sendAdminOtpButton, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+        privateChannelAuth.addView(sendAdminOtpButton, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
         var adminLogoutButton: Button? = null
         val adminAuthButton = Button(this).apply {
-            text = "2. 관리자 로그인"
+            text = "2. 인증 코드로 관리자 로그인"
             isAllCaps = false
             setTextColor(bg)
             background = shape(accent, 12)
@@ -1842,9 +1846,9 @@ class MainActivity : Activity() {
                 }, "guardian-admin-channel-otp-verify").start()
             }
         }
-        body.addView(adminAuthButton, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
+        privateChannelAuth.addView(adminAuthButton, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
         adminLogoutButton = Button(this).apply {
-            text = "관리자 로그아웃"
+            text = "관리자 인증 해제"
             isAllCaps = false
             setTextColor(Color.WHITE)
             background = shape(panel, 12)
@@ -1867,9 +1871,9 @@ class MainActivity : Activity() {
             sendAdminOtpButton.visibility = View.GONE
             adminAuthButton.visibility = View.GONE
         }
-        body.addView(adminLogoutButton, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(6) })
+        privateChannelAuth.addView(adminLogoutButton, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(6) })
 
-        body.addView(text(
+        privateChannelAuth.addView(text(
             if (developmentBuild) {
                 "개발판은 실행 시 비공개 개발 채널을 자동 확인하고 APK를 검증·다운로드합니다. 설치는 Android 시스템 확인 후 진행됩니다."
             } else {
@@ -1877,7 +1881,9 @@ class MainActivity : Activity() {
             },
             11f, muted, false
         ).withTop(14))
+        return settingsAccordion("비공개 업데이터 채널 인증", privateChannelAuth)
     }
+
     private fun buildPremium(body: LinearLayout) {
         val entitlement = LicenseEntitlementStore.current(this)
         val retainedLicense = LicenseEntitlementStore.currentForRefresh(this)
@@ -1936,10 +1942,12 @@ class MainActivity : Activity() {
                 setTextColor(bg)
                 background = shape(accent, 12)
                 setOnClickListener {
-                    showTab("settings-general", focusLicenseActivation = true)
+                    showTab("premium", focusLicenseActivation = true)
                 }
             }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(16) })
         }.withTop(16))
+
+        buildLicenseActivationSection(body)
 
         body.addView(text("멤버십 상태", 18f, white, true).withTop(22))
         body.addView(infoRow(
@@ -2575,24 +2583,22 @@ class MainActivity : Activity() {
         }.withTop(12))
     }
 
-    private fun buildSettingsGeneral(body: LinearLayout) {
-        body.addView(text("일반", 25f, white, true))
-        body.addView(text("Guardian 앱 업데이트와 운영 서버 연결을 관리합니다.", 13f, muted, false).withTop(5))
-        val updateSection = LinearLayout(this).apply {
+    private fun settingsAccordion(title: String, content: View, initiallyExpanded: Boolean = false): LinearLayout {
+        val section = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = shape(panel, 14)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setPadding(dp(14), dp(8), dp(14), dp(8))
         }
-        val updateHeader = LinearLayout(this).apply {
+        val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             isClickable = true
             isFocusable = true
-            contentDescription = "프로그램 업데이트 확인 펼치기"
+            contentDescription = if (initiallyExpanded) "$title 접기" else "$title 펼치기"
         }
-        updateHeader.addView(text("프로그램 업데이트 확인", 15f, white, true), LinearLayout.LayoutParams(0, dp(44), 1f))
-        val updateArrow = TextView(this).apply {
-            text = "⌄"
+        header.addView(text(title, 14f, white, true), LinearLayout.LayoutParams(0, dp(44), 1f))
+        val arrow = TextView(this).apply {
+            text = if (initiallyExpanded) "⌃" else "⌄"
             textSize = 20f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
@@ -2609,136 +2615,35 @@ class MainActivity : Activity() {
             isClickable = false
             isFocusable = false
         }
-        updateHeader.addView(updateArrow, LinearLayout.LayoutParams(dp(34), dp(36)))
-        updateSection.addView(updateHeader)
-        val updateDetails = LinearLayout(this).apply {
+        header.addView(arrow, LinearLayout.LayoutParams(dp(34), dp(36)))
+        val details = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            visibility = View.GONE
-            alpha = 0f
-            setPadding(0, dp(8), 0, dp(2))
+            visibility = if (initiallyExpanded) View.VISIBLE else View.GONE
+            alpha = if (initiallyExpanded) 1f else 0f
+            setPadding(0, dp(8), 0, dp(4))
+            addView(content, LinearLayout.LayoutParams(-1, -2))
         }
-        updateSection.addView(updateDetails)
-        updateHeader.setOnClickListener {
-            val expand = updateDetails.visibility != View.VISIBLE
-            android.transition.TransitionManager.beginDelayedTransition(updateSection, android.transition.AutoTransition())
-            updateDetails.visibility = if (expand) View.VISIBLE else View.GONE
-            updateDetails.animate().alpha(if (expand) 1f else 0f).setDuration(180).start()
-            updateArrow.text = if (expand) "⌃" else "⌄"
-            updateArrow.contentDescription = if (expand) "위로 접기" else "아래로 펼치기"
-            updateHeader.contentDescription = if (expand) "프로그램 업데이트 확인 접기" else "프로그램 업데이트 확인 펼치기"
-            if (expand && updateDetails.childCount == 0) {
-                buildUpdates(updateDetails)
-            }
+        section.addView(header)
+        section.addView(details)
+        header.setOnClickListener {
+            val expand = details.visibility != View.VISIBLE
+            android.transition.TransitionManager.beginDelayedTransition(section, android.transition.AutoTransition())
+            details.visibility = if (expand) View.VISIBLE else View.GONE
+            details.animate().alpha(if (expand) 1f else 0f).setDuration(180).start()
+            arrow.text = if (expand) "⌃" else "⌄"
+            arrow.contentDescription = if (expand) "위로 접기" else "아래로 펼치기"
+            header.contentDescription = if (expand) "$title 접기" else "$title 펼치기"
         }
-        body.addView(updateSection, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
-        body.addView(card(panel, 14).apply {
-            setPadding(dp(15), dp(15), dp(15), dp(15))
-            addView(text("운영 서버 주소 (노트북)", 15f, white, true))
-            addView(text(
-                "노트북에서 Guardian 운영서버를 실행한 뒤 HTTPS 주소를 입력하세요. 주소가 바뀌면 여기서 변경할 수 있습니다.",
-                11f, muted, false
-            ).withTop(5))
-            val serverUrlInput = EditText(this@MainActivity).apply {
-                hint = "https://guardian.example.com"
-                setHintTextColor(muted)
-                setTextColor(white)
-                textSize = 13f
-                setSingleLine(true)
-                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-                setPadding(dp(12), dp(12), dp(12), dp(12))
-                background = shape(panel2, 11)
-                setText(LicenseApiClient.configuredBaseUrl(this@MainActivity))
-            }
-            addView(serverUrlInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
-            val serverFeedback = text(
-                "현재 주소: " + LicenseApiClient.configuredBaseUrl(this@MainActivity).ifBlank { "미설정 (운영서버 미연결)" },
-                10f, muted, false
-            ).withTop(7) as TextView
-            addView(serverFeedback)
-            addView(Button(this@MainActivity).apply {
-                text = "운영 서버 주소 저장"
-                isAllCaps = false
-                setTextColor(bg)
-                background = shape(accent, 12)
-                setOnClickListener {
-                    try {
-                        LicenseApiClient.saveBaseUrl(this@MainActivity, serverUrlInput.text.toString())
-                        LicenseRefreshScheduler.sync(this@MainActivity)
-                        serverFeedback.text = "저장 완료 · 라이선스 자동 갱신 일정에 새 서버 주소를 반영했습니다."
-                    } catch (error: Exception) {
-                        serverFeedback.text = "운영 서버 설정 실패: ${SafeFailureSummary.describe(error)}"
-                    }
-                }
-            }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
-            addView(Button(this@MainActivity).apply {
-                text = "빌드 기본 주소로 되돌리기"
-                isAllCaps = false
-                setTextColor(white)
-                background = shape(panel2, 12)
-                setOnClickListener {
-                    LicenseApiClient.resetBaseUrl(this@MainActivity)
-                    LicenseRefreshScheduler.sync(this@MainActivity)
-                    serverUrlInput.setText(BuildConfig.LICENSE_API_BASE_URL)
-                    serverFeedback.text = "빌드 기본 주소로 되돌렸습니다."
-                }
-            }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(6) })
-        }.withTop(12))
-        body.addView(card(panel, 14).apply {
-            setPadding(dp(15), dp(15), dp(15), dp(15))
-            addView(text("서명 필터 배포 서버", 15f, white, true))
-            addView(text(
-                "필터 파일은 앱에 포함된 공개키로 서명을 검증합니다. 노트북 서버의 HTTPS 주소를 바꾸면 다음 업데이트부터 새 주소를 사용합니다.",
-                11f, muted, false
-            ).withTop(5))
-            val filterServerInput = EditText(this@MainActivity).apply {
-                hint = "https://filters.example.com"
-                setHintTextColor(muted)
-                setTextColor(white)
-                textSize = 13f
-                setSingleLine(true)
-                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-                setPadding(dp(12), dp(12), dp(12), dp(12))
-                background = shape(panel2, 11)
-                setText(FilterDistributionSettings.configuredBaseUrl(this@MainActivity))
-            }
-            addView(filterServerInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
-            val filterServerFeedback = text(
-                "현재 주소: " + FilterDistributionSettings.configuredBaseUrl(this@MainActivity)
-                    .ifBlank { "미설정 · 서명 배포 서버 연결 전에는 기존 필터 공급원을 사용합니다." },
-                10f, muted, false
-            ).withTop(7) as TextView
-            addView(filterServerFeedback)
-            addView(Button(this@MainActivity).apply {
-                text = "필터 서버 주소 저장"
-                isAllCaps = false
-                setTextColor(bg)
-                background = shape(accent, 12)
-                setOnClickListener {
-                    try {
-                        FilterDistributionSettings.saveBaseUrl(this@MainActivity, filterServerInput.text.toString())
-                        filterServerFeedback.text = "저장 완료 · 다음 필터 업데이트부터 새 HTTPS 서버와 앱 내 서명 공개키를 사용합니다."
-                    } catch (error: Exception) {
-                        filterServerFeedback.text = "필터 서버 설정 실패: ${SafeFailureSummary.describe(error)}"
-                    }
-                }
-            }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
-            addView(Button(this@MainActivity).apply {
-                text = "빌드 기본 주소로 되돌리기"
-                isAllCaps = false
-                setTextColor(white)
-                background = shape(panel2, 12)
-                setOnClickListener {
-                    FilterDistributionSettings.resetBaseUrl(this@MainActivity)
-                    filterServerInput.setText(BuildConfig.FILTER_MANIFEST_BASE_URL)
-                    filterServerFeedback.text = "빌드 기본 주소로 되돌렸습니다."
-                }
-            }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(6) })
-        }.withTop(12))
+        return section
+    }
+
+    private fun buildLicenseActivationSection(body: LinearLayout) {
+        val licenseContent = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val verifiedLicense = LicenseEntitlementStore.current(this)
         // Keep an expired-but-valid signed token available for device-slot release.
         // It must never be presented as an active Pro entitlement.
         val releasableLicense = LicenseEntitlementStore.currentForRefresh(this)
-        body.addView(infoRow(
+        licenseContent.addView(infoRow(
             "라이선스",
             when {
                 verifiedLicense != null -> "서버 서명 및 이 기기 등록을 확인했습니다"
@@ -2749,9 +2654,8 @@ class MainActivity : Activity() {
             if (verifiedLicense != null) accent else muted
         ))
 
-        body.addView(card(panel, 14).apply {
+        licenseContent.addView(card(panel, 14).apply {
             setPadding(dp(15), dp(15), dp(15), dp(15))
-            addView(text("PRO 라이선스 활성화", 15f, white, true))
             addView(text(
                 "발급받은 라이선스 키를 입력하면 서버에서 기기 등록 후 서명 토큰을 발급합니다.",
                 11f, muted, false
@@ -2853,8 +2757,169 @@ class MainActivity : Activity() {
                 addView(deactivateButton, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
             }
         }.withTop(12))
-        body.addView(text("DNS 업스트림 서버 · 암호화 연결", 18f, white, true).withTop(24))
-        body.addView(text("차단되지 않은 DNS 질의를 전달할 서버를 선택합니다.", 12f, muted, false).withTop(5))
+        body.addView(settingsAccordion("PRO 라이선스 활성화", licenseContent, focusLicenseActivationOnBuild).withTop(10))
+    }
+
+    private fun buildSettingsGeneral(body: LinearLayout) {
+        body.addView(text("일반", 25f, white, true))
+        body.addView(text("Guardian 앱 업데이트와 운영 서버 연결을 관리합니다.", 13f, muted, false).withTop(5))
+        val updateSection = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = shape(panel, 14)
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        val updateHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            isFocusable = true
+            contentDescription = "프로그램 업데이터 확인 펼치기"
+        }
+        updateHeader.addView(text("프로그램 업데이터 확인", 15f, white, true), LinearLayout.LayoutParams(0, dp(44), 1f))
+        val updateArrow = TextView(this).apply {
+            text = "⌄"
+            textSize = 20f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(39, 52, 70))
+            contentDescription = "아래로 펼치기"
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.rgb(65, 205, 244), Color.rgb(13, 157, 218))
+            ).apply {
+                cornerRadius = dp(5).toFloat()
+                setStroke(dp(1), Color.rgb(48, 91, 132))
+            }
+            elevation = dp(3).toFloat()
+            isClickable = false
+            isFocusable = false
+        }
+        updateHeader.addView(updateArrow, LinearLayout.LayoutParams(dp(34), dp(36)))
+        updateSection.addView(updateHeader)
+        val updateDetails = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            alpha = 0f
+            setPadding(0, dp(8), 0, dp(2))
+        }
+        updateSection.addView(updateDetails)
+        updateHeader.setOnClickListener {
+            val expand = updateDetails.visibility != View.VISIBLE
+            android.transition.TransitionManager.beginDelayedTransition(updateSection, android.transition.AutoTransition())
+            updateDetails.visibility = if (expand) View.VISIBLE else View.GONE
+            updateDetails.animate().alpha(if (expand) 1f else 0f).setDuration(180).start()
+            updateArrow.text = if (expand) "⌃" else "⌄"
+            updateArrow.contentDescription = if (expand) "위로 접기" else "아래로 펼치기"
+            updateHeader.contentDescription = if (expand) "프로그램 업데이터 확인 접기" else "프로그램 업데이트 확인 펼치기"
+            if (expand && updateDetails.childCount == 0) {
+                buildUpdates(updateDetails)
+            }
+        }
+        body.addView(updateSection, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+        body.addView(buildPrivateChannelAuthSection(), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        body.addView(settingsAccordion("운영 서버 주소", card(panel, 14).apply {
+            setPadding(dp(15), dp(15), dp(15), dp(15))
+            addView(text(
+                "노트북에서 Guardian 운영서버를 실행한 뒤 HTTPS 주소를 입력하세요. 주소가 바뀌면 여기서 변경할 수 있습니다.",
+                11f, muted, false
+            ).withTop(5))
+            val serverUrlInput = EditText(this@MainActivity).apply {
+                hint = "https://guardian.example.com"
+                setHintTextColor(muted)
+                setTextColor(white)
+                textSize = 13f
+                setSingleLine(true)
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                background = shape(panel2, 11)
+                setText(LicenseApiClient.configuredBaseUrl(this@MainActivity))
+            }
+            addView(serverUrlInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+            val serverFeedback = text(
+                "현재 주소: " + LicenseApiClient.configuredBaseUrl(this@MainActivity).ifBlank { "미설정 (운영서버 미연결)" },
+                10f, muted, false
+            ).withTop(7) as TextView
+            addView(serverFeedback)
+            addView(Button(this@MainActivity).apply {
+                text = "운영 서버 주소 저장"
+                isAllCaps = false
+                setTextColor(bg)
+                background = shape(accent, 12)
+                setOnClickListener {
+                    try {
+                        LicenseApiClient.saveBaseUrl(this@MainActivity, serverUrlInput.text.toString())
+                        LicenseRefreshScheduler.sync(this@MainActivity)
+                        serverFeedback.text = "저장 완료 · 라이선스 자동 갱신 일정에 새 서버 주소를 반영했습니다."
+                    } catch (error: Exception) {
+                        serverFeedback.text = "운영 서버 설정 실패: ${SafeFailureSummary.describe(error)}"
+                    }
+                }
+            }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+            addView(Button(this@MainActivity).apply {
+                text = "빌드 기본 주소로 되돌리기"
+                isAllCaps = false
+                setTextColor(white)
+                background = shape(panel2, 12)
+                setOnClickListener {
+                    LicenseApiClient.resetBaseUrl(this@MainActivity)
+                    LicenseRefreshScheduler.sync(this@MainActivity)
+                    serverUrlInput.setText(BuildConfig.LICENSE_API_BASE_URL)
+                    serverFeedback.text = "빌드 기본 주소로 되돌렸습니다."
+                }
+            }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(6) })
+        }))
+        body.addView(settingsAccordion("서명 필터 배포 서버", card(panel, 14).apply {
+            setPadding(dp(15), dp(15), dp(15), dp(15))
+            addView(text(
+                "필터 파일은 앱에 포함된 공개키로 서명을 검증합니다. 노트북 서버의 HTTPS 주소를 바꾸면 다음 업데이트부터 새 주소를 사용합니다.",
+                11f, muted, false
+            ).withTop(5))
+            val filterServerInput = EditText(this@MainActivity).apply {
+                hint = "https://filters.example.com"
+                setHintTextColor(muted)
+                setTextColor(white)
+                textSize = 13f
+                setSingleLine(true)
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                background = shape(panel2, 11)
+                setText(FilterDistributionSettings.configuredBaseUrl(this@MainActivity))
+            }
+            addView(filterServerInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+            val filterServerFeedback = text(
+                "현재 주소: " + FilterDistributionSettings.configuredBaseUrl(this@MainActivity)
+                    .ifBlank { "미설정 · 서명 배포 서버 연결 전에는 기존 필터 공급원을 사용합니다." },
+                10f, muted, false
+            ).withTop(7) as TextView
+            addView(filterServerFeedback)
+            addView(Button(this@MainActivity).apply {
+                text = "필터 서버 주소 저장"
+                isAllCaps = false
+                setTextColor(bg)
+                background = shape(accent, 12)
+                setOnClickListener {
+                    try {
+                        FilterDistributionSettings.saveBaseUrl(this@MainActivity, filterServerInput.text.toString())
+                        filterServerFeedback.text = "저장 완료 · 다음 필터 업데이트부터 새 HTTPS 서버와 앱 내 서명 공개키를 사용합니다."
+                    } catch (error: Exception) {
+                        filterServerFeedback.text = "필터 서버 설정 실패: ${SafeFailureSummary.describe(error)}"
+                    }
+                }
+            }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+            addView(Button(this@MainActivity).apply {
+                text = "빌드 기본 주소로 되돌리기"
+                isAllCaps = false
+                setTextColor(white)
+                background = shape(panel2, 12)
+                setOnClickListener {
+                    FilterDistributionSettings.resetBaseUrl(this@MainActivity)
+                    filterServerInput.setText(BuildConfig.FILTER_MANIFEST_BASE_URL)
+                    filterServerFeedback.text = "빌드 기본 주소로 되돌렸습니다."
+                }
+            }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(6) })
+        }))
+        val dnsSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        dnsSection.addView(text("차단되지 않은 DNS 질의를 전달할 서버를 선택합니다.", 12f, muted, false).withTop(5))
         val dnsPrefs = getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE)
         val knownDnsOptions = listOf(
             "Cloudflare · IPv4 · 1.1.1.1" to "1.1.1.1",
@@ -2903,7 +2968,7 @@ class MainActivity : Activity() {
                 }
             }
         }
-        body.addView(card(panel, 14).apply {
+        dnsSection.addView(card(panel, 14).apply {
             setPadding(dp(12), dp(5), dp(12), dp(5))
             addView(dnsSpinner)
         }.withTop(10))
@@ -2924,8 +2989,8 @@ class MainActivity : Activity() {
             adapter = darkSpinnerAdapter(transportOptions.map { it.first })
             setSelection(transportOptions.indexOfFirst { it.second == currentTransport }.coerceAtLeast(0))
         }
-        body.addView(text("암호화 DNS · 업스트림 전송 방식", 15f, white, true).withTop(16))
-        body.addView(card(panel, 14).apply {
+        dnsSection.addView(text("암호화 DNS · 업스트림 전송 방식", 15f, white, true).withTop(16))
+        dnsSection.addView(card(panel, 14).apply {
             setPadding(dp(12), dp(5), dp(12), dp(5))
             addView(transportSpinner)
         }.withTop(8))
@@ -2946,13 +3011,13 @@ class MainActivity : Activity() {
             setText(currentTlsHost)
             visibility = if (currentTransport == "dot" || currentTransport == "doh") View.VISIBLE else View.GONE
         }
-        body.addView(tlsHostInput!!, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+        dnsSection.addView(tlsHostInput!!, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
         val tlsHostFeedback = text(
             "DoT/DoH는 TLS 인증서와 호스트 이름을 검증합니다. 사용자 지정 DNS IP를 선택했다면 해당 IP에 맞는 인증서 호스트를 입력하세요.",
             10f, muted, false
         ).withTop(6) as TextView
         tlsHostFeedback.visibility = if (currentTransport == "dot" || currentTransport == "doh") View.VISIBLE else View.GONE
-        body.addView(tlsHostFeedback)
+        dnsSection.addView(tlsHostFeedback)
         val tlsHostSaveButton = Button(this).apply {
             text = "TLS 호스트 저장"
             isAllCaps = false
@@ -2979,7 +3044,7 @@ class MainActivity : Activity() {
                 }
             }
         }
-        body.addView(tlsHostSaveButton, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
+        dnsSection.addView(tlsHostSaveButton, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
         transportSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
@@ -3005,7 +3070,7 @@ class MainActivity : Activity() {
             }
         }
 
-        body.addView(text(
+        dnsSection.addView(text(
             "시스템 가상 DNS의 업스트림은 즉시 변경됩니다. 공용 DNS 직접 포착을 사용하는 경우 새 서버 경로는 보호를 중지하고 다시 시작해야 적용됩니다.",
             10f, muted, false
         ).withTop(7))
@@ -3020,10 +3085,10 @@ class MainActivity : Activity() {
             background = shape(panel2, 12)
             if (knownDnsOptions.none { it.second == currentDns }) setText(currentDns)
         }
-        body.addView(customDnsInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+        dnsSection.addView(customDnsInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
         val customDnsFeedback = text("IP 주소만 입력할 수 있습니다. 호스트 이름은 허용하지 않습니다.", 11f, muted, false).withTop(6) as TextView
-        body.addView(customDnsFeedback)
-        body.addView(Button(this).apply {
+        dnsSection.addView(customDnsFeedback)
+        dnsSection.addView(Button(this).apply {
             text = "사용자 지정 DNS 저장"
             isAllCaps = false
             setTextColor(white)
@@ -3055,8 +3120,9 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
         // Keep the device-wide compatibility option ahead of the large installed-app
         // inventory so it remains discoverable without scrolling through every app.
+        body.addView(settingsAccordion("DNS 업스트림 서버 · 암호화 연결", dnsSection).withTop(10))
         buildCompatibilityPauseSection(body)
-        body.addView(text("현재 DNS 필터는 UDP/53 및 TCP/53 요청을 처리합니다. 업스트림은 UDP/TCP, DNS-over-TLS 또는 DNS-over-HTTPS를 선택할 수 있습니다. 앱 자체 DoH/DoT 우회 요청, IPv6 확장 헤더·IP 조각화, 앱 내부 광고는 필터링하지 못할 수 있습니다.", 12f, muted, false).withTop(14))
+        dnsSection.addView(text("현재 DNS 필터는 UDP/53 및 TCP/53 요청을 처리합니다. 업스트림은 UDP/TCP, DNS-over-TLS 또는 DNS-over-HTTPS를 선택할 수 있습니다. 앱 자체 DoH/DoT 우회 요청, IPv6 확장 헤더·IP 조각화, 앱 내부 광고는 필터링하지 못할 수 있습니다.", 12f, muted, false).withTop(14))
     }
 
 
@@ -3732,7 +3798,7 @@ class MainActivity : Activity() {
             topMargin = dp(8)
         })
 
-        body.addView(section.withTop(12))
+        body.addView(settingsAccordion("앱 실행 중 VPN 자동 일시중지", section).withTop(12))
         updateCompatibilityPauseStatus()
     }
 

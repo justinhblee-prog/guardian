@@ -1871,16 +1871,16 @@ fi
 scroll_to_text "일반"
 sleep 1
 general_xml="$(dump_ui_hierarchy /sdcard/guardian-general-settings.xml)"
-if ! grep -Fq '프로그램 업데이트 확인 펼치기' <<<"$general_xml"; then
+if ! grep -Fq '프로그램 업데이터 확인 펼치기' <<<"$general_xml"; then
   echo "Settings > General does not expose the agreed update accordion."
   echo "$general_xml"
   exit 1
 fi
-tap_content_description "프로그램 업데이트 확인 펼치기"
+tap_content_description "프로그램 업데이터 확인 펼치기"
 sleep 1
 updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates.xml)"
-if ! grep -Fq '프로그램 업데이트' <<<"$updates_xml"; then
-  echo "The expanded General update accordion is missing its title."
+if ! grep -Eq '개발 업데이트 확인|정식 업데이트 확인' <<<"$updates_xml"; then
+  echo "The expanded General update accordion is missing its update actions."
   echo "$updates_xml"
   exit 1
 fi
@@ -1935,11 +1935,16 @@ if [[ "${GUARDIAN_CURRENT_VERSION_NAME:-}" == *-dev && "${GUARDIAN_VERIFY_PUBLIS
   fi
 fi
 if [[ "${GUARDIAN_CURRENT_VERSION_NAME:-}" == *-dev ]]; then
+  # The OTP controls live inside a separate, initially collapsed accordion.
+  # Resolve and expand it through the live ScrollView so off-screen headers are
+  # scrolled into view instead of being misreported as missing.
+  scroll_to_text "비공개 업데이터 채널 인증 펼치기"
+  sleep 1
   admin_otp_visible=0
   for attempt in $(seq 1 10); do
     updates_xml="$(dump_ui_hierarchy /sdcard/guardian-admin-otp-controls.xml)"
-    if grep -Fq '1. 로그인 코드 받기' <<<"$updates_xml" &&
-       grep -Fq '2. 관리자 로그인' <<<"$updates_xml"; then
+    if grep -Fq '이메일로 관리자 로그인 코드 받기' <<<"$updates_xml" &&
+       grep -Fq '인증 코드로 관리자 로그인' <<<"$updates_xml"; then
       admin_otp_visible=1
       break
     fi
