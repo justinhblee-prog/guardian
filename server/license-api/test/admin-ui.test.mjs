@@ -87,6 +87,8 @@ test("admin browser code does not persist credentials or inject API data as HTML
   assert.match(js, /\/v1\/admin\/auth\/neon-session/);
   assert.match(js, /email-otp\/send-verification-otp/);
   assert.match(js, /sign-in\/email-otp/);
+  assert.match(js, /get-session/);
+  assert.doesNotMatch(js, /neonAuthRequest\(authBaseUrl, '\/token'/);
   assert.match(js, /setBusy\(false\);\s*await load\(\)/);
   assert.doesNotMatch(js, /startGoogleAdminSignIn|completeGoogleAdminSignIn|sign-in\/social/);
   assert.doesNotMatch(js, /authorization:\s*`Bearer/);
