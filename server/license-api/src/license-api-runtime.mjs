@@ -34,7 +34,7 @@ const RATE_LIMITED_PATHS = new Set([
   '/v1/updates/stable', '/v1/updates/beta', '/v1/updates/dev',
   '/v1/admin/auth/verify', '/v1/admin/auth/request-code', '/v1/admin/auth/verify-code', '/v1/admin/auth/neon-session', '/v1/admin/auth/logout', '/v1/admin/updates', '/v1/admin/updates/upload-url', '/v1/admin/updates/publish'
 ]);
-const pool = DATABASE_URL ? new Pool({
+const pool = options.pool ?? (DATABASE_URL ? new Pool({
   connectionString: DATABASE_URL,
   max: Number(environment.PG_POOL_MAX || 10),
   connectionTimeoutMillis: 5_000,
@@ -43,7 +43,7 @@ const pool = DATABASE_URL ? new Pool({
   query_timeout: 12_000,
   idle_in_transaction_session_timeout: 15_000,
   ssl: environment.PGSSLMODE === 'require' ? { rejectUnauthorized: true } : undefined
-}) : null;
+}) : null);
 const rateLimit = options.rateLimit ?? (pool
   ? createPostgresRateLimiter(pool, rateLimitOptions)
   : createRateLimiter(rateLimitOptions));
