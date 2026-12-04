@@ -1884,14 +1884,9 @@ class MainActivity : Activity() {
             visibility = if (hasStoredToken && sessionReadError == null) View.VISIBLE else View.GONE
             setOnClickListener {
                 AdminChannelAuthClient.clear(this@MainActivity)
-                adminOtpInput.text?.clear()
-                adminEmailInput.text?.clear()
-                adminEmailInput.visibility = View.VISIBLE
-                adminOtpInput.visibility = View.VISIBLE
-                sendAdminOtpButton.visibility = View.VISIBLE
-                adminAuthButton.visibility = View.VISIBLE
-                visibility = View.GONE
-                adminAuthStatus.text = "관리자 로그아웃 완료 · 이 기기의 관리자 세션을 해제했습니다."
+                Toast.makeText(this@MainActivity, "관리자 인증을 해제했습니다.", Toast.LENGTH_SHORT).show()
+                // Rebuild General so the private updater immediately returns to its locked state.
+                showTab("settings")
             }
         }
         if (sessionReadError != null) {
