@@ -172,9 +172,8 @@ async function authenticateAdminSession(req) {
     const claims = await verifyNeonAdminJwt(bearer, {
       jwksUrl: NEON_AUTH_JWKS_URL,
       // NEON_AUTH_BASE_URL includes the database/auth path; Neon JWT `iss`
-      // is the URL origin. JWT aud may be the full Auth URL or omitted.
+      // is the URL origin. Neon Managed Auth's Functions contract does not require an audience.
       issuer: new URL(NEON_AUTH_BASE_URL).origin,
-      audience: NEON_AUTH_BASE_URL,
       fetchImpl: fetchObject
     });
     const verified = await pool.query(
