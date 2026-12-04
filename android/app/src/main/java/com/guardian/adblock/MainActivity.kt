@@ -2054,7 +2054,7 @@ class MainActivity : Activity() {
 
         val previewFeatures = listOf(
             Triple("고급 광고·추적 차단", "필터 엔진 기반 차단 정책과 사용자 규칙을 확장하는 기능", "필터 엔진 기반 · 적용 범위 검증 필요"),
-            Triple("앱별 세밀한 보호 제어", "앱 단위 보호 제외와 예외 정책을 관리하는 기능", "현재 개발 중 · 기기별 VPN 검증 필요"),
+            Triple("앱별 세밀한 보호 제어", "앱 단위 보호 제외와 예외 정책을 관리하는 기능", "앱별 제외·자동 일시중지 구현 · 실기기 호환성 검증 필요"),
             Triple("DNS 활동 요약·분석", "차단 이벤트 요약, 누적·일별 통계 및 최근 차단 도메인 확인", "로컬 분석 엔진 연결 완료 · 실기기 정확도 검증 필요"),
             Triple("보안 프로필 및 자동화", "DNS 보호 정책을 프리셋으로 묶어 빠르게 적용하는 기능", "수동·전원 상태 기반 자동 전환 구현 · 실기기 전환/필터 갱신 검증 대기"),
             Triple("피싱 링크·APK 위험 신호 검사", "오프라인 URL 휴리스틱과 APK Manifest·서명·DEX API 문자열 분석", "URL 휴리스틱 및 APK Manifest/DEX 문자열 정적 검사 구현 · 실기기 검증 대기"),
@@ -2115,13 +2115,13 @@ class MainActivity : Activity() {
             )
             val canAutoContext = proActive && entitlement != null
             addView(Button(this@MainActivity).apply {
-                text = if (autoContextEnabled) "자동 상황별 전환: 켬" else "자동 상황별 전환: 끔"
+                text = when { !canAutoContext -> "자동 상황별 전환: PRO 필요"; autoContextEnabled -> "자동 상황별 전환: 켬"; else -> "자동 상황별 전환: 끔" }
                 isAllCaps = false
                 textSize = 12f
                 isEnabled = canAutoContext
                 alpha = if (canAutoContext) 1f else 0.55f
-                setTextColor(if (autoContextEnabled) bg else white)
-                background = shape(if (autoContextEnabled) accent else panel, 10)
+                setTextColor(if (canAutoContext && autoContextEnabled) bg else white)
+                background = shape(if (canAutoContext && autoContextEnabled) accent else panel, 10)
                 setOnClickListener {
                     val enabled = !profilePrefs.getBoolean(
                         GuardianVpnService.KEY_AUTO_CONTEXT_PROFILE, false
