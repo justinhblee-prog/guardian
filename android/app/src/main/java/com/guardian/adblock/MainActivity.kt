@@ -3085,16 +3085,18 @@ class MainActivity : Activity() {
                             val issuedKey = response.optString("licenseKey")
                             val label = when (status.optString("status")) {
                                 "pending" -> "관리자 검토 대기 중입니다."
-                                "approved" -> if (issuedKey.isNotBlank()) {
-                                    this@MainActivity.licenseKeyInput?.setText(issuedKey)
+                                "approved" -> if (issuedKey.isNotBlank())
                                     "신청이 승인되었습니다. 발급 키를 활성화 입력란에 채웠습니다. 라이선스 활성화 버튼을 눌러주세요."
-                                } else {
+                                else
                                     "신청이 승인되었습니다. 이미 키를 받아 활성화한 상태라면 PRO 상태를 확인하세요."
-                                }
                                 "rejected" -> "신청이 거절되었습니다. 자세한 내용은 관리자에게 확인해 주세요."
                                 else -> "신청 상태를 확인할 수 없습니다."
                             }
-                            runOnUiThread { applicationFeedback.text = label; isEnabled = true }
+                            runOnUiThread {
+                                if (issuedKey.isNotBlank()) this@MainActivity.licenseKeyInput?.setText(issuedKey)
+                                applicationFeedback.text = label
+                                isEnabled = true
+                            }
                         } catch (error: Exception) {
                             runOnUiThread {
                                 applicationFeedback.text = "상태 확인 실패: ${SafeFailureSummary.describeForOperation(error, "신청 상태를 확인하지 못했습니다")}"
