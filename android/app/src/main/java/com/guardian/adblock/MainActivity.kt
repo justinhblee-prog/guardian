@@ -1576,7 +1576,19 @@ class MainActivity : Activity() {
 
         val developmentBuild = BuildConfig.DEBUG
         val stableUpdaterEnabled = BuildConfig.GUARDIAN_STABLE_UPDATER_ENABLED
-        if (developmentBuild && !AdminChannelAuthClient.hasStoredToken(this)) {
+        val adminSessionAvailable = if (developmentBuild) {
+            try {
+                AdminChannelAuthClient.hasStoredToken(this)
+            } catch (error: Exception) {
+                body.addView(text(
+                    "기존 관리자 인증 정보를 읽지 못했습니다. 저장된 암호화 정보는 삭제하지 않았습니다. " +
+                        SafeFailureSummary.describeForOperation(error, "관리자 인증 저장 정보를 확인할 수 없습니다"),
+                    12f, Color.WHITE, false
+                ).withTop(12))
+                return
+            }
+        } else true
+        if (developmentBuild && !adminSessionAvailable) {
             body.addView(text(
                 "비공개 개발 업데이트는 관리자 인증 후 사용할 수 있습니다. 아래의 ‘비공개 업데이터 채널 인증’을 먼저 완료하세요.",
                 12f, muted, false
@@ -1624,7 +1636,7 @@ class MainActivity : Activity() {
             setOnClickListener {
                 android.util.Log.i(
                     "GuardianDevUpdate",
-                    "Manual update check requested: channel=${if (developmentBuild) "dev" else "stable"} installedVersionCode=${BuildConfig.VERSION_CODE} adminTokenStored=${AdminChannelAuthClient.hasStoredToken(this@MainActivity)}"
+                    "Manual update check requested: channel=${if (developmentBuild) "dev" else "stable"} installedVersionCode=${BuildConfig.VERSION_CODE} adminAuthRequired=${developmentBuild}"
                 )
                 setUpdateActionState(actionButton, false)
                 setUpdateActionState(installButton, false)
@@ -1744,6 +1756,16 @@ class MainActivity : Activity() {
     private fun buildPrivateChannelAuthSection(): View {
         val developmentBuild = BuildConfig.DEBUG
         val privateChannelAuth = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        var hasStoredToken = false
+        var sessionReadError: String? = null
+        try {
+            hasStoredToken = AdminChannelAuthClient.hasStoredToken(this)
+        } catch (error: Exception) {
+            sessionReadError = SafeFailureSummary.describeForOperation(
+                error,
+                "기존 관리자 인증 저장 정보를 읽을 수 없습니다"
+            )
+        }
         privateChannelAuth.addView(text("관리자 이메일 인증", 16f, white, true))
         privateChannelAuth.addView(text(
             "아래 순서대로 진행하세요. 이메일로 일회용 코드를 받은 다음, 코드를 입력해 관리자 권한을 확인합니다.",
@@ -1772,8 +1794,12 @@ class MainActivity : Activity() {
         }
         privateChannelAuth.addView(adminOtpInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
         val adminAuthStatus = text(
-            if (AdminChannelAuthClient.hasStoredToken(this)) "관리자 인증 완료 · 이 기기에 보안 세션이 저장되어 있습니다."
-            else "관리자 인증 전 · 로그인 후 비공개 개발 채널에 접근할 수 있습니다.",
+            when {
+                sessionReadError != null ->
+                    "기존 관리자 인증 저장 정보를 읽지 못했습니다. 저장된 데이터는 삭제하지 않았습니다. $sessionReadError"
+                hasStoredToken -> "관리자 인증 완료 · 이 기기에 보안 세션이 저장되어 있습니다."
+                else -> "관리자 인증 전 · 로그인 후 비공개 개발 채널에 접근할 수 있습니다."
+            },
             12f, Color.WHITE, false
         ).withTop(8) as TextView
         privateChannelAuth.addView(adminAuthStatus)
@@ -1855,7 +1881,7 @@ class MainActivity : Activity() {
             isAllCaps = false
             setTextColor(Color.WHITE)
             background = shape(panel, 12)
-            visibility = if (AdminChannelAuthClient.hasStoredToken(this@MainActivity)) View.VISIBLE else View.GONE
+            visibility = if (hasStoredToken && sessionReadError == null) View.VISIBLE else View.GONE
             setOnClickListener {
                 AdminChannelAuthClient.clear(this@MainActivity)
                 adminOtpInput.text?.clear()
@@ -1868,7 +1894,15 @@ class MainActivity : Activity() {
                 adminAuthStatus.text = "관리자 로그아웃 완료 · 이 기기의 관리자 세션을 해제했습니다."
             }
         }
-        if (AdminChannelAuthClient.hasStoredToken(this)) {
+        if (sessionReadError != null) {
+            // A failed decrypt is not proof that the user signed out. Preserve the
+            // encrypted values and do not offer a fresh-login path automatically.
+            adminEmailInput.visibility = View.GONE
+            adminOtpInput.visibility = View.GONE
+            sendAdminOtpButton.visibility = View.GONE
+            adminAuthButton.visibility = View.GONE
+            adminLogoutButton?.visibility = View.GONE
+        } else if (hasStoredToken) {
             adminEmailInput.visibility = View.GONE
             adminOtpInput.visibility = View.GONE
             sendAdminOtpButton.visibility = View.GONE
@@ -2318,7 +2352,21 @@ class MainActivity : Activity() {
             12f, muted, false
         ).withTop(5))
 
-        if (!AdminChannelAuthClient.hasStoredToken(this)) {
+        val adminSessionAvailable = try {
+            AdminChannelAuthClient.hasStoredToken(this)
+        } catch (error: Exception) {
+            body.addView(card(panel, 14).apply {
+                setPadding(dp(14), dp(14), dp(14), dp(14))
+                addView(text("기존 관리자 인증 저장 정보를 읽지 못했습니다.", 15f, white, true))
+                addView(text(
+                    "저장된 암호화 데이터는 삭제하지 않았습니다. 재인증이나 앱 데이터 삭제를 진행하지 말고 저장 정보를 보존한 상태로 점검해야 합니다. " +
+                        SafeFailureSummary.describeForOperation(error, "관리자 인증 저장 정보를 확인할 수 없습니다"),
+                    11f, muted, false
+                ).withTop(7))
+            }.withTop(14))
+            return
+        }
+        if (!adminSessionAvailable) {
             body.addView(card(panel, 14).apply {
                 setPadding(dp(14), dp(14), dp(14), dp(14))
                 addView(text("관리자 인증이 필요합니다.", 15f, white, true))
