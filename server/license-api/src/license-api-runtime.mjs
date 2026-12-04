@@ -1,4 +1,4 @@
-import { createHash, createHmac, createPrivateKey, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, createPrivateKey, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { verifyNeonAdminJwt } from './neon-admin-auth.mjs';
 import nodemailer from 'nodemailer';
 import { createPresignedObjectUrl } from './update-storage.mjs';
@@ -445,6 +445,10 @@ async function activate(body) {
       await client.query('UPDATE activations SET last_seen_at=now(),app_version=$3 WHERE license_id=$1 AND device_binding=$2 AND deactivated_at IS NULL', [license.id, device, appVersion]);
     }
     const token = tokenFor(license, device);
+    await client.query(
+      "UPDATE license_applications SET delivery_status='delivered',license_key_ciphertext=NULL,license_key_iv=NULL,license_key_tag=NULL,updated_at=now() WHERE license_id=$1 AND delivery_status='available'",
+      [license.id]
+    );
     await client.query('COMMIT');
     return { ...token, licenseStatus: 'pro', licenseRef: license.license_ref };
   } catch (error) {
@@ -578,6 +582,32 @@ async function replySupportTicket(id, body, req) {
   return { ticket: result.rows[0] };
 }
 
+function encryptApplicationLicenseKey(licenseKey) {
+  const key = createHash('sha256')
+    .update('guardian-license-application-key-v1\\0', 'utf8')
+    .update(LOOKUP_SECRET, 'utf8')
+    .digest();
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', key, iv);
+  const ciphertext = Buffer.concat([cipher.update(licenseKey, 'utf8'), cipher.final()]);
+  return {
+    ciphertext: ciphertext.toString('base64url'),
+    iv: iv.toString('base64url'),
+    tag: cipher.getAuthTag().toString('base64url')
+  };
+}
+function decryptApplicationLicenseKey(row) {
+  const key = createHash('sha256')
+    .update('guardian-license-application-key-v1\\0', 'utf8')
+    .update(LOOKUP_SECRET, 'utf8')
+    .digest();
+  const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(row.license_key_iv, 'base64url'));
+  decipher.setAuthTag(Buffer.from(row.license_key_tag, 'base64url'));
+  return Buffer.concat([
+    decipher.update(Buffer.from(row.license_key_ciphertext, 'base64url')),
+    decipher.final()
+  ]).toString('utf8');
+}
 function applicationTokenHash(token) {
   return createHash('sha256').update(token, 'utf8').digest('hex');
 }
@@ -620,15 +650,37 @@ async function getLicenseApplication(body) {
   if (accessToken.length < 32 || accessToken.length > 128) {
     throw Object.assign(new Error('신청 내역을 찾을 수 없습니다.'), { status: 404 });
   }
-  const result = await pool.query(
-    `SELECT request_ref,status,delivery_status,created_at,updated_at,reviewed_at
-     FROM license_applications
-     WHERE request_ref=$1 AND access_token_hash=$2
-     LIMIT 1`,
-    [requestRef, applicationTokenHash(accessToken)]
-  );
-  if (!result.rowCount) throw Object.assign(new Error('신청 내역을 찾을 수 없습니다.'), { status: 404 });
-  return { application: result.rows[0] };
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await client.query(
+      "SELECT request_ref,status,delivery_status,license_key_ciphertext,license_key_iv,license_key_tag,created_at,updated_at,reviewed_at FROM license_applications WHERE request_ref=$1 AND access_token_hash=$2 LIMIT 1 FOR UPDATE",
+      [requestRef, applicationTokenHash(accessToken)]
+    );
+    if (!result.rowCount) throw Object.assign(new Error('신청 내역을 찾을 수 없습니다.'), { status: 404 });
+    const row = result.rows[0];
+    let licenseKey = null;
+    if (row.status === 'approved' && row.delivery_status === 'available' &&
+        row.license_key_ciphertext && row.license_key_iv && row.license_key_tag) {
+      try { licenseKey = decryptApplicationLicenseKey(row); }
+      catch { throw Object.assign(new Error('발급 키를 안전하게 복호화하지 못했습니다.'), { status: 503 }); }
+    }
+    await client.query('COMMIT');
+    const application = {
+      request_ref: row.request_ref,
+      status: row.status,
+      delivery_status: row.delivery_status,
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+      reviewed_at: row.reviewed_at
+    };
+    return { application, ...(licenseKey ? { licenseKey } : {}) };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 async function listLicenseApplications(req) {
   requireEnv();
@@ -668,7 +720,7 @@ async function reviewLicenseApplication(id, body, req, decision) {
     if (decision === 'reject') {
       const updated = await client.query(
         `UPDATE license_applications
-         SET status='rejected',delivery_status='not_configured',admin_note=$2,reviewed_by=$3,reviewed_at=now(),updated_at=now()
+         SET status='rejected',delivery_status='not_applicable',admin_note=$2,reviewed_by=$3,reviewed_at=now(),updated_at=now()
          WHERE id=$1 RETURNING request_ref,status,reviewed_at`,
         [id, adminNote, req.guardianAdminEmail || 'admin']
       );
@@ -692,6 +744,7 @@ async function reviewLicenseApplication(id, body, req, decision) {
       [application.customer_name, application.customer_email]
     );
     const key = newLicenseKey();
+    const encryptedKey = encryptApplicationLicenseKey(key);
     const hashed = await hashLicenseKey(key, LOOKUP_SECRET);
     const licenseRef = randomUUID();
     const issued = await client.query(
@@ -703,58 +756,20 @@ async function reviewLicenseApplication(id, body, req, decision) {
     );
     await client.query(
       `UPDATE license_applications
-       SET status='approved',license_id=$2,admin_note=$3,reviewed_by=$4,reviewed_at=now(),updated_at=now()
+       SET status='approved',delivery_status='available',license_id=$2,
+           license_key_ciphertext=$3,license_key_iv=$4,license_key_tag=$5,
+           admin_note=$6,reviewed_by=$7,reviewed_at=now(),updated_at=now()
        WHERE id=$1`,
-      [id, issued.rows[0].id, adminNote, req.guardianAdminEmail || 'admin']
+      [id, issued.rows[0].id, encryptedKey.ciphertext, encryptedKey.iv, encryptedKey.tag,
+       adminNote, req.guardianAdminEmail || 'admin']
     );
     await recordEvent(client, issued.rows[0].id, 'issued', 'admin', {
       source: 'license_application', applicationRef: application.request_ref, planCode, maxDevices, days
     });
     await client.query('COMMIT');
-    let deliveryStatus = 'not_configured';
-    const smtpConfigured = environment.GUARDIAN_ADMIN_SMTP_HOST &&
-      environment.GUARDIAN_ADMIN_SMTP_USER && environment.GUARDIAN_ADMIN_SMTP_PASS &&
-      environment.GUARDIAN_ADMIN_SMTP_FROM;
-    if (smtpConfigured) {
-      let transport;
-      try {
-        const port = Number(environment.GUARDIAN_ADMIN_SMTP_PORT || 587);
-        transport = nodemailer.createTransport({
-          host: environment.GUARDIAN_ADMIN_SMTP_HOST,
-          port,
-          secure: String(environment.GUARDIAN_ADMIN_SMTP_SECURE || '').toLowerCase() === 'true' || port === 465,
-          auth: { user: environment.GUARDIAN_ADMIN_SMTP_USER, pass: environment.GUARDIAN_ADMIN_SMTP_PASS },
-          connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 10000
-        });
-        await transport.sendMail({
-          from: environment.GUARDIAN_ADMIN_SMTP_FROM,
-          to: application.customer_email,
-          subject: '[Guardian] PRO 라이선스 신청 승인 및 발급',
-          text: [
-            application.customer_name + '님, Guardian PRO 라이선스 신청이 승인되었습니다.',
-            '',
-            '라이선스 키: ' + key,
-            '유효 기간: ' + days + '일',
-            '최대 등록 기기: ' + maxDevices + '대',
-            '앱의 Premium 메뉴에서 라이선스 키를 입력해 기기를 활성화하세요.',
-            '',
-            '보안을 위해 이 이메일과 라이선스 키를 타인과 공유하지 마세요.'
-          ].join('\n')
-        });
-        deliveryStatus = 'sent';
-      } catch {
-        deliveryStatus = 'failed';
-      } finally {
-        transport?.close();
-      }
-    }
-    await pool.query(
-      'UPDATE license_applications SET delivery_status=$2,updated_at=now() WHERE id=$1',
-      [id, deliveryStatus]
-    );
     return {
-      application: { requestRef: application.request_ref, status: 'approved', deliveryStatus },
-      license: issued.rows[0], licenseKey: key
+      application: { requestRef: application.request_ref, status: 'approved', deliveryStatus: 'available' },
+      license: issued.rows[0]
     };
   } catch (error) {
     await client.query('ROLLBACK');
