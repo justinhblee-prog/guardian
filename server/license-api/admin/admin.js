@@ -473,8 +473,8 @@ async function completeAdminOtpSignIn() {
   try {
     const authBaseUrl = await authConfiguration();
     await neonAuthRequest(authBaseUrl, '/sign-in/email-otp', 'POST', { email, otp });
-    const tokenResponse = await neonAuthRequest(authBaseUrl, '/token', 'GET');
-    const sessionToken = tokenResponse.token;
+    const sessionResponse = await neonAuthRequest(authBaseUrl, '/get-session', 'GET');
+    const sessionToken = sessionResponse.session && sessionResponse.session.token;
     if (typeof sessionToken !== 'string' || sessionToken.length < 32 || sessionToken.length > 512) {
       throw new Error('Neon Auth에서 유효한 관리자 세션 토큰을 받지 못했습니다.');
     }
