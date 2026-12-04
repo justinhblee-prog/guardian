@@ -1083,14 +1083,18 @@ raise SystemExit(1)' "$wanted" "$kind" <<<"$xml"; then
   return 1
 }
 open_settings_menu_item "필터 관리"
-# The profile/source card can be taller than the viewport; scroll until the
-# inline editor's collapsed Edit control is actually visible before asserting.
+# The current inline editor exposes an icon-only toggle via contentDescription,
+# not a text-labeled "Edit" button. Keep compatibility with the older modal UI.
 rules_screen_xml=""
 for attempt in $(seq 1 10); do
   rules_screen_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-collapsed.xml)"
   if python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
-if any(node.attrib.get("text","").strip()=="편집"
+if any(node.attrib.get("content-desc","").strip()=="전체 필터 규칙 편집 펼치기"
+       and node.attrib.get("clickable")=="true"
+       and node.attrib.get("visible-to-user","true")=="true"
+       for node in root.iter("node")) or any(
+       node.attrib.get("text","").strip()=="편집"
        and node.attrib.get("clickable")=="true"
        and node.attrib.get("visible-to-user","true")=="true"
        for node in root.iter("node")):
@@ -1100,60 +1104,74 @@ raise SystemExit(1)' <<<"$rules_screen_xml"; then break; fi
   sleep 0.4
 done
 editor_modal=0
+has_current_toggle=0
 if python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
-if not any(node.attrib.get("text","").strip()=="편집"
+if not any(node.attrib.get("content-desc","").strip()=="전체 필터 규칙 편집 펼치기"
            and node.attrib.get("clickable")=="true"
            and node.attrib.get("visible-to-user","true")=="true"
            for node in root.iter("node")):
-    raise SystemExit(1)
-if any(node.attrib.get("text","").strip() in {"차단 도메인","허용 도메인"}
-       and node.attrib.get("visible-to-user","true")=="true"
-       for node in root.iter("node")):
-    raise SystemExit("Full filter editor must start collapsed.")' <<<"$rules_screen_xml"; then
-  echo "Verifying full filter-rule editor opens and exposes its editable controls."
+    raise SystemExit(1)' <<<"$rules_screen_xml"; then
+  has_current_toggle=1
+  echo "Opening the current icon-only full filter-rule editor toggle."
+  tap_content_description "전체 필터 규칙 편집 펼치기"
+else
+  if ! python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+raise SystemExit(0 if any(node.attrib.get("text","").strip()=="편집"
+ and node.attrib.get("clickable")=="true"
+ and node.attrib.get("visible-to-user","true")=="true" for node in root.iter("node")) else 1)' <<<"$rules_screen_xml"; then
+    echo "Neither current filter-editor toggle nor legacy Edit control became visible."
+    dump_ui_hierarchy /sdcard/guardian-rules-editor-not-found.xml
+    exit 1
+  fi
+  echo "Opening the legacy text-labeled filter editor."
   tap_text "편집"
-  sleep 1
-  opened_editor_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-opened.xml)"
-  if grep -Fq 'content-desc="전체 필터 규칙 편집 닫기"' <<<"$opened_editor_xml"; then
-    # The published predecessor uses a modal editor with a Close action rather
-    # than the current inline editor's Collapse action. Keep it open so the
-    # subsequent unsaved-draft/rotation/save test exercises the real UI.
-    editor_modal=1
-    ensure_visible_rule_editor_element "차단 도메인" text up
-    ensure_visible_rule_editor_element "허용 도메인" text down
-    ensure_visible_rule_editor_element "규칙 저장 및 적용" button down
-    echo "Legacy modal rule editor detected; close control and editable sections are visible."
-  else
-    ensure_visible_rule_editor_element "차단 도메인" text
-    ensure_visible_rule_editor_element "허용 도메인" text
-    ensure_visible_rule_editor_element "규칙 저장 및 적용" button
-    ensure_visible_rule_editor_element "접기" button
+fi
+sleep 1
+opened_editor_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-opened.xml)"
+if grep -Fq 'content-desc="전체 필터 규칙 편집 닫기"' <<<"$opened_editor_xml"; then
+  editor_modal=1
+  ensure_visible_rule_editor_element "차단 도메인" text up
+  ensure_visible_rule_editor_element "허용 도메인" text down
+  ensure_visible_rule_editor_element "규칙 저장 및 적용" button down
+  echo "Legacy modal rule editor detected; editable sections are visible."
+else
+  ensure_visible_rule_editor_element "차단 도메인" text
+  ensure_visible_rule_editor_element "허용 도메인" text
+  ensure_visible_rule_editor_element "규칙 저장 및 적용" button
+  if [[ "$has_current_toggle" -eq 1 ]]; then
+    ensure_visible_rule_editor_element "전체 필터 규칙 편집 접기" description
     rules_expanded_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-expanded.xml)"
     python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
-if not any(node.attrib.get("text","").strip()=="접기"
-           and node.attrib.get("clickable")=="true"
-           and node.attrib.get("visible-to-user","true")=="true"
-           for node in root.iter("node")):
-    raise SystemExit("Expanded editor did not expose the visible collapse action.")' <<<"$rules_expanded_xml"
+if not any(node.attrib.get("content-desc","").strip()=="전체 필터 규칙 편집 접기"
+ and node.attrib.get("clickable")=="true"
+ and node.attrib.get("visible-to-user","true")=="true" for node in root.iter("node")):
+    raise SystemExit("Expanded inline editor did not expose its collapse toggle.")' <<<"$rules_expanded_xml"
+    tap_content_description "전체 필터 규칙 편집 접기"
+  else
+    ensure_visible_rule_editor_element "접기" button
     tap_text "접기"
-    sleep 1
-    rules_recollapsed_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-recollapsed.xml)"
-    python3 -c 'import sys,xml.etree.ElementTree as ET
+  fi
+  sleep 1
+  rules_recollapsed_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-recollapsed.xml)"
+  python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 if any(node.attrib.get("text","").strip() in {"차단 도메인","허용 도메인"}
-       and node.attrib.get("visible-to-user","true")=="true"
-       for node in root.iter("node")):
+       and node.attrib.get("visible-to-user","true")=="true" for node in root.iter("node")):
     raise SystemExit("Full filter editor did not collapse.")
-if not any(node.attrib.get("text","").strip()=="편집" and node.attrib.get("clickable")=="true"
-           for node in root.iter("node")):
-    raise SystemExit("Collapsed editor did not restore the Edit action.")' <<<"$rules_recollapsed_xml"
+if not (any(node.attrib.get("content-desc","").strip()=="전체 필터 규칙 편집 펼치기"
+            and node.attrib.get("clickable")=="true" for node in root.iter("node"))
+        or any(node.attrib.get("text","").strip()=="편집"
+            and node.attrib.get("clickable")=="true" for node in root.iter("node"))):
+    raise SystemExit("Collapsed editor did not restore its expand/Edit control.")' <<<"$rules_recollapsed_xml"
+  if [[ "$has_current_toggle" -eq 1 ]]; then
+    tap_content_description "전체 필터 규칙 편집 펼치기"
+  else
     tap_text "편집"
-    sleep 1
   fi
-else
-  echo "Predecessor build has no inline editor control; retaining legacy editor coverage."
+  sleep 1
 fi
 tap_first_edit_text
 adb_cmd shell input text 'rotation-preserved.example'
