@@ -361,10 +361,6 @@ function renderSupportTickets() {
   }
 }
 
-function setStatus(message, kind = "neutral") {
-  setStatus(message, kind);
-}
-
 async function mutateAndReload(action, successMessage) {
   if (!adminSession || loading) return false;
   setBusy(true);
