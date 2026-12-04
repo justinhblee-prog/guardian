@@ -34,6 +34,11 @@ class SafeFailureSummaryTest {
         assertEquals("IO_FAILURE", SafeFailureSummary.codeFor(first))
     }
 
+    @Test fun reportsMissingDevelopmentChannelAuthenticationWithoutCallingItAnEngineFailure() {
+        assertEquals("ADMIN_AUTH_REQUIRED", SafeFailureSummary.codeFor(AdminChannelAuthenticationRequiredException()))
+        assertEquals("개발 업데이트 관리자 인증 필요", SafeFailureSummary.describe(AdminChannelAuthenticationRequiredException()))
+    }
+
     @Test fun unknownLegacyOrArbitraryCodeIsGeneric() {
         assertEquals("원인을 안전하게 분류할 수 없는 오류", SafeFailureSummary.describeCode("https://token.invalid/key"))
     }
