@@ -39,7 +39,7 @@ def main() -> int:
         general = ui[general_start:general_end if general_end >= 0 else len(ui)]
         premium = ui[premium_start:premium_end if premium_end >= 0 else len(ui)]
         on_resume_start = ui.index("override fun onResume")
-        on_resume_end = ui.find("\\n    override fun ", on_resume_start + 1)
+        on_resume_end = ui.find("\n    override fun ", on_resume_start + 1)
         on_resume = ui[on_resume_start:on_resume_end if on_resume_end >= 0 else on_resume_start + 1200]
         updates_start = ui.index("private fun buildUpdates(body: LinearLayout)")
         updates_end = ui.find("\\n    private fun ", updates_start + 1)
