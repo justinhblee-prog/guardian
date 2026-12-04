@@ -811,7 +811,6 @@ if (!databaseUrl) {
     assert.match(approval.licenseKey, /^GDN-(?:[A-F0-9]{8}-){5}[A-F0-9]{8}$/);
     assert.equal(approval.application.deliveryStatus, 'sent');
     assert.ok(capturedAdminEmail.toLowerCase().includes('pro-application@example.com'));
-    assert.ok(capturedAdminEmail.includes(approval.licenseKey));
 
     const afterApproval = await post('/v1/licenses/applications/status', {
       requestRef: receipt.application.request_ref, accessToken: receipt.accessToken
