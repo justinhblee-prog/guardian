@@ -81,17 +81,27 @@ internal object GuardianAdminSessionStore {
     }
 
     private fun readEncrypted(context: Context, key: String): String? {
-        val packed = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(key, null) ?: return null
+        val packed = try {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(key, null)
+        } catch (error: Exception) {
+            throw GuardianAdminSessionStorageException("preferences_read", error)
+        } ?: return null
         return try {
             val bytes = Base64.decode(packed, Base64.NO_WRAP)
             require(bytes.size > 12)
             val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, secretKey(), GCMParameterSpec(128, bytes.copyOfRange(0, 12)))
+            cipher.init(
+                Cipher.DECRYPT_MODE,
+                existingSecretKey(),
+                GCMParameterSpec(128, bytes.copyOfRange(0, 12))
+            )
             String(cipher.doFinal(bytes.copyOfRange(12, bytes.size)), Charsets.UTF_8)
-        } catch (_: Exception) {
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(key).commit()
-            null
+        } catch (error: GuardianAdminSessionStorageException) {
+            throw error
+        } catch (error: Exception) {
+            // Never delete encrypted credentials on a read/decryption failure.
+            // Preserve the ciphertext for diagnosis or recovery after an app update.
+            throw GuardianAdminSessionStorageException("keystore_decryption", error)
         }
     }
 
@@ -108,6 +118,12 @@ internal object GuardianAdminSessionStore {
         val cleared = clear(context)
         AdminChannelAuthClient.clearLegacy(context)
         return cleared
+    }
+
+    private fun existingSecretKey(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        return store.getKey(KEY_ALIAS, null) as? SecretKey
+            ?: throw GuardianAdminSessionStorageException("keystore_key_missing")
     }
 
     private fun secretKey(): SecretKey {
