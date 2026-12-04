@@ -141,3 +141,15 @@ test('private development update manifest rejects unauthenticated callers', asyn
   const response = await handleFetchRequest(new Request('https://guardian.test/v1/updates/dev'), runtime, '127.0.0.1');
   assert.equal(response.status, 401);
 });
+
+
+test('verified GitHub Actions OIDC publisher remains authorized for private dev read-back', async () => {
+  const runtime = createUpdateRuntime();
+  const response = await handleFetchRequest(new Request('https://guardian.test/v1/updates/dev', {
+    headers: { authorization: 'Bearer github-actions-oidc' }
+  }), runtime, '127.0.0.1', {
+    verifyUpdatePublisher: async token => token === 'github-actions-oidc'
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { update: null });
+});
