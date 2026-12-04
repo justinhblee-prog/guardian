@@ -3079,10 +3079,18 @@ class MainActivity : Activity() {
                         try {
                             val receipt = LicenseApplicationStore.read(this@MainActivity)
                                 ?: throw IllegalStateException("저장된 신청 정보가 없습니다. 먼저 신청을 제출하세요.")
-                            val status = LicenseApiClient.applicationStatus(this@MainActivity, receipt.first, receipt.second)
+                            val response = LicenseApiClient.applicationStatus(this@MainActivity, receipt.first, receipt.second)
+                            val status = response.optJSONObject("application")
+                                ?: throw IllegalStateException("신청 상태 응답 형식이 올바르지 않습니다.")
+                            val issuedKey = response.optString("licenseKey")
                             val label = when (status.optString("status")) {
                                 "pending" -> "관리자 검토 대기 중입니다."
-                                "approved" -> if (status.optString("delivery_status") == "sent") "신청이 승인되었습니다. 등록 이메일로 PRO 라이선스 키를 발송했습니다." else "신청이 승인되었습니다. 이메일 발송에 실패했거나 메일 설정이 없어 관리자에게 키 전달을 요청해야 합니다."
+                                "approved" -> if (issuedKey.isNotBlank()) {
+                                    this@MainActivity.licenseKeyInput?.setText(issuedKey)
+                                    "신청이 승인되었습니다. 발급 키를 활성화 입력란에 채웠습니다. 라이선스 활성화 버튼을 눌러주세요."
+                                } else {
+                                    "신청이 승인되었습니다. 이미 키를 받아 활성화한 상태라면 PRO 상태를 확인하세요."
+                                }
                                 "rejected" -> "신청이 거절되었습니다. 자세한 내용은 관리자에게 확인해 주세요."
                                 else -> "신청 상태를 확인할 수 없습니다."
                             }
