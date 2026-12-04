@@ -46,7 +46,11 @@ def main() -> int:
         updates_start = ui.index("private fun buildUpdates(body: LinearLayout)")
         updates_end = ui.find("\n    private fun ", updates_start + 1)
         updates = ui[updates_start:updates_end if updates_end >= 0 else len(ui)]
+        auth_logout_start = ui.index("adminLogoutButton = Button(this).apply")
+        auth_logout_end = ui.index("privateChannelAuth.addView(adminLogoutButton", auth_logout_start)
+        auth_logout = ui[auth_logout_start:auth_logout_end]
         ui_checks = {
+            "admin sign-out rebuilds the locked updater state": 'showTab("settings")' in auth_logout,
             "auth is preserved on app resume": "AdminChannelAuthClient.clear(" not in on_resume,
             "auth is preserved by updater actions": "AdminChannelAuthClient.clear(" not in updates,
             "encrypted admin session is not deleted on read failure": "remove(key)" not in session_store and 'GuardianAdminSessionStorageException("keystore_decryption"' in session_store,
