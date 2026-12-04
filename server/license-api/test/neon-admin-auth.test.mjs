@@ -3,8 +3,9 @@ import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign } from 'node:crypto';
 import { clearNeonAuthJwksCacheForTests, verifyNeonAdminJwt } from '../src/neon-admin-auth.mjs';
 
-const issuer = 'https://guardian.example.neonauth.test/guardian/auth';
-const jwksUrl = issuer + '/.well-known/jwks.json';
+const authBaseUrl = 'https://guardian.example.neonauth.test/guardian/auth';
+const issuer = new URL(authBaseUrl).origin;
+const jwksUrl = authBaseUrl + '/.well-known/jwks.json';
 const subject = '2f8c91a1-3b1e-4b5d-9c71-2d8f7a3e5c11';
 const { privateKey, publicKey } = generateKeyPairSync('ed25519');
 const jwk = { ...publicKey.export({ format: 'jwk' }), kid: 'test-key-1', use: 'sig', alg: 'EdDSA' };
@@ -57,6 +58,11 @@ test('rejects invalid signature, issuer, expiry and malformed subject', async ()
 
   clearNeonAuthJwksCacheForTests();
   await assert.rejects(verifyNeonAdminJwt(token({ aud: 'https://attacker.invalid' }), {
+    jwksUrl, issuer, fetchImpl: fetchJwks(), nowSeconds: 1_800_000_100
+  }), /neon_auth_claims_invalid/);
+
+  clearNeonAuthJwksCacheForTests();
+  await assert.rejects(verifyNeonAdminJwt(token({ aud: 'https://guardian.example.neonauth.test/guardian/auth' }), {
     jwksUrl, issuer, fetchImpl: fetchJwks(), nowSeconds: 1_800_000_100
   }), /neon_auth_claims_invalid/);
 
