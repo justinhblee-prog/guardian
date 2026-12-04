@@ -76,8 +76,15 @@ button.ghost{background:transparent;color:#b8c6dc;border:1px solid #344966}
   <div class="status-line" role="status" aria-live="polite"><span class="status-dot" id="statusDot"></span><span id="status" class="muted">인증 전</span></div>
 
   <section class="panel auth-panel" id="authPanel">
-    <div class="panel-head"><div><h2>Google 관리자 인증</h2><p class="muted">등록된 Google 관리자 계정으로 로그인합니다. Google이 확인한 이메일과 관리자 권한이 일치해야 연결됩니다.</p></div></div>
-    <div class="auth-row"><button id="connect" type="button">Google 계정으로 관리자 로그인</button></div>
+    <div class="panel-head"><div><h2>이메일 OTP 관리자 인증</h2><p class="muted">Guardian 앱과 동일한 Neon Auth 이메일 인증을 사용합니다. 등록된 관리자 계정만 라이선스 관리 화면에 접근할 수 있습니다.</p></div></div>
+    <div class="auth-row">
+      <div class="field"><label for="adminEmail">관리자 이메일</label><input id="adminEmail" type="email" maxlength="254" autocomplete="username" inputmode="email" placeholder="관리자 이메일 주소"></div>
+      <button id="sendCode" type="button">인증 코드 발송</button>
+    </div>
+    <div class="auth-row" id="otpRow" hidden style="margin-top:10px">
+      <div class="field"><label for="adminOtp">이메일 인증 코드</label><input id="adminOtp" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" pattern="[0-9]{4,8}" placeholder="이메일로 받은 4~8자리 코드"></div>
+      <button id="connect" type="button">인증 및 로그인</button>
+    </div>
   </section>
 
   <section class="dashboard" id="dashboard" hidden>
