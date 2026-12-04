@@ -3054,7 +3054,7 @@ class MainActivity : Activity() {
                             val accessToken = result.optString("accessToken")
                             LicenseApplicationStore.save(this@MainActivity, requestRef, accessToken)
                             runOnUiThread {
-                                applicationFeedback.text = "신청이 접수되었습니다. 신청 번호: ${requestRef}\n관리자 승인 후 발급된 키를 이메일 또는 안내받은 안전한 채널에서 확인하세요."
+                                applicationFeedback.text = "신청이 접수되었습니다. 신청 번호: ${requestRef}\n관리자 승인 후 발급 키 전달 안내를 확인하세요."
                                 isEnabled = true
                             }
                         } catch (error: Exception) {
