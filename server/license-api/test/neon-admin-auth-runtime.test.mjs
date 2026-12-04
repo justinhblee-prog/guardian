@@ -137,6 +137,22 @@ test('Neon Auth admin JWT can read the private development update manifest', asy
   assert.deepEqual(await response.json(), { update: null });
 });
 
+test('Neon Auth admin JWT can list private development update versions', async () => {
+  clearNeonAuthJwksCacheForTests();
+  const runtime = createUpdateRuntime();
+  const response = await handleFetchRequest(new Request('https://guardian.test/v1/admin/updates?channel=dev', {
+    headers: { authorization: 'Bearer ' + makeJwt() }
+  }), runtime, '127.0.0.1');
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { updates: [] });
+});
+
+test('private development version list rejects unauthenticated callers', async () => {
+  const runtime = createUpdateRuntime();
+  const response = await handleFetchRequest(new Request('https://guardian.test/v1/admin/updates?channel=dev'), runtime, '127.0.0.1');
+  assert.equal(response.status, 401);
+});
+
 test('private development update manifest rejects unauthenticated callers', async () => {
   const runtime = createUpdateRuntime();
   const response = await handleFetchRequest(new Request('https://guardian.test/v1/updates/dev'), runtime, '127.0.0.1');
