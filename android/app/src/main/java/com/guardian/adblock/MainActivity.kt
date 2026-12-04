@@ -2270,6 +2270,7 @@ class MainActivity : Activity() {
         val prefs = getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE)
         val selected = prefs.getString("settings_selected_section_v1", "general")
             ?.takeIf { value -> sections.any { it.first == value } } ?: "general"
+        val compactRail = resources.configuration.screenWidthDp < 600
 
         body.addView(text("설정", 25f, white, true))
         body.addView(text("왼쪽 항목을 선택하면 오른쪽에 세부 설정이 표시됩니다.", 12f, muted, false).withTop(4))
@@ -2296,10 +2297,12 @@ class MainActivity : Activity() {
                     gravity = Gravity.CENTER
                     contentDescription = label
                 })
-                addView(text(label, 9f, if (active) accent else muted, active).apply {
-                    gravity = Gravity.CENTER
-                    maxLines = 2
-                }.withTop(3))
+                if (!compactRail) {
+                    addView(text(label, 9f, if (active) accent else muted, active).apply {
+                        gravity = Gravity.CENTER
+                        maxLines = 2
+                    }.withTop(3))
+                }
                 isClickable = true
                 isFocusable = true
                 contentDescription = "${label.replace("\\n", " ")} 설정"
@@ -2309,7 +2312,7 @@ class MainActivity : Activity() {
                 }
             }.withTop(5), LinearLayout.LayoutParams(-1, dp(66)))
         }
-        workspace.addView(rail, LinearLayout.LayoutParams(dp(104), -1))
+        workspace.addView(rail, LinearLayout.LayoutParams(dp(if (compactRail) 58 else 104), -1))
 
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -3503,12 +3506,12 @@ class MainActivity : Activity() {
                 setOnClickListener { navigateToTab(id) }
                 if (active) background = shape(Color.rgb(31, 54, 76), 14)
             }
-            item.addView(text(icon, if (asRail) 24f else 21f, if (active) accent else muted, true).apply { gravity = Gravity.CENTER })
-            item.addView(text(label, if (asRail) 11f else 10f, if (active) white else muted, active).apply { gravity = Gravity.CENTER; setPadding(0, dp(2), 0, 0) })
+            item.addView(text(icon, if (asRail) 24f else 23f, if (active) accent else muted, true).apply { gravity = Gravity.CENTER })
+            item.addView(text(label, if (asRail) 11f else 11f, if (active) white else muted, active).apply { gravity = Gravity.CENTER; setPadding(0, dp(2), 0, 0) })
             if (asRail) {
                 nav.addView(item, LinearLayout.LayoutParams(-1, dp(68)))
             } else {
-                nav.addView(item, LinearLayout.LayoutParams(0, dp(48), 1f))
+                nav.addView(item, LinearLayout.LayoutParams(0, dp(56), 1f))
             }
         }
         return nav

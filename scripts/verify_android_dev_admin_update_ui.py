@@ -65,6 +65,8 @@ def main() -> int:
             "app VPN pause is collapsed": 'settingsAccordion("앱 실행 중 VPN 자동 일시중지"' in ui,
             "private updater auth is debug-only": "if (BuildConfig.DEBUG) {\n            body.addView(buildPrivateChannelAuthSection()" in general,
             "private update description is manual": "실행 시 비공개 개발 채널을 자동 확인" not in ui,
+            "mobile settings rail is icon-only": "val compactRail = resources.configuration.screenWidthDp < 600" in ui and "if (!compactRail)" in ui and "LinearLayout.LayoutParams(dp(if (compactRail) 58 else 104), -1)" in ui,
+            "phone bottom navigation is larger": "LinearLayout.LayoutParams(0, dp(56), 1f)" in ui,
         }
         failed_ui = [name for name, passed in ui_checks.items() if not passed]
         if failed_ui:
