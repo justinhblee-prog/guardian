@@ -818,6 +818,14 @@ if (!databaseUrl) {
     assert.equal(applicationStatus.application.status, 'approved');
     assert.equal(applicationStatus.application.delivery_status, 'available');
     assert.match(applicationStatus.licenseKey, /^GDN-(?:[A-F0-9]{8}-){5}[A-F0-9]{8}$/);
+    const encryptedKey = await pool.query(
+      'SELECT license_key_ciphertext,license_key_iv,license_key_tag FROM license_applications WHERE id=$1',
+      [item.id]
+    );
+    assert.equal(encryptedKey.rowCount, 1);
+    assert.notEqual(encryptedKey.rows[0].license_key_ciphertext, applicationStatus.licenseKey);
+    assert.ok(encryptedKey.rows[0].license_key_iv);
+    assert.ok(encryptedKey.rows[0].license_key_tag);
 
     const duplicateApproval = await post(`/v1/admin/licenses/applications/${item.id}/approve`, {
       planCode: 'annual_365d', maxDevices: 1
@@ -836,6 +844,13 @@ if (!databaseUrl) {
     const activatedApplication = await afterActivation.json();
     assert.equal(activatedApplication.application.delivery_status, 'delivered');
     assert.equal(Object.hasOwn(activatedApplication, 'licenseKey'), false);
+    const clearedKey = await pool.query(
+      'SELECT license_key_ciphertext,license_key_iv,license_key_tag FROM license_applications WHERE id=$1',
+      [item.id]
+    );
+    assert.equal(clearedKey.rows[0].license_key_ciphertext, null);
+    assert.equal(clearedKey.rows[0].license_key_iv, null);
+    assert.equal(clearedKey.rows[0].license_key_tag, null);
 
     const rejectedRequest = await post('/v1/licenses/applications', {
       name: '거절 테스트 고객', email: 'pro-rejected@example.com'
