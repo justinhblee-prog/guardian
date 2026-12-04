@@ -20,6 +20,15 @@ internal object GuardianAdminApiClient {
     private const val READ_TIMEOUT_MS = 15_000
     private const val MAX_RESPONSE_BYTES = 64 * 1024
 
+    internal fun isValidAccessTokenFormat(token: String): Boolean =
+        token.length in 32..16_384 && token.none { it.isWhitespace() }
+
+    internal fun isValidIssueParameters(validDays: Int, maxDevices: Int, planCode: String): Boolean {
+        if (validDays !in 1..36_500 || maxDevices !in 1..20) return false
+        val expectedDays = mapOf("short_7d" to 7, "monthly_30d" to 30, "quarterly_90d" to 90, "annual_365d" to 365)[planCode]
+        return if (planCode == "custom") true else expectedDays == validDays
+    }
+
     fun authenticate(context: Context): JSONArray = listLicenses(context)
 
     fun listLicenses(context: Context): JSONArray =
@@ -35,10 +44,8 @@ internal object GuardianAdminApiClient {
         maxDevices: Int,
         planCode: String
     ): JSONObject {
-        require(validDays in 1..36_500) { "라이선스 유효 기간은 1~36500일이어야 합니다." }
-        require(maxDevices in 1..20) { "기기 수 제한은 1~20대여야 합니다." }
-        require(planCode in setOf("short_7d", "monthly_30d", "quarterly_90d", "annual_365d", "custom")) {
-            "지원하지 않는 라이선스 유형입니다."
+        require(isValidIssueParameters(validDays, maxDevices, planCode)) {
+            "라이선스 기간, 기기 수 또는 라이선스 유형을 확인하세요."
         }
         val body = JSONObject()
             .put("validDays", validDays)
@@ -65,7 +72,7 @@ internal object GuardianAdminApiClient {
         body: JSONObject?
     ): JSONObject {
         val token = AdminChannelAuthClient.currentAccessToken(context, "")
-        require(token.length in 32..16_384 && token.none(Char::isWhitespace)) {
+        require(isValidAccessTokenFormat(token)) {
             "관리자 로그인 세션이 없습니다. 설정 > 일반에서 관리자 이메일 인증을 완료하세요."
         }
         val base = parseLicenseApiBaseUrl(LicenseApiClient.configuredBaseUrl(context))
