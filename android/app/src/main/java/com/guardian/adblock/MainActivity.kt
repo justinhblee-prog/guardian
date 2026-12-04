@@ -2819,7 +2819,9 @@ class MainActivity : Activity() {
             }
         }
         body.addView(updateSection, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
-        body.addView(buildPrivateChannelAuthSection(), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        if (BuildConfig.DEBUG) {
+            body.addView(buildPrivateChannelAuthSection(), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        }
         body.addView(settingsAccordion("운영 서버 주소", card(panel, 14).apply {
             setPadding(dp(15), dp(15), dp(15), dp(15))
             addView(text("운영 서버 주소 (노트북)", 15f, white, true))
