@@ -793,16 +793,16 @@ if (!databaseUrl) {
     assert.equal(pending.status, 200);
     assert.equal((await pending.json()).application.status, 'pending');
 
-    const unauthenticated = await fetch(`\${baseUrl}/v1/admin/licenses/applications`);
+    const unauthenticated = await fetch(`${baseUrl}/v1/admin/licenses/applications`);
     assert.equal(unauthenticated.status, 401);
-    const inbox = await fetch(`\${baseUrl}/v1/admin/licenses/applications`, { headers: adminHeaders });
+    const inbox = await fetch(`${baseUrl}/v1/admin/licenses/applications`, { headers: adminHeaders });
     assert.equal(inbox.status, 200);
     const item = (await inbox.json()).applications.find(row => row.request_ref === receipt.application.request_ref);
     assert.ok(item);
     assert.equal(item.status, 'pending');
     assert.equal(Object.hasOwn(item, 'access_token_hash'), false);
 
-    const approved = await post(`/v1/admin/licenses/applications/\${item.id}/approve`, {
+    const approved = await post(`/v1/admin/licenses/applications/${item.id}/approve`, {
       planCode: 'annual_365d', maxDevices: 1, adminNote: 'QA 승인'
     }, adminHeaders);
     assert.equal(approved.status, 200);
@@ -816,7 +816,7 @@ if (!databaseUrl) {
     assert.equal(afterApproval.status, 200);
     assert.equal((await afterApproval.json()).application.status, 'approved');
 
-    const duplicateApproval = await post(`/v1/admin/licenses/applications/\${item.id}/approve`, {
+    const duplicateApproval = await post(`/v1/admin/licenses/applications/${item.id}/approve`, {
       planCode: 'annual_365d', maxDevices: 1
     }, adminHeaders);
     assert.equal(duplicateApproval.status, 409);
@@ -835,7 +835,7 @@ if (!databaseUrl) {
     const rejectedRow = await pool.query(
       'SELECT id FROM license_applications WHERE request_ref=$1', [rejectedReceipt.application.request_ref]
     );
-    const rejected = await post(`/v1/admin/licenses/applications/\${rejectedRow.rows[0].id}/reject`, {
+    const rejected = await post(`/v1/admin/licenses/applications/${rejectedRow.rows[0].id}/reject`, {
       adminNote: '신청 정보 확인 필요'
     }, adminHeaders);
     assert.equal(rejected.status, 200);
