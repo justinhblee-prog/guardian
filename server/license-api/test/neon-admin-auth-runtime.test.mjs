@@ -19,7 +19,7 @@ function encode(value) {
 function makeJwt() {
   const header = encode({ alg: 'EdDSA', typ: 'JWT', kid: 'admin-test-key' });
   const claims = encode({
-    iss: issuer, sub: subject,
+    iss: issuer, aud: issuer, sub: subject,
     iat: Math.floor(Date.now() / 1000),
     exp: Math.floor(Date.now() / 1000) + 300
   });
