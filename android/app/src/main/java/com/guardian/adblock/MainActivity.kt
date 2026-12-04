@@ -1742,25 +1742,25 @@ class MainActivity : Activity() {
             12f, Color.WHITE, false
         ).withTop(5))
         val adminEmailInput = EditText(this).apply {
-            hint = "1단계 · 관리자 이메일"
-            setHintTextColor(Color.LTGRAY)
-            setTextColor(Color.WHITE)
+            hint = "1단계 · 관리자 이메일을 입력하세요"
+            setHintTextColor(Color.rgb(105, 119, 132))
+            setTextColor(Color.rgb(25, 39, 52))
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
             isSingleLine = true
             setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = shape(panel, 10)
-            contentDescription = "관리자 이메일"
+            background = shape(Color.rgb(242, 247, 251), 10)
+            contentDescription = "관리자 이메일 입력란"
         }
         body.addView(adminEmailInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
         val adminOtpInput = EditText(this).apply {
-            hint = "2단계 · 이메일 인증 코드"
-            setHintTextColor(Color.LTGRAY)
-            setTextColor(Color.WHITE)
+            hint = "2단계 · 이메일로 받은 로그인 코드 4~8자리"
+            setHintTextColor(Color.rgb(105, 119, 132))
+            setTextColor(Color.rgb(25, 39, 52))
             inputType = android.text.InputType.TYPE_CLASS_NUMBER
             isSingleLine = true
             setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = shape(panel, 10)
-            contentDescription = "관리자 이메일 인증 코드"
+            background = shape(Color.rgb(242, 247, 251), 10)
+            contentDescription = "이메일 인증 코드 입력란"
         }
         body.addView(adminOtpInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
         val adminAuthStatus = text(
