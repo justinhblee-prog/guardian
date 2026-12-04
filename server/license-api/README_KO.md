@@ -159,17 +159,19 @@ PowerShell 7.2에서 저장소의 `server/license-api/windows` 폴더에서 다�
 - `POST /v1/licenses/refresh`: `{ "deviceBinding": "<64 hex>", "licenseRef": "..." }`
 - `POST /v1/licenses/deactivate`: `{ "deviceBinding": "<64 hex>", "licenseRef": "..." }`
 - `POST /v1/licenses/status`: `{ "deviceBinding": "<64 hex>", "licenseRef": "..." }`
-- `GET /v1/admin/auth/verify`: 관리자 Bearer 토큰을 확인하고 `{ "authenticated": true, "channels": ["admin"] }` 반환. DB·라이선스 서명키 readiness와 분리되어 관리자 인증만 독립 확인
+- `GET /v1/admin/auth/verify`: Neon Auth Bearer JWT 또는 Guardian 관리자 세션 쿠키를 확인하고 `{ "authenticated": true, "channels": ["admin"] }` 반환. JWT는 JWKS/issuer/만료 검증 후 `neon_auth.user`의 활성 관리자 역할과 이메일 인증 상태를 확인합니다. DB·라이선스 서명키 readiness와 분리되어 관리자 인증만 독립 확인
+- `GET /v1/admin/auth/config`: 앱과 관리자 웹 화면에 Neon Managed Auth 주소를 제공합니다.
+- `POST /v1/admin/auth/neon-session`: 이메일 OTP 로그인 후 Neon Auth 세션 토큰을 검증하고 폐기 가능한 Guardian HttpOnly 관리자 쿠키로 교환합니다.
 - `GET /v1/updates/stable`: 공개 안정판 manifest 조회
 - `GET /v1/updates/beta`, `GET /v1/updates/dev`: 관리자 인증이 필요한 비공개 테스트 채널 manifest 조회
 - `GET /v1/admin/updates`: 관리자 인증 후 채널별 게시 버전 조회
 - `POST /v1/admin/updates/upload-url`: 검증된 APK 메타데이터로 10분 만료 업로드 URL 발급
 - `POST /v1/admin/updates/publish`: 업로드 객체를 다시 읽어 크기·SHA-256 확인 후 manifest 게시
-**관리자 토큰 운영**
-- 이 토큰은 관리자 채널 인증, 비공개 업데이트 manifest 조회, APK 업로드 URL 발급 및 게시에만 사용합니다. 일반 광고 차단이나 일반 사용자 PRO 라이선스를 활성화하지 않습니다.
-- 앱에는 Android Keystore 기반 암호화 저장소로 저장되며 화면에 다시 표시하지 않습니다. 인증 해제 시 앱에 저장된 토큰만 삭제됩니다.
-- 토큰은 서버에서 원문을 조회해 복구할 수 없습니다. 분실 시 새 48바이트 이상 난수 토큰을 생성해 GitHub Actions Secret `GUARDIAN_ADMIN_TOKEN`과 Neon Function 환경 변수 `GUARDIAN_ADMIN_TOKEN`을 함께 교체한 뒤 Neon 배포 workflow를 실행하고, 앱에서 기존 인증을 해제한 후 새 토큰으로 다시 인증합니다.
-- 토큰을 Git, APK, 공개 로그 또는 공개 이슈에 넣지 않습니다.
+**관리자 인증 운영**
+- Android 앱과 `/admin` 웹 대시보드는 동일한 Neon Managed Auth 이메일 OTP를 사용합니다. 인증 후 서버는 JWT 서명·issuer·만료를 확인하고 `neon_auth.user`의 `role='admin'`, 이메일 인증, 계정 정지 여부를 다시 확인합니다.
+- Android 앱은 Neon JWT와 세션 쿠키를 Android Keystore 기반 암호화 저장소에 보관합니다. 관리자 웹 대시보드는 Neon 세션 토큰을 서버에 교환해 폐기 가능한 Guardian HttpOnly 쿠키로 사용하며 브라우저 저장소에 인증 비밀을 기록하지 않습니다.
+- `GUARDIAN_ADMIN_TOKEN`은 기존 호환을 위한 선택적 레거시 Bearer 인증 경로입니다. Neon Auth를 사용하는 기본 로그인 경로에는 필요하지 않습니다. 레거시 토큰을 사용한다면 GitHub Actions Secret과 Neon Function 환경 변수를 함께 교체해야 합니다.
+- 관리자 인증 비밀값과 OTP를 Git, APK, 공개 로그 또는 공개 이슈에 넣지 않습니다.
 
 - `GET /v1/admin/licenses`: `Authorization: Bearer <GUARDIAN_ADMIN_TOKEN>`
 - `GET /v1/admin/events`: 최근 발급/활성화/비활성화/정지 감사 기록 100건
@@ -177,7 +179,7 @@ PowerShell 7.2에서 저장소의 `server/license-api/windows` 폴더에서 다�
 - `POST /v1/admin/licenses/{uuid}/revoke`: `Authorization: Bearer <GUARDIAN_ADMIN_TOKEN>` 및 UUID 형식의 라이선스 ID 필요
 - `GET /v1/admin/licenses/{uuid}/activations`: 라이선스의 최근 활성화 기록 최대 50건 조회. 기기 식별자는 해시 마지막 8자리만 반환
 - `POST /v1/admin/licenses/{uuid}/activations/{activationUuid}/deactivate`: 지정한 기기 등록만 해제하고 감사 이벤트 기록. 다른 기기와 라이선스 상태는 유지
-- `/admin`: 라이선스 발급·정지, 기기별 최근 확인 정보 조회 및 개별 기기 해제. 고객명·이메일·선택 주문번호를 발급 시 연결하고 고객별 라이선스 수 및 사용 가능 건수를 조회합니다. 고객 목록은 관리자 인증이 필요합니다.
+- `/admin`: Neon Auth 이메일 OTP로 관리자 로그인 후 라이선스 발급·정지, PRO 신청 승인/거절, 기기별 최근 확인 정보 조회 및 개별 기기 해제를 수행합니다. 고객명·이메일·선택 주문번호를 발급 시 연결하고 고객별 라이선스 수 및 사용 가능 건수를 조회합니다. 관리자 권한은 API에서 다시 확인합니다.
 - `GET /v1/admin/customers?q=<검색어>`: 관리자 인증 후 고객명/이메일 검색, 고객별 전체 라이선스 수·사용 가능 라이선스 수·최근 발급일 조회(최대 200명)
 - 기존 고객 정보가 없는 과거 라이선스는 자동으로 고객을 추정하지 않습니다. 마이그레이션 004 이후 신규 발급부터 고객 연결이 저장됩니다.
 - `GET /health`: 프로세스 생존 상태
