@@ -2898,6 +2898,7 @@ class MainActivity : Activity() {
                 setTextColor(white)
                 textSize = 13f
                 setSingleLine(true)
+                isSaveEnabled = false
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
                 setPadding(dp(12), dp(12), dp(12), dp(12))
                 background = shape(panel2, 11)
