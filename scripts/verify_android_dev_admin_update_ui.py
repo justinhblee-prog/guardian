@@ -33,9 +33,9 @@ def main() -> int:
         return 1
     if "private fun buildPrivateChannelAuthSection" in ui:
         general_start = ui.index("private fun buildSettingsGeneral")
-        general_end = ui.find("\\n    private fun ", general_start + 1)
+        general_end = ui.find("\n    private fun ", general_start + 1)
         premium_start = ui.index("private fun buildPremium")
-        premium_end = ui.find("\\n    private fun ", premium_start + 1)
+        premium_end = ui.find("\n    private fun ", premium_start + 1)
         general = ui[general_start:general_end if general_end >= 0 else len(ui)]
         premium = ui[premium_start:premium_end if premium_end >= 0 else len(ui)]
         ui_checks = {
