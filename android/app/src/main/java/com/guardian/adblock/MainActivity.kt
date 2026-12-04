@@ -1577,7 +1577,10 @@ class MainActivity : Activity() {
         val developmentBuild = BuildConfig.DEBUG
         val stableUpdaterEnabled = BuildConfig.GUARDIAN_STABLE_UPDATER_ENABLED
         if (developmentBuild && !AdminChannelAuthClient.hasStoredToken(this)) {
-            buildPrivateUpdateAuthentication(body)
+            body.addView(text(
+                "비공개 개발 업데이트는 관리자 인증 후 사용할 수 있습니다. 아래의 ‘비공개 업데이터 채널 인증’을 먼저 완료하세요.",
+                12f, muted, false
+            ).withTop(12))
             return
         }
         val feedback = text(
@@ -1736,100 +1739,151 @@ class MainActivity : Activity() {
         }
         body.addView(installButton, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
 
-        if (developmentBuild) {
-            body.addView(card(panel, 12).apply {
-                setPadding(dp(12), dp(12), dp(12), dp(12))
-                addView(text("관리자 인증됨", 13f, accent, true))
-                addView(text("관리자 인증 해제 전까지 개발 버전 목록과 설치 기능을 사용할 수 있습니다.", 11f, muted, false).withTop(4))
-                addView(Button(this@MainActivity).apply {
-                    text = "관리자 인증 해제"
-                    isAllCaps = false
-                    setTextColor(white)
-                    background = shape(panel2, 10)
-                    setOnClickListener {
-                        AdminChannelAuthClient.clear(this@MainActivity)
-                        Toast.makeText(this@MainActivity, "관리자 인증을 해제했습니다.", Toast.LENGTH_SHORT).show()
-                        showTab("settings")
-                    }
-                }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
-            }.withTop(18))
-        }
 
     }
-    private fun buildPrivateUpdateAuthentication(body: LinearLayout) {
-        body.addView(text("비공개 업데이트 채널 인증", 16f, white, true).withTop(18))
-        body.addView(text("관리자 인증 후에만 설치 버전 목록과 개발 업데이트 기능이 표시됩니다. 인증 세션은 Android Keystore에 암호화해 보관합니다.", 12f, muted, false).withTop(5))
-        val emailInput = EditText(this).apply {
-            hint = "관리자 이메일"
-            setHintTextColor(Color.LTGRAY)
-            setTextColor(Color.WHITE)
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+    private fun buildPrivateChannelAuthSection(): View {
+        val developmentBuild = BuildConfig.DEBUG
+        val privateChannelAuth = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        privateChannelAuth.addView(text("관리자 이메일 인증", 16f, white, true))
+        privateChannelAuth.addView(text(
+            "아래 순서대로 진행하세요. 이메일로 일회용 코드를 받은 다음, 코드를 입력해 관리자 권한을 확인합니다.",
+            12f, Color.WHITE, false
+        ).withTop(5))
+        val adminEmailInput = EditText(this).apply {
+            hint = "1단계 · 관리자 이메일을 입력하세요"
+            setHintTextColor(Color.rgb(105, 119, 132))
+            setTextColor(Color.rgb(25, 39, 52))
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
             isSingleLine = true
             setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = shape(panel, 10)
+            background = shape(Color.rgb(242, 247, 251), 10)
+            contentDescription = "관리자 이메일 입력란"
         }
-        val otpInput = EditText(this).apply {
-            hint = "이메일로 받은 로그인 코드 4~8자리"
-            setHintTextColor(Color.LTGRAY)
-            setTextColor(Color.WHITE)
-            inputType = InputType.TYPE_CLASS_NUMBER
+        privateChannelAuth.addView(adminEmailInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+        val adminOtpInput = EditText(this).apply {
+            hint = "2단계 · 이메일로 받은 로그인 코드 4~8자리"
+            setHintTextColor(Color.rgb(105, 119, 132))
+            setTextColor(Color.rgb(25, 39, 52))
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER
             isSingleLine = true
             setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = shape(panel, 10)
+            background = shape(Color.rgb(242, 247, 251), 10)
+            contentDescription = "이메일 인증 코드 입력란"
         }
-        body.addView(emailInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
-        body.addView(otpInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
-        val status = text("관리자 로그인 전 · 개발 업데이트 기능 잠김", 12f, muted, false).withTop(8) as TextView
-        body.addView(status)
-        body.addView(Button(this).apply {
-            text = "로그인 코드 이메일로 받기"
+        privateChannelAuth.addView(adminOtpInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+        val adminAuthStatus = text(
+            if (AdminChannelAuthClient.hasStoredToken(this)) "관리자 인증 완료 · 이 기기에 보안 세션이 저장되어 있습니다."
+            else "관리자 인증 전 · 로그인 후 비공개 개발 채널에 접근할 수 있습니다.",
+            12f, Color.WHITE, false
+        ).withTop(8) as TextView
+        privateChannelAuth.addView(adminAuthStatus)
+        val sendAdminOtpButton = Button(this).apply {
+            text = "1. 이메일로 관리자 로그인 코드 받기"
             isAllCaps = false
-            setTextColor(white)
-            background = shape(panel2, 12)
+            setTextColor(Color.WHITE)
+            background = shape(panel, 12)
             setOnClickListener {
-                val email = emailInput.text?.toString()?.trim().orEmpty()
-                if (email.isBlank()) { status.text = "관리자 이메일을 먼저 입력하세요."; return@setOnClickListener }
+                val email = adminEmailInput.text?.toString()?.trim().orEmpty()
+                if (email.isBlank()) {
+                    adminAuthStatus.text = "관리자 이메일을 먼저 입력하세요."
+                    return@setOnClickListener
+                }
                 isEnabled = false
+                adminAuthStatus.text = "이메일로 로그인 코드를 요청하고 있습니다."
                 Thread({
                     try {
                         AdminChannelAuthClient.sendAdminSignInOtp(this@MainActivity, email)
-                        runOnUiThread { status.text = "로그인 코드를 이메일로 보냈습니다."; isEnabled = true }
+                        runOnUiThread {
+                            adminAuthStatus.text = "코드를 이메일로 보냈습니다. 받은 코드를 2단계 입력란에 입력하세요."
+                            isEnabled = true
+                            adminOtpInput.requestFocus()
+                        }
                     } catch (error: Exception) {
-                        runOnUiThread { status.text = "코드 발송 실패: " + SafeFailureSummary.describe(error); isEnabled = true }
+                        runOnUiThread {
+                            adminAuthStatus.text = "코드 발송 실패: " + SafeFailureSummary.describe(error)
+                            isEnabled = true
+                        }
                     }
                 }, "guardian-admin-channel-otp-send").start()
             }
-        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
-        body.addView(Button(this).apply {
-            text = "인증 코드로 관리자 로그인"
+        }
+        privateChannelAuth.addView(sendAdminOtpButton, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+        var adminLogoutButton: Button? = null
+        val adminAuthButton = Button(this).apply {
+            text = "2. 인증 코드로 관리자 로그인"
             isAllCaps = false
             setTextColor(bg)
             background = shape(accent, 12)
-            setOnClickListener {
-                val email = emailInput.text?.toString()?.trim().orEmpty()
-                val otp = otpInput.text?.toString()?.trim().orEmpty()
-                if (email.isBlank() || otp.isBlank()) { status.text = "관리자 이메일과 인증 코드를 입력하세요."; return@setOnClickListener }
+            setOnClickListener { clickedView ->
+                val loginButton = clickedView as Button
+                val email = adminEmailInput.text?.toString()?.trim().orEmpty()
+                val otp = adminOtpInput.text?.toString()?.trim().orEmpty()
+                if (email.isBlank() || otp.isBlank()) {
+                    adminAuthStatus.text = "관리자 이메일과 이메일 인증 코드를 입력하세요."
+                    return@setOnClickListener
+                }
                 isEnabled = false
-                status.text = "서버 관리자 권한을 확인하고 있습니다."
+                adminAuthStatus.text = "인증 코드를 확인하고 관리자 권한을 검증하고 있습니다."
                 Thread({
                     try {
                         AdminChannelAuthClient.verifyAdminSignInOtp(this@MainActivity, email, otp)
                         runOnUiThread {
-                            Toast.makeText(this@MainActivity, "관리자 인증 성공", Toast.LENGTH_SHORT).show()
+                            adminEmailInput.text?.clear()
+                            adminOtpInput.text?.clear()
+                            adminAuthStatus.text = "관리자 인증 완료 · 이 기기에 보안 세션을 저장했습니다."
+                            isEnabled = true
+                            adminEmailInput.visibility = View.GONE
+                            adminOtpInput.visibility = View.GONE
+                            sendAdminOtpButton.visibility = View.GONE
+                            loginButton.visibility = View.GONE
+                            adminLogoutButton?.visibility = View.VISIBLE
                             showTab("settings")
                         }
                     } catch (error: Exception) {
-                        android.util.Log.e(
-                            "GuardianAdminAuth",
-                            "OTP login failed: stage=" + (SafeFailureSummary.adminAuthStage(error) ?: SafeFailureSummary.codeFor(error)) +
-                                "; httpStatus=" + (SafeFailureSummary.adminAuthHttpStatus(error) ?: "none") +
-                                "; causeTypes=" + SafeFailureSummary.diagnosticTypeChain(error)
-                        )
-                        runOnUiThread { status.text = "관리자 로그인 실패: " + SafeFailureSummary.describe(error); isEnabled = true }
+                        runOnUiThread {
+                            adminAuthStatus.text = "관리자 로그인 실패: " + SafeFailureSummary.describe(error)
+                            isEnabled = true
+                        }
                     }
                 }, "guardian-admin-channel-otp-verify").start()
             }
-        }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
+        }
+        privateChannelAuth.addView(adminAuthButton, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
+        adminLogoutButton = Button(this).apply {
+            text = "관리자 인증 해제"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = shape(panel, 12)
+            visibility = if (AdminChannelAuthClient.hasStoredToken(this@MainActivity)) View.VISIBLE else View.GONE
+            setOnClickListener {
+                AdminChannelAuthClient.clear(this@MainActivity)
+                adminOtpInput.text?.clear()
+                adminEmailInput.text?.clear()
+                adminEmailInput.visibility = View.VISIBLE
+                adminOtpInput.visibility = View.VISIBLE
+                sendAdminOtpButton.visibility = View.VISIBLE
+                adminAuthButton.visibility = View.VISIBLE
+                visibility = View.GONE
+                adminAuthStatus.text = "관리자 로그아웃 완료 · 이 기기의 관리자 세션을 해제했습니다."
+            }
+        }
+        if (AdminChannelAuthClient.hasStoredToken(this)) {
+            adminEmailInput.visibility = View.GONE
+            adminOtpInput.visibility = View.GONE
+            sendAdminOtpButton.visibility = View.GONE
+            adminAuthButton.visibility = View.GONE
+        }
+        privateChannelAuth.addView(adminLogoutButton, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(6) })
+
+        privateChannelAuth.addView(text(
+            if (developmentBuild) {
+                "개발판은 실행 시 비공개 개발 채널을 자동 확인하고 APK를 검증·다운로드합니다. 설치는 Android 시스템 확인 후 진행됩니다."
+            } else {
+                "정식판은 공식 HTTPS Release manifest, APK SHA-256, 패키지 ID, 버전 및 운영 서명 인증서를 검증한 뒤 Android 설치 화면을 엽니다."
+            },
+            11f, muted, false
+        ).withTop(14))
+        return settingsAccordion("비공개 업데이터 채널 인증", privateChannelAuth)
     }
 
     private fun buildPremium(body: LinearLayout) {
@@ -2764,6 +2818,7 @@ class MainActivity : Activity() {
             }
         }
         body.addView(updateSection, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+        body.addView(buildPrivateChannelAuthSection(), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         body.addView(settingsAccordion("운영 서버 주소", card(panel, 14).apply {
             setPadding(dp(15), dp(15), dp(15), dp(15))
             addView(text("운영 서버 주소 (노트북)", 15f, white, true))
@@ -2867,8 +2922,8 @@ class MainActivity : Activity() {
                 }
             }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(6) })
         }).withTop(12))
-        body.addView(text("DNS 업스트림 서버 · 암호화 연결", 18f, white, true).withTop(24))
-        body.addView(text("차단되지 않은 DNS 질의를 전달할 서버를 선택합니다.", 12f, muted, false).withTop(5))
+        val dnsSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        dnsSection.addView(text("차단되지 않은 DNS 질의를 전달할 서버를 선택합니다.", 12f, muted, false).withTop(5))
         val dnsPrefs = getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE)
         val knownDnsOptions = listOf(
             "Cloudflare · IPv4 · 1.1.1.1" to "1.1.1.1",
@@ -2917,7 +2972,7 @@ class MainActivity : Activity() {
                 }
             }
         }
-        body.addView(card(panel, 14).apply {
+        dnsSection.addView(card(panel, 14).apply {
             setPadding(dp(12), dp(5), dp(12), dp(5))
             addView(dnsSpinner)
         }.withTop(10))
@@ -2938,8 +2993,8 @@ class MainActivity : Activity() {
             adapter = darkSpinnerAdapter(transportOptions.map { it.first })
             setSelection(transportOptions.indexOfFirst { it.second == currentTransport }.coerceAtLeast(0))
         }
-        body.addView(text("암호화 DNS · 업스트림 전송 방식", 15f, white, true).withTop(16))
-        body.addView(card(panel, 14).apply {
+        dnsSection.addView(text("암호화 DNS · 업스트림 전송 방식", 15f, white, true).withTop(16))
+        dnsSection.addView(card(panel, 14).apply {
             setPadding(dp(12), dp(5), dp(12), dp(5))
             addView(transportSpinner)
         }.withTop(8))
@@ -2960,13 +3015,13 @@ class MainActivity : Activity() {
             setText(currentTlsHost)
             visibility = if (currentTransport == "dot" || currentTransport == "doh") View.VISIBLE else View.GONE
         }
-        body.addView(tlsHostInput!!, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+        dnsSection.addView(tlsHostInput!!, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
         val tlsHostFeedback = text(
             "DoT/DoH는 TLS 인증서와 호스트 이름을 검증합니다. 사용자 지정 DNS IP를 선택했다면 해당 IP에 맞는 인증서 호스트를 입력하세요.",
             10f, muted, false
         ).withTop(6) as TextView
         tlsHostFeedback.visibility = if (currentTransport == "dot" || currentTransport == "doh") View.VISIBLE else View.GONE
-        body.addView(tlsHostFeedback)
+        dnsSection.addView(tlsHostFeedback)
         val tlsHostSaveButton = Button(this).apply {
             text = "TLS 호스트 저장"
             isAllCaps = false
@@ -2993,7 +3048,7 @@ class MainActivity : Activity() {
                 }
             }
         }
-        body.addView(tlsHostSaveButton, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
+        dnsSection.addView(tlsHostSaveButton, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
         transportSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onNothingSelected(parent: AdapterView<*>?) = Unit
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
@@ -3019,7 +3074,7 @@ class MainActivity : Activity() {
             }
         }
 
-        body.addView(text(
+        dnsSection.addView(text(
             "시스템 가상 DNS의 업스트림은 즉시 변경됩니다. 공용 DNS 직접 포착을 사용하는 경우 새 서버 경로는 보호를 중지하고 다시 시작해야 적용됩니다.",
             10f, muted, false
         ).withTop(7))
@@ -3034,10 +3089,10 @@ class MainActivity : Activity() {
             background = shape(panel2, 12)
             if (knownDnsOptions.none { it.second == currentDns }) setText(currentDns)
         }
-        body.addView(customDnsInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+        dnsSection.addView(customDnsInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
         val customDnsFeedback = text("IP 주소만 입력할 수 있습니다. 호스트 이름은 허용하지 않습니다.", 11f, muted, false).withTop(6) as TextView
-        body.addView(customDnsFeedback)
-        body.addView(Button(this).apply {
+        dnsSection.addView(customDnsFeedback)
+        dnsSection.addView(Button(this).apply {
             text = "사용자 지정 DNS 저장"
             isAllCaps = false
             setTextColor(white)
@@ -3069,8 +3124,9 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
         // Keep the device-wide compatibility option ahead of the large installed-app
         // inventory so it remains discoverable without scrolling through every app.
+        dnsSection.addView(text("현재 DNS 필터는 UDP/53 및 TCP/53 요청을 처리합니다. 업스트림은 UDP/TCP, DNS-over-TLS 또는 DNS-over-HTTPS를 선택할 수 있습니다. 앱 자체 DoH/DoT 우회 요청, IPv6 확장 헤더·IP 조각화, 앱 내부 광고는 필터링하지 못할 수 있습니다.", 12f, muted, false).withTop(14))
+        body.addView(settingsAccordion("DNS 업스트림 서버 · 암호화 연결", dnsSection).withTop(10))
         buildCompatibilityPauseSection(body)
-        body.addView(text("현재 DNS 필터는 UDP/53 및 TCP/53 요청을 처리합니다. 업스트림은 UDP/TCP, DNS-over-TLS 또는 DNS-over-HTTPS를 선택할 수 있습니다. 앱 자체 DoH/DoT 우회 요청, IPv6 확장 헤더·IP 조각화, 앱 내부 광고는 필터링하지 못할 수 있습니다.", 12f, muted, false).withTop(14))
     }
 
 
@@ -3746,7 +3802,7 @@ class MainActivity : Activity() {
             topMargin = dp(8)
         })
 
-        body.addView(section.withTop(12))
+        body.addView(settingsAccordion("앱 실행 중 VPN 자동 일시중지", section).withTop(12))
         updateCompatibilityPauseStatus()
     }
 
