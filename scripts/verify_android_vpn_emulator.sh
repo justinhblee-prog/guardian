@@ -1386,7 +1386,21 @@ echo "Automatic package-update recovery passed: receiver relaunched VPN, DNS que
 # continuing UI-state/rotation checks; VPN restoration is verified independently above.
 echo "Relaunching Guardian UI after the in-place APK update before rotation checks."
 adb_cmd shell am start -W -n "$PACKAGE/.MainActivity" >/dev/null
-wait_for_package_foreground "$PACKAGE" 30
+for attempt in $(seq 1 30); do
+  if adb_cmd shell dumpsys activity activities |
+      grep -E 'mResumedActivity|topResumedActivity' |
+      grep -Fq "$PACKAGE/.MainActivity"; then
+    break
+  fi
+  sleep 1
+done
+if ! adb_cmd shell dumpsys activity activities |
+    grep -E 'mResumedActivity|topResumedActivity' |
+    grep -Fq "$PACKAGE/.MainActivity"; then
+  echo "Guardian MainActivity did not return to the foreground after package replacement."
+  adb_cmd shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' || true
+  exit 1
+fi
 
 # Exercise a real Activity recreation in landscape while unsaved user-rule text
 # is present. The tab and draft must survive rotation without saving to prefs.
