@@ -117,6 +117,10 @@ button.ghost{background:transparent;color:#b8c6dc;border:1px solid #344966}
 
       <div class="stack">
         <section class="panel">
+          <div class="panel-head"><div><h2>PRO 라이선스 신청</h2><p class="muted">사용자 신청을 검토한 뒤 승인하면 라이선스 키가 발급됩니다. 키는 승인 응답에서 한 번만 표시됩니다.</p></div><button class="secondary" id="refreshApplications">신청 새로고침</button></div>
+          <div class="license-list" id="applications" aria-live="polite"><div class="empty">관리자 인증이 필요합니다.</div></div>
+        </section>
+        <section class="panel">
           <div class="panel-head"><div><h2>라이선스 목록</h2><p class="muted">최근 발급된 최대 200건 · 기기별 관리 및 정지</p></div></div>
           <div class="toolbar">
             <input id="search" type="search" placeholder="라이선스 참조·ID 검색" aria-label="라이선스 검색">
