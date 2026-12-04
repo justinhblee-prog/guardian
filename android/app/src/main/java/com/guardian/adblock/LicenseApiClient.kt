@@ -128,6 +128,34 @@ internal object LicenseApiClient {
         return persistToken(context, response)
     }
 
+    fun submitApplication(
+        context: Context,
+        name: String,
+        email: String,
+        orderRef: String,
+        note: String
+    ): JSONObject {
+        require(name.trim().isNotEmpty() && name.length <= 120) { "이름을 확인하세요." }
+        require(email.trim().matches(Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) && email.length <= 254) { "이메일 주소를 확인하세요." }
+        require(orderRef.length <= 120 && note.length <= 1000) { "입력 내용이 너무 깁니다." }
+        return post(context, "/v1/licenses/applications",
+            JSONObject()
+                .put("name", name.trim())
+                .put("email", email.trim())
+                .put("orderRef", orderRef.trim())
+                .put("note", note.trim())
+        )
+    }
+
+    fun applicationStatus(context: Context, requestRef: String, accessToken: String): JSONObject {
+        require(requestRef.matches(Regex("^[0-9a-fA-F-]{36}$")) && accessToken.length in 32..128) {
+            "신청 조회 정보가 올바르지 않습니다."
+        }
+        return post(context, "/v1/licenses/applications/status",
+            JSONObject().put("requestRef", requestRef).put("accessToken", accessToken)
+        ).optJSONObject("application") ?: throw IllegalStateException("신청 상태 응답 형식이 올바르지 않습니다.")
+    }
+
     @Synchronized
     fun refresh(context: Context): LicenseEntitlementVerifier.Entitlement {
         val current = LicenseEntitlementStore.currentForRefresh(context)
