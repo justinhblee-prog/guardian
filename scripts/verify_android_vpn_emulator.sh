@@ -1527,14 +1527,16 @@ if not (any(node.attrib.get("content-desc","").strip()=="전체 필터 규칙 �
   fi
   sleep 1
 fi
+custom_block_domain="rotation-preserved-${GITHUB_RUN_ID:-${GITHUB_RUN_ATTEMPT:-local}}.invalid"
 tap_first_edit_text
-adb_cmd shell input text 'rotation-preserved.invalid'
+adb_cmd shell input text "$custom_block_domain"
 adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
 before_rotation_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
-if not any("rotation-preserved.invalid" in node.attrib.get("text","") for node in root.iter("node")):
-    raise SystemExit("Synthetic rule text was not entered before rotation.")' <<<"$before_rotation_xml"
+domain=sys.argv[1]
+if not any(domain in node.attrib.get("text","") for node in root.iter("node")):
+    raise SystemExit("Synthetic rule text was not entered before rotation.")' "$custom_block_domain" <<<"$before_rotation_xml"
 adb_cmd shell settings put system accelerometer_rotation 0
 adb_cmd shell settings put system user_rotation 1
 sleep 3
@@ -1546,9 +1548,10 @@ nodes=list(root.iter("node"))
 selected=any(node.attrib.get("content-desc") in {"전체 메뉴","필터 규칙","설정"}
              and node.attrib.get("selected")=="true" for node in nodes)
 filter_editor=any(node.attrib.get("text","")=="허용 도메인" for node in nodes)
-draft=any("rotation-preserved.invalid" in node.attrib.get("text","") for node in nodes)
+domain=sys.argv[1]
+draft=any(domain in node.attrib.get("text","") for node in nodes)
 if not (selected and filter_editor and draft):
-    raise SystemExit("Activity rotation lost the selected filter destination, filter editor, or unsaved rule draft.")' <<<"$rotation_xml"
+    raise SystemExit("Activity rotation lost the selected filter destination, filter editor, or unsaved rule draft.")' "$custom_block_domain" <<<"$rotation_xml"
 if ! adb_cmd logcat -d -s GuardianUI:I | grep -E "Activity restored after configuration change; tab=settings scrollY=[1-9][0-9]* hasRuleDraft=true"; then
   echo "Activity did not retain the unsaved rule editor draft across rotation."
   adb_cmd logcat -d -s GuardianUI:I | tail -80
@@ -1560,12 +1563,32 @@ if ! adb_cmd logcat -d -s GuardianUI:I | grep -E "Saving Activity state; tab=set
 fi
 adb_cmd shell settings put system user_rotation 0
 sleep 2
-# Commit the rule entered before rotation. This verifies that the retained draft
-# can be saved after Activity recreation and reaches the VPN rule engine.
+# Commit the rule entered before rotation. Scrolling alone does not save the
+# editor: explicitly tap the save action and wait for the VPN rule reload to finish.
 adb_cmd shell input swipe 540 1500 540 600 450
 sleep 1
 scroll_to_text "규칙 저장 및 적용"
 sleep 1
+completed_reloads_before="$(adb_cmd shell logcat -d -s Guardian:I | grep -cF 'VPN rules load completed' || true)"
+tap_text "규칙 저장 및 적용"
+save_confirmed=0
+for attempt in $(seq 1 30); do
+  prefs="$(read_prefs)"
+  if grep -Fq "name=\"user_block_domains\">$custom_block_domain</string>" <<<"$prefs"; then
+    completed_reloads_now="$(adb_cmd shell logcat -d -s Guardian:I | grep -cF 'VPN rules load completed' || true)"
+    if (( completed_reloads_now > completed_reloads_before )); then
+      save_confirmed=1
+      break
+    fi
+  fi
+  sleep 1
+done
+if [[ "$save_confirmed" -ne 1 ]]; then
+  echo "Custom rule was not persisted and reloaded by the VPN service."
+  read_prefs
+  adb_cmd shell logcat -d -s Guardian:I | tail -100
+  exit 1
+fi
 # The rotation/draft test above deliberately re-opened the editor. Collapse it
 # before leaving the tab so the next independent editor test starts from its
 # documented collapsed state rather than inheriting the previous test state.
@@ -1579,24 +1602,25 @@ adb_cmd shell input keyevent KEYCODE_BACK || true
 tap_content_description "홈"
 echo "Activity rotation state restoration and custom-rule save passed."
 
-echo "Triggering a domain blocked only by the saved user rule."
-before_custom_blocked="$(sed -n 's/.*name="dns_blocked"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
-before_custom_blocked="${before_custom_blocked:-0}"
-adb_cmd shell ping -c 1 -W 5 "rotation-preserved.invalid" >/tmp/guardian-custom-blocked-dns.txt 2>&1 || true
-sleep 2
-prefs="$(read_prefs)"
-after_custom_blocked="$(sed -n 's/.*name="dns_blocked"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
-after_custom_blocked="${after_custom_blocked:-0}"
-if (( after_custom_blocked <= before_custom_blocked )); then
-  echo "Saved custom block rule did not increment Guardian's blocked DNS counter."
+echo "Triggering a unique domain blocked only by the saved user rule: $custom_block_domain"
+adb_cmd shell ping -c 1 -W 5 "$custom_block_domain" >/tmp/guardian-custom-blocked-dns.txt 2>&1 || true
+custom_rule_seen=0
+for attempt in $(seq 1 10); do
+  prefs="$(read_prefs)"
+  if grep -Fq "차단 · $custom_block_domain" <<<"$prefs"; then
+    custom_rule_seen=1
+    break
+  fi
+  if grep -Fq "전달 · $custom_block_domain" <<<"$prefs"; then
+    break
+  fi
+  sleep 1
+done
+if [[ "$custom_rule_seen" -ne 1 ]]; then
+  echo "Saved custom block rule was not recorded as blocked by the DNS engine."
   cat /tmp/guardian-custom-blocked-dns.txt || true
   read_prefs
-  exit 1
-fi
-if grep -Eq 'PING rotation-preserved\.example \([^)]*\)' /tmp/guardian-custom-blocked-dns.txt; then
-  echo "Custom-blocked domain unexpectedly resolved to an address."
-  cat /tmp/guardian-custom-blocked-dns.txt || true
-  read_prefs
+  adb_cmd shell logcat -d -s Guardian:I | tail -100
   exit 1
 fi
 
