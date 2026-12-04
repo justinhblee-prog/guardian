@@ -132,7 +132,7 @@ internal object AdminChannelAuthClient {
                     in 500..599 -> serverMessage ?: "관리자 인증 서버 오류입니다. (HTTP $status)"
                     else -> serverMessage ?: "관리자 인증 실패: HTTP $status"
                 }
-                throw IllegalStateException(message)
+                throw GuardianAdminApiException(status, message)
             }
             val response = JSONObject(decodeLicenseApiResponseUtf8(bytes))
             require(response.optBoolean("authenticated", false) &&
