@@ -128,6 +128,7 @@ CREATE TABLE IF NOT EXISTS license_applications (
   order_ref varchar(120),
   request_note varchar(1000) NOT NULL DEFAULT '',
   status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')),
+  delivery_status text NOT NULL DEFAULT 'pending' CHECK (delivery_status IN ('pending','sent','failed','not_configured')),
   license_id uuid REFERENCES licenses(id) ON DELETE SET NULL,
   admin_note varchar(1000) NOT NULL DEFAULT '',
   reviewed_by varchar(254),
