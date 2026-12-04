@@ -598,9 +598,15 @@ for attempt in $(seq 1 8); do
   premium_features_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
   if python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
-visible={node.attrib.get("text","") for node in root.iter("node")
+visible={node.attrib.get("text","").strip() for node in root.iter("node")
          if node.attrib.get("visible-to-user","true")=="true"}
-current_card = "앱 코드 피싱 보호" in visible and "검사 엔진 연동 필요" in visible
+# The current Premium UI renamed the old phishing-only status card to a
+# combined URL/APK risk-check card. Assert the live user-facing title and
+# implementation status; do not keep scrolling for labels removed from the app.
+current_card = (
+    "피싱 링크 · APK 위험 신호 검사" in visible
+    and "URL 휴리스틱 + APK 정적 메타데이터 검사 연결 · 코드/행위 분석은 미구현" in visible
+)
 legacy_card = ("피싱 URL 위험 신호 검사" in visible
                and "오프라인 URL 휴리스틱 검사 연결 완료 · 앱 코드 분석 미지원" in visible)
 if current_card or legacy_card:
