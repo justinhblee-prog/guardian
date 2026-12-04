@@ -1736,41 +1736,41 @@ class MainActivity : Activity() {
         }
         body.addView(installButton, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
 
-        body.addView(text("비공개 업데이트 채널 인증", 16f, white, true).withTop(24))
+        body.addView(text("관리자 인증", 16f, white, true).withTop(24))
         body.addView(text(
-            "관리자 이메일로 로그인 코드를 받아 인증합니다. 서버가 Neon Auth의 관리자 권한을 확인하며, 세션과 접근 토큰은 Android Keystore에 암호화해 보관합니다.",
+            "아래 순서대로 진행하세요. 이메일로 일회용 코드를 받은 다음, 코드를 입력해 관리자 권한을 확인합니다.",
             12f, Color.WHITE, false
         ).withTop(5))
         val adminEmailInput = EditText(this).apply {
-            hint = "관리자 이메일"
-            setHintTextColor(Color.LTGRAY)
-            setTextColor(Color.WHITE)
+            hint = "1단계 · 관리자 이메일을 입력하세요"
+            setHintTextColor(Color.rgb(105, 119, 132))
+            setTextColor(Color.rgb(25, 39, 52))
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
             isSingleLine = true
             setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = shape(panel, 10)
-            contentDescription = "관리자 이메일"
+            background = shape(Color.rgb(242, 247, 251), 10)
+            contentDescription = "관리자 이메일 입력란"
         }
         body.addView(adminEmailInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
         val adminOtpInput = EditText(this).apply {
-            hint = "이메일로 받은 로그인 코드 4~8자리"
-            setHintTextColor(Color.LTGRAY)
-            setTextColor(Color.WHITE)
+            hint = "2단계 · 이메일로 받은 로그인 코드 4~8자리"
+            setHintTextColor(Color.rgb(105, 119, 132))
+            setTextColor(Color.rgb(25, 39, 52))
             inputType = android.text.InputType.TYPE_CLASS_NUMBER
             isSingleLine = true
             setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = shape(panel, 10)
-            contentDescription = "관리자 이메일 인증 코드"
+            background = shape(Color.rgb(242, 247, 251), 10)
+            contentDescription = "이메일 인증 코드 입력란"
         }
         body.addView(adminOtpInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
         val adminAuthStatus = text(
-            if (AdminChannelAuthClient.hasStoredToken(this)) "암호화된 관리자 세션이 저장되어 있습니다."
-            else "관리자 로그인 전 · 비공개 개발 업데이트 확인 불가",
+            if (AdminChannelAuthClient.hasStoredToken(this)) "관리자 인증 완료 · 이 기기에 보안 세션이 저장되어 있습니다."
+            else "관리자 인증 전 · 로그인 후 비공개 개발 채널에 접근할 수 있습니다.",
             12f, Color.WHITE, false
         ).withTop(8) as TextView
         body.addView(adminAuthStatus)
         val sendAdminOtpButton = Button(this).apply {
-            text = "로그인 코드 이메일로 받기"
+            text = "1. 로그인 코드 받기"
             isAllCaps = false
             setTextColor(Color.WHITE)
             background = shape(panel, 12)
@@ -1781,17 +1781,18 @@ class MainActivity : Activity() {
                     return@setOnClickListener
                 }
                 isEnabled = false
-                adminAuthStatus.text = "관리자 로그인 코드를 요청하고 있습니다."
+                adminAuthStatus.text = "이메일로 로그인 코드를 요청하고 있습니다."
                 Thread({
                     try {
                         AdminChannelAuthClient.sendAdminSignInOtp(this@MainActivity, email)
                         runOnUiThread {
-                            adminAuthStatus.text = "등록된 이메일로 로그인 코드를 보냈습니다. 받은 4~8자리 코드를 입력하세요."
+                            adminAuthStatus.text = "코드를 이메일로 보냈습니다. 받은 코드를 2단계 입력란에 입력하세요."
                             isEnabled = true
+                            adminOtpInput.requestFocus()
                         }
                     } catch (error: Exception) {
                         runOnUiThread {
-                            adminAuthStatus.text = "로그인 코드 발송 실패: " + SafeFailureSummary.describe(error)
+                            adminAuthStatus.text = "코드 발송 실패: " + SafeFailureSummary.describe(error)
                             isEnabled = true
                         }
                     }
@@ -1799,28 +1800,35 @@ class MainActivity : Activity() {
             }
         }
         body.addView(sendAdminOtpButton, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+        var adminLogoutButton: Button? = null
         val adminAuthButton = Button(this).apply {
-            text = "인증 코드로 관리자 로그인"
+            text = "2. 관리자 로그인"
             isAllCaps = false
             setTextColor(bg)
             background = shape(accent, 12)
-            setOnClickListener {
+            setOnClickListener { clickedView ->
+                val loginButton = clickedView as Button
                 val email = adminEmailInput.text?.toString()?.trim().orEmpty()
                 val otp = adminOtpInput.text?.toString()?.trim().orEmpty()
                 if (email.isBlank() || otp.isBlank()) {
-                    adminAuthStatus.text = "관리자 이메일과 인증 코드를 입력하세요."
+                    adminAuthStatus.text = "관리자 이메일과 이메일 인증 코드를 입력하세요."
                     return@setOnClickListener
                 }
                 isEnabled = false
-                adminAuthStatus.text = "로그인 세션과 서버 관리자 권한을 확인하고 있습니다."
+                adminAuthStatus.text = "인증 코드를 확인하고 관리자 권한을 검증하고 있습니다."
                 Thread({
                     try {
                         AdminChannelAuthClient.verifyAdminSignInOtp(this@MainActivity, email, otp)
                         runOnUiThread {
                             adminEmailInput.text?.clear()
                             adminOtpInput.text?.clear()
-                            adminAuthStatus.text = "관리자 인증 성공 · 이 기기에 암호화해 저장했습니다."
+                            adminAuthStatus.text = "관리자 인증 완료 · 이 기기에 보안 세션을 저장했습니다."
                             isEnabled = true
+                            adminEmailInput.visibility = View.GONE
+                            adminOtpInput.visibility = View.GONE
+                            sendAdminOtpButton.visibility = View.GONE
+                            loginButton.visibility = View.GONE
+                            adminLogoutButton?.visibility = View.VISIBLE
                             getSharedPreferences(DEV_UPDATE_PREFS, MODE_PRIVATE).edit()
                                 .remove(KEY_LAST_DEV_UPDATE_CHECK).apply()
                             runAutomaticDevUpdateCheck()
@@ -1835,17 +1843,31 @@ class MainActivity : Activity() {
             }
         }
         body.addView(adminAuthButton, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
-        body.addView(Button(this).apply {
-            text = "관리자 인증 해제"
+        adminLogoutButton = Button(this).apply {
+            text = "관리자 로그아웃"
             isAllCaps = false
             setTextColor(Color.WHITE)
             background = shape(panel, 12)
+            visibility = if (AdminChannelAuthClient.hasStoredToken(this@MainActivity)) View.VISIBLE else View.GONE
             setOnClickListener {
                 AdminChannelAuthClient.clear(this@MainActivity)
                 adminOtpInput.text?.clear()
-                adminAuthStatus.text = "관리자 인증이 해제되었습니다."
+                adminEmailInput.text?.clear()
+                adminEmailInput.visibility = View.VISIBLE
+                adminOtpInput.visibility = View.VISIBLE
+                sendAdminOtpButton.visibility = View.VISIBLE
+                adminAuthButton.visibility = View.VISIBLE
+                visibility = View.GONE
+                adminAuthStatus.text = "관리자 로그아웃 완료 · 이 기기의 관리자 세션을 해제했습니다."
             }
-        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(6) })
+        }
+        if (AdminChannelAuthClient.hasStoredToken(this)) {
+            adminEmailInput.visibility = View.GONE
+            adminOtpInput.visibility = View.GONE
+            sendAdminOtpButton.visibility = View.GONE
+            adminAuthButton.visibility = View.GONE
+        }
+        body.addView(adminLogoutButton, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(6) })
 
         body.addView(text(
             if (developmentBuild) {

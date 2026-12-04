@@ -1938,8 +1938,8 @@ if [[ "${GUARDIAN_CURRENT_VERSION_NAME:-}" == *-dev ]]; then
   admin_otp_visible=0
   for attempt in $(seq 1 10); do
     updates_xml="$(dump_ui_hierarchy /sdcard/guardian-admin-otp-controls.xml)"
-    if grep -Fq '로그인 코드 이메일로 받기' <<<"$updates_xml" &&
-       grep -Fq '인증 코드로 관리자 로그인' <<<"$updates_xml"; then
+    if grep -Fq '1. 로그인 코드 받기' <<<"$updates_xml" &&
+       grep -Fq '2. 관리자 로그인' <<<"$updates_xml"; then
       admin_otp_visible=1
       break
     fi
