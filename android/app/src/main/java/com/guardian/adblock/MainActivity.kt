@@ -515,10 +515,14 @@ class MainActivity : Activity() {
                 } ?: error("선택한 APK 파일을 읽을 수 없습니다.")
 
                 val flags = if (Build.VERSION.SDK_INT >= 28) {
-                    PackageManager.GET_PERMISSIONS or PackageManager.GET_SIGNING_CERTIFICATES
+                    PackageManager.GET_PERMISSIONS or PackageManager.GET_SIGNING_CERTIFICATES or
+                        PackageManager.GET_ACTIVITIES or PackageManager.GET_SERVICES or
+                        PackageManager.GET_RECEIVERS or PackageManager.GET_PROVIDERS
                 } else {
                     @Suppress("DEPRECATION")
-                    PackageManager.GET_PERMISSIONS or PackageManager.GET_SIGNATURES
+                    PackageManager.GET_PERMISSIONS or PackageManager.GET_SIGNATURES or
+                        PackageManager.GET_ACTIVITIES or PackageManager.GET_SERVICES or
+                        PackageManager.GET_RECEIVERS or PackageManager.GET_PROVIDERS
                 }
                 val info = packageManager.getPackageArchiveInfo(apkFile.absolutePath, flags)
                     ?: error("정상적인 Android APK로 해석할 수 없습니다.")
@@ -539,6 +543,7 @@ class MainActivity : Activity() {
                     @Suppress("DEPRECATION")
                     info.versionCode.toLong()
                 }
+                val dexScan = PremiumDexStringScanner.scan(apkFile)
                 val metadata = PremiumApkMetadata(
                     packageName = info.packageName.orEmpty(),
                     versionName = info.versionName,
@@ -546,7 +551,20 @@ class MainActivity : Activity() {
                     requestedPermissions = info.requestedPermissions?.toList().orEmpty(),
                     debuggable = (appInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0,
                     testOnly = (appInfo.flags and ApplicationInfo.FLAG_TEST_ONLY) != 0,
-                    signerSha256 = signerHashes
+                    signerSha256 = signerHashes,
+                    targetSdk = appInfo.targetSdkVersion,
+                    usesCleartextTraffic = Build.VERSION.SDK_INT >= 23 &&
+                        (appInfo.flags and ApplicationInfo.FLAG_USES_CLEARTEXT_TRAFFIC) != 0,
+                    exportedUnprotectedComponentCount =
+                        (info.activities?.count { it.exported && it.permission.isNullOrBlank() } ?: 0) +
+                        (info.receivers?.count { it.exported && it.permission.isNullOrBlank() } ?: 0) +
+                        (info.services?.count { it.exported && it.permission.isNullOrBlank() } ?: 0) +
+                        (info.providers?.count {
+                            it.exported && it.permission.isNullOrBlank() &&
+                                it.readPermission.isNullOrBlank() && it.writePermission.isNullOrBlank()
+                        } ?: 0),
+                    dexIndicators = dexScan.indicators,
+                    dexScanTruncated = dexScan.truncated
                 )
                 val result = PremiumApkRiskScanner.analyze(metadata)
                 runOnUiThread {
@@ -559,7 +577,12 @@ class MainActivity : Activity() {
                         appendLine("분석 결과: $risk")
                         appendLine("패키지: ${result.packageName}")
                         appendLine("버전: ${result.versionName ?: "알 수 없음"} (${metadata.versionCode})")
+                        appendLine("정적 위험 점수: ${result.riskScore}/100")
                         appendLine("요청 권한 수: ${result.requestedPermissionCount}")
+                        appendLine("targetSdk: ${metadata.targetSdk}")
+                        appendLine("HTTP 평문 통신 허용: ${if (metadata.usesCleartextTraffic) "예" else "아니요"}")
+                        appendLine("외부 노출·무보호 구성요소: ${metadata.exportedUnprotectedComponentCount}개")
+                        appendLine("DEX 검사 크기: ${dexScan.scannedBytes / 1024}KB${if (dexScan.truncated) " (용량 제한으로 일부 검사)" else ""}")
                         appendLine()
                         if (result.indicators.isEmpty()) appendLine("탐지된 정적 위험 신호가 없습니다.")
                         else result.indicators.forEach { appendLine("• $it") }
@@ -568,7 +591,7 @@ class MainActivity : Activity() {
                         if (result.signerSha256.isEmpty()) appendLine("확인 불가")
                         else result.signerSha256.forEach { appendLine(it) }
                         appendLine()
-                        append("주의: APK Manifest와 서명 메타데이터만 검사했습니다. 코드 디컴파일·행위 분석·평판 조회는 하지 않으며, 안전을 보증하거나 악성 여부를 확정하지 않습니다.")
+                        append("주의: Manifest·서명 및 제한된 DEX 문자열의 API 참조를 검사했습니다. 메서드 디컴파일, 호출 경로·실행 행위 분석, 온라인 평판 조회는 하지 않으며 API 참조만으로 악성 여부를 확정하지 않습니다.")
                     }
                     AlertDialog.Builder(this@MainActivity)
                         .setTitle("Guardian APK 정적 검사")
@@ -2011,10 +2034,10 @@ class MainActivity : Activity() {
             setPadding(dp(15), dp(15), dp(15), dp(15))
             addView(text("피싱 링크 · APK 위험 신호 검사", 15f, white, true))
             addView(text(
-                "URL 휴리스틱 검사와 APK Manifest 권한·디버그 표시·서명 지문을 확인하는 오프라인 정적 검사가 연결되어 있습니다. APK 코드 디컴파일, 실행 행위 분석, 온라인 평판 조회 및 자동 차단은 아직 지원하지 않습니다.",
+                "URL 휴리스틱과 APK Manifest·서명·DEX 민감 API 문자열을 기기 안에서 검사합니다. DEX 검사는 API 참조 단서만 찾으며 메서드 디컴파일·실행 행위 분석·온라인 평판 조회는 수행하지 않습니다.",
                 11f, muted, false
             ).withTop(6))
-            addView(text("URL 휴리스틱 + APK 정적 메타데이터 검사 연결 · 코드/행위 분석은 미구현", 10f, Color.rgb(238, 176, 82), true).withTop(9))
+            addView(text("URL 휴리스틱 + APK Manifest/DEX 문자열 정적 분석 연결", 10f, Color.rgb(238, 176, 82), true).withTop(9))
         }.withTop(10))
         body.addView(card(panel, 16).apply {
             setPadding(dp(15), dp(15), dp(15), dp(15))
@@ -2033,8 +2056,8 @@ class MainActivity : Activity() {
             Triple("고급 광고·추적 차단", "필터 엔진 기반 차단 정책과 사용자 규칙을 확장하는 기능", "필터 엔진 기반 · 적용 범위 검증 필요"),
             Triple("앱별 세밀한 보호 제어", "앱 단위 보호 제외와 예외 정책을 관리하는 기능", "현재 개발 중 · 기기별 VPN 검증 필요"),
             Triple("DNS 활동 요약·분석", "차단 이벤트 요약, 누적·일별 통계 및 최근 차단 도메인 확인", "로컬 분석 엔진 연결 완료 · 실기기 정확도 검증 필요"),
-            Triple("보안 프로필 및 자동화", "DNS 보호 정책을 프리셋으로 묶어 빠르게 적용하는 기능", "수동 프로필 적용 연결 완료 · 상황 자동 전환은 미구현"),
-            Triple("피싱 링크·APK 위험 신호 검사", "오프라인 URL 휴리스틱과 APK Manifest·서명 메타데이터 분석", "URL 및 APK 정적 검사 연결 · 코드 디컴파일/행위 분석은 미구현"),
+            Triple("보안 프로필 및 자동화", "DNS 보호 정책을 프리셋으로 묶어 빠르게 적용하는 기능", "수동·전원 상태 기반 자동 전환 구현 · 실기기 전환/필터 갱신 검증 대기"),
+            Triple("피싱 링크·APK 위험 신호 검사", "오프라인 URL 휴리스틱과 APK Manifest·서명·DEX API 문자열 분석", "URL 휴리스틱 및 APK Manifest/DEX 문자열 정적 검사 구현 · 실기기 검증 대기"),
             Triple("프리미엄 리포트 및 통계", "기기 누적 DNS 통계와 최근 7일 DNS 추이를 요약하는 기능", "누적 리포트 · 일별 통계 연결 완료")
         )
         previewFeatures.forEach { (name, description, status) ->
@@ -2087,7 +2110,75 @@ class MainActivity : Activity() {
                 "현재 설정: ${currentSecurityProfile?.label ?: "직접 설정"}",
                 11f, accent, true
             ).withTop(9))
+            val autoContextEnabled = profilePrefs.getBoolean(
+                GuardianVpnService.KEY_AUTO_CONTEXT_PROFILE, false
+            )
+            val canAutoContext = proActive && entitlement != null
+            addView(Button(this@MainActivity).apply {
+                text = if (autoContextEnabled) "자동 상황별 전환: 켬" else "자동 상황별 전환: 끔"
+                isAllCaps = false
+                textSize = 12f
+                isEnabled = canAutoContext
+                alpha = if (canAutoContext) 1f else 0.55f
+                setTextColor(if (autoContextEnabled) bg else white)
+                background = shape(if (autoContextEnabled) accent else panel, 10)
+                setOnClickListener {
+                    val enabled = !profilePrefs.getBoolean(
+                        GuardianVpnService.KEY_AUTO_CONTEXT_PROFILE, false
+                    )
+                    profilePrefs.edit()
+                        .putBoolean(GuardianVpnService.KEY_AUTO_CONTEXT_PROFILE, enabled)
+                        .remove("premium_auto_context_profile_applied")
+                        .apply()
+                    if (GuardianVpnService.isTunnelActive()) {
+                        startService(Intent(this@MainActivity, GuardianVpnService::class.java).apply {
+                            action = GuardianVpnService.ACTION_CONTEXT_PROFILE_REFRESH
+                        })
+                    }
+                    showTab("premium")
+                }
+            }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(9) })
+            addView(text(
+                "자동 전환은 충전 중 강력, 일반 사용 중 균형, 절전 모드 또는 배터리 20% 이하에서 가벼움 프로필을 적용합니다. 유효한 PRO 라이선스가 필요하며 VPN 보호가 실행 중일 때 적용됩니다.",
+                10f, muted, false
+            ).withTop(6))
+            val profileRow = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+            }
             PremiumSecurityProfilePolicy.profiles.forEach { profile ->
+                profileRow.addView(Button(this@MainActivity).apply {
+                    text = profile.label
+                    isAllCaps = false
+                    textSize = 12f
+                    maxLines = 1
+                    setTextColor(if (currentSecurityProfile?.key == profile.key) bg else white)
+                    background = shape(
+                        if (currentSecurityProfile?.key == profile.key) accent else panel,
+                        10
+                    )
+                    setOnClickListener {
+                        profilePrefs.edit()
+                            .putString(FilterListManager.KEY_FILTER_PROFILE, profile.filterProfileKey)
+                            .putBoolean(FilterListManager.KEY_SECURITY_ENABLED, profile.securityFilterEnabled)
+                            .putBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, profile.androidAdsFilterEnabled)
+                            .putString("premium_security_profile", profile.key)
+                            .apply()
+                        setFilterUpdateStatus("${profile.label} 프로필을 적용했습니다. 필터 목록을 갱신합니다.")
+                        startFilterUpdate()
+                        showTab("premium")
+                    }
+                }, LinearLayout.LayoutParams(0, dp(46), 1f).apply {
+                    marginStart = dp(3)
+                    marginEnd = dp(3)
+                })
+            }
+            addView(profileRow, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
+            addView(text(
+                "참고: 프로필은 DNS 기반 필터 설정을 묶어 적용합니다. 자동 전환은 기기의 전원·배터리 상태를 기준으로 동작하며 앱별 트래픽 전체 검사는 수행하지 않습니다.",
+                10f, muted, false
+            ).withTop(8))
+
                 addView(Button(this@MainActivity).apply {
                     text = "${profile.label} · ${profile.description}"
                     isAllCaps = false
@@ -2109,11 +2200,6 @@ class MainActivity : Activity() {
                         showTab("premium")
                     }
                 }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
-            }
-            addView(text(
-                "참고: 프로필은 DNS 기반 필터 설정을 묶어 적용합니다. 앱별 트래픽 전체 검사나 자동 상황 감지는 수행하지 않습니다.",
-                10f, muted, false
-            ).withTop(8))
         }.withTop(14))
 
         body.addView(card(panel, 16).apply {
@@ -2172,7 +2258,7 @@ class MainActivity : Activity() {
                 }
             }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(12) })
             addView(text(
-                "APK 파일의 요청 권한, 디버그·테스트 표시 및 서명 지문을 오프라인으로 확인합니다. 앱 코드를 디컴파일하거나 실행하지 않습니다.",
+                "APK 권한·서명·Manifest 노출 정보와 DEX 내부의 민감 API 문자열 참조를 기기 안에서 제한적으로 검사합니다. 앱을 실행하지 않으며 API 참조는 악성 행위의 증거가 아닙니다.",
                 11f, muted, false
             ).withTop(12))
             addView(Button(this@MainActivity).apply {
