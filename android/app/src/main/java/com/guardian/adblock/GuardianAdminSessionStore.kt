@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import java.io.IOException
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -21,41 +22,62 @@ internal object GuardianAdminSessionStore {
     @Synchronized
     fun save(context: Context, token: String) {
         require(token.length >= 32 && token.length <= 512) { "관리자 인증 정보를 확인하세요." }
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, secretKey())
-        val encrypted = cipher.doFinal(token.toByteArray(Charsets.UTF_8))
-        val packed = cipher.iv + encrypted
-        check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString(KEY_TOKEN, Base64.encodeToString(packed, Base64.NO_WRAP))
-            .commit()) { "관리자 인증 정보를 저장하지 못했습니다." }
+        val encryptedToken = encrypt(token)
+        persist(context) { putString(KEY_TOKEN, encryptedToken) }
         AdminChannelAuthClient.clearLegacy(context)
     }
 
+    /**
+     * Encrypt both credentials before touching preferences, then commit them together.
+     * A failed cookie write can therefore never leave a newly-written token paired with
+     * an old or missing cookie.
+     */
     @Synchronized
     fun saveNeonSession(context: Context, accessToken: String, cookie: String) {
         require(accessToken.length in 32..16_384 && cookie.length in 1..8_192)
-        saveEncrypted(context, KEY_TOKEN, accessToken)
-        saveEncrypted(context, KEY_AUTH_COOKIE, cookie)
+        val encryptedToken = encrypt(accessToken)
+        val encryptedCookie = encrypt(cookie)
+        persist(context) {
+            putString(KEY_TOKEN, encryptedToken)
+            putString(KEY_AUTH_COOKIE, encryptedCookie)
+        }
     }
 
     @Synchronized
-    fun readNeonCookie(context: Context): String? =
-        readEncrypted(context, KEY_AUTH_COOKIE)
+    fun readNeonCookie(context: Context): String? = readEncrypted(context, KEY_AUTH_COOKIE)
 
     @Synchronized
     fun updateNeonAccessToken(context: Context, accessToken: String) {
         require(accessToken.length in 32..16_384)
-        saveEncrypted(context, KEY_TOKEN, accessToken)
+        val encryptedToken = encrypt(accessToken)
+        persist(context) { putString(KEY_TOKEN, encryptedToken) }
     }
 
-    private fun saveEncrypted(context: Context, key: String, value: String) {
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, secretKey())
-        val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
-        val packed = cipher.iv + encrypted
-        check(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString(key, Base64.encodeToString(packed, Base64.NO_WRAP))
-            .commit()) { "관리자 인증 정보를 저장하지 못했습니다." }
+    private fun encrypt(value: String): String {
+        val packed = try {
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.ENCRYPT_MODE, secretKey())
+            cipher.iv + cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        } catch (error: Exception) {
+            throw GuardianAdminSessionStorageException("keystore_encryption", error)
+        }
+        return Base64.encodeToString(packed, Base64.NO_WRAP)
+    }
+
+    private fun persist(context: Context, write: android.content.SharedPreferences.Editor.() -> Unit) {
+        val editor = try {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().apply(write)
+        } catch (error: Exception) {
+            throw GuardianAdminSessionStorageException("preferences_prepare", error)
+        }
+        val committed = try {
+            editor.commit()
+        } catch (error: Exception) {
+            throw GuardianAdminSessionStorageException("preferences_commit", error)
+        }
+        if (!committed) {
+            throw GuardianAdminSessionStorageException("preferences_commit")
+        }
     }
 
     private fun readEncrypted(context: Context, key: String): String? {
@@ -74,9 +96,7 @@ internal object GuardianAdminSessionStore {
     }
 
     @Synchronized
-    fun read(context: Context): String? {
-        return readEncrypted(context, KEY_TOKEN)
-    }
+    fun read(context: Context): String? = readEncrypted(context, KEY_TOKEN)
 
     @Synchronized
     fun clear(context: Context): Boolean =
@@ -99,7 +119,6 @@ internal object GuardianAdminSessionStore {
             KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
         ).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-            // Administrator sessions must work on devices without biometrics.
             .setUserAuthenticationRequired(false)
             .setRandomizedEncryptionRequired(true)
             .build())
