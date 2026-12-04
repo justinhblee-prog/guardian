@@ -178,24 +178,18 @@ open_license_premium_menu() {
       return 1
       ;;
   esac
-  if [[ "$entry" == "settings" ]]; then
-    # Back from the PRO activation field can leave the Settings detail pane
-    # selected. Re-selecting the already-active Settings tab does not reliably
-    # restore its category index on Android 15. Route through Home first so the
-    # second Premium lookup starts from a known navigation root.
-    tap_content_description "홈"
-    sleep 0.5
-    tap_content_description "설정"
-  fi
   if [[ "$entry" == "settings" || "$entry" == "all-menu" ]]; then
-    sleep 1
+    # Use the shared Settings-root resolver rather than tapping Home/Settings
+    # blindly. It verifies that the category index is actually visible before
+    # selecting the License/Premium destination; a stale detail pane must fail
+    # here instead of being mistaken for Premium later in the scenario.
+    open_settings_menu_item "라이선스 및 프리미엄"
     xml="$(dump_ui_hierarchy /sdcard/guardian-settings-menu.xml)"
-    category="$(python3 scripts/android_navigation_compat.py category <<<"$xml")" || {
-      echo "Settings does not expose a supported License/Premium category."
+    if ! grep -Fq 'text="Guardian Premium"' <<<"$xml"; then
+      echo "License/Premium navigation did not open the Premium detail screen."
       echo "$xml"
       return 1
-    }
-    scroll_to_text "$category"
+    fi
     # Older published builds retained the outer ScrollView offset after a
     # Settings category tap. Reset the detail pane to its top before checking
     # the feature card so the test cannot start below the card and scroll past
