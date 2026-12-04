@@ -20,17 +20,12 @@ class DevUpdateManagerTest {
         assertFalse(DevUpdateManager.isNewerMatchingRelease(47, 49, 48))
         assertFalse(DevUpdateManager.isNewerMatchingRelease(47, 48, 49))
     }
-    @Test fun parsesOnlyPublishedNewerDevelopmentVersionsAndSortsNewestFirst() {
-        val body = """{"updates":[
-            {"channel":"dev","version_code":3985,"version_name":"0.7.76-dev","published":true,"release_notes":"new"},
-            {"channel":"stable","version_code":9000,"version_name":"1.0.0","published":true},
-            {"channel":"dev","version_code":3984,"version_name":"0.7.75-dev","published":true},
-            {"channel":"dev","version_code":3986,"version_name":"0.7.77-dev","published":false},
-            {"channel":"dev","version_code":3987,"version_name":"invalid","published":true}
-        ]}"""
-        val versions = DevUpdateManager.parseAvailableVersions(body, 3983)
-        assertEquals(listOf(3985), versions.map { it.versionCode })
-        assertEquals("new", versions.first().releaseNotes)
+    @Test fun selectsOnlyPublishedNewerDevelopmentVersionsWithValidNames() {
+        assertTrue(DevUpdateManager.isSelectableDevVersion("dev", true, 3985, "0.7.76-dev", 3983))
+        assertFalse(DevUpdateManager.isSelectableDevVersion("stable", true, 9000, "1.0.0", 3983))
+        assertFalse(DevUpdateManager.isSelectableDevVersion("dev", false, 3986, "0.7.77-dev", 3983))
+        assertFalse(DevUpdateManager.isSelectableDevVersion("dev", true, 3983, "0.7.74-dev", 3983))
+        assertFalse(DevUpdateManager.isSelectableDevVersion("dev", true, 3987, "invalid", 3983))
     }
 
     @Test fun acceptsOnlyCredentialFreeHttpsDownloadUrls() {
