@@ -148,6 +148,14 @@ class MainActivity : Activity() {
         )
         val restoredScrollY = savedInstanceState?.getInt(STATE_SCROLL_Y, 0) ?: 0
         val retainedRuleDraft = lastNonConfigurationInstance as? RuleEditorDraft
+        val savedRuleDraft = if (savedInstanceState?.containsKey(STATE_RULE_BLOCK_DRAFT) == true) {
+            RuleEditorDraft(
+                savedInstanceState.getString(STATE_RULE_BLOCK_DRAFT).orEmpty(),
+                savedInstanceState.getString(STATE_RULE_ALLOW_DRAFT).orEmpty(),
+                savedInstanceState.getBoolean(STATE_RULE_EDITOR_EXPANDED)
+            )
+        } else null
+        val restoredRuleDraft = retainedRuleDraft ?: savedRuleDraft
         ruleEditorExpandedOnBuild = savedInstanceState?.getBoolean(STATE_RULE_EDITOR_EXPANDED)
             ?: retainedRuleDraft?.editorExpanded
             ?: false
@@ -159,16 +167,16 @@ class MainActivity : Activity() {
         }
         val restoreLicenseFocus = savedInstanceState?.getBoolean(STATE_FOCUS_LICENSE_ACTIVATION, false) == true
         showTab(restoredTab, focusLicenseActivation = restoreLicenseFocus)
-        if (retainedRuleDraft != null && (restoredTab == "rules" || restoredTab == "settings")) {
-            blockRulesInput.setText(retainedRuleDraft.blockRules)
-            allowRulesInput.setText(retainedRuleDraft.allowRules)
+        if (restoredRuleDraft != null && (restoredTab == "rules" || restoredTab == "settings")) {
+            blockRulesInput.setText(restoredRuleDraft.blockRules)
+            allowRulesInput.setText(restoredRuleDraft.allowRules)
         }
         if (restoredScrollY > 0 && !restoreLicenseFocus) {
             contentScrollView?.let { scroll ->
                 scroll.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
                     override fun onGlobalLayout() {
                         scroll.viewTreeObserver.removeOnGlobalLayoutListener(this)
-                        if (retainedRuleDraft != null && (restoredTab == "rules" || restoredTab == "settings")) {
+                        if (restoredRuleDraft != null && (restoredTab == "rules" || restoredTab == "settings")) {
                             val editorBounds = android.graphics.Rect()
                             blockRulesInput.getDrawingRect(editorBounds)
                             scroll.offsetDescendantRectToMyCoords(blockRulesInput, editorBounds)
@@ -296,6 +304,12 @@ class MainActivity : Activity() {
         outState.putString(STATE_CURRENT_TAB, currentTab)
         outState.putBoolean(STATE_FOCUS_LICENSE_ACTIVATION, focusLicenseActivationOnBuild)
         outState.putBoolean(STATE_RULE_EDITOR_EXPANDED, ruleEditorExpandedOnBuild)
+        if (::blockRulesInput.isInitialized && ::allowRulesInput.isInitialized &&
+            (currentTab == "rules" || (currentTab == "settings" && ruleEditorExpandedOnBuild))
+        ) {
+            outState.putString(STATE_RULE_BLOCK_DRAFT, blockRulesInput.text.toString())
+            outState.putString(STATE_RULE_ALLOW_DRAFT, allowRulesInput.text.toString())
+        }
         outState.putInt(STATE_SCROLL_Y, savedScrollY)
         super.onSaveInstanceState(outState)
     }
@@ -4657,6 +4671,8 @@ class MainActivity : Activity() {
         private const val PREF_LAST_SELECTED_TAB = "last_selected_tab"
         private const val STATE_FOCUS_LICENSE_ACTIVATION = "guardian.ui.focus_license_activation"
         private const val STATE_RULE_EDITOR_EXPANDED = "guardian.ui.rule_editor_expanded"
+        private const val STATE_RULE_BLOCK_DRAFT = "guardian.ui.rule_block_draft"
+        private const val STATE_RULE_ALLOW_DRAFT = "guardian.ui.rule_allow_draft"
         private const val STATE_SCROLL_Y = "guardian.ui.scroll_y"
     }
 }
