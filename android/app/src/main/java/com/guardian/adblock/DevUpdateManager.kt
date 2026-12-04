@@ -44,8 +44,10 @@ internal object DevUpdateManager {
         published: Boolean,
         versionCode: Int,
         versionName: String,
-        installedVersionCode: Int
+        installedVersionCode: Int,
+        minSupportedVersionCode: Int = 0
     ): Boolean = channel == "dev" && published && versionCode > installedVersionCode &&
+        minSupportedVersionCode <= installedVersionCode &&
         versionName.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+-dev"))
 
     fun listAvailableVersions(context: Context): List<GuardianDevUpdateVersion> {
@@ -53,7 +55,7 @@ internal object DevUpdateManager {
         require(base.isNotBlank()) { "개발 업데이트 서버 주소가 설정되지 않았습니다." }
         val token = AdminChannelAuthClient.loadToken(context) ?: throw AdminChannelAuthenticationRequiredException()
         val activeToken = AdminChannelAuthClient.currentAccessToken(context, token)
-        val endpoint = URL(parseLicenseApiBaseUrl(base).toExternalForm().trimEnd('/') + "/v1/admin/updates")
+        val endpoint = URL(parseLicenseApiBaseUrl(base).toExternalForm().trimEnd('/') + "/v1/admin/updates?channel=dev")
         val connection = (endpoint.openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 12_000
@@ -94,7 +96,8 @@ internal object DevUpdateManager {
             val code = item.optInt("version_code", item.optInt("versionCode", 0))
             val name = item.optString("version_name", item.optString("versionName"))
             if (!isSelectableDevVersion(
-                    item.optString("channel"), item.optBoolean("published", false), code, name, installedVersionCode
+                    item.optString("channel"), item.optBoolean("published", false), code, name, installedVersionCode,
+                    item.optInt("min_supported_version_code", item.optInt("minSupportedVersionCode", 0))
                 )) return@mapNotNull null
             GuardianDevUpdateVersion(name, code, item.optString("release_notes", item.optString("releaseNotes")).take(2000),
                 item.optString("published_at", item.optString("publishedAt")))
