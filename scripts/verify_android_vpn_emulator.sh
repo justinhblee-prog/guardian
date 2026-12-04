@@ -1908,7 +1908,7 @@ echo "Private updater correctly hides version selection and install actions befo
 
 # Administrator authentication is a separate General accordion, not embedded
 # inside the updater controls. The CI emulator does not submit a real OTP.
-tap_content_description "비공개 업데이터 채널 인증 펼치기"
+scroll_to_text "비공개 업데이터 채널 인증"
 sleep 1
 auth_xml="$(dump_ui_hierarchy /sdcard/guardian-admin-otp-controls.xml)"
 if ! grep -Fq '관리자 인증 전' <<<"$auth_xml" ||
