@@ -77,6 +77,19 @@ internal object SafeFailureSummary {
         return fallback
     }
 
+    /** Returns an HTTP status only; response bodies and credentials are never exposed. */
+    fun adminAuthHttpStatus(error: Throwable): Int? {
+        val seen = Collections.newSetFromMap(IdentityHashMap<Throwable, Boolean>())
+        var current: Throwable? = error
+        var depth = 0
+        while (current != null && depth < 8 && seen.add(current)) {
+            if (current is GuardianAdminApiException) return current.statusCode
+            current = current.cause
+            depth++
+        }
+        return null
+    }
+
     /** Returns only a fixed internal stage identifier; never emits server or credential data. */
     fun adminAuthStage(error: Throwable): String? {
         val seen = Collections.newSetFromMap(IdentityHashMap<Throwable, Boolean>())
