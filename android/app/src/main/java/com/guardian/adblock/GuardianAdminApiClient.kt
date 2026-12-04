@@ -71,7 +71,8 @@ internal object GuardianAdminApiClient {
         path: String,
         body: JSONObject?
     ): JSONObject {
-        val token = AdminChannelAuthClient.currentAccessToken(context, "")
+        val fallbackToken = AdminChannelAuthClient.loadToken(context).orEmpty()
+        val token = AdminChannelAuthClient.currentAccessToken(context, fallbackToken)
         require(isValidAccessTokenFormat(token)) {
             "관리자 로그인 세션이 없습니다. 설정 > 일반에서 관리자 이메일 인증을 완료하세요."
         }
