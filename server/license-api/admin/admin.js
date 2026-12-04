@@ -166,7 +166,7 @@ function renderLicenseApplications() {
         if (!Number.isInteger(count) || count < 1 || count > 20) { statusText("최대 기기 수는 1~20대로 입력하세요.", "error"); return; }
         approve.disabled = true;
         try {
-          const result = await api("/v1/admin/licenses/applications/" + encodeURIComponent(item.id) + "/approve", {
+          await api("/v1/admin/licenses/applications/" + encodeURIComponent(item.id) + "/approve", {
             method: "POST", body: JSON.stringify({ planCode: plan.value, maxDevices: count, adminNote: adminNote.value.trim() })
           });
           await load(); statusText("신청 승인 및 PRO 키 발급 완료. 신청자는 앱에서 신청 상태 확인을 눌러 발급 키를 불러올 수 있습니다.", "ok");
