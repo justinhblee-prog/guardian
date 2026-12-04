@@ -15,7 +15,7 @@ const { Pool } = pg;
 const fetchObject = options.fetch ?? ((...args) => globalThis.fetch(...args));
 const DATABASE_URL = environment.DATABASE_URL;
 const ADMIN_TOKEN = environment.GUARDIAN_ADMIN_TOKEN;
-const NEON_AUTH_BASE_URL = String(environment.NEON_AUTH_BASE_URL || '').trim().replace(/\\/+$/, '');
+const NEON_AUTH_BASE_URL = String(environment.NEON_AUTH_BASE_URL || '').trim().replace(/\/+$/, '');
 const NEON_AUTH_JWKS_URL = String(environment.NEON_AUTH_JWKS_URL || '').trim();
 const ADMIN_EMAIL = String(environment.GUARDIAN_ADMIN_EMAIL || '').trim().toLowerCase();
 const ADMIN_AUTH_SECRET = environment.GUARDIAN_ADMIN_AUTH_SECRET || '';
@@ -857,9 +857,8 @@ async function listAdminUpdates(req) {
       await authenticateAdminSession(req);
     }
     if (req.method === 'GET' && url.pathname === '/v1/admin/auth/config') {
-      const authBaseUrl = String(environment.NEON_AUTH_BASE_URL || '').trim().replace(/\/+$/, '');
-      if (!authBaseUrl.startsWith('https://')) throw adminAuthError('Neon Auth 주소가 서버에 구성되지 않았습니다.');
-      return json(res, 200, { authBaseUrl });
+      const enabled = NEON_AUTH_BASE_URL.startsWith('https://') && NEON_AUTH_JWKS_URL.startsWith('https://');
+      return json(res, 200, { enabled, authBaseUrl: enabled ? NEON_AUTH_BASE_URL : null });
     }
     if (req.method === 'POST' && url.pathname === '/v1/admin/auth/neon-session') {
       const body = await readBody(req);
