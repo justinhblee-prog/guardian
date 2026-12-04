@@ -19,8 +19,10 @@ def main() -> int:
         "logout rebuilds locked settings": 'showTab("settings")',
         "authenticated versions endpoint": '"/v1/admin/updates"',
         "selected version query": '?versionCode=$it',
+        "no automatic download or install on resume/login": "runAutomaticDevUpdateCheck" not in ui,
+        "manual install requires explicit install action": "installButton.setOnClickListener" in ui,
     }
-    missing = [label for label, marker in checks.items() if marker not in ui + manager]
+    missing = [label for label, marker in checks.items() if (not marker if isinstance(marker, bool) else marker not in ui + manager)]
     if missing:
         print("FAIL: missing admin updater UI contract: " + ", ".join(missing))
         return 1
