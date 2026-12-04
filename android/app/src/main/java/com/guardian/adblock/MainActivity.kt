@@ -3082,8 +3082,8 @@ class MainActivity : Activity() {
                             val status = LicenseApiClient.applicationStatus(this@MainActivity, receipt.first, receipt.second)
                             val label = when (status.optString("status")) {
                                 "pending" -> "관리자 검토 대기 중입니다."
-                                "approved" -> "신청이 승인되었습니다. 발급 키 전달 안내를 확인하세요."
-                                "rejected" -> "신청이 거절되었습니다. 관리자 메모: ${status.optString("admin_note").ifBlank { "별도 안내 없음" }}"
+                                "approved" -> if (status.optString("delivery_status") == "sent") "신청이 승인되었습니다. 등록 이메일로 PRO 라이선스 키를 발송했습니다." else "신청이 승인되었습니다. 이메일 발송에 실패했거나 메일 설정이 없어 관리자에게 키 전달을 요청해야 합니다."
+                                "rejected" -> "신청이 거절되었습니다. 자세한 내용은 관리자에게 확인해 주세요."
                                 else -> "신청 상태를 확인할 수 없습니다."
                             }
                             runOnUiThread { applicationFeedback.text = label; isEnabled = true }
