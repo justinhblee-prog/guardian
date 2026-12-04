@@ -1775,7 +1775,10 @@ class MainActivity : Activity() {
 
 
     }
-    private fun buildPrivateChannelAuthSection(): View {
+    private fun buildPrivateChannelAuthSection(
+        sectionTitle: String = "비공개 업데이터 채널 인증",
+        isPrivateUpdater: Boolean = true
+    ): View {
         val developmentBuild = BuildConfig.DEBUG
         val privateChannelAuth = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         var hasStoredToken = false
@@ -1820,7 +1823,8 @@ class MainActivity : Activity() {
                 sessionReadError != null ->
                     "기존 관리자 인증 저장 정보를 읽지 못했습니다. 저장된 데이터는 삭제하지 않았습니다. $sessionReadError"
                 hasStoredToken -> "관리자 인증 완료 · 이 기기에 보안 세션이 저장되어 있습니다."
-                else -> "관리자 인증 전 · 로그인 후 비공개 개발 채널에 접근할 수 있습니다."
+                isPrivateUpdater -> "관리자 인증 전 · 로그인 후 비공개 개발 채널에 접근할 수 있습니다."
+                else -> "관리자 인증 전 · 로그인 후 라이선스 발급 및 관리자 기능을 사용할 수 있습니다."
             },
             12f, Color.WHITE, false
         ).withTop(8) as TextView
@@ -1907,7 +1911,7 @@ class MainActivity : Activity() {
             setOnClickListener {
                 AdminChannelAuthClient.clear(this@MainActivity)
                 Toast.makeText(this@MainActivity, "관리자 인증을 해제했습니다.", Toast.LENGTH_SHORT).show()
-                // Rebuild General so the private updater immediately returns to its locked state.
+                // Rebuild the settings workspace so administrator-only actions return to the locked state.
                 showTab("settings")
             }
         }
@@ -1927,15 +1931,22 @@ class MainActivity : Activity() {
         }
         privateChannelAuth.addView(adminLogoutButton, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(6) })
 
-        privateChannelAuth.addView(text(
-            if (developmentBuild) {
-                "개발판은 관리자 인증 후 설치할 버전을 선택하고, 업데이트 확인을 누르면 APK를 검증·다운로드합니다. 설치는 업데이트 설치 버튼과 Android 시스템 확인 후 진행됩니다."
-            } else {
-                "정식판은 공식 HTTPS Release manifest, APK SHA-256, 패키지 ID, 버전 및 운영 서명 인증서를 검증한 뒤 Android 설치 화면을 엽니다."
-            },
-            11f, muted, false
-        ).withTop(14))
-        return settingsAccordion("비공개 업데이터 채널 인증", privateChannelAuth)
+        if (isPrivateUpdater) {
+            privateChannelAuth.addView(text(
+                if (developmentBuild) {
+                    "개발판은 관리자 인증 후 설치할 버전을 선택하고, 업데이트 확인을 누르면 APK를 검증·다운로드합니다. 설치는 업데이트 설치 버튼과 Android 시스템 확인 후 진행됩니다."
+                } else {
+                    "정식판은 공식 HTTPS Release manifest, APK SHA-256, 패키지 ID, 버전 및 운영 서명 인증서를 검증한 뒤 Android 설치 화면을 엽니다."
+                },
+                11f, muted, false
+            ).withTop(14))
+        } else {
+            privateChannelAuth.addView(text(
+                "서버가 관리자 권한을 확인한 뒤 라이선스 발급·조회·정지 기능을 사용할 수 있습니다.",
+                11f, muted, false
+            ).withTop(14))
+        }
+        return settingsAccordion(sectionTitle, privateChannelAuth)
     }
 
     private fun buildPremium(body: LinearLayout) {
@@ -2334,6 +2345,7 @@ class MainActivity : Activity() {
         val prefs = getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE)
         val selected = prefs.getString("settings_selected_section_v1", "general")
             ?.takeIf { value -> sections.any { it.first == value } } ?: "general"
+        val compactRail = resources.configuration.screenWidthDp < 600
 
         body.addView(text("설정", 25f, white, true))
         body.addView(text("왼쪽 항목을 선택하면 오른쪽에 세부 설정이 표시됩니다.", 12f, muted, false).withTop(4))
@@ -2360,10 +2372,12 @@ class MainActivity : Activity() {
                     gravity = Gravity.CENTER
                     contentDescription = label
                 })
-                addView(text(label, 9f, if (active) accent else muted, active).apply {
-                    gravity = Gravity.CENTER
-                    maxLines = 2
-                }.withTop(3))
+                if (!compactRail) {
+                    addView(text(label, 9f, if (active) accent else muted, active).apply {
+                        gravity = Gravity.CENTER
+                        maxLines = 2
+                    }.withTop(3))
+                }
                 isClickable = true
                 isFocusable = true
                 contentDescription = "${label.replace("\\n", " ")} 설정"
@@ -2373,7 +2387,7 @@ class MainActivity : Activity() {
                 }
             }.withTop(5), LinearLayout.LayoutParams(-1, dp(66)))
         }
-        workspace.addView(rail, LinearLayout.LayoutParams(dp(104), -1))
+        workspace.addView(rail, LinearLayout.LayoutParams(dp(if (compactRail) 58 else 104), -1))
 
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -2426,22 +2440,11 @@ class MainActivity : Activity() {
             return
         }
         if (!adminSessionAvailable) {
-            body.addView(card(panel, 14).apply {
-                setPadding(dp(14), dp(14), dp(14), dp(14))
-                addView(text("관리자 인증이 필요합니다.", 15f, white, true))
-                addView(text("설정 > 일반 > 비공개 업데이트 채널 인증에서 관리자 이메일로 로그인 코드를 받아 인증해 주세요. 인증 세션은 Android Keystore에 암호화해 저장됩니다.", 11f, muted, false).withTop(7))
-                addView(Button(this@MainActivity).apply {
-                    text = "일반 설정에서 관리자 인증"
-                    isAllCaps = false
-                    setTextColor(bg)
-                    background = shape(accent, 11)
-                    setOnClickListener {
-                        getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE).edit()
-                            .putString("settings_selected_section_v1", "general").apply()
-                        showTab("settings")
-                    }
-                }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(12) })
-            }.withTop(14))
+            body.addView(text("관리자 인증이 필요합니다.", 14f, white, true).withTop(14))
+            body.addView(buildPrivateChannelAuthSection(
+                sectionTitle = "관리자 인증",
+                isPrivateUpdater = false
+            ).withTop(10))
             return
         }
 
@@ -3567,12 +3570,12 @@ class MainActivity : Activity() {
                 setOnClickListener { navigateToTab(id) }
                 if (active) background = shape(Color.rgb(31, 54, 76), 14)
             }
-            item.addView(text(icon, if (asRail) 24f else 21f, if (active) accent else muted, true).apply { gravity = Gravity.CENTER })
-            item.addView(text(label, if (asRail) 11f else 10f, if (active) white else muted, active).apply { gravity = Gravity.CENTER; setPadding(0, dp(2), 0, 0) })
+            item.addView(text(icon, if (asRail) 24f else 23f, if (active) accent else muted, true).apply { gravity = Gravity.CENTER })
+            item.addView(text(label, if (asRail) 11f else 11f, if (active) white else muted, active).apply { gravity = Gravity.CENTER; setPadding(0, dp(2), 0, 0) })
             if (asRail) {
                 nav.addView(item, LinearLayout.LayoutParams(-1, dp(68)))
             } else {
-                nav.addView(item, LinearLayout.LayoutParams(0, dp(48), 1f))
+                nav.addView(item, LinearLayout.LayoutParams(0, dp(56), 1f))
             }
         }
         return nav
