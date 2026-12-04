@@ -67,6 +67,7 @@ class MainActivity : Activity() {
     private lateinit var blockRulesInput: EditText
     private lateinit var allowRulesInput: EditText
     private var ruleEditorExpandedOnBuild = false
+    private var ruleEditorPanel: LinearLayout? = null
     private var rulesFeedback: TextView? = null
     private var statsText: TextView? = null
     private var recentText: TextView? = null
@@ -162,7 +163,7 @@ class MainActivity : Activity() {
         if (savedInstanceState != null) {
             android.util.Log.i(
                 "GuardianUI",
-                "Activity restored after configuration change; tab=$restoredTab scrollY=$restoredScrollY hasRuleDraft=${retainedRuleDraft != null}"
+                "Activity restored after configuration change; tab=$restoredTab scrollY=$restoredScrollY hasRuleDraft=${restoredRuleDraft != null}"
             )
         }
         val restoreLicenseFocus = savedInstanceState?.getBoolean(STATE_FOCUS_LICENSE_ACTIVATION, false) == true
@@ -300,15 +301,19 @@ class MainActivity : Activity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         val savedScrollY = contentScrollView?.scrollY ?: 0
-        android.util.Log.i("GuardianUI", "Saving Activity state; tab=$currentTab scrollY=$savedScrollY")
+        // Read live editor visibility; the cached toggle can be stale during layout transitions.
+        val editorExpanded = ruleEditorPanel?.visibility == View.VISIBLE || ruleEditorExpandedOnBuild
+        android.util.Log.i("GuardianUI", "Saving Activity state; tab=$currentTab scrollY=$savedScrollY editorExpanded=$editorExpanded")
         outState.putString(STATE_CURRENT_TAB, currentTab)
         outState.putBoolean(STATE_FOCUS_LICENSE_ACTIVATION, focusLicenseActivationOnBuild)
-        outState.putBoolean(STATE_RULE_EDITOR_EXPANDED, ruleEditorExpandedOnBuild)
+        outState.putBoolean(STATE_RULE_EDITOR_EXPANDED, editorExpanded)
+        // Save both fields whenever Settings is active. Do not gate unsaved drafts on the toggle flag.
         if (::blockRulesInput.isInitialized && ::allowRulesInput.isInitialized &&
-            (currentTab == "rules" || (currentTab == "settings" && ruleEditorExpandedOnBuild))
+            (currentTab == "rules" || currentTab == "settings")
         ) {
             outState.putString(STATE_RULE_BLOCK_DRAFT, blockRulesInput.text.toString())
             outState.putString(STATE_RULE_ALLOW_DRAFT, allowRulesInput.text.toString())
+            android.util.Log.i("GuardianUI", "Saved rule editor draft; blockChars=${blockRulesInput.text.length} allowChars=${allowRulesInput.text.length}")
         }
         outState.putInt(STATE_SCROLL_Y, savedScrollY)
         super.onSaveInstanceState(outState)
@@ -1563,6 +1568,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             visibility = if (ruleEditorExpandedOnBuild) View.VISIBLE else View.GONE
         }
+        ruleEditorPanel = editorPanel
         val editorToggle = TextView(this).apply {
             text = if (ruleEditorExpandedOnBuild) "⌃" else "⌄"
             textSize = 20f
