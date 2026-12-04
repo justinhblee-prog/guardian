@@ -42,7 +42,7 @@ def main() -> int:
         on_resume_end = ui.find("\n    override fun ", on_resume_start + 1)
         on_resume = ui[on_resume_start:on_resume_end if on_resume_end >= 0 else on_resume_start + 1200]
         updates_start = ui.index("private fun buildUpdates(body: LinearLayout)")
-        updates_end = ui.find("\\n    private fun ", updates_start + 1)
+        updates_end = ui.find("\n    private fun ", updates_start + 1)
         updates = ui[updates_start:updates_end if updates_end >= 0 else len(ui)]
         ui_checks = {
             "auth is preserved on app resume": "AdminChannelAuthClient.clear(" not in on_resume,
@@ -56,7 +56,6 @@ def main() -> int:
             "DNS settings are collapsed": 'settingsAccordion("DNS 업스트림 서버 · 암호화 연결"' in general,
             "app VPN pause is collapsed": 'settingsAccordion("앱 실행 중 VPN 자동 일시중지"' in ui,
             "private updater auth is debug-only": "if (BuildConfig.DEBUG) {\n            body.addView(buildPrivateChannelAuthSection()" in general,
-            "private updater auth is debug-only": "if (BuildConfig.DEBUG) {\\n            body.addView(buildPrivateChannelAuthSection()" in general,
             "private update description is manual": "실행 시 비공개 개발 채널을 자동 확인" not in ui,
         }
         failed_ui = [name for name, passed in ui_checks.items() if not passed]
