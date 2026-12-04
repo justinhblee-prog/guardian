@@ -365,7 +365,7 @@ async function startGoogleAdminSignIn() {
 }
 async function completeGoogleAdminSignIn() {
   const params = new URLSearchParams(window.location.search);
-  if (params.get('auth') === 'error') { history.replaceState({}, '', '/admin'); statusText('Google 인증이 취소되었거나 실패했습니다. 다시 시도하세요.', 'error'); return true; }
+  if (params.get('auth') === 'error') { const reason = params.get('error_description') || params.get('error') || params.get('message') || 'Google 제공자가 구체적인 오류 내용을 전달하지 않았습니다.'; history.replaceState({}, '', '/admin'); statusText('Google 인증 실패: ' + reason.slice(0, 240), 'error'); return true; }
   if (params.get('auth') !== 'complete') return false;
   setBusy(true);
   try {

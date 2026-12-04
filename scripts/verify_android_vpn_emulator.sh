@@ -522,7 +522,11 @@ for attempt in $(seq 1 8); do
 root=ET.fromstring(sys.stdin.read())
 visible={node.attrib.get("text","") for node in root.iter("node")
          if node.attrib.get("visible-to-user","true")=="true"}
-current_card = "앱 코드 피싱 보호" in visible and "검사 엔진 연동 필요" in visible
+# Current Premium UI exposes the on-device phishing URL heuristic and
+# offline APK static-analysis tools. Older builds used a status-only card.
+current_card = ("URL 안전 신호 검사" in visible
+                and "APK 파일 정적 검사" in visible
+                and any("평판 조회나 악성코드 확정 판정은 아닙니다" in item for item in visible))
 legacy_card = ("피싱 URL 위험 신호 검사" in visible
                and "오프라인 URL 휴리스틱 검사 연결 완료 · 앱 코드 분석 미지원" in visible)
 if current_card or legacy_card:
@@ -1006,8 +1010,10 @@ for attempt in $(seq 1 10); do
   rules_screen_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-collapsed.xml)"
   if python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
-if any(node.attrib.get("text","").strip()=="편집"
+if any((node.attrib.get("text","").strip()=="편집"
+        or node.attrib.get("content-desc")=="전체 필터 규칙 편집 펼치기")
        and node.attrib.get("clickable")=="true"
+       and node.attrib.get("enabled")=="true"
        and node.attrib.get("visible-to-user","true")=="true"
        for node in root.iter("node")):
     raise SystemExit(0)
@@ -1018,8 +1024,10 @@ done
 editor_modal=0
 if python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
-if not any(node.attrib.get("text","").strip()=="편집"
+if not any((node.attrib.get("text","").strip()=="편집"
+            or node.attrib.get("content-desc")=="전체 필터 규칙 편집 펼치기")
            and node.attrib.get("clickable")=="true"
+           and node.attrib.get("enabled")=="true"
            and node.attrib.get("visible-to-user","true")=="true"
            for node in root.iter("node")):
     raise SystemExit(1)
@@ -1028,7 +1036,11 @@ if any(node.attrib.get("text","").strip() in {"차단 도메인","허용 도메�
        for node in root.iter("node")):
     raise SystemExit("Full filter editor must start collapsed.")' <<<"$rules_screen_xml"; then
   echo "Verifying full filter-rule editor opens and exposes its editable controls."
-  tap_text "편집"
+  if grep -Fq 'content-desc="전체 필터 규칙 편집 펼치기"' <<<"$rules_screen_xml"; then
+    tap_content_description "전체 필터 규칙 편집 펼치기"
+  else
+    tap_text "편집"
+  fi
   sleep 1
   opened_editor_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-opened.xml)"
   if grep -Fq 'content-desc="전체 필터 규칙 편집 닫기"' <<<"$opened_editor_xml"; then
@@ -1044,16 +1056,17 @@ if any(node.attrib.get("text","").strip() in {"차단 도메인","허용 도메�
     ensure_visible_rule_editor_element "차단 도메인" text
     ensure_visible_rule_editor_element "허용 도메인" text
     ensure_visible_rule_editor_element "규칙 저장 및 적용" button
-    ensure_visible_rule_editor_element "접기" button
+    ensure_visible_rule_editor_element "전체 필터 규칙 편집 접기" description
     rules_expanded_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-expanded.xml)"
     python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
-if not any(node.attrib.get("text","").strip()=="접기"
+if not any(node.attrib.get("content-desc")=="전체 필터 규칙 편집 접기"
            and node.attrib.get("clickable")=="true"
+           and node.attrib.get("enabled")=="true"
            and node.attrib.get("visible-to-user","true")=="true"
            for node in root.iter("node")):
     raise SystemExit("Expanded editor did not expose the visible collapse action.")' <<<"$rules_expanded_xml"
-    tap_text "접기"
+    tap_content_description "전체 필터 규칙 편집 접기"
     sleep 1
     rules_recollapsed_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-recollapsed.xml)"
     python3 -c 'import sys,xml.etree.ElementTree as ET
@@ -1062,11 +1075,20 @@ if any(node.attrib.get("text","").strip() in {"차단 도메인","허용 도메�
        and node.attrib.get("visible-to-user","true")=="true"
        for node in root.iter("node")):
     raise SystemExit("Full filter editor did not collapse.")
-if not any(node.attrib.get("text","").strip()=="편집" and node.attrib.get("clickable")=="true"
+if not any(node.attrib.get("content-desc")=="전체 필터 규칙 편집 펼치기"
+           and node.attrib.get("clickable")=="true"
+           and node.attrib.get("enabled")=="true"
            for node in root.iter("node")):
     raise SystemExit("Collapsed editor did not restore the Edit action.")' <<<"$rules_recollapsed_xml"
-    tap_text "편집"
+    # Reopen the inline editor through its actual accessibility control.
+    # A generic "편집" text tap can hit an unrelated Settings action and leave
+    # ruleEditorExpandedOnBuild=false, making the rotation test target the wrong
+    # EditText and falsely report lost draft state.
+    tap_content_description "전체 필터 규칙 편집 펼치기"
     sleep 1
+    ensure_visible_rule_editor_element "차단 도메인" text
+    ensure_visible_rule_editor_element "허용 도메인" text
+    ensure_visible_rule_editor_element "전체 필터 규칙 편집 접기" description
   fi
 else
   echo "Predecessor build has no inline editor control; retaining legacy editor coverage."
@@ -1116,7 +1138,8 @@ sleep 1
 if [[ "$editor_modal" -eq 1 ]]; then
   tap_content_description "전체 필터 규칙 편집 닫기"
 else
-  scroll_to_text "접기"
+  ensure_visible_rule_editor_element "전체 필터 규칙 편집 접기" description
+  tap_content_description "전체 필터 규칙 편집 접기"
   echo "Collapsed the full filter editor after saving the rotation draft."
 fi
 adb_cmd shell input keyevent KEYCODE_BACK || true
