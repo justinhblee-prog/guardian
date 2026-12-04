@@ -7,6 +7,14 @@ class AdminChannelAuthClientTest {
         assertEquals("sign-in", AdminChannelAuthClient.ADMIN_SIGN_IN_OTP_TYPE)
         assertEquals("/sign-in/email-otp", AdminChannelAuthClient.ADMIN_SIGN_IN_OTP_VERIFY_PATH)
     }
+    @Test fun nativeManagedAuthRequestsDoNotSendBrowserOriginHeaders() {
+        val headers = AdminChannelAuthClient.nativeAuthHeaders()
+        assertEquals("application/json", headers["Accept"])
+        assertFalse(headers.keys.any { it.equals("Origin", ignoreCase = true) })
+        assertFalse(headers.keys.any { it.equals("Referer", ignoreCase = true) })
+        assertFalse(headers.keys.any { it.startsWith("Sec-Fetch-", ignoreCase = true) })
+    }
+
     @Test fun acceptsOnlyNonWhitespaceAdminTokensWithinLengthBounds() {
         assertTrue(AdminChannelAuthClient.isValidTokenFormat("a".repeat(32)))
         assertTrue(AdminChannelAuthClient.isValidTokenFormat("A9".repeat(256)))
