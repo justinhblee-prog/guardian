@@ -45,6 +45,7 @@ def main() -> int:
             "filter server is collapsed": 'settingsAccordion("서명 필터 배포 서버"' in general,
             "DNS settings are collapsed": 'settingsAccordion("DNS 업스트림 서버 · 암호화 연결"' in general,
             "app VPN pause is collapsed": 'settingsAccordion("앱 실행 중 VPN 자동 일시중지"' in ui,
+            "private updater auth is debug-only": "if (BuildConfig.DEBUG) {\n            body.addView(buildPrivateChannelAuthSection()" in general,
             "private updater auth is debug-only": "if (BuildConfig.DEBUG) {\\n            body.addView(buildPrivateChannelAuthSection()" in general,
             "private update description is manual": "실행 시 비공개 개발 채널을 자동 확인" not in ui,
         }
