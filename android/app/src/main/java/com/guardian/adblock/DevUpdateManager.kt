@@ -34,7 +34,7 @@ internal object DevUpdateManager {
         val base = LicenseApiClient.configuredBaseUrl(context).trim()
         require(base.isNotBlank()) { "개발 업데이트 서버 주소가 설정되지 않았습니다. 관리자 서버 설정을 확인하세요." }
         val token = AdminChannelAuthClient.loadToken(context)
-            ?: error("개발 채널은 관리자 인증이 필요합니다. 설정에서 관리자 인증을 먼저 완료하세요.")
+            ?: throw AdminChannelAuthenticationRequiredException()
         val apiBase = parseLicenseApiBaseUrl(base).toExternalForm().trimEnd('/')
         val endpoint = URL("$apiBase/v1/updates/dev")
         val connection = (endpoint.openConnection() as HttpURLConnection).apply {
@@ -62,7 +62,7 @@ internal object DevUpdateManager {
                 output.toByteArray()
             } ?: ByteArray(0)
             if (status == 401 || status == 403) {
-                error("개발 채널 관리자 인증이 만료되었거나 권한이 없습니다. 관리자 인증을 다시 확인하세요. (HTTP $status)")
+                throw AdminChannelAuthenticationRequiredException()
             }
             check(status in 200..299) { "개발 업데이트 확인 실패: HTTP $status" }
             bytes.toString(Charsets.UTF_8)
