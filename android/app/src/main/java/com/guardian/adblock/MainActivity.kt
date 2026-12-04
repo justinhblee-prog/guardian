@@ -1628,6 +1628,10 @@ class MainActivity : Activity() {
 
         val developmentBuild = BuildConfig.DEBUG
         val stableUpdaterEnabled = BuildConfig.GUARDIAN_STABLE_UPDATER_ENABLED
+        if (developmentBuild && !AdminChannelAuthClient.hasStoredToken(this)) {
+            buildPrivateUpdateAuthentication(body)
+            return
+        }
         val feedback = text(
             when {
                 developmentBuild -> "관리자 인증 후 비공개 개발 채널에서 새 버전을 확인할 수 있습니다."
@@ -1637,6 +1641,13 @@ class MainActivity : Activity() {
             12f, Color.WHITE, false
         ).withTop(12) as TextView
         body.addView(feedback)
+        val versionSelector = Spinner(this)
+        if (developmentBuild) {
+            body.addView(text("설치 버전 선택", 13f, white, true).withTop(14))
+            versionSelector.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("버전 목록 조회 중…"))
+            versionSelector.isEnabled = false
+            body.addView(versionSelector, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(6) })
+        }
         var downloaded: File? = null
         fun setUpdateActionState(button: Button, enabled: Boolean) {
             button.isEnabled = enabled
@@ -1667,12 +1678,18 @@ class MainActivity : Activity() {
                 setUpdateActionState(actionButton, false)
                 setUpdateActionState(installButton, false)
                 downloaded = null
-                feedback.text = if (developmentBuild) "공식 개발 릴리스 확인 중…" else "공식 정식 릴리스 확인 중…"
+                val selectedVersionCode = if (developmentBuild) (versionSelector.selectedItem as? GuardianDevUpdateVersion)?.versionCode else null
+                if (developmentBuild && selectedVersionCode == null) {
+                    feedback.text = "설치 가능한 개발 버전이 없습니다."
+                    setUpdateActionState(actionButton, true)
+                    return@setOnClickListener
+                }
+                feedback.text = if (developmentBuild) "선택한 개발 릴리스 확인 중…" else "공식 정식 릴리스 확인 중…"
                 thread(name = "guardian-app-update-menu") {
                     try {
                         if (developmentBuild) {
                             android.util.Log.i("GuardianDevUpdate", "Manual dev update request started")
-                            val update = DevUpdateManager.checkForUpdate(this@MainActivity)
+                            val update = DevUpdateManager.checkForUpdate(this@MainActivity, selectedVersionCode)
                             android.util.Log.i(
                                 "GuardianDevUpdate",
                                 "Manual dev update response: result=${if (update == null) "up_to_date" else "update_available"} versionCode=${update?.versionCode ?: BuildConfig.VERSION_CODE}"
@@ -1730,6 +1747,28 @@ class MainActivity : Activity() {
             }
         }
         body.addView(checkButton, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(14) })
+        if (developmentBuild) {
+            setUpdateActionState(checkButton, false)
+            thread(name = "guardian-dev-update-version-list") {
+                try {
+                    val versions = DevUpdateManager.listAvailableVersions(this@MainActivity)
+                    runOnUiThread {
+                        versionSelector.adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                            versions.ifEmpty { listOf("설치 가능한 새 버전 없음") })
+                        versionSelector.isEnabled = versions.isNotEmpty()
+                        setUpdateActionState(checkButton, versions.isNotEmpty())
+                        feedback.text = if (versions.isEmpty()) "현재 설치 버전보다 높은 개발 버전이 없습니다." else "관리자 인증됨 · 설치할 개발 버전을 선택하세요."
+                    }
+                } catch (error: Exception) {
+                    runOnUiThread {
+                        versionSelector.adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, listOf("버전 목록 조회 실패"))
+                        versionSelector.isEnabled = false
+                        feedback.text = "개발 버전 목록 조회 실패: " + SafeFailureSummary.describe(error)
+                        setUpdateActionState(checkButton, false)
+                    }
+                }
+            }
+        }
         installButton.setOnClickListener {
             val apk = downloaded ?: return@setOnClickListener
             try {
@@ -1749,132 +1788,98 @@ class MainActivity : Activity() {
         }
         body.addView(installButton, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
 
-        body.addView(text("비공개 업데이트 채널 인증", 16f, white, true).withTop(24))
-        body.addView(text(
-            "관리자 이메일로 로그인 코드를 받아 인증합니다. 서버가 Neon Auth의 관리자 권한을 확인하며, 세션과 접근 토큰은 Android Keystore에 암호화해 보관합니다.",
-            12f, Color.WHITE, false
-        ).withTop(5))
-        val adminEmailInput = EditText(this).apply {
+        if (developmentBuild) {
+            body.addView(card(panel, 12).apply {
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                addView(text("관리자 인증됨", 13f, accent, true))
+                addView(text("관리자 인증 해제 전까지 개발 버전 목록과 설치 기능을 사용할 수 있습니다.", 11f, muted, false).withTop(4))
+                addView(Button(this@MainActivity).apply {
+                    text = "관리자 인증 해제"
+                    isAllCaps = false
+                    setTextColor(white)
+                    background = shape(panel2, 10)
+                    setOnClickListener {
+                        AdminChannelAuthClient.clear(this@MainActivity)
+                        Toast.makeText(this@MainActivity, "관리자 인증을 해제했습니다.", Toast.LENGTH_SHORT).show()
+                        showTab("settings")
+                    }
+                }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
+            }.withTop(18))
+        }
+
+    }
+    private fun buildPrivateUpdateAuthentication(body: LinearLayout) {
+        body.addView(text("비공개 업데이트 채널 인증", 16f, white, true).withTop(18))
+        body.addView(text("관리자 인증 후에만 설치 버전 목록과 개발 업데이트 기능이 표시됩니다. 인증 세션은 Android Keystore에 암호화해 보관합니다.", 12f, muted, false).withTop(5))
+        val emailInput = EditText(this).apply {
             hint = "관리자 이메일"
             setHintTextColor(Color.LTGRAY)
             setTextColor(Color.WHITE)
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
             isSingleLine = true
             setPadding(dp(14), dp(10), dp(14), dp(10))
             background = shape(panel, 10)
-            contentDescription = "관리자 이메일"
         }
-        body.addView(adminEmailInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
-        val adminOtpInput = EditText(this).apply {
+        val otpInput = EditText(this).apply {
             hint = "이메일로 받은 로그인 코드 4~8자리"
             setHintTextColor(Color.LTGRAY)
             setTextColor(Color.WHITE)
-            inputType = android.text.InputType.TYPE_CLASS_NUMBER
+            inputType = InputType.TYPE_CLASS_NUMBER
             isSingleLine = true
             setPadding(dp(14), dp(10), dp(14), dp(10))
             background = shape(panel, 10)
-            contentDescription = "관리자 이메일 인증 코드"
         }
-        body.addView(adminOtpInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
-        val adminAuthStatus = text(
-            if (AdminChannelAuthClient.hasStoredToken(this)) "암호화된 관리자 세션이 저장되어 있습니다."
-            else "관리자 로그인 전 · 비공개 개발 업데이트 확인 불가",
-            12f, Color.WHITE, false
-        ).withTop(8) as TextView
-        body.addView(adminAuthStatus)
-        val sendAdminOtpButton = Button(this).apply {
+        body.addView(emailInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
+        body.addView(otpInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+        val status = text("관리자 로그인 전 · 개발 업데이트 기능 잠김", 12f, muted, false).withTop(8) as TextView
+        body.addView(status)
+        body.addView(Button(this).apply {
             text = "로그인 코드 이메일로 받기"
             isAllCaps = false
-            setTextColor(Color.WHITE)
-            background = shape(panel, 12)
+            setTextColor(white)
+            background = shape(panel2, 12)
             setOnClickListener {
-                val email = adminEmailInput.text?.toString()?.trim().orEmpty()
-                if (email.isBlank()) {
-                    adminAuthStatus.text = "관리자 이메일을 먼저 입력하세요."
-                    return@setOnClickListener
-                }
+                val email = emailInput.text?.toString()?.trim().orEmpty()
+                if (email.isBlank()) { status.text = "관리자 이메일을 먼저 입력하세요."; return@setOnClickListener }
                 isEnabled = false
-                adminAuthStatus.text = "관리자 로그인 코드를 요청하고 있습니다."
                 Thread({
                     try {
                         AdminChannelAuthClient.sendAdminSignInOtp(this@MainActivity, email)
-                        runOnUiThread {
-                            adminAuthStatus.text = "등록된 이메일로 로그인 코드를 보냈습니다. 받은 4~8자리 코드를 입력하세요."
-                            isEnabled = true
-                        }
+                        runOnUiThread { status.text = "로그인 코드를 이메일로 보냈습니다."; isEnabled = true }
                     } catch (error: Exception) {
-                        runOnUiThread {
-                            adminAuthStatus.text = "로그인 코드 발송 실패: " + SafeFailureSummary.describe(error)
-                            isEnabled = true
-                        }
+                        runOnUiThread { status.text = "코드 발송 실패: " + SafeFailureSummary.describe(error); isEnabled = true }
                     }
                 }, "guardian-admin-channel-otp-send").start()
             }
-        }
-        body.addView(sendAdminOtpButton, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
-        val adminAuthButton = Button(this).apply {
+        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+        body.addView(Button(this).apply {
             text = "인증 코드로 관리자 로그인"
             isAllCaps = false
             setTextColor(bg)
             background = shape(accent, 12)
             setOnClickListener {
-                val email = adminEmailInput.text?.toString()?.trim().orEmpty()
-                val otp = adminOtpInput.text?.toString()?.trim().orEmpty()
-                if (email.isBlank() || otp.isBlank()) {
-                    adminAuthStatus.text = "관리자 이메일과 인증 코드를 입력하세요."
-                    return@setOnClickListener
-                }
+                val email = emailInput.text?.toString()?.trim().orEmpty()
+                val otp = otpInput.text?.toString()?.trim().orEmpty()
+                if (email.isBlank() || otp.isBlank()) { status.text = "관리자 이메일과 인증 코드를 입력하세요."; return@setOnClickListener }
                 isEnabled = false
-                adminAuthStatus.text = "로그인 세션과 서버 관리자 권한을 확인하고 있습니다."
+                status.text = "서버 관리자 권한을 확인하고 있습니다."
                 Thread({
                     try {
                         AdminChannelAuthClient.verifyAdminSignInOtp(this@MainActivity, email, otp)
                         runOnUiThread {
-                            adminEmailInput.text?.clear()
-                            adminOtpInput.text?.clear()
-                            adminAuthStatus.text = "관리자 인증 성공 · 이 기기에 암호화해 저장했습니다."
-                            isEnabled = true
-                            getSharedPreferences(DEV_UPDATE_PREFS, MODE_PRIVATE).edit()
-                                .remove(KEY_LAST_DEV_UPDATE_CHECK).apply()
+                            Toast.makeText(this@MainActivity, "관리자 인증 성공", Toast.LENGTH_SHORT).show()
+                            getSharedPreferences(DEV_UPDATE_PREFS, MODE_PRIVATE).edit().remove(KEY_LAST_DEV_UPDATE_CHECK).apply()
+                            showTab("settings")
                             runAutomaticDevUpdateCheck()
                         }
                     } catch (error: Exception) {
-                        android.util.Log.e(
-                            "GuardianAdminAuth",
-                            "OTP login failed: stage=${SafeFailureSummary.adminAuthStage(error) ?: SafeFailureSummary.codeFor(error)}; " +
-                                "httpStatus=${SafeFailureSummary.adminAuthHttpStatus(error) ?: "none"}; " +
-                                "causeTypes=${SafeFailureSummary.diagnosticTypeChain(error)}"
-                        )
-                        runOnUiThread {
-                            adminAuthStatus.text = "관리자 로그인 실패: " + SafeFailureSummary.describe(error)
-                            isEnabled = true
-                        }
+                        runOnUiThread { status.text = "관리자 로그인 실패: " + SafeFailureSummary.describe(error); isEnabled = true }
                     }
                 }, "guardian-admin-channel-otp-verify").start()
             }
-        }
-        body.addView(adminAuthButton, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
-        body.addView(Button(this).apply {
-            text = "관리자 인증 해제"
-            isAllCaps = false
-            setTextColor(Color.WHITE)
-            background = shape(panel, 12)
-            setOnClickListener {
-                AdminChannelAuthClient.clear(this@MainActivity)
-                adminOtpInput.text?.clear()
-                adminAuthStatus.text = "관리자 인증이 해제되었습니다."
-            }
-        }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(6) })
-
-        body.addView(text(
-            if (developmentBuild) {
-                "개발판은 실행 시 비공개 개발 채널을 자동 확인하고 APK를 검증·다운로드합니다. 설치는 Android 시스템 확인 후 진행됩니다."
-            } else {
-                "정식판은 공식 HTTPS Release manifest, APK SHA-256, 패키지 ID, 버전 및 운영 서명 인증서를 검증한 뒤 Android 설치 화면을 엽니다."
-            },
-            11f, muted, false
-        ).withTop(14))
+        }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
     }
+
     private fun buildPremium(body: LinearLayout) {
         val entitlement = LicenseEntitlementStore.current(this)
         val retainedLicense = LicenseEntitlementStore.currentForRefresh(this)
