@@ -115,7 +115,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "${NEON_DATABASE_URL:-}" ]]; then
-            echo "::notice::NEON_DATABASE_URL is not configured; migrations 006 through 009 must already exist. The deployed /v1/admin/updates check will verify the schema."
+            echo "::notice::NEON_DATABASE_URL is not configured; migrations 006 through 009 must already exist. The deployed /ready check will verify the schema."
           else
             if [[ -z "${NEON_PROJECT_ID:-}" || -z "${NEON_BRANCH_ID:-}" ]]; then
               echo "::error::NEON_PROJECT_ID and NEON_BRANCH_ID are required when NEON_DATABASE_URL is configured."
