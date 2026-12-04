@@ -13,8 +13,6 @@ import java.net.URL
  * Access tokens are refreshed from the encrypted Neon Auth session immediately
  * before each request; no administrator secret is embedded or separately stored.
  */
-internal class GuardianAdminApiException(val statusCode: Int, message: String) : IOException(message)
-
 internal object GuardianAdminApiClient {
     private const val CONNECT_TIMEOUT_MS = 10_000
     private const val READ_TIMEOUT_MS = 15_000
