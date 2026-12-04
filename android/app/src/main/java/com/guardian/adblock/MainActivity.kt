@@ -1717,8 +1717,7 @@ class MainActivity : Activity() {
                     } catch (error: Exception) {
                         android.util.Log.e(
                             "GuardianDevUpdate",
-                            "Manual update check failed: failureCode=${SafeFailureSummary.codeFor(error)} causeTypes=${SafeFailureSummary.diagnosticTypeChain(error)}",
-                            error
+                            "Manual update check failed: failureCode=${SafeFailureSummary.codeFor(error)} causeTypes=${SafeFailureSummary.diagnosticTypeChain(error)}"
                         )
                         runOnUiThread {
                             downloaded = null
