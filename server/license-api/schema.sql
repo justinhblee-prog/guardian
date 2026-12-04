@@ -138,9 +138,16 @@ CREATE TABLE IF NOT EXISTS license_applications (
   reviewed_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
-  CHECK ((status='pending' AND reviewed_at IS NULL AND license_id IS NULL)
-      OR (status='approved' AND reviewed_at IS NOT NULL AND license_id IS NOT NULL)
-      OR (status='rejected' AND reviewed_at IS NOT NULL AND license_id IS NULL))
+  CHECK (
+    (status='pending' AND reviewed_at IS NULL AND license_id IS NULL AND delivery_status='pending'
+      AND license_key_ciphertext IS NULL AND license_key_iv IS NULL AND license_key_tag IS NULL)
+    OR (status='approved' AND reviewed_at IS NOT NULL AND license_id IS NOT NULL AND (
+      (delivery_status='available' AND license_key_ciphertext IS NOT NULL AND license_key_iv IS NOT NULL AND license_key_tag IS NOT NULL)
+      OR (delivery_status='delivered' AND license_key_ciphertext IS NULL AND license_key_iv IS NULL AND license_key_tag IS NULL)
+    ))
+    OR (status='rejected' AND reviewed_at IS NOT NULL AND license_id IS NULL AND delivery_status='not_applicable'
+      AND license_key_ciphertext IS NULL AND license_key_iv IS NULL AND license_key_tag IS NULL)
+  )
 );
 CREATE INDEX IF NOT EXISTS license_applications_status_time_idx ON license_applications(status,created_at DESC);
 CREATE INDEX IF NOT EXISTS license_applications_email_time_idx ON license_applications(lower(customer_email),created_at DESC);
