@@ -39,7 +39,7 @@ async function api(path, options = {}) {
 
 function setBusy(value) {
   loading = value;
-  for (const id of ["connect", "issue", "refresh", "disconnect"]) $(id).disabled = value;
+  for (const id of ["connect", "sendCode", "issue", "refresh", "disconnect"]) $(id).disabled = value;
 }
 
 function renderSummary() {
@@ -418,37 +418,80 @@ async function load() {
   }
 }
 
-async function startGoogleAdminSignIn() {
+async function authConfiguration() {
+  const config = await api('/v1/admin/auth/config');
+  if (!config.enabled || typeof config.authBaseUrl !== 'string' || !config.authBaseUrl.startsWith('https://')) {
+    throw new Error('Neon Managed Auth 설정을 확인할 수 없습니다.');
+  }
+  return config.authBaseUrl.replace(/\\/+$/, '');
+}
+async function neonAuthRequest(authBaseUrl, path, method, body = null) {
+  const response = await fetch(authBaseUrl + path, {
+    method,
+    credentials: 'include',
+    cache: 'no-store',
+    headers: { accept: 'application/json', ...(body ? { 'content-type': 'application/json' } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {})
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.message || data.error || `Neon Auth 요청에 실패했습니다. (HTTP ${response.status})`);
+  return data;
+}
+async function sendAdminOtp() {
   if (loading) return;
+  const email = $('adminEmail').value.trim();
+  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 254) {
+    statusText('관리자 이메일 주소를 확인하세요.', 'error');
+    return;
+  }
   setBusy(true);
   try {
-    const config = await api('/v1/admin/auth/config');
-    const authBaseUrl = config.authBaseUrl;
-    const callbackURL = new URL('/admin?auth=complete', window.location.origin).toString();
-    const response = await fetch(authBaseUrl + '/sign-in/social', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'include', cache: 'no-store', body: JSON.stringify({ provider: 'google', callbackURL, errorCallbackURL: new URL('/admin?auth=error', window.location.origin).toString() }) });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok || !result.url) throw new Error(result.message || result.error || 'Google 인증을 시작하지 못했습니다.');
-    window.location.assign(result.url);
-  } catch (error) { statusText(error.message, 'error'); setBusy(false); }
+    const authBaseUrl = await authConfiguration();
+    await neonAuthRequest(authBaseUrl, '/email-otp/send-verification-otp', 'POST', { email, type: 'sign-in' });
+    $('otpRow').hidden = false;
+    $('adminOtp').focus();
+    statusText('관리자 이메일로 인증 코드를 발송했습니다. 받은 코드를 입력하세요.', 'ok');
+  } catch (error) {
+    statusText(error.message, 'error');
+  } finally {
+    setBusy(false);
+  }
 }
-async function completeGoogleAdminSignIn() {
-  const params = new URLSearchParams(window.location.search);
-  if (params.get('auth') === 'error') { history.replaceState({}, '', '/admin'); statusText('Google 인증이 취소되었거나 실패했습니다. 다시 시도하세요.', 'error'); return true; }
-  if (params.get('auth') !== 'complete') return false;
+async function completeAdminOtpSignIn() {
+  if (loading) return;
+  const email = $('adminEmail').value.trim();
+  const otp = $('adminOtp').value.trim();
+  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 254) {
+    statusText('관리자 이메일 주소를 확인하세요.', 'error');
+    return;
+  }
+  if (!/^\\d{4,8}$/.test(otp)) {
+    statusText('이메일로 받은 4~8자리 인증 코드를 입력하세요.', 'error');
+    return;
+  }
   setBusy(true);
   try {
-    const config = await api('/v1/admin/auth/config');
-    const authBaseUrl = config.authBaseUrl;
-    const response = await fetch(authBaseUrl + '/get-session', { method: 'GET', credentials: 'include', cache: 'no-store', headers: { accept: 'application/json' } });
-    const auth = await response.json().catch(() => ({}));
-    const sessionToken = auth.session && auth.session.token;
-    if (!response.ok || typeof sessionToken !== 'string') throw new Error('Google 로그인 세션을 확인하지 못했습니다. 다시 로그인하세요.');
+    const authBaseUrl = await authConfiguration();
+    await neonAuthRequest(authBaseUrl, '/sign-in/email-otp', 'POST', { email, otp });
+    const tokenResponse = await neonAuthRequest(authBaseUrl, '/token', 'GET');
+    const sessionToken = tokenResponse.token;
+    if (typeof sessionToken !== 'string' || sessionToken.length < 32 || sessionToken.length > 512) {
+      throw new Error('Neon Auth에서 유효한 관리자 세션 토큰을 받지 못했습니다.');
+    }
     await api('/v1/admin/auth/neon-session', { method: 'POST', body: JSON.stringify({ sessionToken }) });
-    history.replaceState({}, '', '/admin'); adminSession = true; await load();
-  } catch (error) { adminSession = false; statusText(error.message, 'error'); }
-  finally { setBusy(false); }
-  return true;
+    adminSession = true;
+    // load() owns the loading flag; release the OTP form's busy lock first.
+    setBusy(false);
+    await load();
+  } catch (error) {
+    adminSession = false;
+    statusText(error.message, 'error');
+  } finally {
+    setBusy(false);
+  }
 }
+$('sendCode').addEventListener('click', sendAdminOtp);
+$('connect').addEventListener('click', completeAdminOtpSignIn);
 $('connect').addEventListener('click', startGoogleAdminSignIn);
 $("planPreset").addEventListener("change", () => {
   if ($("planPreset").value !== "custom") $("days").value = ({ annual_365d: 365, monthly_30d: 30, quarterly_90d: 90, short_7d: 7 })[$("planPreset").value];
@@ -544,9 +587,8 @@ $("refreshCustomers").addEventListener("click", async () => {
 $("statusFilter").addEventListener("change", renderLicenses);
 $("sortOrder").addEventListener("change", renderLicenses);
 
-// Complete Google OAuth callback before restoring an existing Guardian session.
+// Restore the revocable Guardian administrator cookie after a page reload.
 (async () => {
-  if (await completeGoogleAdminSignIn()) return;
   try {
     const result = await api("/v1/admin/auth/verify");
     if (result.authenticated) { adminSession = true; await load(); }
