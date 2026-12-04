@@ -62,8 +62,8 @@ test('rejects invalid signature, issuer, expiry and malformed subject', async ()
   }), /neon_auth_claims_invalid/);
 
   clearNeonAuthJwksCacheForTests();
-  await assert.rejects(verifyNeonAdminJwt(token({ aud: 'https://guardian.example.neonauth.test/guardian/auth' }), {
-    jwksUrl, issuer, fetchImpl: fetchJwks(), nowSeconds: 1_800_000_100
+  await assert.rejects(verifyNeonAdminJwt(token({ aud: 'https://attacker.invalid' }), {
+    jwksUrl, issuer, audience: authBaseUrl, fetchImpl: fetchJwks(), nowSeconds: 1_800_000_100
   }), /neon_auth_claims_invalid/);
 
   clearNeonAuthJwksCacheForTests();
@@ -80,6 +80,20 @@ test('rejects invalid signature, issuer, expiry and malformed subject', async ()
   await assert.rejects(verifyNeonAdminJwt(token({ sub: 'not-a-uuid' }), {
     jwksUrl, issuer, fetchImpl: fetchJwks(), nowSeconds: 1_800_000_100
   }), /neon_auth_claims_invalid/);
+});
+
+test('accepts Neon Auth audience as the full base URL or when omitted', async () => {
+  clearNeonAuthJwksCacheForTests();
+  const fullBaseUrlAudience = await verifyNeonAdminJwt(token({ aud: authBaseUrl }), {
+    jwksUrl, issuer, audience: authBaseUrl, fetchImpl: fetchJwks(), nowSeconds: 1_800_000_100
+  });
+  assert.equal(fullBaseUrlAudience.sub, subject);
+
+  clearNeonAuthJwksCacheForTests();
+  const withoutAudience = await verifyNeonAdminJwt(token({ aud: undefined }), {
+    jwksUrl, issuer, audience: authBaseUrl, fetchImpl: fetchJwks(), nowSeconds: 1_800_000_100
+  });
+  assert.equal(withoutAudience.sub, subject);
 });
 
 test('rejects unsigned and non-EdDSA tokens before trusting claims', async () => {
