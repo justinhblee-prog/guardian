@@ -61,6 +61,43 @@ class SafeFailureSummaryTest {
         assertEquals("ADMIN_SESSION_STORAGE_FAILED", SafeFailureSummary.codeFor(wrapped))
     }
 
+    @Test fun administratorOtpStagesHaveDistinctSafeFailureCodesAndMessages() {
+        val cases = listOf(
+            GuardianAdminAuthStage.CONFIG_DISCOVERY to ("ADMIN_AUTH_CONFIG_FAILED" to "관리자 인증 서버 설정 조회에 실패했습니다"),
+            GuardianAdminAuthStage.OTP_SEND to ("ADMIN_OTP_SEND_FAILED" to "관리자 로그인 코드 발송에 실패했습니다"),
+            GuardianAdminAuthStage.OTP_VERIFICATION to ("ADMIN_OTP_VERIFY_FAILED" to "이메일 관리자 인증 코드 확인에 실패했습니다"),
+            GuardianAdminAuthStage.SESSION_COOKIE to ("ADMIN_SESSION_COOKIE_FAILED" to "관리자 로그인 세션을 받지 못했습니다"),
+            GuardianAdminAuthStage.TOKEN_EXCHANGE to ("ADMIN_TOKEN_EXCHANGE_FAILED" to "관리자 로그인 세션 토큰 발급에 실패했습니다"),
+            GuardianAdminAuthStage.ACCESS_TOKEN_VALIDATION to ("ADMIN_ACCESS_TOKEN_INVALID" to "관리자 로그인 세션 토큰이 올바르지 않습니다"),
+            GuardianAdminAuthStage.SERVER_VERIFICATION to ("ADMIN_SERVER_VERIFY_FAILED" to "Guardian 서버의 관리자 인증 확인에 실패했습니다"),
+            GuardianAdminAuthStage.ADMIN_ROLE_CHECK to ("ADMIN_ROLE_DENIED" to "해당 계정에 Guardian 관리자 권한이 없습니다")
+        )
+        cases.forEach { (stage, expected) ->
+            val failure = GuardianAdminAuthException(stage, IllegalStateException("private detail"))
+            assertEquals(expected.first, SafeFailureSummary.codeFor(failure))
+            assertEquals(expected.second, SafeFailureSummary.describe(failure))
+            assertEquals(stage.id, SafeFailureSummary.adminAuthStage(failure))
+            assertFalse(SafeFailureSummary.describe(failure).contains("private detail"))
+        }
+    }
+
+    @Test fun authFailureDiagnosticsRetainHttpStatusWithoutExposingResponseText() {
+        val failure = GuardianAdminAuthException(
+            GuardianAdminAuthStage.SERVER_VERIFICATION,
+            GuardianAdminApiException(403, "private response detail")
+        )
+        assertEquals(403, SafeFailureSummary.adminAuthHttpStatus(failure))
+        assertEquals("server_verification", SafeFailureSummary.adminAuthStage(failure))
+        assertEquals("GuardianAdminAuthException -> GuardianAdminApiException", SafeFailureSummary.diagnosticTypeChain(failure))
+        assertFalse(SafeFailureSummary.describe(failure).contains("private response detail"))
+    }
+
+    @Test fun sessionStorageStageRemainsMoreSpecificThanAuthenticationStage() {
+        val storage = GuardianAdminSessionStorageException("preferences_commit", IllegalStateException("private"))
+        assertEquals("ADMIN_SESSION_STORAGE_FAILED", SafeFailureSummary.codeFor(storage))
+        assertEquals("session_storage:preferences_commit", SafeFailureSummary.adminAuthStage(storage))
+    }
+
     @Test fun unknownLegacyOrArbitraryCodeIsGeneric() {
         assertEquals("원인을 안전하게 분류할 수 없는 오류", SafeFailureSummary.describeCode("https://token.invalid/key"))
     }
