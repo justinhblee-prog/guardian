@@ -423,7 +423,7 @@ async function authConfiguration() {
   if (!config.enabled || typeof config.authBaseUrl !== 'string' || !config.authBaseUrl.startsWith('https://')) {
     throw new Error('Neon Managed Auth 설정을 확인할 수 없습니다.');
   }
-  return config.authBaseUrl.replace(/\\/+$/, '');
+  return config.authBaseUrl.replace(/\/+$/, '');
 }
 async function neonAuthRequest(authBaseUrl, path, method, body = null) {
   const response = await fetch(authBaseUrl + path, {
@@ -440,7 +440,7 @@ async function neonAuthRequest(authBaseUrl, path, method, body = null) {
 async function sendAdminOtp() {
   if (loading) return;
   const email = $('adminEmail').value.trim();
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 254) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
     statusText('관리자 이메일 주소를 확인하세요.', 'error');
     return;
   }
@@ -461,11 +461,11 @@ async function completeAdminOtpSignIn() {
   if (loading) return;
   const email = $('adminEmail').value.trim();
   const otp = $('adminOtp').value.trim();
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 254) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
     statusText('관리자 이메일 주소를 확인하세요.', 'error');
     return;
   }
-  if (!/^\\d{4,8}$/.test(otp)) {
+  if (!/^\d{4,8}$/.test(otp)) {
     statusText('이메일로 받은 4~8자리 인증 코드를 입력하세요.', 'error');
     return;
   }
