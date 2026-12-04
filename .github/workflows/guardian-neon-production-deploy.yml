@@ -107,7 +107,7 @@ jobs:
           test "$(unzip -Z1 "$RUNNER_TEMP/guardianapi.zip" | tr -d '\\r')" = 'index.mjs'
           echo "Neon ZIP contains exactly one bundled root entrypoint: index.mjs"
 
-      - name: Verify Neon database URL targets the selected project and branch, then apply migrations 008 and 009
+      - name: Verify Neon database URL targets the selected project and branch, then apply migrations 006 through 009
         env:
           NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
           NEON_PROJECT_ID: wispy-surf-33052072
