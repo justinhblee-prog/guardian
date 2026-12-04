@@ -169,8 +169,7 @@ function renderLicenseApplications() {
           const result = await api("/v1/admin/licenses/applications/" + encodeURIComponent(item.id) + "/approve", {
             method: "POST", body: JSON.stringify({ planCode: plan.value, maxDevices: count, adminNote: adminNote.value.trim() })
           });
-          $("key").textContent = result.licenseKey; $("issued").hidden = false;
-          await load(); statusText("신청 승인 및 PRO 키 발급 완료. 키를 고객에게 안전하게 전달하세요.", "ok");
+          await load(); statusText("신청 승인 및 PRO 키 발급 완료. 신청자는 앱에서 신청 상태 확인을 눌러 발급 키를 불러올 수 있습니다.", "ok");
         } catch (error) { statusText(error.message, "error"); approve.disabled = false; }
       });
       const reject = createButton("거절", "danger", async () => {
