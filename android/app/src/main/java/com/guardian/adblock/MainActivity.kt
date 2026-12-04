@@ -309,7 +309,7 @@ class MainActivity : Activity() {
         outState.putString(STATE_CURRENT_TAB, currentTab)
         outState.putBoolean(STATE_FOCUS_LICENSE_ACTIVATION, focusLicenseActivationOnBuild)
         outState.putBoolean(STATE_RULE_EDITOR_EXPANDED, ruleEditorExpandedOnBuild)
-        if (::blockRulesInput.isInitialized && ::allowRulesInput.isInitialized && ruleEditorExpandedOnBuild) {
+        if (::blockRulesInput.isInitialized && ::allowRulesInput.isInitialized) {
             // Bundle state is the reliable fallback when Android recreates the
             // Activity without delivering onRetainNonConfigurationInstance.
             outState.putString(STATE_BLOCK_RULE_DRAFT, blockRulesInput.text.toString())
