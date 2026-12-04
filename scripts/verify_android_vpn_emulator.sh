@@ -179,25 +179,8 @@ open_license_premium_menu() {
       ;;
   esac
   if [[ "$entry" == "settings" || "$entry" == "all-menu" ]]; then
-    # The redesigned Settings destination preserves its last selected detail
-    # pane when its already-selected bottom tab is tapped again. Return to Home
-    # first, then re-enter Settings so the category rail is restored before
-    # resolving License/Premium. The category rail can remain mounted beside a
-    # stale detail pane, so its mere presence is not proof of a root reset.
-    if [[ "$entry" == "settings" ]]; then
-      tap_content_description "홈"
-      sleep 0.5
-      xml="$(dump_ui_hierarchy /sdcard/guardian-settings-home-reset.xml)"
-      if ! grep -Fq 'content-desc="홈"' <<<"$xml"; then
-        echo "Could not confirm Home navigation before reopening Settings."
-        echo "$xml"
-        return 1
-      fi
-      tap_content_description "설정"
-      sleep 0.5
-    fi
-    # Use the shared Settings item resolver after explicitly resetting the
-    # selected detail pane. It then verifies and opens the requested category.
+    # The shared resolver resets an already-selected Settings destination
+    # through Home before reopening it, then selects the requested category.
     open_settings_menu_item "라이선스 및 프리미엄"
     xml="$(dump_ui_hierarchy /sdcard/guardian-settings-menu.xml)"
     if ! grep -Fq 'text="Guardian Premium"' <<<"$xml"; then
@@ -248,11 +231,39 @@ open_settings_menu_item() {
       sleep 1
     fi
   elif grep -Fq 'content-desc="설정"' <<<"$xml"; then
+    # Re-tapping the already-selected Settings tab does not reset its detail
+    # pane. Navigate through Home first in that case, and verify each selected
+    # bottom-navigation state before entering the Settings category index.
+    if python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+if any(n.attrib.get("content-desc")=="설정" and n.attrib.get("selected")=="true"
+       and n.attrib.get("clickable")=="true" for n in root.iter("node")):
+    raise SystemExit(0)
+raise SystemExit(1)' <<<"$xml"; then
+      tap_content_description "홈"
+      local home_ready=0
+      for attempt in $(seq 1 8); do
+        sleep 0.3
+        xml="$(dump_ui_hierarchy /sdcard/guardian-settings-menu.xml)"
+        if python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+if any(n.attrib.get("content-desc")=="홈" and n.attrib.get("selected")=="true"
+       and n.attrib.get("clickable")=="true" for n in root.iter("node")):
+    raise SystemExit(0)
+raise SystemExit(1)' <<<"$xml"; then
+          home_ready=1
+          break
+        fi
+      done
+      if [[ "$home_ready" -ne 1 ]]; then
+        echo "Home navigation did not become selected before resetting Settings."
+        echo "$xml"
+        return 1
+      fi
+    fi
     tap_content_description "설정"
-    # On current phones, tapping Settings while a detail page is open must
-    # return to the six-category index. Wait for that semantic state, not an
-    # arbitrary sleep; otherwise a stale detail hierarchy can be mistaken for
-    # the menu.
+    # On current phones, tapping Settings after the Home reset must expose the
+    # category index. Verify its semantic state instead of trusting tab presence.
     local index_ready=0
     for attempt in $(seq 1 8); do
       sleep 0.4
