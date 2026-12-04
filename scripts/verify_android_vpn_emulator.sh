@@ -179,10 +179,25 @@ open_license_premium_menu() {
       ;;
   esac
   if [[ "$entry" == "settings" || "$entry" == "all-menu" ]]; then
-    # Use the shared Settings-root resolver rather than tapping Home/Settings
-    # blindly. It verifies that the category index is actually visible before
-    # selecting the License/Premium destination; a stale detail pane must fail
-    # here instead of being mistaken for Premium later in the scenario.
+    # The redesigned Settings destination preserves its last selected detail
+    # pane when its already-selected bottom tab is tapped again. Return to Home
+    # first, then re-enter Settings so the category rail is restored before
+    # resolving License/Premium. The category rail can remain mounted beside a
+    # stale detail pane, so its mere presence is not proof of a root reset.
+    if [[ "$entry" == "settings" ]]; then
+      tap_content_description "홈"
+      sleep 0.5
+      xml="$(dump_ui_hierarchy /sdcard/guardian-settings-home-reset.xml)"
+      if ! grep -Fq 'content-desc="홈"' <<<"$xml"; then
+        echo "Could not confirm Home navigation before reopening Settings."
+        echo "$xml"
+        return 1
+      fi
+      tap_content_description "설정"
+      sleep 0.5
+    fi
+    # Use the shared Settings item resolver after explicitly resetting the
+    # selected detail pane. It then verifies and opens the requested category.
     open_settings_menu_item "라이선스 및 프리미엄"
     xml="$(dump_ui_hierarchy /sdcard/guardian-settings-menu.xml)"
     if ! grep -Fq 'text="Guardian Premium"' <<<"$xml"; then
