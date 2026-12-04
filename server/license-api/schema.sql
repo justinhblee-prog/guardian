@@ -116,3 +116,27 @@ CREATE TABLE IF NOT EXISTS guardian_admin_sessions (
 );
 CREATE INDEX IF NOT EXISTS guardian_admin_sessions_expiry_idx
   ON guardian_admin_sessions(expires_at);
+
+
+-- Customer-submitted Guardian Pro license applications with admin approval.
+CREATE TABLE IF NOT EXISTS license_applications (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  request_ref uuid NOT NULL UNIQUE DEFAULT gen_random_uuid(),
+  access_token_hash char(64) NOT NULL,
+  customer_name varchar(120) NOT NULL,
+  customer_email varchar(254) NOT NULL,
+  order_ref varchar(120),
+  request_note varchar(1000) NOT NULL DEFAULT '',
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')),
+  license_id uuid REFERENCES licenses(id) ON DELETE SET NULL,
+  admin_note varchar(1000) NOT NULL DEFAULT '',
+  reviewed_by varchar(254),
+  reviewed_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CHECK ((status='pending' AND reviewed_at IS NULL AND license_id IS NULL)
+      OR (status='approved' AND reviewed_at IS NOT NULL AND license_id IS NOT NULL)
+      OR (status='rejected' AND reviewed_at IS NOT NULL AND license_id IS NULL))
+);
+CREATE INDEX IF NOT EXISTS license_applications_status_time_idx ON license_applications(status,created_at DESC);
+CREATE INDEX IF NOT EXISTS license_applications_email_time_idx ON license_applications(lower(customer_email),created_at DESC);
