@@ -1800,7 +1800,7 @@ class MainActivity : Activity() {
             }
         }
         body.addView(sendAdminOtpButton, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
-        lateinit var adminLogoutButton: Button
+        var adminLogoutButton: Button? = null
         val adminAuthButton = Button(this).apply {
             text = "2. 관리자 로그인"
             isAllCaps = false
@@ -1827,7 +1827,7 @@ class MainActivity : Activity() {
                             adminOtpInput.visibility = View.GONE
                             sendAdminOtpButton.visibility = View.GONE
                             adminAuthButton.visibility = View.GONE
-                            adminLogoutButton.visibility = View.VISIBLE
+                            adminLogoutButton?.visibility = View.VISIBLE
                             getSharedPreferences(DEV_UPDATE_PREFS, MODE_PRIVATE).edit()
                                 .remove(KEY_LAST_DEV_UPDATE_CHECK).apply()
                             runAutomaticDevUpdateCheck()
