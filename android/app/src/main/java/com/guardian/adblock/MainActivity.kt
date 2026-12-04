@@ -1837,6 +1837,7 @@ class MainActivity : Activity() {
                             sendAdminOtpButton.visibility = View.GONE
                             loginButton.visibility = View.GONE
                             adminLogoutButton?.visibility = View.VISIBLE
+                            Toast.makeText(this@MainActivity, "관리자 인증 완료 · 프로그램 업데이트에서 설치 버전을 선택하세요.", Toast.LENGTH_LONG).show()
                             showTab("settings")
                         }
                     } catch (error: Exception) {
@@ -1877,7 +1878,7 @@ class MainActivity : Activity() {
 
         privateChannelAuth.addView(text(
             if (developmentBuild) {
-                "개발판은 실행 시 비공개 개발 채널을 자동 확인하고 APK를 검증·다운로드합니다. 설치는 Android 시스템 확인 후 진행됩니다."
+                "개발판은 관리자 인증 후 설치할 버전을 선택하고, 업데이트 확인을 누르면 APK를 검증·다운로드합니다. 설치는 업데이트 설치 버튼과 Android 시스템 확인 후 진행됩니다."
             } else {
                 "정식판은 공식 HTTPS Release manifest, APK SHA-256, 패키지 ID, 버전 및 운영 서명 인증서를 검증한 뒤 Android 설치 화면을 엽니다."
             },
