@@ -102,8 +102,10 @@ export async function verifyNeonAdminJwt(token, {
   }
 
   // Neon Managed Auth sets both iss and aud to the Auth URL origin.
-  const allowedAudiences = new Set([issuer, ...(Array.isArray(audience) ? audience : [audience])]
-    .filter(value => typeof value === 'string' && value.startsWith('https://'));
+  const allowedAudiences = new Set(
+    [issuer, ...(Array.isArray(audience) ? audience : [audience])]
+      .filter(value => typeof value === 'string' && value.startsWith('https://'))
+  );
   // Neon Functions' documented verifier checks the Auth URL origin as iss.
   // Better Auth may emit aud as the full base URL (including its database path),
   // while older Neon tokens may use the origin; the Functions contract does not
