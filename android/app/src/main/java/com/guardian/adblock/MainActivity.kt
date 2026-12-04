@@ -2488,7 +2488,7 @@ class MainActivity : Activity() {
                         isEnabled = false
                         try {
                             val deleted = FilterListManager.clearCachedSources(this@MainActivity)
-                            feedback.text = "필터 소스 캐시 삭제 완료 · 파일 $deleted개 삭제 · 필요하면 필터 목록 업데이트를 실행하세요."
+                            feedback.text = "필터 소스 캐시 삭제 완료 · 파일 ${deleted}개 삭제 · 필요하면 필터 목록 업데이트를 실행하세요."
                             Toast.makeText(this@MainActivity, "보호 및 필터 소스를 삭제했습니다.", Toast.LENGTH_SHORT).show()
                             showTab("settings")
                         } catch (error: Exception) {
