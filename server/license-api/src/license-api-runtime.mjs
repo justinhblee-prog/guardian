@@ -39,7 +39,9 @@ const rateLimitOptions = {
 };
 const RATE_LIMITED_PATHS = new Set([
   '/v1/licenses/activate', '/v1/licenses/refresh', '/v1/licenses/deactivate',
-  '/v1/licenses/status', '/v1/admin/licenses', '/v1/admin/events', '/v1/admin/customers',
+  '/v1/licenses/status', '/v1/licenses/applications', '/v1/licenses/applications/status',
+  '/v1/admin/licenses/applications', '/v1/admin/licenses/applications/*/approve', '/v1/admin/licenses/applications/*/reject',
+  '/v1/admin/licenses', '/v1/admin/events', '/v1/admin/customers',
   '/v1/support/tickets', '/v1/admin/support/tickets', '/v1/support/tickets/lookup',
   '/v1/updates/stable', '/v1/updates/beta', '/v1/updates/dev',
   '/v1/admin/auth/verify', '/v1/admin/auth/request-code', '/v1/admin/auth/verify-code', '/v1/admin/auth/neon-session', '/v1/admin/auth/logout', '/v1/admin/updates', '/v1/admin/updates/upload-url', '/v1/admin/updates/publish'
@@ -575,6 +577,149 @@ async function replySupportTicket(id, body, req) {
   if (!result.rowCount) throw Object.assign(new Error('문의를 찾을 수 없습니다.'), { status: 404 });
   return { ticket: result.rows[0] };
 }
+
+function applicationTokenHash(token) {
+  return createHash('sha256').update(token, 'utf8').digest('hex');
+}
+function validateApplicationRef(value) {
+  if (typeof value !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)) {
+    throw Object.assign(new Error('라이선스 신청 번호 형식이 올바르지 않습니다.'), { status: 400 });
+  }
+  return value;
+}
+function validateApplicationCustomer(body) {
+  const name = typeof body.name === 'string' ? body.name.trim() : '';
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const orderRef = typeof body.orderRef === 'string' ? body.orderRef.trim() : '';
+  const note = typeof body.note === 'string' ? body.note.trim() : '';
+  if (!name || name.length > 120 ||
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 ||
+      orderRef.length > 120 || note.length > 1000 ||
+      /[\r\n\0]/.test(name + email + orderRef)) {
+    throw Object.assign(new Error('이름, 이메일, 주문번호를 확인해 주세요.'), { status: 400 });
+  }
+  return { name, email, orderRef: orderRef || null, note };
+}
+async function createLicenseApplication(body) {
+  requireEnv();
+  const customer = validateApplicationCustomer(body);
+  const requestRef = randomUUID();
+  const accessToken = randomBytes(32).toString('base64url');
+  const result = await pool.query(
+    \`INSERT INTO license_applications(request_ref,access_token_hash,customer_name,customer_email,order_ref,request_note)
+     VALUES($1,$2,$3,$4,$5,$6)
+     RETURNING request_ref,status,created_at\`,
+    [requestRef, applicationTokenHash(accessToken), customer.name, customer.email, customer.orderRef, customer.note]
+  );
+  return { application: result.rows[0], accessToken };
+}
+async function getLicenseApplication(body) {
+  requireEnv();
+  const requestRef = validateApplicationRef(body.requestRef);
+  const accessToken = typeof body.accessToken === 'string' ? body.accessToken : '';
+  if (accessToken.length < 32 || accessToken.length > 128) {
+    throw Object.assign(new Error('신청 내역을 찾을 수 없습니다.'), { status: 404 });
+  }
+  const result = await pool.query(
+    \`SELECT request_ref,status,admin_note,created_at,updated_at,reviewed_at
+     FROM license_applications
+     WHERE request_ref=$1 AND access_token_hash=$2
+     LIMIT 1\`,
+    [requestRef, applicationTokenHash(accessToken)]
+  );
+  if (!result.rowCount) throw Object.assign(new Error('신청 내역을 찾을 수 없습니다.'), { status: 404 });
+  return { application: result.rows[0] };
+}
+async function listLicenseApplications(req) {
+  requireEnv();
+  requireAdmin(req);
+  const result = await pool.query(
+    \`SELECT id,request_ref,customer_name,customer_email,order_ref,request_note,status,
+       admin_note,license_id,created_at,updated_at,reviewed_at
+     FROM license_applications
+     ORDER BY CASE status WHEN 'pending' THEN 0 ELSE 1 END,created_at DESC
+     LIMIT 200\`
+  );
+  return { applications: result.rows };
+}
+async function reviewLicenseApplication(id, body, req, decision) {
+  requireEnv();
+  requireAdmin(req);
+  if (typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+    throw Object.assign(new Error('신청 ID 형식이 올바르지 않습니다.'), { status: 400 });
+  }
+  const adminNote = typeof body.adminNote === 'string' ? body.adminNote.trim() : '';
+  if (adminNote.length > 1000 || /[\0]/.test(adminNote)) {
+    throw Object.assign(new Error('관리자 메모는 1,000자 이내로 입력해 주세요.'), { status: 400 });
+  }
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const found = await client.query(
+      \`SELECT id,request_ref,customer_name,customer_email,order_ref,status
+       FROM license_applications WHERE id=$1 FOR UPDATE\`,
+      [id]
+    );
+    if (!found.rowCount) throw Object.assign(new Error('라이선스 신청을 찾을 수 없습니다.'), { status: 404 });
+    const application = found.rows[0];
+    if (application.status !== 'pending') {
+      throw Object.assign(new Error('이미 처리된 신청입니다.'), { status: 409 });
+    }
+    if (decision === 'reject') {
+      const updated = await client.query(
+        \`UPDATE license_applications
+         SET status='rejected',admin_note=$2,reviewed_by=$3,reviewed_at=now(),updated_at=now()
+         WHERE id=$1 RETURNING request_ref,status,reviewed_at\`,
+        [id, adminNote, req.guardianAdminEmail || 'admin']
+      );
+      await client.query('COMMIT');
+      return { application: updated.rows[0] };
+    }
+    const planDurations = { monthly_30d: 30, quarterly_90d: 90, annual_365d: 365, short_7d: 7 };
+    const planCode = typeof body.planCode === 'string' ? body.planCode : 'annual_365d';
+    const days = Number.isInteger(body.validDays) ? body.validDays : planDurations[planCode];
+    const maxDevices = Number.isInteger(body.maxDevices) ? body.maxDevices : 1;
+    if (!Object.hasOwn(planDurations, planCode) || days !== planDurations[planCode] ||
+        maxDevices < 1 || maxDevices > 20) {
+      throw Object.assign(new Error('승인할 요금제 또는 기기 수가 올바르지 않습니다.'), { status: 400 });
+    }
+    const product = await client.query("SELECT id FROM products WHERE code='guardian-pro' AND active=true");
+    if (!product.rowCount) throw Object.assign(new Error('활성 PRO 제품을 찾을 수 없습니다.'), { status: 503 });
+    const saved = await client.query(
+      \`INSERT INTO customers(name,email) VALUES($1,$2)
+       ON CONFLICT (lower(email)) DO UPDATE SET name=EXCLUDED.name,updated_at=now()
+       RETURNING id\`,
+      [application.customer_name, application.customer_email]
+    );
+    const key = newLicenseKey();
+    const hashed = await hashLicenseKey(key, LOOKUP_SECRET);
+    const licenseRef = randomUUID();
+    const issued = await client.query(
+      \`INSERT INTO licenses(license_ref,product_id,customer_id,order_ref,key_salt,key_hash,key_lookup,expires_at,max_devices)
+       VALUES($1,$2,$3,$4,$5,$6,$7,now()+($8::int * interval '1 day'),$9)
+       RETURNING id,license_ref,status,expires_at,max_devices,created_at\`,
+      [licenseRef, product.rows[0].id, saved.rows[0].id, application.order_ref,
+       hashed.saltHex, hashed.hashHex, hashed.keyLookup, days, maxDevices]
+    );
+    await client.query(
+      \`UPDATE license_applications
+       SET status='approved',license_id=$2,admin_note=$3,reviewed_by=$4,reviewed_at=now(),updated_at=now()
+       WHERE id=$1\`,
+      [id, issued.rows[0].id, adminNote, req.guardianAdminEmail || 'admin']
+    );
+    await recordEvent(client, issued.rows[0].id, 'issued', 'admin', {
+      source: 'license_application', applicationRef: application.request_ref, planCode, maxDevices, days
+    });
+    await client.query('COMMIT');
+    return { application: { requestRef: application.request_ref, status: 'approved' }, license: issued.rows[0], licenseKey: key };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 async function createLicense(body) {
   requireEnv();
   requireAdmin(body.req);
@@ -968,6 +1113,7 @@ async function listAdminUpdates(req, channel = null) {
     if (req.method === 'GET' && url.pathname === '/v1/admin/updates') {
       return json(res, 200, await listAdminUpdates(req, url.searchParams.get('channel')));
     }
+    if (req.method === 'GET' && url.pathname === '/v1/admin/licenses/applications') return json(res, 200, await listLicenseApplications(req));
     if (req.method === 'GET' && url.pathname === '/v1/admin/licenses') return json(res, 200, await listLicenses(req));
     if (req.method === 'GET' && url.pathname === '/v1/admin/support/tickets') return json(res, 200, await listSupportTickets(req));
     if (req.method === 'GET' && url.pathname === '/v1/admin/events') return json(res, 200, await listAuditEvents(req));
@@ -979,7 +1125,13 @@ async function listAdminUpdates(req, channel = null) {
     if (req.method !== 'POST') return json(res, 405, { error: 'method_not_allowed' });
     const body = await readBody(req);
     let result;
-    if (url.pathname === '/v1/admin/updates/upload-url') result = await createUpdateUploadUrl(body, req);
+    if (url.pathname === '/v1/licenses/applications') result = await createLicenseApplication(body);
+    else if (url.pathname === '/v1/licenses/applications/status') result = await getLicenseApplication(body);
+    else if (/^\/v1\/admin\/licenses\/applications\/[^/]+\/approve$/.test(url.pathname)) {
+      result = await reviewLicenseApplication(url.pathname.split('/')[5], body, req, 'approve');
+    } else if (/^\/v1\/admin\/licenses\/applications\/[^/]+\/reject$/.test(url.pathname)) {
+      result = await reviewLicenseApplication(url.pathname.split('/')[5], body, req, 'reject');
+    } else if (url.pathname === '/v1/admin/updates/upload-url') result = await createUpdateUploadUrl(body, req);
     else if (url.pathname === '/v1/admin/updates/publish') result = await publishUpdate(body, req);
     else if (url.pathname === '/v1/support/tickets') result = await createSupportTicket(body);
     else if (url.pathname === '/v1/support/tickets/lookup') result = await getSupportTicket(body.ticketRef, body.accessToken);
