@@ -98,6 +98,26 @@ class SafeFailureSummaryTest {
         assertEquals("session_storage:preferences_commit", SafeFailureSummary.adminAuthStage(storage))
     }
 
+    @Test fun operationScopedErrorsNeverMislabelGenericStateAsProtectionEngineFailure() {
+        val generic = IllegalStateException("private detail")
+        assertEquals(
+            "관리자 인증 처리 중 예기치 않은 오류가 발생했습니다",
+            SafeFailureSummary.describeForOperation(generic, "관리자 인증 처리 중 예기치 않은 오류가 발생했습니다")
+        )
+        assertEquals(
+            "개발 업데이트 처리 중 예기치 않은 오류가 발생했습니다",
+            SafeFailureSummary.describeForOperation(generic, "개발 업데이트 처리 중 예기치 않은 오류가 발생했습니다")
+        )
+        val stageFailure = GuardianAdminAuthException(
+            GuardianAdminAuthStage.SERVER_VERIFICATION,
+            IllegalStateException("private detail")
+        )
+        assertEquals(
+            "Guardian 서버의 관리자 인증 확인에 실패했습니다",
+            SafeFailureSummary.describeForOperation(stageFailure, "관리자 인증 처리 중 예기치 않은 오류가 발생했습니다")
+        )
+    }
+
     @Test fun unknownLegacyOrArbitraryCodeIsGeneric() {
         assertEquals("원인을 안전하게 분류할 수 없는 오류", SafeFailureSummary.describeCode("https://token.invalid/key"))
     }
