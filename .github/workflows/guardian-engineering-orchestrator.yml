@@ -177,6 +177,19 @@ jobs:
             echo "Merge-conflict markers found."
             exit 1
           fi
+      - name: Enforce regression coverage for changed production areas
+        shell: bash
+        env:
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BASE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          base="${PR_BASE_SHA:-$PUSH_BASE_SHA}"
+          if [[ -z "$base" || "$base" =~ ^0+$ ]]; then
+            base="$(git rev-parse HEAD^)"
+          fi
+          git cat-file -e "$base^{commit}"
+          python3 scripts/verify_change_test_coverage.py --base "$base" --head "$GITHUB_SHA"
       - name: Validate automation scripts
         shell: bash
         run: |
