@@ -118,7 +118,7 @@ function createUpdateRuntime() {
   };
   return createLicenseApiRuntime({
     DATABASE_URL: 'postgres://test.invalid/guardian',
-    NEON_AUTH_BASE_URL: issuer,
+    NEON_AUTH_BASE_URL: authBaseUrl,
     NEON_AUTH_JWKS_URL: jwksUrl
   }, {
     pool,
