@@ -1079,9 +1079,10 @@ async function listAdminUpdates(req, channel = null) {
              to_regclass('public.customers') AS customers,
              to_regclass('public.guardian_update_manifests') AS guardian_update_manifests,
              to_regclass('public.guardian_admin_auth_challenges') AS guardian_admin_auth_challenges,
-             to_regclass('public.guardian_admin_sessions') AS guardian_admin_sessions`
+             to_regclass('public.guardian_admin_sessions') AS guardian_admin_sessions,
+             to_regclass('public.license_applications') AS license_applications`
         );
-        const requiredTables = ['products', 'licenses', 'activations', 'license_events', 'api_rate_limit_buckets', 'support_tickets', 'customers', 'guardian_update_manifests', 'guardian_admin_auth_challenges', 'guardian_admin_sessions'];
+        const requiredTables = ['products', 'licenses', 'activations', 'license_events', 'api_rate_limit_buckets', 'support_tickets', 'customers', 'guardian_update_manifests', 'guardian_admin_auth_challenges', 'guardian_admin_sessions', 'license_applications'];
         if (requiredTables.some(table => !schema.rows[0]?.[table])) {
           throw new Error('license_database_schema_not_initialized');
         }
