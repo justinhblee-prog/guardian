@@ -26,6 +26,11 @@ class SafeFailureSummaryTest {
         )
     }
 
+    @Test fun classifiesAdminJwtVerificationHttpFailuresAsAdminFailures() {
+        assertEquals("ADMIN_AUTH_FAILED", SafeFailureSummary.codeFor(GuardianAdminApiException(403, "private server detail")))
+        assertEquals("ADMIN_SERVER_ERROR", SafeFailureSummary.codeFor(GuardianAdminApiException(503, "private server detail")))
+    }
+
     @Test fun handlesCyclicCauseChainsWithoutLooping() {
         val first = IllegalStateException("private detail")
         val second = IOException("private path")
