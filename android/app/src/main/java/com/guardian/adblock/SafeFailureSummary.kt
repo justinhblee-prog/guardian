@@ -12,6 +12,8 @@ import javax.net.ssl.SSLException
  * Produces user-safe failure descriptions for VPN startup and DNS transport paths.
  * Throwable messages can contain resolver addresses, URLs, local paths, or response text.
  */
+internal class AdminChannelAuthenticationRequiredException : IllegalStateException()
+
 internal object SafeFailureSummary {
     fun codeFor(error: Throwable): String {
         val seen = Collections.newSetFromMap(IdentityHashMap<Throwable, Boolean>())
@@ -25,6 +27,7 @@ internal object SafeFailureSummary {
                 is SSLException -> "TLS_FAILURE"
                 is ConnectException -> "CONNECTION_FAILED"
                 is SecurityException -> "ACCESS_DENIED"
+                is AdminChannelAuthenticationRequiredException -> "ADMIN_AUTH_REQUIRED"
                 is IllegalArgumentException -> "INVALID_CONFIGURATION_OR_RESPONSE"
                 is IllegalStateException -> "INVALID_RUNTIME_STATE"
                 is IOException -> "IO_FAILURE"
@@ -60,6 +63,7 @@ internal object SafeFailureSummary {
         "TLS_FAILURE" -> "보안 연결 검증 실패"
         "CONNECTION_FAILED" -> "서버 연결 실패"
         "ACCESS_DENIED" -> "접근 권한 거부"
+        "ADMIN_AUTH_REQUIRED" -> "개발 업데이트 관리자 인증 필요"
         "INVALID_CONFIGURATION_OR_RESPONSE" -> "설정 또는 응답 형식 확인 필요"
         "INVALID_RUNTIME_STATE" -> "보호 엔진 내부 상태 오류"
         "IO_FAILURE" -> "네트워크 또는 입출력 오류"
