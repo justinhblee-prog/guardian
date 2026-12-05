@@ -548,10 +548,10 @@ visible={node.attrib.get("text","").strip() for node in root.iter("node")
 # implementation status; do not keep scrolling for labels removed from the app.
 current_card = (
     "피싱 링크 · APK 위험 신호 검사" in visible
-    and "URL 휴리스틱 + APK 정적 메타데이터 검사 연결 · 코드/행위 분석은 미구현" in visible
+    and "URL 휴리스틱 및 APK Manifest/DEX 문자열 정적 검사 구현 · 실기기 검증 대기" in visible
 )
 legacy_card = ("피싱 URL 위험 신호 검사" in visible
-               and "오프라인 URL 휴리스틱 검사 연결 완료 · 앱 코드 분석 미지원" in visible)
+               and "URL 휴리스틱 및 APK Manifest/DEX 문자열 정적 검사 구현 · 실기기 검증 대기" in visible)
 if current_card or legacy_card:
     raise SystemExit(0)
 raise SystemExit(1)' <<<"$premium_features_xml"; then
