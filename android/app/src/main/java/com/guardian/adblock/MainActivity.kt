@@ -2815,7 +2815,7 @@ class MainActivity : Activity() {
                                 issuedCard.visibility = View.VISIBLE
                                 feedback.text = deliveryMessage
                                 isEnabled = true
-                                loadAdminLicenses(licenseList, feedback)
+                                loadAdminLicenses(licenseList, feedback, deliveryMessage)
                             }
                         } catch (error: Exception) {
                             runOnUiThread {
@@ -2857,7 +2857,7 @@ class MainActivity : Activity() {
         loadAdminLicenses(licenseList, feedback)
     }
 
-    private fun loadAdminLicenses(container: LinearLayout, feedback: TextView?) {
+    private fun loadAdminLicenses(container: LinearLayout, feedback: TextView?, successMessage: String? = null) {
         Thread({
             try {
                 val items = GuardianAdminApiClient.listLicenses(this)
@@ -2918,12 +2918,13 @@ class MainActivity : Activity() {
                                                                     clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Guardian license key", key))
                                                                     Toast.makeText(this@MainActivity, "새 라이선스 키를 복사했습니다.", Toast.LENGTH_SHORT).show()
                                                                 }.setNegativeButton("닫기", null).show()
-                                                            feedback?.text = if (emailSent) {
+                                                            val statusMessage = if (emailSent) {
                                                                 "재발급 및 이메일 전송 완료 · " + result.optString("recipient")
                                                             } else {
                                                                 "재발급 완료 · 이메일 전송 실패 · 새 키를 복사해 고객에게 전달하세요."
                                                             }
-                                                            loadAdminLicenses(container, feedback)
+                                                            feedback?.text = statusMessage
+                                                            loadAdminLicenses(container, feedback, statusMessage)
                                                         }
                                                     } catch (error: Exception) {
                                                         runOnUiThread {
@@ -2953,8 +2954,9 @@ class MainActivity : Activity() {
                                                     try {
                                                         GuardianAdminApiClient.revokeLicense(this@MainActivity, id)
                                                         runOnUiThread {
-                                                            feedback?.text = "라이선스가 정지되었습니다."
-                                                            loadAdminLicenses(container, feedback)
+                                                            val statusMessage = "라이선스가 정지되었습니다."
+                                                            feedback?.text = statusMessage
+                                                            loadAdminLicenses(container, feedback, statusMessage)
                                                         }
                                                     } catch (error: Exception) {
                                                         runOnUiThread {
@@ -2970,7 +2972,7 @@ class MainActivity : Activity() {
                             }
                         }.withTop(7))
                     }
-                    feedback?.text = "서버에서 관리자 권한을 확인했습니다. 최근 발급 내역 " + items.length() + "건"
+                    feedback?.text = successMessage ?: ("서버에서 관리자 권한을 확인했습니다. 최근 발급 내역 " + items.length() + "건")
                 }
             } catch (error: Exception) {
                 runOnUiThread {
