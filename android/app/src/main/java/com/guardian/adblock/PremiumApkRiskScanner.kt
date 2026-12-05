@@ -102,6 +102,8 @@ internal object PremiumApkRiskScanner {
         }
         if (metadata.dexScanTruncated) {
             indicators += "DEX 검사 용량 한도에 도달해 일부 코드 문자열을 검사하지 못했습니다."
+            // An incomplete scan must never be presented as a clean LOW result.
+            score += 7
         }
         if (metadata.debuggable) {
             indicators += "디버그 가능한 APK로 표시되어 있습니다."
