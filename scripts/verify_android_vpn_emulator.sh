@@ -29,7 +29,7 @@ adb_cmd shell settings delete global private_dns_specifier >/dev/null 2>&1 || tr
 # cancels the very downloads this readiness gate is waiting for. Bring the
 # existing Activity back to the foreground and verify that Android accepted it.
 launch_result="$(adb_cmd shell am start -W -n "$PACKAGE/.MainActivity" 2>&1 || true)"
-printf '%s\\n' "$launch_result"
+printf '%s\n' "$launch_result"
 if ! grep -q 'Status: ok' <<<"$launch_result"; then
   echo "am start -W did not return its normal status line; verifying the resumed Activity directly."
 fi
