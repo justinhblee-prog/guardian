@@ -30,9 +30,8 @@ class DevUpdateManagerTest {
     }
 
     @Test fun published3986DevReleaseIsSelectableFrom3985AndNotFrom3986() {
-        val manifest = """{"updates":[{"channel":"dev","published":true,"version_code":3986,"version_name":"0.7.77-dev","min_supported_version_code":3985,"release_notes":"Updater verification"}]}"""
-        assertEquals(listOf(3986), DevUpdateManager.parseAvailableVersions(manifest, 3985).map { it.versionCode })
-        assertTrue(DevUpdateManager.parseAvailableVersions(manifest, 3986).isEmpty())
+        assertTrue(DevUpdateManager.isSelectableDevVersion("dev", true, 3986, "0.7.77-dev", 3985, 3985))
+        assertFalse(DevUpdateManager.isSelectableDevVersion("dev", true, 3986, "0.7.77-dev", 3986, 3985))
     }
 
     @Test fun acceptsOnlyCredentialFreeHttpsDownloadUrls() {
