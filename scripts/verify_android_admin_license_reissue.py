@@ -22,8 +22,16 @@ require(r"새 키를 고객 이메일로 전송하고 기존 키를 정지합니
         "reissue action explains key rotation")
 require(r'issuedKey\.text = key', activity,
         "initially issued plaintext key is shown to the administrator")
-require(r'발급 완료 · 키를 화면에서 확인하고 복사할 수 있습니다', activity,
-        "initial issue feedback accurately explains key visibility without claiming an email was sent")
+require(r'val emailSent = result\.optBoolean\("emailSent"\)', activity,
+        "initial issue UI reads the server email-delivery result")
+require(r'val emailDeliveryError = result\.optString\("emailDeliveryError"\)', activity,
+        "initial issue UI distinguishes SMTP delivery failure")
+require(r'emailSent -> "발급 완료 · 고객 이메일 전송 완료', activity,
+        "initial issue UI confirms email only when the server reports success")
+require(r'emailDeliveryError == "email_delivery_failed"', activity,
+        "initial issue UI reports failed delivery without hiding the key")
+require(r'발급 완료 · 이메일 전송 상태를 서버에서 확인하지 못했습니다', activity,
+        "initial issue UI avoids claiming delivery when the result is missing")
 require(r'ClipData\.newPlainText\("Guardian license key", key\)', activity,
         "new key can be copied")
 require(r"loadAdminLicenses\(container, feedback\)", activity,
