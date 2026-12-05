@@ -2025,6 +2025,13 @@ class MainActivity : Activity() {
             13f, muted, false
         ).withTop(5))
 
+        if (focusLicenseActivationOnBuild) {
+            // Put the expanded activation form near the top of the viewport.
+            // The Premium preview card is intentionally moved below it for this
+            // navigation path so focus never depends on scrolling past a tall card.
+            buildLicenseActivationSection(body)
+        }
+
         body.addView(card(panel, 20).apply {
             setPadding(dp(18), dp(18), dp(18), dp(18))
             addView(text("GUARDIAN  /  PRO MEMBERSHIP", 10f, accent, true))
@@ -2071,7 +2078,9 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(16) })
         }.withTop(16))
 
-        buildLicenseActivationSection(body)
+        if (!focusLicenseActivationOnBuild) {
+            buildLicenseActivationSection(body)
+        }
 
         body.addView(text("멤버십 상태", 18f, white, true).withTop(22))
         body.addView(infoRow(
