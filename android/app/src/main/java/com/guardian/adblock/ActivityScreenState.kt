@@ -8,4 +8,8 @@ internal object ActivityScreenState {
         savedTab?.takeIf { it in supportedTabs }
             ?: persistedTab?.takeIf { it in supportedTabs }
             ?: "home"
+
+    /** The PRO CTA opens Premium and requests focus on its activation input. */
+    fun shouldFocusLicenseActivation(tab: String, requested: Boolean): Boolean =
+        requested && tab == "premium"
 }
