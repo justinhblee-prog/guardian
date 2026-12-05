@@ -136,7 +136,7 @@ jobs:
             echo "Direct-install APK unexpectedly succeeded without a production keystore."
             exit 1
           fi
-          grep -F "Release APK/AAB requires" /tmp/guardian-direct-without-key.log
+          grep -F "Guardian production APK requires" /tmp/guardian-direct-without-key.log
       - name: Build and verify ephemeral direct APK (no production secrets)
         shell: bash
         run: |
