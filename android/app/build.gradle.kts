@@ -55,7 +55,7 @@ val guardianReleaseSigningConfigured = listOf(
 val validateGuardianReleaseSigning by tasks.registering {
     doLast {
         check(guardianReleaseSigningConfigured) {
-            "Release APK/AAB requires GUARDIAN_RELEASE_STORE_FILE, GUARDIAN_RELEASE_STORE_PASSWORD, GUARDIAN_RELEASE_KEY_ALIAS and GUARDIAN_RELEASE_KEY_PASSWORD."
+            "Guardian production APK requires GUARDIAN_RELEASE_STORE_FILE, GUARDIAN_RELEASE_STORE_PASSWORD, GUARDIAN_RELEASE_KEY_ALIAS and GUARDIAN_RELEASE_KEY_PASSWORD."
         }
         val keystoreFile = file(guardianReleaseStoreFile!!)
         check(keystoreFile.isFile) {
@@ -122,7 +122,7 @@ fun validateGuardianRsaPublicKey(encoded: String, variableName: String) {
 val validateGuardianReleaseServices by tasks.registering {
     doLast {
         check(guardianManifestBaseUrl.isNotBlank()) {
-            "Release APK/AAB requires GUARDIAN_MANIFEST_BASE_URL for signed filter delivery."
+            "Guardian production APK requires GUARDIAN_MANIFEST_BASE_URL for signed filter delivery."
         }
         val manifestUri = try {
             URI(guardianManifestBaseUrl.trimEnd('/'))
@@ -135,10 +135,10 @@ val validateGuardianReleaseServices by tasks.registering {
             "GUARDIAN_MANIFEST_BASE_URL must be an HTTPS origin/path without credentials, query or fragment."
         }
         check(guardianManifestPublicKey.isNotBlank()) {
-            "Release APK/AAB requires GUARDIAN_MANIFEST_PUBLIC_KEY."
+            "Guardian production APK requires GUARDIAN_MANIFEST_PUBLIC_KEY."
         }
         check(guardianLicenseApiBaseUrl.isNotBlank()) {
-            "Release APK/AAB requires GUARDIAN_LICENSE_API_BASE_URL."
+            "Guardian production APK requires GUARDIAN_LICENSE_API_BASE_URL."
         }
         val licenseUri = try {
             URI(guardianLicenseApiBaseUrl.trimEnd('/'))
@@ -151,7 +151,7 @@ val validateGuardianReleaseServices by tasks.registering {
             "GUARDIAN_LICENSE_API_BASE_URL must be an HTTPS origin/path without credentials, query or fragment."
         }
         check(guardianLicensePublicKey.isNotBlank()) {
-            "Release APK/AAB requires GUARDIAN_LICENSE_PUBLIC_KEY."
+            "Guardian production APK requires GUARDIAN_LICENSE_PUBLIC_KEY."
         }
         validateGuardianRsaPublicKey(guardianManifestPublicKey, "GUARDIAN_MANIFEST_PUBLIC_KEY")
         validateGuardianRsaPublicKey(guardianLicensePublicKey, "GUARDIAN_LICENSE_PUBLIC_KEY")
