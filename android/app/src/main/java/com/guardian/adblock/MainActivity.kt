@@ -1769,11 +1769,7 @@ class MainActivity : Activity() {
                     runOnUiThread {
                         val versionItems: List<Any> =
                             if (versions.isEmpty()) listOf("설치 가능한 새 버전 없음") else versions
-                        versionSelector.adapter = ArrayAdapter<Any>(
-                            this@MainActivity,
-                            android.R.layout.simple_spinner_dropdown_item,
-                            versionItems
-                        )
+                        setVersionItems(versionItems)
                         versionSelector.isEnabled = versions.isNotEmpty()
                         checkButton.text = if (versions.isEmpty()) {
                             "개발 버전 목록 다시 확인"
@@ -1797,11 +1793,7 @@ class MainActivity : Activity() {
                         "Version list request failed: failureCode=${SafeFailureSummary.codeFor(error)} causeTypes=${SafeFailureSummary.diagnosticTypeChain(error)}"
                     )
                     runOnUiThread {
-                        versionSelector.adapter = ArrayAdapter<Any>(
-                            this@MainActivity,
-                            android.R.layout.simple_spinner_dropdown_item,
-                            listOf("버전 목록 조회 실패")
-                        )
+                        setVersionItems(listOf("버전 목록 조회 실패"))
                         versionSelector.isEnabled = false
                         checkButton.text = "개발 버전 목록 다시 불러오기"
                         feedback.text = "개발 버전 목록 조회 실패: " +
