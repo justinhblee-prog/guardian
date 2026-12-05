@@ -1648,6 +1648,9 @@ adb_cmd shell uiautomator dump /sdcard/guardian-apk-tree-permission.xml >/dev/nu
 apk_tree_permission_xml="$(adb_cmd shell cat /sdcard/guardian-apk-tree-permission.xml | tr -d '\r')"
 if grep -Fq 'text="Allow"' <<<"$apk_tree_permission_xml"; then
   tap_text "Allow"
+elif grep -Fq 'text="ALLOW"' <<<"$apk_tree_permission_xml"; then
+  # Android 15 AOSP DocumentsUI uses uppercase button labels in the SAF grant dialog.
+  tap_text "ALLOW"
 elif grep -Fq 'text="허용"' <<<"$apk_tree_permission_xml"; then
   tap_text "허용"
 fi
