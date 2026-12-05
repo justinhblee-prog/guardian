@@ -7,8 +7,9 @@ const workflow = await readFile(
   new URL('../../../.github/workflows/guardian-neon-production-deploy.yml', import.meta.url), 'utf8'
 );
 
-test('production Neon deployment requires and patches the SMTP settings used by license reissue', () => {
+test('production Neon deployment requires SMTP and patches the Android-pinned license public key', () => {
   for (const name of [
+    'GUARDIAN_LICENSE_PUBLIC_KEY',
     'GUARDIAN_ADMIN_SMTP_HOST',
     'GUARDIAN_ADMIN_SMTP_USER',
     'GUARDIAN_ADMIN_SMTP_PASS',
@@ -32,8 +33,8 @@ test('production Neon deployment requires and patches the SMTP settings used by 
   assert.match(workflow, /secrets\.GUARDIAN_FILTER_SMTP_PASS\s*\|\|\s*secrets\.GUARDIAN_ADMIN_SMTP_PASS/);
 });
 
-test('Neon SMTP environment patch does not replace the Function bundle or remove unrelated secrets', () => {
+test('Neon environment patch does not replace the Function bundle or remove unrelated secrets', () => {
   assert.match(deploy, /form\.append\('zip'/);
-  assert.match(deploy, /Only the six SMTP settings are patched/);
-  assert.match(deploy, /Variables you don't mention carry over unchanged|Only the six SMTP settings are patched/);
+  assert.match(deploy, /SMTP settings and the app-pinned public key are patched/);
+  assert.match(deploy, /SMTP settings and the app-pinned public key are patched/);
 });
