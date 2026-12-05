@@ -214,8 +214,8 @@ android {
             }
         }
         create("direct") {
-            // Sideloaded distribution uses the same production signer and stable
-            // GitHub updater, while the Play Store release variant remains store-managed.
+            // Direct APK is the only production distribution. It uses the same
+            // production signer and enables the Guardian GitHub stable updater.
             initWith(getByName("release"))
             isMinifyEnabled = false
             buildConfigField("boolean", "GUARDIAN_STABLE_UPDATER_ENABLED", "true")
