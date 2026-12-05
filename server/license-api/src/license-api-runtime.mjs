@@ -1290,7 +1290,7 @@ async function listAdminUpdates(req, channel = null) {
       result = await reviewLicenseApplication(url.pathname.split('/')[5], body, req, 'approve');
     } else if (/^\/v1\/admin\/licenses\/applications\/[^/]+\/reject$/.test(url.pathname)) {
       result = await reviewLicenseApplication(url.pathname.split('/')[5], body, req, 'reject');
-    } else if (/^\\/v1\\/admin\\/licenses\\/[^/]+\\/reissue$/.test(url.pathname)) {
+    } else if (/^\/v1\/admin\/licenses\/[^/]+\/reissue$/.test(url.pathname)) {
       result = await reissueLicense(url.pathname.split('/')[4], req);
     }
     else if (url.pathname === '/v1/admin/updates/upload-url') result = await createUpdateUploadUrl(body, req);
