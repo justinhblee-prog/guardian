@@ -11,19 +11,19 @@ def require(pattern: str, source: str, description: str) -> None:
     if not re.search(pattern, source, re.MULTILINE | re.DOTALL):
         raise SystemExit(f"FAIL: {description}")
 
-require(r"fun reissueLicense\\(context: Context, licenseId: String\\): JSONObject", client,
+require(r"fun reissueLicense\(context: Context, licenseId: String\): JSONObject", client,
         "admin API exposes license reissue")
-require(r"licenseId\\.matches\\(Regex\\(", client,
+require(r"licenseId\.matches\(Regex\(", client,
         "license ID is validated before request")
-require(r'"/v1/admin/licenses/\\$licenseId/reissue"', client,
+require(r'"/v1/admin/licenses/\$licenseId/reissue"', client,
         "API calls the scoped reissue endpoint")
 require(r"라이선스 재발급 및 이메일 전송", activity, "admin UI exposes reissue action")
 require(r"새 키를 고객 이메일로 전송하고 기존 키를 정지합니다", activity,
         "reissue action explains key rotation")
-require(r'ClipData\\.newPlainText\\("Guardian license key", key\\)', activity,
+require(r'ClipData\.newPlainText\("Guardian license key", key\)', activity,
         "new key can be copied")
-require(r"loadAdminLicenses\\(container, feedback\\)", activity,
+require(r"loadAdminLicenses\(container, feedback\)", activity,
         "license list refreshes after reissue")
-require(r'!result\\.optBoolean\\("emailSent"\\)', activity,
+require(r'!result\.optBoolean\("emailSent"\)', activity,
         "email delivery failure is surfaced")
 print("PASS: Android admin license reissue contract")
