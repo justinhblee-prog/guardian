@@ -1472,7 +1472,94 @@ if missing:
 }
 tap_text "확인"
 echo "Premium URL scanner interaction passed: local-IP, HTTP and login indicators produced a high-risk result."
-echo "Premium menu, entitlement status, activation-field focus, and feature status passed."
+
+echo "Verifying the three horizontal Premium security profiles and development-preview automation."
+scroll_to_premium_profile_controls() {
+  local attempt
+  for attempt in $(seq 1 8); do
+    adb_cmd shell input swipe 540 650 540 1500 450
+    sleep 0.5
+    adb_cmd shell uiautomator dump /sdcard/guardian-premium-profiles.xml >/dev/null 2>&1
+    premium_profiles_xml="$(adb_cmd shell cat /sdcard/guardian-premium-profiles.xml | tr -d '\r')"
+    if python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+visible=[n for n in root.iter("node") if n.attrib.get("visible-to-user","true")=="true"]
+labels=("균형","강력","가벼움")
+buttons={}
+for label in labels:
+    found=[n for n in visible if n.attrib.get("class")=="android.widget.Button" and n.attrib.get("text","").strip()==label and n.attrib.get("clickable")=="true" and n.attrib.get("enabled")=="true"]
+    if len(found)!=1: raise SystemExit(1)
+    parts=found[0].attrib.get("bounds","").strip("[]").split("][")
+    if len(parts)!=2: raise SystemExit(1)
+    x1,y1=map(int,parts[0].split(",")); x2,y2=map(int,parts[1].split(","))
+    buttons[label]=(x1,y1,x2,y2)
+rows=list(buttons.values())
+if max(r[1] for r in rows)-min(r[1] for r in rows)>8: raise SystemExit(1)
+if max(r[3] for r in rows)-min(r[3] for r in rows)>8: raise SystemExit(1)
+ordered=sorted(rows,key=lambda r:r[0])
+if any(left[2] > right[0]+2 for left,right in zip(ordered,ordered[1:])): raise SystemExit(1)
+auto=[n for n in visible if n.attrib.get("class")=="android.widget.Button" and "자동 상황별 전환:" in n.attrib.get("text","")]
+if len(auto)!=1 or auto[0].attrib.get("enabled")!="true" or "개발 미리보기" not in auto[0].attrib.get("text",""): raise SystemExit(1)
+' <<<"$premium_profiles_xml"; then
+      return 0
+    fi
+  done
+  echo "Premium security profile row or debug-preview automation did not become visible/enabled."
+  echo "$premium_profiles_xml"
+  return 1
+}
+scroll_to_premium_profile_controls
+# Exercise both persistent toggle transitions while VPN protection is stopped;
+# this avoids a background filter refresh during the UI regression test.
+if grep -Fq 'text="자동 상황별 전환: 켬 · 개발 미리보기"' <<<"$premium_profiles_xml"; then
+  tap_text "자동 상황별 전환: 켬 · 개발 미리보기"
+  sleep 0.5
+  scroll_to_premium_profile_controls
+fi
+grep -Fq 'text="자동 상황별 전환: 끔 · 개발 미리보기"' <<<"$premium_profiles_xml" || {
+  echo "Premium preview automation did not start in the expected off state."
+  echo "$premium_profiles_xml"
+  exit 1
+}
+tap_text "자동 상황별 전환: 끔 · 개발 미리보기"
+sleep 0.5
+scroll_to_premium_profile_controls
+grep -Fq 'text="자동 상황별 전환: 켬 · 개발 미리보기"' <<<"$premium_profiles_xml" || {
+  echo "Premium preview automation did not persist its enabled state."
+  echo "$premium_profiles_xml"
+  exit 1
+}
+tap_text "자동 상황별 전환: 켬 · 개발 미리보기"
+sleep 0.5
+scroll_to_premium_profile_controls
+grep -Fq 'text="자동 상황별 전환: 끔 · 개발 미리보기"' <<<"$premium_profiles_xml" || {
+  echo "Premium preview automation did not persist its disabled state."
+  echo "$premium_profiles_xml"
+  exit 1
+}
+echo "Premium profile row is horizontal and all three presets are actionable; debug-preview automation toggles and persists on/off."
+
+echo "Verifying the Premium DNS report opens with local counters."
+for attempt in $(seq 1 8); do
+  adb_cmd shell input swipe 540 1500 540 650 450
+  sleep 0.5
+  adb_cmd shell uiautomator dump /sdcard/guardian-premium-report.xml >/dev/null 2>&1
+  premium_report_xml="$(adb_cmd shell cat /sdcard/guardian-premium-report.xml | tr -d '\r')"
+  if grep -Fq 'text="상세 리포트 보기"' <<<"$premium_report_xml"; then break; fi
+done
+tap_text "상세 리포트 보기"
+sleep 0.5
+adb_cmd shell uiautomator dump /sdcard/guardian-premium-report-result.xml >/dev/null 2>&1
+premium_report_result_xml="$(adb_cmd shell cat /sdcard/guardian-premium-report-result.xml | tr -d '\r')"
+grep -Fq 'text="Guardian Premium · DNS 리포트"' <<<"$premium_report_result_xml" || {
+  echo "Premium DNS report dialog did not open."
+  echo "$premium_report_result_xml"
+  exit 1
+}
+tap_text "닫기"
+echo "Premium DNS report interaction passed."
+
+echo "Premium menu, entitlement status, activation-field focus, security profiles, automation preview, URL scanner, and DNS report passed."
 
 echo "Verifying filter-screen and unsaved rule state survive device rotation."
 ensure_visible_rule_editor_element() {
