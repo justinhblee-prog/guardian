@@ -27,8 +27,15 @@ test("fixed plan cannot be issued with a mismatched duration", () => {
   assert.throws(() => validateIssueInput("31", "2", "monthly_30d"), /상품과 유효 기간/);
 });
 
+test("lifetime license plan uses the far-future duration sentinel", () => {
+  assert.deepEqual(validateIssueInput("36500", "2", "lifetime"), {
+    validDays: 36500, maxDevices: 2, planCode: "lifetime"
+  });
+  assert.throws(() => validateIssueInput("365", "2", "lifetime"), /상품과 유효 기간/);
+});
+
 test("unknown plan codes are rejected", () => {
-  assert.throws(() => validateIssueInput("30", "2", "lifetime"), /상품 유형/);
+  assert.throws(() => validateIssueInput("30", "2", "unknown"), /상품 유형/);
 });
 
 test("device and duration bounds remain enforced", () => {
