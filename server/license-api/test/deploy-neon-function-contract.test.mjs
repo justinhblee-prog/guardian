@@ -39,7 +39,7 @@ test('production Neon deployment requires SMTP and the Android-pinned license pu
   ]) {
     assert.match(workflow, new RegExp(name), `${name} must be sourced from GitHub Actions secrets`);
   }
-  assert.match(workflow, /GUARDIAN_ADMIN_EMAIL:\\s*\\$\\{\\{\\s*vars\\.GUARDIAN_ADMIN_EMAIL\\s*\\|\\|\\s*secrets\\.GUARDIAN_ADMIN_EMAIL\\s*\\}\\}/);
+  assert.match(workflow, /GUARDIAN_ADMIN_EMAIL:\s*\$\{\{\s*vars\.GUARDIAN_ADMIN_EMAIL\s*\|\|\s*secrets\.GUARDIAN_ADMIN_EMAIL\s*\}\}/);
   assert.match(workflow, /GUARDIAN_LICENSE_PUBLIC_KEY:\s*\$\{\{\s*vars\.GUARDIAN_LICENSE_PUBLIC_KEY\s*\}\}/);
   assert.match(deploy, /form\.append\('environment', JSON\.stringify\(functionEnvironment\)\)/);
   assert.match(deploy, /current\?\.environment/);
