@@ -2312,6 +2312,34 @@ if (( after_auto_resume_dns <= before_auto_resume_dns )); then
 fi
 echo "Foreground-app auto-pause/resume passed: VPN tunnel and DNS processing recovered automatically."
 
+# This first auto-pause test deliberately selects Android Settings as a target.
+# Disable that optional feature before the independent package-replacement test:
+# the package installer/system Settings foreground event must not be mistaken
+# for a failed VPN restore. Auto-pause/resume has already been verified above.
+echo "Isolating package-update recovery from the already-verified optional auto-pause feature."
+compatibility_disabled_prefs="$(read_prefs | sed \
+  's|<boolean name="app_foreground_auto_pause_enabled" value="true" />|<boolean name="app_foreground_auto_pause_enabled" value="false" />|' \
+  's|<boolean name="app_foreground_auto_pause_active" value="true" />|<boolean name="app_foreground_auto_pause_active" value="false" />|')"
+printf '%s' "$compatibility_disabled_prefs" | adb_cmd shell run-as "$PACKAGE" tee shared_prefs/guardian_settings.xml >/dev/null
+adb_cmd shell am startservice -n "$PACKAGE/.GuardianVpnService" -a "com.guardian.adblock.COMPATIBILITY_SETTINGS_CHANGED" >/dev/null
+compatibility_disabled=0
+for attempt in $(seq 1 15); do
+  prefs="$(read_prefs)"
+  if grep -q 'name="app_foreground_auto_pause_enabled"[^>]*value="false"' <<<"$prefs" &&
+     grep -q 'name="app_foreground_auto_pause_active"[^>]*value="false"' <<<"$prefs"; then
+    compatibility_disabled=1
+    break
+  fi
+  sleep 1
+done
+if [[ "$compatibility_disabled" -ne 1 ]]; then
+  echo "Could not isolate package-update recovery from foreground-app auto-pause."
+  read_prefs
+  adb_cmd logcat -d -t 3000 | grep -E 'GuardianProtection|foreground|FATAL EXCEPTION' | tail -160 || true
+  exit 1
+fi
+echo "Foreground-app auto-pause is disabled for the independent package-update recovery test."
+
 echo "Verifying the home protection control can stop an active VPN tunnel."
 adb_cmd shell monkey -p "$PACKAGE" 1 >/dev/null
 sleep 1
