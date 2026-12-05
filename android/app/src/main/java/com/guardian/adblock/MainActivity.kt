@@ -471,13 +471,7 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQUEST_PREMIUM_APK && resultCode == RESULT_OK) {
-            data?.data?.let { treeUri ->
-                val readGrant = data.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION
-                if (readGrant != 0) {
-                    runCatching { contentResolver.takePersistableUriPermission(treeUri, readGrant) }
-                }
-                showPremiumApkFileChooser(treeUri)
-            }
+            data?.data?.let(::showPremiumApkFileChooser)
             return
         }
         if (requestCode == REQUEST_VPN) {
