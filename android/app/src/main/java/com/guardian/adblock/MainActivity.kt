@@ -2096,6 +2096,20 @@ class MainActivity : Activity() {
             ).withTop(9))
         }.withTop(8))
 
+        var profilePreviewTarget: View? = null
+        var riskPreviewTarget: View? = null
+        var reportPreviewTarget: View? = null
+        fun scrollToPreviewTarget(target: View?) {
+            if (target == null) return
+            val scroll = body.parent as? android.widget.ScrollView ?: return
+            var node: View = target
+            var offsetY = 0
+            while (node !== body) {
+                offsetY += node.top
+                node = node.parent as? View ?: return
+            }
+            scroll.post { scroll.smoothScrollTo(0, offsetY) }
+        }
         val previewFeatures = listOf(
             Triple("고급 광고·추적 차단", "필터 엔진 기반 차단 정책과 사용자 규칙을 확장하는 기능", "필터 엔진 기반 · 적용 범위 검증 필요"),
             Triple("앱별 세밀한 보호 제어", "앱 단위 보호 제외와 예외 정책을 관리하는 기능", "앱별 제외·자동 일시중지 구현 · 실기기 호환성 검증 필요"),
@@ -2110,6 +2124,23 @@ class MainActivity : Activity() {
                 addView(text(name, 14f, white, true))
                 addView(text(description, 11f, muted, false).withTop(5))
                 addView(text(status, 10f, Color.rgb(238, 176, 82), true).withTop(8))
+                addView(Button(this@MainActivity).apply {
+                    text = "기능 열기"
+                    isAllCaps = false
+                    textSize = 12f
+                    setTextColor(bg)
+                    background = shape(accent, 9)
+                    setOnClickListener {
+                        when (name) {
+                            "고급 광고·추적 차단" -> showTab("rules")
+                            "앱별 세밀한 보호 제어" -> showTab("app-exclusions")
+                            "DNS 활동 요약·분석" -> showTab("activity")
+                            "보안 프로필 및 자동화" -> scrollToPreviewTarget(profilePreviewTarget)
+                            "피싱 링크·APK 위험 신호 검사" -> scrollToPreviewTarget(riskPreviewTarget)
+                            "프리미엄 리포트 및 통계" -> scrollToPreviewTarget(reportPreviewTarget)
+                        }
+                    }
+                }, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(10) })
             }.withTop(8))
         }
 
@@ -2228,6 +2259,7 @@ class MainActivity : Activity() {
                 })
             }
             addView(profileRow, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
+            profilePreviewTarget = profileRow
             addView(text(
                 "참고: 프로필은 DNS 기반 필터 설정을 묶어 적용합니다. 자동 전환은 기기의 전원·배터리 상태를 기준으로 동작하며 앱별 트래픽 전체 검사는 수행하지 않습니다.",
                 10f, muted, false
@@ -2236,6 +2268,7 @@ class MainActivity : Activity() {
         }.withTop(14))
 
         body.addView(card(panel, 16).apply {
+            riskPreviewTarget = this
             setPadding(dp(15), dp(15), dp(15), dp(15))
             addView(text("피싱 의심 URL 검사", 15f, white, true))
             addView(text(
@@ -2311,6 +2344,7 @@ class MainActivity : Activity() {
         }.withTop(14))
 
         body.addView(card(panel, 16).apply {
+            reportPreviewTarget = this
             setPadding(dp(15), dp(15), dp(15), dp(15))
             addView(text("DNS 보호 리포트", 15f, white, true))
             addView(text(
