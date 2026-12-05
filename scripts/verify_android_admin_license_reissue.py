@@ -24,6 +24,10 @@ require(r'ClipData\.newPlainText\("Guardian license key", key\)', activity,
         "new key can be copied")
 require(r"loadAdminLicenses\(container, feedback\)", activity,
         "license list refreshes after reissue")
-require(r'!result\.optBoolean\("emailSent"\)', activity,
-        "email delivery failure is surfaced")
+require(r'val emailSent = result\\.optBoolean\\("emailSent"\\)', activity,
+        "email delivery result is handled without hiding the replacement key")
+require(r'재발급 완료 · 이메일 전송 실패', activity,
+        "replacement key remains visible when email delivery fails")
+require(r'아래 키를 복사해 고객에게 안전하게 전달', activity,
+        "admin has a manual delivery fallback")
 print("PASS: Android admin license reissue contract")
