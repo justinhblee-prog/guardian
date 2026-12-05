@@ -12,7 +12,8 @@ test('Neon deployment guard consumes the same build-time key and API URL as Andr
   const workflow = await readFile(new URL('../../../.github/workflows/guardian-neon-production-deploy.yml', import.meta.url), 'utf8');
   assert.match(workflow, /current_setting\('neon\.project_id', true\)/);
   assert.match(workflow, /current_setting\('neon\.branch_id', true\)/);
-  assert.match(workflow, /NEON_DATABASE_URL is required for read-only production schema verification/);
+  assert.match(workflow, /NEON_DATABASE_URL is not configured; no database write permission is required/);
+  assert.match(workflow, /The Neon Function \/ready gate will verify production schema and signing readiness before and after deployment/);
   assert.match(workflow, /NEON_DATABASE_URL does not point to the configured Neon project\/branch/);
   assert.match(workflow, /to_regclass\('public\.guardian_update_manifests'\)/);
   assert.match(workflow, /to_regclass\('public\.guardian_admin_auth_challenges'\)/);
@@ -43,10 +44,10 @@ test('Neon deployment guard consumes the same build-time key and API URL as Andr
   assert.match(deployScript, /form\.append\('environment', JSON\.stringify\(functionEnvironment\)\)/);
   assert.match(deployScript, /SMTP settings and the app-pinned public key are patched/);
   assert.match(deployScript, /Neon deployment completed without required environment keys/);
-  assert.match(deployScript, /Cannot establish the active Function readiness state/);
-  assert.match(deployScript, /expectedReadyStatus = beforeReady\.status/);
+  assert.match(deployScript, /beforeReady\.status !== 200/);
+  assert.match(deployScript, /expectedReadyStatus = 200/);
+  assert.match(deployScript, /verifyEndpoint\(\s*'ready',\s*200/);
   assert.match(deployScript, /database readiness and Android\/server license signing key match verified/);
-  assert.match(deployScript, /pre-existing non-ready license state was preserved/);
   assert.match(deployScript, /verifyEndpoint\('v1\/admin\/updates\?channel=dev', 401\)/);
   assert.match(deployScript, /verifyEndpoint\('v1\/updates\/dev\?versionCode=3985', 401\)/);
 });
