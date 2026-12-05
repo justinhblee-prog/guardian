@@ -1710,109 +1710,146 @@ class MainActivity : Activity() {
         val checkButton = Button(this).apply {
             text = if (developmentBuild) "개발 업데이트 확인" else "정식 업데이트 확인"
             isAllCaps = false
-            val actionButton = this
             setTextColor(bg)
             background = shape(accent, 12)
-            setUpdateActionState(actionButton, developmentBuild || stableUpdaterEnabled)
-            setOnClickListener {
-                android.util.Log.i(
-                    "GuardianDevUpdate",
-                    "Manual update check requested: channel=${if (developmentBuild) "dev" else "stable"} installedVersionCode=${BuildConfig.VERSION_CODE} adminAuthRequired=${developmentBuild}"
-                )
-                setUpdateActionState(actionButton, false)
-                setUpdateActionState(installButton, false)
-                downloaded = null
-                val selectedVersionCode = if (developmentBuild) (versionSelector.selectedItem as? GuardianDevUpdateVersion)?.versionCode else null
-                if (developmentBuild && selectedVersionCode == null) {
-                    feedback.text = "설치 가능한 개발 버전이 없습니다."
-                    setUpdateActionState(actionButton, true)
-                    return@setOnClickListener
+            setUpdateActionState(this, developmentBuild || stableUpdaterEnabled)
+        }
+        fun loadDevVersionList() {
+            if (!developmentBuild) return
+            setUpdateActionState(checkButton, false)
+            checkButton.text = "개발 버전 목록 조회 중…"
+            feedback.text = "관리자 인증 상태와 설치 가능한 개발 버전을 확인하고 있습니다."
+            thread(name = "guardian-dev-update-version-list") {
+                try {
+                    val versions = DevUpdateManager.listAvailableVersions(this@MainActivity)
+                    android.util.Log.i(
+                        "GuardianDevUpdate",
+                        "Version list loaded: installedVersionCode=${BuildConfig.VERSION_CODE} selectableCount=${versions.size}"
+                    )
+                    runOnUiThread {
+                        val versionItems: List<Any> =
+                            if (versions.isEmpty()) listOf("설치 가능한 새 버전 없음") else versions
+                        versionSelector.adapter = ArrayAdapter<Any>(
+                            this@MainActivity,
+                            android.R.layout.simple_spinner_dropdown_item,
+                            versionItems
+                        )
+                        versionSelector.isEnabled = versions.isNotEmpty()
+                        checkButton.text = if (versions.isEmpty()) {
+                            "개발 버전 목록 다시 확인"
+                        } else {
+                            "개발 업데이트 확인"
+                        }
+                        // Keep the query action available even when the server
+                        // returns an empty list or a transient/auth error. Tapping
+                        // it again reloads the list instead of leaving both
+                        // update actions permanently disabled.
+                        setUpdateActionState(checkButton, true)
+                        feedback.text = if (versions.isEmpty()) {
+                            "설치 가능한 개발 버전이 없습니다. 버튼을 눌러 다시 확인할 수 있습니다."
+                        } else {
+                            "관리자 인증됨 · 설치할 개발 버전을 선택하세요."
+                        }
+                    }
+                } catch (error: Exception) {
+                    android.util.Log.e(
+                        "GuardianDevUpdate",
+                        "Version list request failed: failureCode=${SafeFailureSummary.codeFor(error)} causeTypes=${SafeFailureSummary.diagnosticTypeChain(error)}"
+                    )
+                    runOnUiThread {
+                        versionSelector.adapter = ArrayAdapter<Any>(
+                            this@MainActivity,
+                            android.R.layout.simple_spinner_dropdown_item,
+                            listOf("버전 목록 조회 실패")
+                        )
+                        versionSelector.isEnabled = false
+                        checkButton.text = "개발 버전 목록 다시 불러오기"
+                        feedback.text = "개발 버전 목록 조회 실패: " +
+                            SafeFailureSummary.describeForOperation(error, "개발 버전 목록 조회 중 예기치 않은 오류가 발생했습니다")
+                        setUpdateActionState(checkButton, true)
+                    }
                 }
-                feedback.text = if (developmentBuild) "선택한 개발 릴리스 확인 중…" else "공식 정식 릴리스 확인 중…"
-                thread(name = "guardian-app-update-menu") {
-                    try {
-                        if (developmentBuild) {
-                            android.util.Log.i("GuardianDevUpdate", "Manual dev update request started")
-                            val update = DevUpdateManager.checkForUpdate(this@MainActivity, selectedVersionCode)
-                            android.util.Log.i(
-                                "GuardianDevUpdate",
-                                "Manual dev update response: result=${if (update == null) "up_to_date" else "update_available"} versionCode=${update?.versionCode ?: BuildConfig.VERSION_CODE}"
-                            )
-                            if (update == null) {
-                                runOnUiThread {
-                                    feedback.text = "현재 설치된 개발 버전이 최신입니다."
-                                    setUpdateActionState(actionButton, true)
-                                }
-                            } else {
-                                runOnUiThread {
-                                    feedback.text = "새 개발 버전 ${update.versionName} 발견 · APK 다운로드 및 검증 중…"
-                                }
-                                val apk = DevUpdateManager.download(this@MainActivity, update)
-                                runOnUiThread {
-                                    downloaded = apk
-                                    feedback.text = "${update.versionName} 다운로드 완료 · SHA-256, 패키지 및 개발 서명 인증서 검증 통과."
-                                    setUpdateActionState(installButton, true)
-                                    setUpdateActionState(actionButton, true)
-                                }
+            }
+        }
+        checkButton.setOnClickListener {
+            android.util.Log.i(
+                "GuardianDevUpdate",
+                "Manual update check requested: channel=${if (developmentBuild) "dev" else "stable"} installedVersionCode=${BuildConfig.VERSION_CODE} adminAuthRequired=${developmentBuild}"
+            )
+            setUpdateActionState(checkButton, false)
+            setUpdateActionState(installButton, false)
+            downloaded = null
+            val selectedVersionCode =
+                if (developmentBuild) (versionSelector.selectedItem as? GuardianDevUpdateVersion)?.versionCode else null
+            if (developmentBuild && selectedVersionCode == null) {
+                loadDevVersionList()
+                return@setOnClickListener
+            }
+            checkButton.text = if (developmentBuild) "개발 업데이트 확인" else "정식 업데이트 확인"
+            feedback.text = if (developmentBuild) "선택한 개발 릴리스 확인 중…" else "공식 정식 릴리스 확인 중…"
+            thread(name = "guardian-app-update-menu") {
+                try {
+                    if (developmentBuild) {
+                        android.util.Log.i("GuardianDevUpdate", "Manual dev update request started")
+                        val update = DevUpdateManager.checkForUpdate(this@MainActivity, selectedVersionCode)
+                        android.util.Log.i(
+                            "GuardianDevUpdate",
+                            "Manual dev update response: result=${if (update == null) "up_to_date" else "update_available"} versionCode=${update?.versionCode ?: BuildConfig.VERSION_CODE}"
+                        )
+                        if (update == null) {
+                            runOnUiThread {
+                                feedback.text = "현재 설치된 개발 버전이 최신입니다."
+                                setUpdateActionState(checkButton, true)
                             }
                         } else {
-                            val update = GuardianStableUpdateManager.checkForUpdate()
-                            if (update == null) {
-                                runOnUiThread {
-                                    feedback.text = "현재 설치된 정식 버전이 최신입니다."
-                                    setUpdateActionState(actionButton, true)
-                                }
-                            } else {
-                                runOnUiThread {
-                                    feedback.text = "새 정식 버전 ${update.versionName} 발견 · APK 다운로드 및 검증 중…"
-                                }
-                                val apk = GuardianStableUpdateManager.download(this@MainActivity, update)
-                                runOnUiThread {
-                                    downloaded = apk
-                                    feedback.text = "${update.versionName} 다운로드 완료 · SHA-256, 패키지 및 운영 서명 인증서 검증 통과."
-                                    setUpdateActionState(installButton, true)
-                                    setUpdateActionState(actionButton, true)
-                                }
+                            runOnUiThread {
+                                feedback.text = "새 개발 버전 ${update.versionName} 발견 · APK 다운로드 및 검증 중…"
+                            }
+                            val apk = DevUpdateManager.download(this@MainActivity, update)
+                            runOnUiThread {
+                                downloaded = apk
+                                feedback.text = "${update.versionName} 다운로드 완료 · SHA-256, 패키지 및 개발 서명 인증서 검증 통과."
+                                setUpdateActionState(installButton, true)
+                                setUpdateActionState(checkButton, true)
                             }
                         }
-                    } catch (error: Exception) {
-                        android.util.Log.e(
-                            "GuardianDevUpdate",
-                            "Manual update check failed: failureCode=${SafeFailureSummary.codeFor(error)} causeTypes=${SafeFailureSummary.diagnosticTypeChain(error)}"
-                        )
-                        runOnUiThread {
-                            downloaded = null
-                            setUpdateActionState(installButton, false)
-                            feedback.text = "업데이트 확인 또는 다운로드 실패: " + SafeFailureSummary.describeForOperation(error, "개발 업데이트 처리 중 예기치 않은 오류가 발생했습니다")
-                            setUpdateActionState(actionButton, true)
+                    } else {
+                        val update = GuardianStableUpdateManager.checkForUpdate()
+                        if (update == null) {
+                            runOnUiThread {
+                                feedback.text = "현재 설치된 정식 버전이 최신입니다."
+                                setUpdateActionState(checkButton, true)
+                            }
+                        } else {
+                            runOnUiThread {
+                                feedback.text = "새 정식 버전 ${update.versionName} 발견 · APK 다운로드 및 검증 중…"
+                            }
+                            val apk = GuardianStableUpdateManager.download(this@MainActivity, update)
+                            runOnUiThread {
+                                downloaded = apk
+                                feedback.text = "${update.versionName} 다운로드 완료 · SHA-256, 패키지 및 운영 서명 인증서 검증 통과."
+                                setUpdateActionState(installButton, true)
+                                setUpdateActionState(checkButton, true)
+                            }
                         }
+                    }
+                } catch (error: Exception) {
+                    android.util.Log.e(
+                        "GuardianDevUpdate",
+                        "Manual update check failed: failureCode=${SafeFailureSummary.codeFor(error)} causeTypes=${SafeFailureSummary.diagnosticTypeChain(error)}"
+                    )
+                    runOnUiThread {
+                        downloaded = null
+                        setUpdateActionState(installButton, false)
+                        feedback.text = "업데이트 확인 또는 다운로드 실패: " +
+                            SafeFailureSummary.describeForOperation(error, "개발 업데이트 처리 중 예기치 않은 오류가 발생했습니다")
+                        setUpdateActionState(checkButton, true)
                     }
                 }
             }
         }
         body.addView(checkButton, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(14) })
-        if (developmentBuild) {
-            setUpdateActionState(checkButton, false)
-            thread(name = "guardian-dev-update-version-list") {
-                try {
-                    val versions = DevUpdateManager.listAvailableVersions(this@MainActivity)
-                    runOnUiThread {
-                        val versionItems: List<Any> = if (versions.isEmpty()) listOf("설치 가능한 새 버전 없음") else versions
-                        versionSelector.adapter = ArrayAdapter<Any>(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, versionItems)
-                        versionSelector.isEnabled = versions.isNotEmpty()
-                        setUpdateActionState(checkButton, versions.isNotEmpty())
-                        feedback.text = if (versions.isEmpty()) "현재 설치 버전보다 높은 개발 버전이 없습니다." else "관리자 인증됨 · 설치할 개발 버전을 선택하세요."
-                    }
-                } catch (error: Exception) {
-                    runOnUiThread {
-                        versionSelector.adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, listOf("버전 목록 조회 실패"))
-                        versionSelector.isEnabled = false
-                        feedback.text = "개발 버전 목록 조회 실패: " + SafeFailureSummary.describeForOperation(error, "개발 버전 목록 조회 중 예기치 않은 오류가 발생했습니다")
-                        setUpdateActionState(checkButton, false)
-                    }
-                }
-            }
-        }
+        if (developmentBuild) loadDevVersionList()
         installButton.setOnClickListener {
             val apk = downloaded ?: return@setOnClickListener
             try {
