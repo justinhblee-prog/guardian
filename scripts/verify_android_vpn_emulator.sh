@@ -1475,13 +1475,12 @@ echo "Premium URL scanner interaction passed: local-IP, HTTP and login indicator
 
 echo "Verifying the three horizontal Premium security profiles and development-preview automation."
 scroll_to_premium_profile_controls() {
-  local attempt
-  for attempt in $(seq 1 8); do
-    adb_cmd shell input swipe 540 650 540 1500 450
-    sleep 0.5
-    adb_cmd shell uiautomator dump /sdcard/guardian-premium-profiles.xml >/dev/null 2>&1
-    premium_profiles_xml="$(adb_cmd shell cat /sdcard/guardian-premium-profiles.xml | tr -d '\r')"
-    if python3 -c 'import sys,xml.etree.ElementTree as ET
+  local direction attempt
+  for direction in down up; do
+    for attempt in $(seq 1 8); do
+      adb_cmd shell uiautomator dump /sdcard/guardian-premium-profiles.xml >/dev/null 2>&1
+      premium_profiles_xml="$(adb_cmd shell cat /sdcard/guardian-premium-profiles.xml | tr -d '\r')"
+      if python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 visible=[n for n in root.iter("node") if n.attrib.get("visible-to-user","true")=="true"]
 labels=("균형","강력","가벼움")
@@ -1501,8 +1500,15 @@ if any(left[2] > right[0]+2 for left,right in zip(ordered,ordered[1:])): raise S
 auto=[n for n in visible if n.attrib.get("class")=="android.widget.Button" and "자동 상황별 전환:" in n.attrib.get("text","")]
 if len(auto)!=1 or auto[0].attrib.get("enabled")!="true" or "개발 미리보기" not in auto[0].attrib.get("text",""): raise SystemExit(1)
 ' <<<"$premium_profiles_xml"; then
-      return 0
-    fi
+        return 0
+      fi
+      if [[ "$direction" == "down" ]]; then
+        adb_cmd shell input swipe 540 1500 540 650 450
+      else
+        adb_cmd shell input swipe 540 650 540 1500 450
+      fi
+      sleep 0.5
+    done
   done
   echo "Premium security profile row or debug-preview automation did not become visible/enabled."
   echo "$premium_profiles_xml"
