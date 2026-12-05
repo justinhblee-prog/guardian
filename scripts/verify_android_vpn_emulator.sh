@@ -1179,7 +1179,7 @@ for attempt in $(seq 1 30); do
   # through Android ConnectivityService instead of requiring one preference
   # implementation detail to be true while the VPN is already established.
   vpn_network_connected=0
-  if grep -Eq 'ni\{CONNECTED extra: VPN:com\.guardian\.adblock\}' <<<"$restored_connectivity"; then
+  if grep -Eq 'ni\{VPN CONNECTED extra: VPN:com\.guardian\.adblock\}' <<<"$restored_connectivity"; then
     vpn_network_connected=1
   fi
   if [[ "$excluded_settings_applied" -eq 0 && "$vpn_network_connected" -eq 1 ]]; then
