@@ -52,9 +52,13 @@ test('Android admin UI confirms reissue, reveals and copies the replacement key,
   assert.match(activity, /아래 키를 복사해 고객에게 안전하게 전달/);
 });
 
-test('initial issue UI displays the key without claiming an email was sent', () => {
+test('initial issue UI displays the key and reports the actual email delivery result', () => {
   assert.match(activity, /issuedKey\.text = key/);
-  assert.match(activity, /발급 완료 · 키를 화면에서 확인하고 복사할 수 있습니다\. 등록된 고객 이메일은 재발급 시 사용됩니다/);
-  assert.doesNotMatch(activity, /발급 완료 · 키를 표시했고 고객 이메일로 전송했습니다/);
-  assert.doesNotMatch(activity, /이메일 전송은 실패했으므로 고객 이메일과 SMTP 설정을 확인하세요/);
+  assert.match(activity, /val emailSent = result\.optBoolean\("emailSent"\)/);
+  assert.match(activity, /val emailDeliveryError = result\.optString\("emailDeliveryError"\)/);
+  assert.match(activity, /emailSent -> "발급 완료 · 고객 이메일 전송 완료/);
+  assert.match(activity, /emailDeliveryError == "email_delivery_failed"/);
+  assert.match(activity, /발급 완료 · 이메일 전송 실패/);
+  assert.match(activity, /발급 완료 · 이메일 전송 상태를 서버에서 확인하지 못했습니다/);
+  assert.doesNotMatch(activity, /등록된 고객 이메일은 재발급 시 사용됩니다/);
 });
