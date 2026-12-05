@@ -1568,8 +1568,12 @@ tap_text "닫기"
 echo "Premium DNS report interaction passed."
 
 echo "Exercising the on-device APK static scanner with the candidate APK."
-adb_cmd shell rm -f /sdcard/Download/guardian-apk-test.apk
-adb_cmd push android/app/build/outputs/apk/debug/app-debug.apk /sdcard/Download/guardian-apk-test.apk >/dev/null
+# Android's Storage Access Framework disables "Use this folder" for the
+# Downloads root. Put the candidate APK in a child directory and grant access
+# to that child folder, which is selectable on Android 11+.
+adb_cmd shell mkdir -p /sdcard/Download/GuardianScanTest
+adb_cmd shell rm -f /sdcard/Download/GuardianScanTest/guardian-apk-test.apk
+adb_cmd push android/app/build/outputs/apk/debug/app-debug.apk /sdcard/Download/GuardianScanTest/guardian-apk-test.apk >/dev/null
 for attempt in $(seq 1 8); do
   adb_cmd shell input swipe 540 650 540 1500 450
   sleep 0.5
@@ -1599,7 +1603,19 @@ if grep -Fq 'content-desc="Show roots"' <<<"$apk_tree_picker_xml"; then
     exit 1
   fi
 fi
-sleep 1
+# Do not try to grant access to the Downloads root: Android deliberately
+# disables that action. Enter the dedicated child directory containing the APK.
+sleep 0.5
+adb_cmd shell uiautomator dump /sdcard/guardian-apk-tree-child.xml >/dev/null 2>&1
+apk_tree_child_xml="$(adb_cmd shell cat /sdcard/guardian-apk-tree-child.xml | tr -d '\r')"
+if ! grep -Fq 'text="GuardianScanTest"' <<<"$apk_tree_child_xml" &&
+   ! grep -Fq 'content-desc="GuardianScanTest"' <<<"$apk_tree_child_xml"; then
+  echo "DocumentsUI did not expose the dedicated GuardianScanTest child directory."
+  echo "$apk_tree_child_xml"
+  exit 1
+fi
+tap_text "GuardianScanTest"
+sleep 0.5
 adb_cmd shell uiautomator dump /sdcard/guardian-apk-tree-folder.xml >/dev/null 2>&1
 apk_tree_folder_xml="$(adb_cmd shell cat /sdcard/guardian-apk-tree-folder.xml | tr -d '\r')"
 if grep -Fq 'text="Use this folder"' <<<"$apk_tree_folder_xml"; then
