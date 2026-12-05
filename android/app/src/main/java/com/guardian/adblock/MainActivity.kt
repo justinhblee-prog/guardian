@@ -1691,6 +1691,10 @@ class MainActivity : Activity() {
             versionSelector.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("버전 목록 조회 중…"))
             versionSelector.isEnabled = false
             body.addView(versionSelector, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(6) })
+            body.addView(text(
+                "설치 버튼은 선택 버전의 APK 다운로드와 SHA-256·패키지·서명 검증을 통과한 뒤 활성화됩니다.",
+                11f, muted, false
+            ).withTop(6))
         }
         var downloaded: File? = null
         fun setUpdateActionState(button: Button, enabled: Boolean) {
