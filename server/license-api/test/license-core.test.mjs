@@ -57,8 +57,8 @@ test('perpetual license expiry still produces a bounded renewable device token',
     privateKey,
     now
   });
-  const issuedAt = Number(token.payload.match(/issuedAt=(\\d+)/)?.[1]);
-  const expires = Number(token.payload.match(/expiresAt=(\\d+)/)?.[1]);
+  const issuedAt = Number(token.payload.match(/issuedAt=(\d+)/)?.[1]);
+  const expires = Number(token.payload.match(/expiresAt=(\d+)/)?.[1]);
   assert.equal(expires - issuedAt, 24 * 60 * 60);
   assert.equal(verify('RSA-SHA256', Buffer.from(token.payload), publicKey, Buffer.from(token.signature, 'base64')), true);
 });
