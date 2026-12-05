@@ -140,17 +140,14 @@ async function main() {
     signal: AbortSignal.timeout(15_000)
   });
   const beforeReadyPayload = await beforeReady.json().catch(() => ({}));
-  if (![200, 503].includes(beforeReady.status) ||
-      (beforeReady.status === 200 && beforeReadyPayload?.ok !== true) ||
-      (beforeReady.status === 503 && beforeReadyPayload?.ok !== false)) {
-    throw new Error('Cannot establish the active Function readiness state; refusing a replacement deployment.');
+  if (beforeReady.status !== 200 || beforeReadyPayload?.ok !== true) {
+    throw new Error(`The active Neon Function is not ready (HTTP ${beforeReady.status}); refusing a replacement deployment.`);
   }
-  const expectedReadyStatus = beforeReady.status;
-  if (expectedReadyStatus === 200 &&
-      beforeReadyPayload?.licenseSigningPublicKeySha256 &&
+  if (!beforeReadyPayload?.licenseSigningPublicKeySha256 ||
       beforeReadyPayload.licenseSigningPublicKeySha256 !== values.GUARDIAN_LICENSE_PUBLIC_KEY_SHA256) {
     throw new Error('The active Neon Function signer does not match the Android-pinned public key. Refusing deployment.');
   }
+  const expectedReadyStatus = 200;
 
   const form = new FormData();
   form.append('zip', new Blob([zipBytes], { type: 'application/zip' }), basename(zipPath));
@@ -244,18 +241,13 @@ async function main() {
   // The private version-list and selected-manifest routes must exist after deployment and reject unauthenticated callers.
   await verifyEndpoint('v1/admin/updates?channel=dev', 401);
   await verifyEndpoint('v1/updates/dev?versionCode=3985', 401);
-  if (expectedReadyStatus === 200) {
-    await verifyEndpoint(
-      'ready',
-      200,
-      payload => payload?.ok === true &&
-        payload?.licenseSigningPublicKeySha256 === values.GUARDIAN_LICENSE_PUBLIC_KEY_SHA256
-    );
-    console.log('Guardian API code deployment completed; database readiness and Android/server license signing key match verified.');
-  } else {
-    await verifyEndpoint('ready', 503, payload => payload?.ok === false);
-    console.log('Guardian API code deployment completed; pre-existing non-ready license state was preserved.');
-  }
+  await verifyEndpoint(
+    'ready',
+    200,
+    payload => payload?.ok === true &&
+      payload?.licenseSigningPublicKeySha256 === values.GUARDIAN_LICENSE_PUBLIC_KEY_SHA256
+  );
+  console.log('Guardian API code deployment completed; database readiness and Android/server license signing key match verified.');
   console.log(`Invocation URL: ${invocationUrl}`);
 }
 
