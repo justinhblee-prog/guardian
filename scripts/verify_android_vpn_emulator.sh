@@ -565,6 +565,21 @@ IFS='|' read -r cta_label cta_x cta_y <<<"$cta_target"
 echo "PRO activation diagnostic: selected CTA='$cta_label' bounds-center=($cta_x,$cta_y)"
 adb_cmd logcat -c
 adb_cmd shell input tap "$cta_x" "$cta_y"
+# Wait for the actual CTA callback; a fixed delay can inspect a stale view tree.
+cta_callback_seen=0
+for attempt in $(seq 1 20); do
+  if adb_cmd logcat -d -s GuardianUI:I 2>/dev/null | grep -Fq "PRO activation CTA clicked"; then
+    cta_callback_seen=1
+    break
+  fi
+  sleep 0.5
+done
+if [[ "$cta_callback_seen" -ne 1 ]]; then
+  echo "PRO activation CTA tap did not invoke its click listener; refusing to misdiagnose this as a missing EditText."
+  adb_cmd logcat -d -s GuardianUI:I GuardianUI:E AndroidRuntime:E
+  exit 1
+fi
+# Allow the rebuilt view tree and post-layout focus/reveal callback to settle.
 sleep 2
 adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
 premium_license_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
