@@ -14,6 +14,7 @@ if (!databaseUrl) {
   process.env.GUARDIAN_LICENSE_LOOKUP_SECRET = 'integration-lookup-secret-at-least-32-characters';
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   process.env.GUARDIAN_LICENSE_PRIVATE_KEY = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+  process.env.GUARDIAN_LICENSE_PUBLIC_KEY = publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
   process.env.AWS_ACCESS_KEY_ID = 'integration-storage-access-key';
   process.env.AWS_SECRET_ACCESS_KEY = 'integration-storage-secret-key-long-enough';
   process.env.AWS_ENDPOINT_URL_S3 = 'https://storage.integration.example/';
