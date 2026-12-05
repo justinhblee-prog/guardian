@@ -1575,7 +1575,9 @@ adb_cmd shell mkdir -p /sdcard/Documents/GuardianScanTest
 adb_cmd shell rm -f /sdcard/Documents/GuardianScanTest/guardian-apk-test.apk
 adb_cmd push android/app/build/outputs/apk/debug/app-debug.apk /sdcard/Documents/GuardianScanTest/guardian-apk-test.apk >/dev/null
 for attempt in $(seq 1 8); do
-  adb_cmd shell input swipe 540 650 540 1500 450
+  # The APK scanner card is below the DNS report. Swipe upward to reveal
+  # lower content; a downward swipe returns to the top and hides the control.
+  adb_cmd shell input swipe 540 1500 540 650 450
   sleep 0.5
   adb_cmd shell uiautomator dump /sdcard/guardian-premium-apk-picker-entry.xml >/dev/null 2>&1
   premium_apk_entry_xml="$(adb_cmd shell cat /sdcard/guardian-premium-apk-picker-entry.xml | tr -d '\r')"
