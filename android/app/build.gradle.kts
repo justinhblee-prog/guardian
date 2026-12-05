@@ -157,7 +157,12 @@ val validateGuardianReleaseServices by tasks.registering {
         validateGuardianRsaPublicKey(guardianLicensePublicKey, "GUARDIAN_LICENSE_PUBLIC_KEY")
     }
 }
-tasks.matching { it.name in setOf("assembleRelease", "bundleRelease", "packageRelease", "assembleDirect", "packageDirect") }
+// Guardian production distribution is direct-install APK only. Disable the
+// generic release APK and Google Play AAB packaging tasks so they cannot be
+// mistaken for supported production artifacts.
+tasks.matching { it.name in setOf("assembleRelease", "bundleRelease", "packageRelease") }
+    .configureEach { enabled = false }
+tasks.matching { it.name in setOf("assembleDirect", "packageDirect") }
     .configureEach {
         dependsOn(validateGuardianReleaseSigning)
         dependsOn(validateGuardianReleaseServices)
