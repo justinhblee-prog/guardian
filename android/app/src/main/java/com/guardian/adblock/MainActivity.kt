@@ -471,7 +471,13 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQUEST_PREMIUM_APK && resultCode == RESULT_OK) {
-            data?.data?.let(::inspectPremiumApk)
+            data?.data?.let { treeUri ->
+                val readGrant = data.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION
+                if (readGrant != 0) {
+                    runCatching { contentResolver.takePersistableUriPermission(treeUri, readGrant) }
+                }
+                showPremiumApkFileChooser(treeUri)
+            }
             return
         }
         if (requestCode == REQUEST_VPN) {
@@ -488,6 +494,78 @@ class MainActivity : Activity() {
                 } else {
                     filterStatusText?.text = message
                 }
+            }
+        }
+    }
+
+    private fun showPremiumApkFileChooser(treeUri: Uri) {
+        Toast.makeText(this, "선택한 폴더에서 APK 파일을 찾습니다.", Toast.LENGTH_SHORT).show()
+        thread {
+            val apkFiles = mutableListOf<Pair<String, Uri>>()
+            try {
+                val rootDocumentId = android.provider.DocumentsContract.getTreeDocumentId(treeUri)
+                val childrenUri = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(
+                    treeUri,
+                    rootDocumentId
+                )
+                val projection = arrayOf(
+                    android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE
+                )
+                contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+                    val idColumn = cursor.getColumnIndexOrThrow(
+                        android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID
+                    )
+                    val nameColumn = cursor.getColumnIndexOrThrow(
+                        android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME
+                    )
+                    val mimeColumn = cursor.getColumnIndexOrThrow(
+                        android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE
+                    )
+                    while (cursor.moveToNext()) {
+                        val name = cursor.getString(nameColumn) ?: continue
+                        val mime = cursor.getString(mimeColumn).orEmpty()
+                        if (name.endsWith(".apk", ignoreCase = true) ||
+                            mime.equals("application/vnd.android.package-archive", ignoreCase = true)
+                        ) {
+                            val documentId = cursor.getString(idColumn) ?: continue
+                            val documentUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(
+                                treeUri,
+                                documentId
+                            )
+                            apkFiles += name to documentUri
+                        }
+                    }
+                } ?: error("선택한 폴더의 파일 목록을 읽을 수 없습니다.")
+            } catch (error: Exception) {
+                runOnUiThread {
+                    AlertDialog.Builder(this)
+                        .setTitle("APK 폴더를 읽지 못했습니다")
+                        .setMessage(error.message ?: "폴더 접근 권한을 확인해 주세요.")
+                        .setPositiveButton("확인", null)
+                        .show()
+                }
+                return@thread
+            }
+
+            runOnUiThread {
+                if (apkFiles.isEmpty()) {
+                    AlertDialog.Builder(this)
+                        .setTitle("APK 파일 없음")
+                        .setMessage("선택한 폴더에서 .apk 파일을 찾지 못했습니다. APK가 있는 폴더를 다시 선택해 주세요.")
+                        .setPositiveButton("확인", null)
+                        .show()
+                    return@runOnUiThread
+                }
+                val sortedFiles = apkFiles.sortedBy { it.first.lowercase(Locale.ROOT) }
+                AlertDialog.Builder(this)
+                    .setTitle("검사할 APK 선택")
+                    .setItems(sortedFiles.map { it.first }.toTypedArray()) { _, which ->
+                        sortedFiles.getOrNull(which)?.second?.let(::inspectPremiumApk)
+                    }
+                    .setNegativeButton("취소", null)
+                    .show()
             }
         }
     }
@@ -2416,17 +2494,11 @@ class MainActivity : Activity() {
                 typeface = Typeface.DEFAULT_BOLD
                 background = shape(accent, 12)
                 setOnClickListener {
-                    val picker = Intent(Intent.ACTION_GET_CONTENT).apply {
-                        addCategory(Intent.CATEGORY_OPENABLE)
-                        // Keep the picker in document-selection mode. Some Android
-                        // DocumentsUI builds treat the APK package MIME as an
-                        // install/open action instead of returning its content URI.
-                        type = "*/*"
-                        putExtra(
-                            Intent.EXTRA_MIME_TYPES,
-                            arrayOf("application/vnd.android.package-archive", "application/octet-stream")
-                        )
-                        putExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)
+                    val picker = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+                        // DocumentsUI intentionally opens APK files through PackageInstaller,
+                        // even for ACTION_OPEN_DOCUMENT. Pick a folder instead, then let
+                        // Guardian enumerate and select APK documents inside the app.
+                        putExtra(Intent.EXTRA_LOCAL_ONLY, true)
                     }
                     startActivityForResult(picker, REQUEST_PREMIUM_APK)
                 }
