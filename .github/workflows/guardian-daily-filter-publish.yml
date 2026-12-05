@@ -214,9 +214,10 @@ jobs:
           GUARDIAN_FILTER_SMTP_PASS: ${{ secrets.GUARDIAN_FILTER_SMTP_PASS || secrets.GUARDIAN_ADMIN_SMTP_PASS }}
           GUARDIAN_FILTER_SMTP_FROM: ${{ secrets.GUARDIAN_FILTER_SMTP_FROM || secrets.GUARDIAN_ADMIN_SMTP_FROM }}
           GUARDIAN_FILTER_NOTIFY_EMAIL: ${{ vars.GUARDIAN_FILTER_NOTIFY_EMAIL || vars.GUARDIAN_ADMIN_EMAIL }}
-          GUARDIAN_FILTER_SOURCE_COUNT: ${{ vars.GUARDIAN_FILTER_SOURCES_JSON != '' && 'configured' || 'unknown' }}
+          FILTER_SOURCES_JSON: ${{ vars.GUARDIAN_FILTER_SOURCES_JSON }}
           GUARDIAN_FILTER_NOTIFICATION_DETAILS: "필터 원본 수집, 규칙 수 검증, RSA 서명, SHA-256 검증 및 guardian-filter-data 게시 단계가 완료되었습니다."
         run: |
+          export GUARDIAN_FILTER_SOURCE_COUNT="$(node -e 'console.log(JSON.parse(process.env.FILTER_SOURCES_JSON || "{}").sources?.length || 0)')"
           node scripts/send-filter-notification.mjs success
 
       - name: Email filter update failure
@@ -231,8 +232,10 @@ jobs:
           GUARDIAN_FILTER_SMTP_PASS: ${{ secrets.GUARDIAN_FILTER_SMTP_PASS || secrets.GUARDIAN_ADMIN_SMTP_PASS }}
           GUARDIAN_FILTER_SMTP_FROM: ${{ secrets.GUARDIAN_FILTER_SMTP_FROM || secrets.GUARDIAN_ADMIN_SMTP_FROM }}
           GUARDIAN_FILTER_NOTIFY_EMAIL: ${{ vars.GUARDIAN_FILTER_NOTIFY_EMAIL || vars.GUARDIAN_ADMIN_EMAIL }}
+          FILTER_SOURCES_JSON: ${{ vars.GUARDIAN_FILTER_SOURCES_JSON }}
           GUARDIAN_FILTER_NOTIFICATION_DETAILS: "필터 업데이트 자동화가 실패했습니다. GitHub Actions 실행 로그에서 최초 실패 단계를 확인하고 재시도해 주세요."
         run: |
+          export GUARDIAN_FILTER_SOURCE_COUNT="$(node -e 'console.log(JSON.parse(process.env.FILTER_SOURCES_JSON || "{}").sources?.length || 0)')"
           node scripts/send-filter-notification.mjs failure
 
       - name: Remove temporary signing and source material
