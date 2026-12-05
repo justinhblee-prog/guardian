@@ -41,7 +41,7 @@ const RATE_LIMITED_PATHS = new Set([
   '/v1/licenses/activate', '/v1/licenses/refresh', '/v1/licenses/deactivate',
   '/v1/licenses/status', '/v1/licenses/applications', '/v1/licenses/applications/status', '/v1/licenses/applications/acknowledge',
   '/v1/admin/licenses/applications', '/v1/admin/licenses/applications/*/approve', '/v1/admin/licenses/applications/*/reject',
-  '/v1/admin/licenses', '/v1/admin/events', '/v1/admin/customers',
+  '/v1/admin/licenses', '/v1/admin/licenses/*/reissue', '/v1/admin/events', '/v1/admin/customers',
   '/v1/support/tickets', '/v1/admin/support/tickets', '/v1/support/tickets/lookup',
   '/v1/updates/stable', '/v1/updates/beta', '/v1/updates/dev',
   '/v1/admin/auth/verify', '/v1/admin/auth/request-code', '/v1/admin/auth/verify-code', '/v1/admin/auth/neon-session', '/v1/admin/auth/logout', '/v1/admin/updates', '/v1/admin/updates/upload-url', '/v1/admin/updates/publish'
@@ -819,6 +819,52 @@ async function reviewLicenseApplication(id, body, req, decision) {
   }
 }
 
+async function sendLicenseKeyEmail(customer, licenseKey, licenseRef, expiresAt) {
+  const email = String(customer?.email || '').trim().toLowerCase();
+  if (!email || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) throw Object.assign(new Error('라이선스 수신 고객 이메일이 등록되어 있지 않습니다.'), { status: 409 });
+  const required = [environment.GUARDIAN_ADMIN_SMTP_HOST, environment.GUARDIAN_ADMIN_SMTP_USER, environment.GUARDIAN_ADMIN_SMTP_PASS, environment.GUARDIAN_ADMIN_SMTP_FROM];
+  if (required.some(value => !value)) throw Object.assign(new Error('라이선스 이메일 발송을 위한 SMTP 설정이 서버에 구성되지 않았습니다.'), { status: 503 });
+  const port = Number(environment.GUARDIAN_ADMIN_SMTP_PORT || 587);
+  const transport = nodemailer.createTransport({ host: environment.GUARDIAN_ADMIN_SMTP_HOST, port,
+    secure: String(environment.GUARDIAN_ADMIN_SMTP_SECURE || '').toLowerCase() === 'true' || port === 465,
+    auth: { user: environment.GUARDIAN_ADMIN_SMTP_USER, pass: environment.GUARDIAN_ADMIN_SMTP_PASS } });
+  try {
+    await transport.sendMail({ from: environment.GUARDIAN_ADMIN_SMTP_FROM, to: email,
+      subject: '[Guardian] PRO 라이선스 키 발급 안내',
+      text: [customer.name ? customer.name + '님, 안녕하세요.' : '안녕하세요.', '',
+        'Guardian PRO 라이선스가 발급되었습니다.', '라이선스 키: ' + licenseKey,
+        '라이선스 참조: ' + licenseRef, '만료 일시: ' + new Date(expiresAt).toISOString(), '',
+        '앱의 설정 > 라이선스 및 프리미엄에서 키를 입력해 활성화해 주세요.'].join('\\n') });
+  } finally { if (typeof transport.close === 'function') transport.close(); }
+}
+async function reissueLicense(id, req) {
+  requireEnv(); requireAdmin(req);
+  const licenseId = validateUuid(id, '라이선스 ID');
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const found = await client.query(`SELECT l.*,c.name AS customer_name,c.email AS customer_email
+      FROM licenses l LEFT JOIN customers c ON c.id=l.customer_id WHERE l.id=$1 FOR UPDATE OF l`, [licenseId]);
+    if (!found.rowCount) throw Object.assign(new Error('라이선스를 찾을 수 없습니다.'), { status: 404 });
+    const previous = found.rows[0];
+    if (previous.status !== 'active' || !previous.expires_at || new Date(previous.expires_at).getTime() <= Date.now())
+      throw Object.assign(new Error('활성 상태이며 만료되지 않은 라이선스만 재발급할 수 있습니다.'), { status: 409 });
+    const customer = { name: previous.customer_name || '', email: previous.customer_email || '' };
+    if (!customer.email) throw Object.assign(new Error('기존 라이선스에 고객 이메일이 등록되어 있지 않습니다.'), { status: 409 });
+    const key = newLicenseKey(), hashed = await hashLicenseKey(key, LOOKUP_SECRET), ref = randomUUID();
+    const replacement = await client.query(`INSERT INTO licenses(license_ref,product_id,customer_id,order_ref,key_salt,key_hash,key_lookup,expires_at,max_devices)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id,license_ref,status,expires_at,max_devices,created_at`,
+      [ref, previous.product_id, previous.customer_id, previous.order_ref, hashed.saltHex, hashed.hashHex, hashed.keyLookup, previous.expires_at, previous.max_devices]);
+    await sendLicenseKeyEmail(customer, key, ref, replacement.rows[0].expires_at);
+    await client.query("UPDATE licenses SET status='revoked',revoked_at=now() WHERE id=$1 AND status='active'", [licenseId]);
+    await recordEvent(client, licenseId, 'reissued', 'admin', { replacementLicenseRef: ref, recipient: customer.email });
+    await recordEvent(client, replacement.rows[0].id, 'issued', 'admin', { source: 'admin_reissue', previousLicenseRef: previous.license_ref, recipient: customer.email });
+    await client.query('COMMIT');
+    return { license: replacement.rows[0], licenseKey: key, emailSent: true, recipient: customer.email };
+  } catch (error) { await client.query('ROLLBACK'); throw error; }
+  finally { client.release(); }
+}
+
 async function createLicense(body) {
   requireEnv();
   requireAdmin(body.req);
@@ -1232,7 +1278,10 @@ async function listAdminUpdates(req, channel = null) {
       result = await reviewLicenseApplication(url.pathname.split('/')[5], body, req, 'approve');
     } else if (/^\/v1\/admin\/licenses\/applications\/[^/]+\/reject$/.test(url.pathname)) {
       result = await reviewLicenseApplication(url.pathname.split('/')[5], body, req, 'reject');
-    } else if (url.pathname === '/v1/admin/updates/upload-url') result = await createUpdateUploadUrl(body, req);
+    } else if (/^\\/v1\\/admin\\/licenses\\/[^/]+\\/reissue$/.test(url.pathname)) {
+      result = await reissueLicense(url.pathname.split('/')[4], req);
+    }
+    else if (url.pathname === '/v1/admin/updates/upload-url') result = await createUpdateUploadUrl(body, req);
     else if (url.pathname === '/v1/admin/updates/publish') result = await publishUpdate(body, req);
     else if (url.pathname === '/v1/support/tickets') result = await createSupportTicket(body);
     else if (url.pathname === '/v1/support/tickets/lookup') result = await getSupportTicket(body.ticketRef, body.accessToken);
