@@ -77,8 +77,8 @@ async function main() {
 
   const base = `https://console.neon.tech/api/v2/projects/${encodeURIComponent(values.NEON_PROJECT_ID)}/branches/${encodeURIComponent(values.NEON_BRANCH_ID)}/functions/guardianapi`;
 
-  // Capture readiness before code-only deployment. The API environment field
-  // is intentionally omitted below, so all existing secret values stay intact.
+  // Capture readiness before deployment. The environment field below is a
+  // partial patch: Neon preserves every existing Function secret not listed.
   const beforeInfo = await neonRequest(base, values.NEON_API_KEY);
   const beforeData = beforeInfo.data ?? beforeInfo.function ?? beforeInfo;
   const beforeUrl = beforeData.invocation_url;
@@ -98,13 +98,10 @@ async function main() {
   }
   const expectedReadyStatus = beforeReady.status;
 
-  // Omit the environment field entirely. Neon then keeps the active Function's
-  // complete existing secret set (DB, storage, admin, and license signing keys).
-
   const form = new FormData();
   form.append('zip', new Blob([zipBytes], { type: 'application/zip' }), basename(zipPath));
   form.append('runtime', 'nodejs24');
-  // Neon merges the supplied environment map into the existing Function
+  // Neon merges this partial environment map into the existing Function
   // secrets. Only the six SMTP settings are patched; DB, storage, signing,
   // admin and Neon Auth secrets remain untouched.
   const functionEnvironment = Object.fromEntries([
