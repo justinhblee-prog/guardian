@@ -2851,6 +2851,21 @@ class MainActivity : Activity() {
         body.addView(infoRow("버전 코드", "Android 업데이트 식별 번호", BuildConfig.VERSION_CODE.toString(), accent))
         body.addView(infoRow("데이터 저장", "사용자 규칙은 기기 내부에 저장", "로컬", accent))
         body.addView(infoRow("개인정보", "외부 계정 및 분석 SDK 미사용", "로컬 우선", accent))
+        val repositoryUrl = "https://github.com/justinhblee-prog/guardian"
+        val repositoryLink = text("GitHub 저장소 · github.com/justinhblee-prog/guardian", 12f, accent, false).apply {
+            paintFlags = paintFlags or android.graphics.Paint.UNDERLINE_TEXT_FLAG
+            isClickable = true
+            isFocusable = true
+            contentDescription = "Guardian GitHub 저장소 열기"
+            setOnClickListener {
+                runCatching {
+                    startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(repositoryUrl)))
+                }.onFailure {
+                    Toast.makeText(this@MainActivity, "GitHub 주소를 열 수 없습니다.", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+        body.addView(repositoryLink.withTop(14))
 
         body.addView(card(panel, 14).apply {
             setPadding(dp(15), dp(13), dp(15), dp(13))
