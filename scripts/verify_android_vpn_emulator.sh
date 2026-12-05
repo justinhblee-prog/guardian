@@ -1235,6 +1235,28 @@ if [[ "$expected_installed_code" != "$installed_code" || "$expected_installed_na
 fi
 echo "Candidate APK installation verified: versionCode=$installed_code versionName=$installed_name"
 adb_cmd shell pm path "$PACKAGE" | grep -F 'package:'
+# Package replacement may terminate the old Activity. Re-launch the exact
+# candidate APK before running any candidate-version UI assertions; otherwise
+# UIAutomator can inspect the launcher and report a false Premium navigation failure.
+launch_result="$(adb_cmd shell am start -W -n "$PACKAGE/.MainActivity" 2>&1 || true)"
+printf '%s\\n' "$launch_result"
+sleep 2
+foreground="$(adb_cmd shell dumpsys activity activities 2>/dev/null | grep -E 'mResumedActivity|topResumedActivity' | tail -1 || true)"
+if ! grep -q "$PACKAGE" <<<"$foreground"; then
+  echo "Guardian Activity was not foreground after candidate APK replacement; retrying launch."
+  for attempt in 1 2 3; do
+    adb_cmd shell am start -n "$PACKAGE/.MainActivity" >/dev/null 2>&1 || true
+    sleep 2
+    foreground="$(adb_cmd shell dumpsys activity activities 2>/dev/null | grep -E 'mResumedActivity|topResumedActivity' | tail -1 || true)"
+    grep -q "$PACKAGE" <<<"$foreground" && break
+  done
+fi
+if ! grep -q "$PACKAGE" <<<"$foreground"; then
+  echo "Candidate APK is installed but Guardian MainActivity did not return to the foreground."
+  echo "Foreground activity: ${foreground:-not reported}"
+  exit 1
+fi
+echo "Candidate Guardian foreground activity confirmed: $foreground"
 echo "Verifying the dedicated Guardian Premium menu and license activation focus."
 dismiss_dev_update_prompt
 open_license_premium_menu
