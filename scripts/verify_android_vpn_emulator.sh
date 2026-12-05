@@ -1553,8 +1553,21 @@ sleep 1
 adb_cmd shell uiautomator dump /sdcard/guardian-apk-picker.xml >/dev/null 2>&1
 apk_picker_xml="$(adb_cmd shell cat /sdcard/guardian-apk-picker.xml | tr -d '\r')"
 if ! grep -Fq 'guardian-apk-test.apk' <<<"$apk_picker_xml"; then
-  # DocumentsUI may open in Recent or Downloads depending on emulator image.
-  tap_text "Downloads" || true
+  # DocumentsUI opens in Recent on current Android emulator images. "Downloads"
+  # is a storage root in the navigation drawer, not a button on the Recent page.
+  tap_content_description "Show roots"
+  sleep 0.5
+  adb_cmd shell uiautomator dump /sdcard/guardian-apk-picker-roots.xml >/dev/null 2>&1
+  apk_picker_roots_xml="$(adb_cmd shell cat /sdcard/guardian-apk-picker-roots.xml | tr -d '\r')"
+  if grep -Fq 'text="Downloads"' <<<"$apk_picker_roots_xml" || grep -Fq 'content-desc="Downloads"' <<<"$apk_picker_roots_xml"; then
+    tap_text "Downloads" || tap_content_description "Downloads"
+  elif grep -Fq 'text="Download"' <<<"$apk_picker_roots_xml" || grep -Fq 'content-desc="Download"' <<<"$apk_picker_roots_xml"; then
+    tap_text "Download" || tap_content_description "Download"
+  else
+    echo "DocumentsUI storage drawer did not expose a Downloads root."
+    echo "$apk_picker_roots_xml"
+    exit 1
+  fi
   sleep 1
   adb_cmd shell uiautomator dump /sdcard/guardian-apk-picker.xml >/dev/null 2>&1
   apk_picker_xml="$(adb_cmd shell cat /sdcard/guardian-apk-picker.xml | tr -d '\r')"
