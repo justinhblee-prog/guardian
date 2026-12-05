@@ -3178,7 +3178,9 @@ class MainActivity : Activity() {
             addView(checkApplication, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
         }.withTop(10))
 
-        body.addView(settingsAccordion("PRO 라이선스 활성화", licenseContent, focusLicenseActivationOnBuild).withTop(10))
+        // Premium is the activation destination, not a collapsible Settings disclosure.
+        // Keep the activation form attached so CTA navigation can always focus it.
+        body.addView(licenseContent.withTop(10))
     }
 
     private fun buildSettingsGeneral(body: LinearLayout) {
