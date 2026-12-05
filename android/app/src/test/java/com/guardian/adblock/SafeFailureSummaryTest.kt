@@ -118,6 +118,40 @@ class SafeFailureSummaryTest {
         )
     }
 
+
+    @Test fun licenseActivationFailuresIdentifyTheFailingStageWithoutExposingCauses() {
+        val cases = listOf(
+            LicenseActivationFailureException("verifier_key_configuration", IllegalArgumentException("private key")),
+            LicenseActivationFailureException("server_response_json", IllegalArgumentException("private response")),
+            LicenseActivationFailureException("server_token_missing", IllegalArgumentException("private response")),
+            LicenseActivationFailureException("token_signature_verification", IllegalArgumentException("private signature"))
+        )
+        val expectedCodes = listOf(
+            "LICENSE_VERIFIER_KEY_INVALID",
+            "LICENSE_SERVER_RESPONSE_INVALID",
+            "LICENSE_SERVER_TOKEN_MISSING",
+            "LICENSE_TOKEN_SIGNATURE_INVALID"
+        )
+        val expectedMessages = listOf(
+            "앱의 라이선스 검증 공개키 설정 오류",
+            "라이선스 서버 응답 형식 오류",
+            "서버가 서명된 라이선스 토큰을 반환하지 않았습니다",
+            "서버 라이선스 서명 검증 실패"
+        )
+        cases.forEachIndexed { index, error ->
+            assertEquals(expectedCodes[index], SafeFailureSummary.codeFor(error))
+            assertEquals(expectedMessages[index], SafeFailureSummary.describe(error))
+            assertFalse(SafeFailureSummary.describe(error).contains("private"))
+        }
+    }
+
+    @Test fun licenseApiHttpFailuresAreNotMisclassifiedAsGenericIoErrors() {
+        assertEquals("LICENSE_KEY_REJECTED", SafeFailureSummary.codeFor(LicenseApiException(403, "private")))
+        assertEquals("LICENSE_RATE_LIMITED", SafeFailureSummary.codeFor(LicenseApiException(429, "private")))
+        assertEquals("LICENSE_SERVER_ERROR", SafeFailureSummary.codeFor(LicenseApiException(503, "private")))
+        assertEquals("라이선스 키가 유효하지 않거나 만료·정지되었습니다", SafeFailureSummary.describe(LicenseApiException(403, "private")))
+    }
+
     @Test fun unknownLegacyOrArbitraryCodeIsGeneric() {
         assertEquals("원인을 안전하게 분류할 수 없는 오류", SafeFailureSummary.describeCode("https://token.invalid/key"))
     }

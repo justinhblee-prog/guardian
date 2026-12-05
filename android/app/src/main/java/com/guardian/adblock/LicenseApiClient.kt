@@ -88,6 +88,12 @@ internal class LicenseApiException(
         get() = statusCode == 403
 }
 
+/** Fixed, secret-free stage labels for diagnosing activation failures without logging credentials or response bodies. */
+internal class LicenseActivationFailureException(
+    val stage: String,
+    cause: Throwable
+) : IOException("license_activation_failed:$stage", cause)
+
 /** HTTPS-only client for the Guardian license service. Call from a worker thread. */
 internal object LicenseApiClient {
     private const val PREFS = "guardian_server_settings"
@@ -117,7 +123,11 @@ internal object LicenseApiClient {
     fun activate(context: Context, licenseKey: String, appVersion: String): LicenseEntitlementVerifier.Entitlement {
         require(licenseKey.isNotBlank() && licenseKey.length <= 100) { "라이선스 키를 확인하세요." }
         // Fail locally before the server allocates a device activation slot.
-        validateLicensePublicKeyConfiguration(BuildConfig.LICENSE_PUBLIC_KEY)
+        try {
+            validateLicensePublicKeyConfiguration(BuildConfig.LICENSE_PUBLIC_KEY)
+        } catch (error: Exception) {
+            throw LicenseActivationFailureException("verifier_key_configuration", error)
+        }
         val deviceBinding = LicenseEntitlementStore.deviceBinding(context)
         val response = post(context,
             "/v1/licenses/activate",
@@ -272,14 +282,21 @@ internal object LicenseApiClient {
     ): LicenseEntitlementVerifier.Entitlement {
         val payload = response.optString("payload")
         val signature = response.optString("signature")
-        require(payload.isNotBlank() && signature.isNotBlank()) {
-            "서버 응답에 서명된 라이선스 토큰이 없습니다."
+        if (payload.isBlank() || signature.isBlank()) {
+            throw LicenseActivationFailureException(
+                "server_token_missing",
+                IllegalArgumentException("signed_entitlement_fields_missing")
+            )
         }
-        return LicenseEntitlementStore.save(
-            context,
-            payload.toByteArray(Charsets.UTF_8),
-            signature
-        )
+        return try {
+            LicenseEntitlementStore.save(
+                context,
+                payload.toByteArray(Charsets.UTF_8),
+                signature
+            )
+        } catch (error: Exception) {
+            throw LicenseActivationFailureException("token_signature_verification", error)
+        }
     }
 
     private fun post(context: Context, path: String, body: JSONObject): JSONObject {
@@ -311,7 +328,11 @@ internal object LicenseApiClient {
                 }
                 throw LicenseApiException(code, message)
             }
-            return JSONObject(responseText)
+            return try {
+                JSONObject(responseText)
+            } catch (error: Exception) {
+                throw LicenseActivationFailureException("server_response_json", error)
+            }
         } finally {
             connection.disconnect()
         }

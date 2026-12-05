@@ -63,6 +63,30 @@ object DomainFilter {
     }
 
     enum class BlockCategory { AD, TRACKER, OTHER }
+    enum class OtherBlockSubcategory { MALWARE_PHISHING, CRYPTOMINING, TELEMETRY, OTHER }
+
+    /**
+     * A heuristic subcategory for domains already classified as OTHER.
+     * This is reporting-only: it does not change the blocking decision.
+     */
+    fun classifyOtherBlockedDomain(domain: String): OtherBlockSubcategory {
+        val value = domain.lowercase(java.util.Locale.ROOT)
+        return when {
+            listOf(
+                "phishing", "malware", "virus", "trojan", "ransom", "botnet",
+                "exploit", "scam", "fraud", "malvertis", "badware"
+            ).any(value::contains) -> OtherBlockSubcategory.MALWARE_PHISHING
+            listOf(
+                "coinhive", "cryptonight", "cryptominer", "crypto-miner",
+                "webmine", "coin-hive", "minero", "coinimp"
+            ).any(value::contains) -> OtherBlockSubcategory.CRYPTOMINING
+            listOf(
+                "telemetry", "crashlytics", "sentry", "bugsnag", "appcenter",
+                "datadog", "newrelic", "rollbar", "raygun"
+            ).any(value::contains) -> OtherBlockSubcategory.TELEMETRY
+            else -> OtherBlockSubcategory.OTHER
+        }
+    }
 
     /**
      * Best-effort reporting category only. The imported DNS lists do not carry

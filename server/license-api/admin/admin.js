@@ -17,6 +17,7 @@ function setStatus(message, kind = "neutral") {
 }
 
 function dateLabel(value) {
+  if (typeof value === "string" && value.startsWith("9999-")) return "영구";
   const date = new Date(value);
   return Number.isFinite(date.getTime()) ? date.toLocaleString() : "정보 없음";
 }
@@ -151,7 +152,7 @@ function renderLicenseApplications() {
       const controls = document.createElement("div"); controls.className = "issue-grid";
       const planLabel = document.createElement("label"); planLabel.className = "field"; planLabel.textContent = "승인 기간";
       const plan = document.createElement("select");
-      for (const [value,label] of [["monthly_30d","월간 · 30일"],["quarterly_90d","분기 · 90일"],["annual_365d","연간 · 365일"],["short_7d","단기 · 7일"]]) {
+      for (const [value,label] of [["monthly_30d","월간 · 30일"],["quarterly_90d","분기 · 90일"],["annual_365d","연간 · 365일"],["short_7d","단기 · 7일"],["lifetime","영구"]]) {
         const option = document.createElement("option"); option.value = value; option.textContent = label; plan.append(option);
       }
       plan.value = "annual_365d"; planLabel.append(plan);
@@ -489,7 +490,10 @@ async function completeAdminOtpSignIn() {
 $('sendCode').addEventListener('click', sendAdminOtp);
 $('connect').addEventListener('click', completeAdminOtpSignIn);
 $("planPreset").addEventListener("change", () => {
-  if ($("planPreset").value !== "custom") $("days").value = ({ annual_365d: 365, monthly_30d: 30, quarterly_90d: 90, short_7d: 7 })[$("planPreset").value];
+  const preset = $("planPreset").value;
+  const daysByPlan = { annual_365d: 365, monthly_30d: 30, quarterly_90d: 90, short_7d: 7, lifetime: 36500 };
+  if (preset !== "custom") $("days").value = daysByPlan[preset];
+  $("days").disabled = preset !== "custom";
 });
 
 $("issue").addEventListener("click", async () => {
