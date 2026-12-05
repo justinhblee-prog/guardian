@@ -750,22 +750,6 @@ class MainActivity : Activity() {
                 Gravity.TOP or Gravity.CENTER_HORIZONTAL
             )
         )
-        if (focusLicenseActivationOnBuild && tab == "settings-general") {
-            scroll.post {
-                licenseKeyInput?.let { input ->
-                    val bounds = android.graphics.Rect()
-                    input.getDrawingRect(bounds)
-                    scroll.offsetDescendantRectToMyCoords(input, bounds)
-                    scroll.smoothScrollTo(0, (bounds.top - dp(28)).coerceAtLeast(0))
-                    input.requestFocus()
-                    input.post {
-                        val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
-                        keyboard.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
-                    }
-                }
-                focusLicenseActivationOnBuild = false
-            }
-        }
 
         if (focusAppExclusionsOnBuild && tab == "settings") {
             window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
@@ -798,6 +782,81 @@ class MainActivity : Activity() {
         }
         setContentView(root)
         root.requestApplyInsets()
+        if (ActivityScreenState.shouldFocusLicenseActivation(tab, focusLicenseActivationOnBuild)) {
+            window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            android.util.Log.i("GuardianUI", "PRO activation focus requested; revealing input by descendant bounds")
+            scroll.post {
+                var attempts = 0
+                val revealAndFocus = object : Runnable {
+                    override fun run() {
+                        val input = licenseKeyInput
+                        if (input == null || !input.isAttachedToWindow ||
+                            !input.isShown || scroll.height <= 0 ||
+                            input.width <= 0 || input.height <= 0
+                        ) {
+                            attempts += 1
+                            if (attempts < 40) {
+                                scroll.postDelayed(this, 50L)
+                            } else {
+                                android.util.Log.e(
+                                    "GuardianUI",
+                                    "PRO activation focus failed: input not laid out after $attempts attempts"
+                                )
+                                focusLicenseActivationOnBuild = false
+                            }
+                            return
+                        }
+
+                        // ScrollView expects descendant coordinates, not screen-space deltas.
+                        // Move the field into the viewport synchronously before requesting IME focus.
+                        val inputBounds = android.graphics.Rect(0, 0, input.width, input.height)
+                        scroll.offsetDescendantRectToMyCoords(input, inputBounds)
+                        val targetY = (inputBounds.top - dp(28)).coerceAtLeast(0)
+                        scroll.scrollTo(0, targetY)
+                        input.requestFocus()
+                        input.requestRectangleOnScreen(
+                            android.graphics.Rect(0, 0, input.width, input.height),
+                            true
+                        )
+                        input.post {
+                            val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                            keyboard.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                        }
+                        scroll.postDelayed({
+                            val visibleBounds = android.graphics.Rect(0, 0, input.width, input.height)
+                            scroll.offsetDescendantRectToMyCoords(input, visibleBounds)
+                            val visible = visibleBounds.bottom > scroll.scrollY &&
+                                visibleBounds.top < scroll.scrollY + scroll.height
+                            if (input.hasFocus() && visible) {
+                                android.util.Log.i(
+                                    "GuardianUI",
+                                    "PRO activation input revealed and focused; top=${visibleBounds.top} bottom=${visibleBounds.bottom} scrollY=${scroll.scrollY} viewportHeight=${scroll.height}"
+                                )
+                                focusLicenseActivationOnBuild = false
+                            } else if (attempts < 8) {
+                                attempts += 1
+                                val correction = when {
+                                    visibleBounds.bottom > scroll.scrollY + scroll.height ->
+                                        visibleBounds.bottom - (scroll.scrollY + scroll.height) + dp(32)
+                                    visibleBounds.top < scroll.scrollY ->
+                                        visibleBounds.top - scroll.scrollY - dp(28)
+                                    else -> 0
+                                }
+                                scroll.scrollTo(0, (scroll.scrollY + correction).coerceAtLeast(0))
+                                scroll.postDelayed(this, 100L)
+                            } else {
+                                android.util.Log.e(
+                                    "GuardianUI",
+                                    "PRO activation focus failed: hasFocus=${input.hasFocus()} top=${visibleBounds.top} bottom=${visibleBounds.bottom} scrollY=${scroll.scrollY} viewportHeight=${scroll.height}"
+                                )
+                                focusLicenseActivationOnBuild = false
+                            }
+                        }, 180L)
+                    }
+                }
+                scroll.postDelayed(revealAndFocus, 40L)
+            }
+        }
         refreshStatus()
     }
 
@@ -1966,6 +2025,13 @@ class MainActivity : Activity() {
             13f, muted, false
         ).withTop(5))
 
+        if (focusLicenseActivationOnBuild) {
+            // Put the expanded activation form near the top of the viewport.
+            // The Premium preview card is intentionally moved below it for this
+            // navigation path so focus never depends on scrolling past a tall card.
+            buildLicenseActivationSection(body)
+        }
+
         body.addView(card(panel, 20).apply {
             setPadding(dp(18), dp(18), dp(18), dp(18))
             addView(text("GUARDIAN  /  PRO MEMBERSHIP", 10f, accent, true))
@@ -2012,7 +2078,9 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(16) })
         }.withTop(16))
 
-        buildLicenseActivationSection(body)
+        if (!focusLicenseActivationOnBuild) {
+            buildLicenseActivationSection(body)
+        }
 
         body.addView(text("멤버십 상태", 18f, white, true).withTop(22))
         body.addView(infoRow(
@@ -3110,7 +3178,9 @@ class MainActivity : Activity() {
             addView(checkApplication, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
         }.withTop(10))
 
-        body.addView(settingsAccordion("PRO 라이선스 활성화", licenseContent, focusLicenseActivationOnBuild).withTop(10))
+        // Premium is the activation destination, not a collapsible Settings disclosure.
+        // Keep the activation form attached so CTA navigation can always focus it.
+        body.addView(licenseContent.withTop(10))
     }
 
     private fun buildSettingsGeneral(body: LinearLayout) {
