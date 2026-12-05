@@ -2159,10 +2159,6 @@ class MainActivity : Activity() {
         val developmentPreview = BuildConfig.DEBUG
         val apiReady = BuildConfig.LICENSE_API_BASE_URL.isNotBlank() &&
             BuildConfig.LICENSE_PUBLIC_KEY.isNotBlank()
-        android.util.Log.i(
-            "GuardianPremiumUI",
-            "buildPremium start: debug=${BuildConfig.DEBUG} proActive=$proActive developmentPreview=$developmentPreview focusLicenseActivation=$focusLicenseActivationOnBuild"
-        )
 
         body.addView(text("Guardian Premium", 26f, white, true))
         body.addView(text(
@@ -2294,13 +2290,6 @@ class MainActivity : Activity() {
 
         // Production access is granted only by a currently verified signed
         // entitlement. DEBUG builds may preview the UI and local engines.
-        val premiumPreviewAllowed = PremiumFeatureAccessPolicy.canAccess(proActive, developmentPreview)
-        android.util.Log.i(
-            "GuardianPremiumUI",
-            "preview gate: allowed=$premiumPreviewAllowed proActive=$proActive developmentPreview=$developmentPreview bodyChildren=${body.childCount}"
-        )
-        if (!premiumPreviewAllowed) {
-            android.util.Log.w("GuardianPremiumUI", "returning from buildPremium before interactive controls")
             body.addView(card(panel, 16).apply {
                 setPadding(dp(16), dp(16), dp(16), dp(16))
                 addView(text("PRO 라이선스 활성화 필요", 15f, white, true))
@@ -2574,7 +2563,6 @@ class MainActivity : Activity() {
             "리포트는 기기 내부 DNS 누적·일별 카운터만 사용합니다. 일별 통계는 최근 30일만 보관하며 도메인·앱 식별자를 포함하지 않습니다. 최근 차단 도메인 요약은 활동 화면의 제한된 최근 기록 범위에 한정됩니다.",
             10f, muted, false
         ).withTop(14))
-        android.util.Log.i("GuardianPremiumUI", "full Premium content rendered: bodyChildren=${body.childCount}")
     }
 
     private fun buildSettings(body: LinearLayout) {
