@@ -34,7 +34,7 @@ require(r'발급 완료 · 이메일 전송 상태를 서버에서 확인하지 
         "initial issue UI avoids claiming delivery when the result is missing")
 require(r'ClipData\.newPlainText\("Guardian license key", key\)', activity,
         "new key can be copied")
-require(r"loadAdminLicenses\(container, feedback\)", activity,
+require(r"loadAdminLicenses\(container, feedback, statusMessage\)", activity,
         "license list refreshes after reissue")
 require(r'val emailSent = result\.optBoolean\("emailSent"\)', activity,
         "email delivery result is handled without hiding the replacement key")
