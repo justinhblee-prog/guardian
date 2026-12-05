@@ -47,7 +47,7 @@ test('Android admin UI confirms reissue, reveals and copies the replacement key,
   assert.match(activity, /text = key; textSize = 15f/);
   assert.match(activity, /ClipData\.newPlainText\("Guardian license key", key\)/);
   assert.match(activity, /loadAdminLicenses\(container, feedback\)/);
-  assert.match(activity, /val emailSent = result\\.optBoolean\\("emailSent"\\)/);
+  assert.match(activity, /val emailSent = result\.optBoolean\("emailSent"\)/);
   assert.match(activity, /재발급 완료 · 이메일 전송 실패/);
   assert.match(activity, /아래 키를 복사해 고객에게 안전하게 전달/);
 });
