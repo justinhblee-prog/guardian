@@ -2000,6 +2000,12 @@ class MainActivity : Activity() {
             13f, muted, false
         ).withTop(5))
 
+        // Put the activation form before the large membership hero. On compact
+        // phone viewports this keeps the key field in the first scroll region,
+        // rather than expanding an accordion below the fold where Android may
+        // omit the clipped EditText from accessibility and focus navigation.
+        buildLicenseActivationSection(body)
+
         body.addView(card(panel, 20).apply {
             setPadding(dp(18), dp(18), dp(18), dp(18))
             addView(text("GUARDIAN  /  PRO MEMBERSHIP", 10f, accent, true))
@@ -2045,8 +2051,6 @@ class MainActivity : Activity() {
                 }
             }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(16) })
         }.withTop(16))
-
-        buildLicenseActivationSection(body)
 
         body.addView(text("멤버십 상태", 18f, white, true).withTop(22))
         body.addView(infoRow(
