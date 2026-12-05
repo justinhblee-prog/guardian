@@ -503,6 +503,22 @@ read_prefs() {
   adb_cmd shell run-as "$PACKAGE" cat "$PREFS" 2>/dev/null | tr -d '\r' || true
 }
 
+# Parse the named SharedPreferences set instead of grepping adjacent XML lines.
+# A self-closing empty <set/> is followed by the next set's child nodes, so
+# grep -A2 can otherwise mistake a value from a different preference for a
+# member of the set being checked.
+pref_set_contains() {
+  local set_name="$1"
+  local wanted="$2"
+  python3 -c 'import sys, xml.etree.ElementTree as ET
+name, wanted = sys.argv[1:3]
+root = ET.fromstring(sys.stdin.read())
+node = root.find("./set[@name=" + repr(name) + "]")
+raise SystemExit(0 if node is not None and any(
+    child.tag == "string" and child.text == wanted for child in node
+) else 1)' "$set_name" "$wanted"
+}
+
 cache_ready() {
   local listing prefs
   listing="$(adb_poll shell run-as "$PACKAGE" ls -1 "$APP_DATA/files" 2>&1)" || {
@@ -1130,7 +1146,7 @@ excluded_applied=0
 for attempt in $(seq 1 30); do
   prefs="$(read_prefs)"
   if grep -q 'name="protection_active"[^>]*value="true"' <<<"$prefs" &&
-     grep -A2 -B1 'name="excluded_apps_applied"' <<<"$prefs" | grep -Fq '<string>com.android.settings</string>'; then
+     pref_set_contains "excluded_apps_applied" "com.android.settings" <<<"$prefs"; then
     excluded_applied=1
     break
   fi
@@ -1171,7 +1187,7 @@ for attempt in $(seq 1 30); do
   prefs="$(read_prefs)"
   restored_connectivity="$(adb_cmd shell dumpsys connectivity | tr -d '\r')"
   excluded_settings_applied=0
-  if grep -A2 -B1 'name="excluded_apps_applied"' <<<"$prefs" | grep -Fq '<string>com.android.settings</string>'; then
+  if pref_set_contains "excluded_apps_applied" "com.android.settings" <<<"$prefs"; then
     excluded_settings_applied=1
   fi
   # The app's own ProtectionState contract accepts either the durable active
@@ -2939,7 +2955,7 @@ excluded_applied=0
 for attempt in $(seq 1 30); do
   prefs="$(read_prefs)"
   if grep -q 'name="protection_active"[^>]*value="true"' <<<"$prefs" &&
-     grep -A2 -B1 'name="excluded_apps_applied"' <<<"$prefs" | grep -Fq '<string>com.android.settings</string>'; then
+     pref_set_contains "excluded_apps_applied" "com.android.settings" <<<"$prefs"; then
     excluded_applied=1
     break
   fi
@@ -2980,7 +2996,7 @@ for attempt in $(seq 1 30); do
   prefs="$(read_prefs)"
   restored_connectivity="$(adb_cmd shell dumpsys connectivity | tr -d '\r')"
   excluded_settings_applied=0
-  if grep -A2 -B1 'name="excluded_apps_applied"' <<<"$prefs" | grep -Fq '<string>com.android.settings</string>'; then
+  if pref_set_contains "excluded_apps_applied" "com.android.settings" <<<"$prefs"; then
     excluded_settings_applied=1
   fi
   # After an APK replacement, protection_active may lag the process-owned TUN
