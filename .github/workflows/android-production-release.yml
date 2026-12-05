@@ -130,7 +130,7 @@ jobs:
         run: |
           set -euo pipefail
           gradle -p android --no-daemon clean assembleRelease bundleRelease
-          if find android/app/build/outputs -type f \\( -name 'app-release.apk' -o -name '*.aab' \\) -print -quit | grep -q .; then
+          if find android/app/build/outputs -type f \( -name 'app-release.apk' -o -name '*.aab' \) -print -quit | grep -q .; then
             echo "Unsupported generic release or Google Play AAB artifact was produced."
             exit 1
           fi
