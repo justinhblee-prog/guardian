@@ -2072,7 +2072,9 @@ class MainActivity : Activity() {
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(bg)
                 background = shape(accent, 12)
+                contentDescription = "PRO 라이선스 활성화 화면 열기"
                 setOnClickListener {
+                    android.util.Log.i("GuardianUI", "PRO activation CTA clicked; requesting activation form navigation")
                     showTab("premium", focusLicenseActivation = true)
                 }
             }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(16) })
