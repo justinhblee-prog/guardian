@@ -751,17 +751,30 @@ class MainActivity : Activity() {
             )
         )
         if (ActivityScreenState.shouldFocusLicenseActivation(tab, focusLicenseActivationOnBuild)) {
+            // The activation editor is inside an initially expanded accordion near
+            // the bottom of a long Premium page. Wait for the expanded hierarchy
+            // to finish layout before calculating its coordinates; otherwise the
+            // first focus request can target a zero/stale rectangle and leave the
+            // EditText below the viewport (the UI appears to ignore the CTA).
+            window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
             scroll.post {
-                licenseKeyInput?.let { input ->
-                    val bounds = android.graphics.Rect()
-                    input.getDrawingRect(bounds)
-                    scroll.offsetDescendantRectToMyCoords(input, bounds)
-                    scroll.smoothScrollTo(0, (bounds.top - dp(28)).coerceAtLeast(0))
+                val input = licenseKeyInput
+                if (input != null) {
                     input.requestFocus()
-                    input.post {
-                        val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
-                        keyboard.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
-                    }
+                    val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                    keyboard.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                    scroll.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
+                        override fun onGlobalLayout() {
+                            if (!input.isAttachedToWindow || input.height <= 0 || scroll.height <= 0) return
+                            scroll.viewTreeObserver.removeOnGlobalLayoutListener(this)
+                            val bounds = android.graphics.Rect()
+                            input.getDrawingRect(bounds)
+                            scroll.offsetDescendantRectToMyCoords(input, bounds)
+                            val targetY = (bounds.bottom - scroll.height + dp(32)).coerceAtLeast(0)
+                            scroll.scrollTo(0, targetY)
+                            input.requestFocus()
+                        }
+                    })
                 }
                 focusLicenseActivationOnBuild = false
             }
