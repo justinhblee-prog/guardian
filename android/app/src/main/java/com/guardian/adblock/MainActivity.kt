@@ -2281,6 +2281,8 @@ class MainActivity : Activity() {
                     isAllCaps = false
                     textSize = 12f
                     maxLines = 1
+                    isSelected = currentSecurityProfile?.key == profile.key
+                    contentDescription = "보안 프로필 ${profile.label}"
                     setTextColor(if (currentSecurityProfile?.key == profile.key) bg else white)
                     background = shape(
                         if (currentSecurityProfile?.key == profile.key) accent else panel,
