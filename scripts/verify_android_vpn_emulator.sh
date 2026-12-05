@@ -1225,7 +1225,7 @@ apk_package_line="$(grep -m1 "^package:" <<<"$apk_badging")"
 expected_installed_code="$(sed -n "s/.*versionCode='\\([^']*\\)'.*/\\1/p" <<<"$apk_package_line")"
 expected_installed_name="$(sed -n "s/.*versionName='\\([^']*\\)'.*/\\1/p" <<<"$apk_package_line")"
 installed_package_dump="$(adb_cmd shell dumpsys package "$PACKAGE")"
-installed_version="$(python3 -c 'import re,sys; s=sys.stdin.read(); code=re.search(r"versionCode=(\\d+)", s); name=re.search(r"versionName=([^\\s]+)", s); print((code.group(1) if code else "") + " " + (name.group(1) if name else ""))' <<<"$installed_package_dump")"
+installed_version="$(python3 -c 'import re,sys; s=sys.stdin.read(); code=re.search(r"versionCode=(\d+)", s); name=re.search(r"versionName=([^\s]+)", s); print((code.group(1) if code else "") + " " + (name.group(1) if name else ""))' <<<"$installed_package_dump")"
 read -r installed_code installed_name <<<"$installed_version"
 if [[ "$expected_installed_code" != "$installed_code" || "$expected_installed_name" != "$installed_name" ]]; then
   echo "Installed Guardian does not match the candidate APK; refusing all candidate-version UI/VPN assertions."
