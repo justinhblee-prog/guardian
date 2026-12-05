@@ -750,10 +750,42 @@ class MainActivity : Activity() {
                 Gravity.TOP or Gravity.CENTER_HORIZONTAL
             )
         )
+
+        if (focusAppExclusionsOnBuild && tab == "settings") {
+            window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            scroll.post {
+                appExclusionsSearchInput?.let { input ->
+                    val bounds = android.graphics.Rect()
+                    input.getDrawingRect(bounds)
+                    scroll.offsetDescendantRectToMyCoords(input, bounds)
+                    scroll.smoothScrollTo(0, (bounds.top - dp(18)).coerceAtLeast(0))
+                    input.requestFocus()
+                    input.post {
+                        val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                        keyboard.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                    }
+                }
+                focusAppExclusionsOnBuild = false
+            }
+        }
+        if (usesNavigationRail) {
+            val workspace = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setBackgroundColor(bg)
+            }
+            workspace.addView(bottomNav(tab, asRail = true), LinearLayout.LayoutParams(dp(88), -1))
+            workspace.addView(scroll, LinearLayout.LayoutParams(0, -1, 1f))
+            root.addView(workspace, LinearLayout.LayoutParams(-1, 0, 1f))
+        } else {
+            root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+            root.addView(bottomNav(tab))
+        }
+        setContentView(root)
+        root.requestApplyInsets()
         if (ActivityScreenState.shouldFocusLicenseActivation(tab, focusLicenseActivationOnBuild)) {
-            // The activation editor is inside an expanded accordion near the
-            // bottom of a long Premium page. Do not calculate scroll coordinates
-            // until both the ScrollView and its complete content have been measured.
+            // Schedule only after setContentView attaches the ScrollView. A post
+            // queued before attachment can be lost on some emulator traversals;
+            // wait for a full layout pass before measuring the expanded content.
             window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
             scroll.post {
                 var attempts = 0
@@ -819,37 +851,6 @@ class MainActivity : Activity() {
             }
         }
 
-        if (focusAppExclusionsOnBuild && tab == "settings") {
-            window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-            scroll.post {
-                appExclusionsSearchInput?.let { input ->
-                    val bounds = android.graphics.Rect()
-                    input.getDrawingRect(bounds)
-                    scroll.offsetDescendantRectToMyCoords(input, bounds)
-                    scroll.smoothScrollTo(0, (bounds.top - dp(18)).coerceAtLeast(0))
-                    input.requestFocus()
-                    input.post {
-                        val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
-                        keyboard.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
-                    }
-                }
-                focusAppExclusionsOnBuild = false
-            }
-        }
-        if (usesNavigationRail) {
-            val workspace = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                setBackgroundColor(bg)
-            }
-            workspace.addView(bottomNav(tab, asRail = true), LinearLayout.LayoutParams(dp(88), -1))
-            workspace.addView(scroll, LinearLayout.LayoutParams(0, -1, 1f))
-            root.addView(workspace, LinearLayout.LayoutParams(-1, 0, 1f))
-        } else {
-            root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-            root.addView(bottomNav(tab))
-        }
-        setContentView(root)
-        root.requestApplyInsets()
         refreshStatus()
     }
 
