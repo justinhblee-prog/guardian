@@ -1630,6 +1630,10 @@ adb_cmd shell uiautomator dump /sdcard/guardian-apk-tree-folder.xml >/dev/null 2
 apk_tree_folder_xml="$(adb_cmd shell cat /sdcard/guardian-apk-tree-folder.xml | tr -d '\r')"
 if grep -Fq 'text="Use this folder"' <<<"$apk_tree_folder_xml"; then
   tap_text "Use this folder"
+elif grep -Fq 'text="USE THIS FOLDER"' <<<"$apk_tree_folder_xml"; then
+  # AOSP DocumentsUI exposes the same SAF action in uppercase on API 35.
+  # Match the actual accessibility text instead of treating casing as absence.
+  tap_text "USE THIS FOLDER"
 elif grep -Fq 'text="이 폴더 사용"' <<<"$apk_tree_folder_xml"; then
   tap_text "이 폴더 사용"
 elif grep -Fq 'text="폴더 선택"' <<<"$apk_tree_folder_xml"; then
