@@ -750,6 +750,7 @@ class MainActivity : Activity() {
                 Gravity.TOP or Gravity.CENTER_HORIZONTAL
             )
         )
+
         if (focusAppExclusionsOnBuild && tab == "settings") {
             window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
             scroll.post {
@@ -781,55 +782,79 @@ class MainActivity : Activity() {
         }
         setContentView(root)
         root.requestApplyInsets()
-        if (focusLicenseActivationOnBuild && tab == "premium") {
-            // Run only after setContentView has attached and measured the full
-            // premium hierarchy. Earlier pre-attachment scroll calculations can
-            // see a zero/partial ScrollView range and leave the EditText clipped.
-            window.setSoftInputMode(
-                android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-            )
-            root.post {
-                scroll.post {
-                    val input = licenseKeyInput
-                    if (input != null) {
-                        input.isFocusable = true
-                        input.isFocusableInTouchMode = true
-                        input.isCursorVisible = true
-                        val target = android.graphics.Rect()
-                        input.getDrawingRect(target)
-                        scroll.offsetDescendantRectToMyCoords(input, target)
-                        val targetY = (
-                            target.bottom - scroll.height + dp(36)
-                        ).coerceAtLeast(0)
-                        scroll.smoothScrollTo(0, targetY)
-                        scroll.postDelayed({
-                            input.requestFocus()
-                            input.requestRectangleOnScreen(
-                                android.graphics.Rect(0, 0, input.width, input.height),
-                                true
-                            )
+        if (ActivityScreenState.shouldFocusLicenseActivation(tab, focusLicenseActivationOnBuild)) {
+            window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            android.util.Log.i("GuardianUI", "PRO activation focus requested; revealing input by descendant bounds")
+            scroll.post {
+                var attempts = 0
+                val revealAndFocus = object : Runnable {
+                    override fun run() {
+                        val input = licenseKeyInput
+                        if (input == null || !input.isAttachedToWindow ||
+                            !input.isShown || scroll.height <= 0 ||
+                            input.width <= 0 || input.height <= 0
+                        ) {
+                            attempts += 1
+                            if (attempts < 40) {
+                                scroll.postDelayed(this, 50L)
+                            } else {
+                                android.util.Log.e(
+                                    "GuardianUI",
+                                    "PRO activation focus failed: input not laid out after $attempts attempts"
+                                )
+                                focusLicenseActivationOnBuild = false
+                            }
+                            return
+                        }
+
+                        // ScrollView expects descendant coordinates, not screen-space deltas.
+                        // Move the field into the viewport synchronously before requesting IME focus.
+                        val inputBounds = android.graphics.Rect(0, 0, input.width, input.height)
+                        scroll.offsetDescendantRectToMyCoords(input, inputBounds)
+                        val targetY = (inputBounds.top - dp(28)).coerceAtLeast(0)
+                        scroll.scrollTo(0, targetY)
+                        input.requestFocus()
+                        input.requestRectangleOnScreen(
+                            android.graphics.Rect(0, 0, input.width, input.height),
+                            true
+                        )
+                        input.post {
                             val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
-                            val shown = keyboard.showSoftInput(
-                                input,
-                                android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT
-                            )
-                            val visibleBounds = android.graphics.Rect()
-                            val isVisible = input.getGlobalVisibleRect(visibleBounds)
-                            android.util.Log.i(
-                                "GuardianUI",
-                                "Premium license input focus requested after attach; visible=" + isVisible +
-                                    " focused=" + input.isFocused +
-                                    " keyboardRequested=" + shown +
-                                    " targetY=" + targetY +
-                                    " scrollY=" + scroll.scrollY +
-                                    " inputBounds=" + visibleBounds.toShortString()
-                            )
-                        }, 350)
-                    } else {
-                        android.util.Log.e("GuardianUI", "Premium license focus target was not created after attach")
+                            keyboard.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                        }
+                        scroll.postDelayed({
+                            val visibleBounds = android.graphics.Rect(0, 0, input.width, input.height)
+                            scroll.offsetDescendantRectToMyCoords(input, visibleBounds)
+                            val visible = visibleBounds.bottom > scroll.scrollY &&
+                                visibleBounds.top < scroll.scrollY + scroll.height
+                            if (input.hasFocus() && visible) {
+                                android.util.Log.i(
+                                    "GuardianUI",
+                                    "PRO activation input revealed and focused; top=${visibleBounds.top} bottom=${visibleBounds.bottom} scrollY=${scroll.scrollY} viewportHeight=${scroll.height}"
+                                )
+                                focusLicenseActivationOnBuild = false
+                            } else if (attempts < 8) {
+                                attempts += 1
+                                val correction = when {
+                                    visibleBounds.bottom > scroll.scrollY + scroll.height ->
+                                        visibleBounds.bottom - (scroll.scrollY + scroll.height) + dp(32)
+                                    visibleBounds.top < scroll.scrollY ->
+                                        visibleBounds.top - scroll.scrollY - dp(28)
+                                    else -> 0
+                                }
+                                scroll.scrollTo(0, (scroll.scrollY + correction).coerceAtLeast(0))
+                                scroll.postDelayed(this, 100L)
+                            } else {
+                                android.util.Log.e(
+                                    "GuardianUI",
+                                    "PRO activation focus failed: hasFocus=${input.hasFocus()} top=${visibleBounds.top} bottom=${visibleBounds.bottom} scrollY=${scroll.scrollY} viewportHeight=${scroll.height}"
+                                )
+                                focusLicenseActivationOnBuild = false
+                            }
+                        }, 180L)
                     }
-                    focusLicenseActivationOnBuild = false
                 }
+                scroll.postDelayed(revealAndFocus, 40L)
             }
         }
         refreshStatus()
@@ -2000,11 +2025,12 @@ class MainActivity : Activity() {
             13f, muted, false
         ).withTop(5))
 
-        // Put the activation form before the large membership hero. On compact
-        // phone viewports this keeps the key field in the first scroll region,
-        // rather than expanding an accordion below the fold where Android may
-        // omit the clipped EditText from accessibility and focus navigation.
-        buildLicenseActivationSection(body)
+        if (focusLicenseActivationOnBuild) {
+            // Put the expanded activation form near the top of the viewport.
+            // The Premium preview card is intentionally moved below it for this
+            // navigation path so focus never depends on scrolling past a tall card.
+            buildLicenseActivationSection(body)
+        }
 
         body.addView(card(panel, 20).apply {
             setPadding(dp(18), dp(18), dp(18), dp(18))
@@ -2051,6 +2077,10 @@ class MainActivity : Activity() {
                 }
             }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(16) })
         }.withTop(16))
+
+        if (!focusLicenseActivationOnBuild) {
+            buildLicenseActivationSection(body)
+        }
 
         body.addView(text("멤버십 상태", 18f, white, true).withTop(22))
         body.addView(infoRow(
@@ -3211,9 +3241,8 @@ class MainActivity : Activity() {
             addView(checkApplication, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
         }.withTop(10))
 
-        // The Premium screen is the activation destination, not a collapsible
-        // Settings disclosure. Keep the form attached and visible on every
-        // Premium render; CTA navigation must not depend on accordion state.
+        // Premium is the activation destination, not a collapsible Settings disclosure.
+        // Keep the activation form attached so CTA navigation can always focus it.
         body.addView(licenseContent.withTop(10))
     }
 
