@@ -2791,11 +2791,7 @@ class MainActivity : Activity() {
                             runOnUiThread {
                                 issuedKey.text = key
                                 issuedCard.visibility = View.VISIBLE
-                                feedback.text = "발급 완료 · 키를 화면에서 확인하고 복사할 수 있습니다. 등록된 고객 이메일은 재발급 시 사용됩니다." else if (email.isNotBlank()) {
-                                    "발급 완료 · 키를 표시했습니다. 이메일 전송은 실패했으므로 고객 이메일과 SMTP 설정을 확인하세요."
-                                } else {
-                                    "발급 완료 · 키를 표시했습니다. 고객 이메일이 입력되지 않아 이메일은 전송하지 않았습니다."
-                                }
+                                feedback.text = "발급 완료 · 키를 화면에서 확인하고 복사할 수 있습니다. 등록된 고객 이메일은 재발급 시 사용됩니다."
                                 isEnabled = true
                                 loadAdminLicenses(licenseList, feedback)
                             }
