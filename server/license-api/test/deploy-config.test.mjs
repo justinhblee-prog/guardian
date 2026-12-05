@@ -12,11 +12,15 @@ test('Neon deployment guard consumes the same build-time key and API URL as Andr
   const workflow = await readFile(new URL('../../../.github/workflows/guardian-neon-production-deploy.yml', import.meta.url), 'utf8');
   assert.match(workflow, /current_setting\('neon\.project_id', true\)/);
   assert.match(workflow, /current_setting\('neon\.branch_id', true\)/);
-  assert.match(workflow, /NEON_DATABASE_URL is required to apply and verify production migrations 006 through 009/);
+  assert.match(workflow, /NEON_DATABASE_URL is required for read-only production schema verification/);
   assert.match(workflow, /NEON_DATABASE_URL does not point to the configured Neon project\/branch/);
-  assert.match(workflow, /migrations\/007_admin_email_otp_sessions\.sql/);
-  assert.match(workflow, /migrations\/008_default_license_device_cap\.sql/);
-  assert.match(workflow, /migrations\/009_license_applications\.sql/);
+  assert.match(workflow, /to_regclass\('public\.guardian_update_manifests'\)/);
+  assert.match(workflow, /to_regclass\('public\.guardian_admin_auth_challenges'\)/);
+  assert.match(workflow, /to_regclass\('public\.guardian_admin_sessions'\)/);
+  assert.match(workflow, /column_default='3'/);
+  assert.match(workflow, /to_regclass\('public\.license_applications'\)/);
+  assert.match(workflow, /Production schema migrations 006 through 009 verified using read-only database access/);
+  assert.doesNotMatch(workflow, /psql "\$NEON_DATABASE_URL"[^\n]*-f migrations\//);
   const neonConfig = await readFile(new URL('../neon.ts', import.meta.url), 'utf8');
   assert.match(neonConfig, /auth: true/);
   // Neon Managed Auth handles administrator sign-in. SMTP secrets are shared
