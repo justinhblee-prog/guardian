@@ -3784,7 +3784,7 @@ class MainActivity : Activity() {
         )
         val category = Spinner(this).apply {
             adapter = darkSpinnerAdapter(categories.map { it.first })
-            background = shape(panel2, 10)
+            background = shape(inputSurface, 10)
             setPadding(dp(10), dp(4), dp(10), dp(4))
         }
         fun field(hintText: String, multiline: Boolean = false): EditText = EditText(this).apply {
@@ -4680,7 +4680,7 @@ class MainActivity : Activity() {
         }
         appExclusionsSearchInput = search
         search.setOnFocusChangeListener { view, focused ->
-            view.background = shape(panel2, 12).apply {
+            view.background = shape(inputSurface, 12).apply {
                 setStroke(dp(if (focused) 2 else 1), if (focused) accent else muted)
             }
             if (focused) {
