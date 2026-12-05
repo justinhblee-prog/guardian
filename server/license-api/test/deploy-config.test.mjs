@@ -21,6 +21,10 @@ test('Neon deployment guard consumes the same build-time key and API URL as Andr
   assert.match(workflow, /to_regclass\('public\.license_applications'\)/);
   assert.match(workflow, /Production schema migrations 006 through 009 verified using read-only database access/);
   assert.doesNotMatch(workflow, /psql "\$NEON_DATABASE_URL"[^\n]*-f migrations\//);
+  assert.match(workflow, /migrations\/006_private_update_channels\.sql/);
+  assert.match(workflow, /migrations\/007_admin_email_otp_sessions\.sql/);
+  assert.match(workflow, /migrations\/008_default_license_device_cap\.sql/);
+  assert.match(workflow, /migrations\/009_license_applications\.sql/);
   const neonConfig = await readFile(new URL('../neon.ts', import.meta.url), 'utf8');
   assert.match(neonConfig, /auth: true/);
   // Neon Managed Auth handles administrator sign-in. SMTP secrets are shared
