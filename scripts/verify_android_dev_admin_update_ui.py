@@ -25,6 +25,9 @@ def main() -> int:
         "selected version query": '?versionCode=$it',
         "no automatic download or install on resume/login": "runAutomaticDevUpdateCheck" not in ui,
         "manual install requires explicit install action": "installButton.setOnClickListener" in ui,
+        "version selector uses a high-contrast custom adapter": "versionSelector.adapter = object : ArrayAdapter<Any>" in ui and "setTextColor(Color.WHITE)" in ui,
+        "disabled updater buttons retain readable contrast": "Color.rgb(190, 201, 216)" in ui and "setStroke(dp(1), Color.rgb(79, 96, 116))" in ui,
+        "disabled updater buttons avoid excessive dimming": "else 0.88f" in ui,
     }
     missing = [label for label, marker in checks.items() if (not marker if isinstance(marker, bool) else marker not in ui + manager)]
     if missing:
