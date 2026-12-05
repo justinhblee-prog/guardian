@@ -2309,43 +2309,53 @@ echo "Home protection start/stop toggle passed."
 # an app-exit request and displays Guardian 종료, blocking the next navigation
 # lookup. open_license_premium_menu resolves Settings from the current screen.
 
-# The PRO feature cards are below the membership details on a phone-sized
-# viewport. Return to Premium, scroll the actual page, and verify the feature
-# card only after it enters the visible UI hierarchy.
+# The Premium screen may retain its previous ScrollView offset when opened
+# from Settings. First normalize to the top, then inspect before each small
+# downward scroll so the short preview card cannot be skipped by a large swipe.
 open_license_premium_menu
 sleep 1
+for _ in $(seq 1 8); do
+  adb_cmd shell input swipe 540 500 540 1450 350
+  sleep 0.2
+done
 premium_features_visible=0
-for attempt in $(seq 1 8); do
-  adb_cmd shell input swipe 540 1500 540 650 450
-  sleep 1
+premium_feature_title_seen=0
+for attempt in $(seq 1 12); do
   adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
   premium_features_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
   if python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 visible={node.attrib.get("text","").strip() for node in root.iter("node")
          if node.attrib.get("visible-to-user","true")=="true"}
-# The current Premium UI renamed the old phishing-only status card to a
-# combined URL/APK risk-check card. Assert the live user-facing title and
-# implementation status; do not keep scrolling for labels removed from the app.
-current_card = (
-    "피싱 링크 · APK 위험 신호 검사" in visible
-    and "URL 휴리스틱 + APK 정적 메타데이터 검사 연결 · 코드/행위 분석은 미구현" in visible
-)
-legacy_card = ("피싱 URL 위험 신호 검사" in visible
-               and "오프라인 URL 휴리스틱 검사 연결 완료 · 앱 코드 분석 미지원" in visible)
-if current_card or legacy_card:
+title="피싱 링크 · APK 위험 신호 검사"
+status="URL 휴리스틱 + APK Manifest/DEX 문자열 정적 분석 연결"
+if title in visible and status in visible:
     raise SystemExit(0)
+if title in visible:
+    print("Premium preview title is visible, but the current implementation-status label is not.", file=sys.stderr)
+    print("\\n".join(sorted(x for x in visible if x)), file=sys.stderr)
 raise SystemExit(1)' <<<"$premium_features_xml"; then
     premium_features_visible=1
     break
   fi
+  if grep -Fq 'text="피싱 링크 · APK 위험 신호 검사"' <<<"$premium_features_xml"; then
+    premium_feature_title_seen=1
+  fi
+  if [[ "$attempt" -lt 12 ]]; then
+    adb_cmd shell input swipe 540 1320 540 1050 350
+    sleep 0.5
+  fi
 done
 if [[ "$premium_features_visible" -ne 1 ]]; then
-  echo "Premium phishing-protection status card did not become visible after scrolling."
+  if [[ "$premium_feature_title_seen" -eq 1 ]]; then
+    echo "Premium phishing/APK preview title became visible, but its current status label did not match."
+  else
+    echo "Premium phishing/APK preview card was not reached after normalizing and scrolling the Premium page."
+  fi
   echo "$premium_features_xml"
   exit 1
 fi
-echo "Premium menu, entitlement status, activation-field focus, and feature status passed."
+echo "Premium menu, entitlement status, activation-field focus, and current phishing/APK preview status passed."
 
 echo "Waiting for all enabled filter lists to be downloaded and cached."
 # This CI scenario explicitly enables the optional security filter before
