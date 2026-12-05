@@ -163,6 +163,16 @@ raise SystemExit(1)' "$wanted" <<<"$xml")" || {
 open_license_premium_menu() {
   local xml entry category
   xml="$(dump_ui_hierarchy /sdcard/guardian-license-navigation.xml)"
+  # Pressing Back from the Home screen opens the app-exit confirmation.
+  # Dismiss it explicitly before resolving bottom navigation; otherwise the
+  # modal hierarchy hides every navigation destination and creates a false
+  # Premium-navigation failure in the emulator test.
+  if grep -Fq 'text="Guardian 종료"' <<<"$xml" && grep -Fq 'text="취소"' <<<"$xml"; then
+    echo "Dismissing the non-destructive Guardian exit confirmation before navigation."
+    tap_text "취소"
+    sleep 0.5
+    xml="$(dump_ui_hierarchy /sdcard/guardian-license-navigation.xml)"
+  fi
   entry="$(python3 scripts/android_navigation_compat.py entry <<<"$xml")" || {
     echo "Could not resolve the Guardian Premium navigation entry."
     echo "$xml"
