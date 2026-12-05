@@ -751,17 +751,30 @@ class MainActivity : Activity() {
             )
         )
         if (focusLicenseActivationOnBuild && tab == "premium") {
+            // Wait until the rebuilt Premium hierarchy and the EditText have
+            // completed layout. A ScrollView.post alone can run before nested
+            // card children have final coordinates on slower/emulated devices.
             scroll.post {
-                licenseKeyInput?.let { input ->
-                    val bounds = android.graphics.Rect()
-                    input.getDrawingRect(bounds)
-                    scroll.offsetDescendantRectToMyCoords(input, bounds)
-                    scroll.smoothScrollTo(0, (bounds.top - dp(28)).coerceAtLeast(0))
-                    input.requestFocus()
+                val input = licenseKeyInput
+                if (input != null) {
                     input.post {
-                        val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
-                        keyboard.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                        val bounds = android.graphics.Rect()
+                        input.getDrawingRect(bounds)
+                        scroll.offsetDescendantRectToMyCoords(input, bounds)
+                        val targetY = (bounds.top - dp(28)).coerceAtLeast(0)
+                        scroll.smoothScrollTo(0, targetY)
+                        input.isFocusableInTouchMode = true
+                        input.requestFocus()
+                        scroll.postDelayed({
+                            // Reassert focus after the scroll animation and
+                            // before asking Android to display the IME.
+                            input.requestFocus()
+                            val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                            keyboard.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                        }, 300)
                     }
+                } else {
+                    android.util.Log.e("GuardianUI", "Premium license focus target was not created")
                 }
                 focusLicenseActivationOnBuild = false
             }
