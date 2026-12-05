@@ -2800,10 +2800,20 @@ class MainActivity : Activity() {
                             )
                             val key = result.optString("licenseKey")
                             if (key.isBlank()) throw IllegalStateException("서버가 발급 키를 반환하지 않았습니다.")
+                            val emailSent = result.optBoolean("emailSent")
+                            val emailDeliveryError = result.optString("emailDeliveryError")
+                            val deliveryMessage = when {
+                                emailSent -> "발급 완료 · 고객 이메일 전송 완료. 발급 키는 화면에서 확인하고 복사할 수 있습니다."
+                                emailDeliveryError == "email_delivery_failed" ->
+                                    "발급 완료 · 이메일 전송 실패. 발급 키를 복사해 고객에게 전달하세요."
+                                email.isNotBlank() ->
+                                    "발급 완료 · 이메일 전송 상태를 서버에서 확인하지 못했습니다. 발급 키를 복사해 고객에게 전달하세요."
+                                else -> "발급 완료 · 발급 키를 화면에서 확인하고 복사할 수 있습니다."
+                            }
                             runOnUiThread {
                                 issuedKey.text = key
                                 issuedCard.visibility = View.VISIBLE
-                                feedback.text = "발급 완료 · 키를 화면에서 확인하고 복사할 수 있습니다. 등록된 고객 이메일은 재발급 시 사용됩니다."
+                                feedback.text = deliveryMessage
                                 isEnabled = true
                                 loadAdminLicenses(licenseList, feedback)
                             }
