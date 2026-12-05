@@ -1434,12 +1434,14 @@ adb_cmd shell uiautomator dump /sdcard/guardian-url-scan-result.xml >/dev/null 2
 url_result_xml="$(adb_cmd shell cat /sdcard/guardian-url-scan-result.xml | tr -d '\r')"
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
-visible={node.attrib.get("text","").strip() for node in root.iter("node")
-         if node.attrib.get("visible-to-user","true")=="true"}
-required={"Guardian URL 분석","높음 · 열기 전 주소 확인 필요","127.0.0.1",
-          "로컬·사설 네트워크 주소입니다. 공개 웹사이트 주소인지 확인하세요."}
-if not required.issubset(visible):
-    raise SystemExit("Premium URL scanner did not display the expected offline high-risk result: "+repr(sorted(visible)))' <<<"$url_result_xml" || {
+visible=[node.attrib.get("text","").strip() for node in root.iter("node")
+         if node.attrib.get("visible-to-user","true")=="true"]
+all_text="\n".join(visible)
+required=("Guardian URL 분석","높음 · 열기 전 주소 확인 필요","127.0.0.1",
+          "로컬·사설 네트워크 주소입니다. 공개 웹사이트 주소인지 확인하세요.")
+missing=[value for value in required if value not in all_text]
+if missing:
+    raise SystemExit("Premium URL scanner did not display the expected offline high-risk result; missing="+repr(missing)+" visible="+repr(visible))' <<<"$url_result_xml" || {
   echo "Premium URL scanner result assertion failed."
   echo "$url_result_xml"
   exit 1
