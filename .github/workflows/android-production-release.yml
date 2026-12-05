@@ -125,7 +125,7 @@ jobs:
           node --test scripts/test-create-guardian-update-manifest.mjs
       - name: Validate Gradle release configuration without production secrets
         run: gradle -p android --no-daemon tasks --all
-      - name: Prove generic release APK and Google Play AAB tasks are disabled
+      - name: Prove all production AAB packaging tasks are disabled
         run: gradle -p android --no-daemon :app:verifyDirectOnlyDistribution
       - name: Confirm direct APK build is blocked without a private keystore
         shell: bash
