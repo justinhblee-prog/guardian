@@ -554,14 +554,25 @@ for node in root.iter("node"):
     parts=node.attrib.get("bounds","").strip("[]").split("][")
     if len(parts)==2:
         x1,y1=map(int,parts[0].split(",")); x2,y2=map(int,parts[1].split(","))
-        print(label.replace("\\t"," "), (x1+x2)//2, (y1+y2)//2, sep="\\t")
+        print(label.replace("|"," "), (x1+x2)//2, (y1+y2)//2, sep="|")
         raise SystemExit(0)
 raise SystemExit(1)' <<<"$premium_xml")" || {
   echo "Premium screen did not expose a visible, enabled activation or management CTA button."
   echo "$premium_xml"
   exit 1
 }
-IFS=# A prior UI flow can leave the first-run installed-app privacy disclosure on
+IFS='|' read -r cta_label cta_x cta_y <<<"$cta_target"
+echo "PRO activation diagnostic: selected CTA='$cta_label' bounds-center=($cta_x,$cta_y)"
+adb_cmd logcat -c
+adb_cmd shell input tap "$cta_x" "$cta_y"
+sleep 2
+adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
+premium_license_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
+echo "PRO activation diagnostic: post-tap accessibility hierarchy follows."
+echo "$premium_license_xml"
+echo "PRO activation diagnostic: app UI logs after CTA tap:"
+adb_cmd logcat -d -s GuardianUI:I GuardianUI:E AndroidRuntime:E
+# A prior UI flow can leave the first-run installed-app privacy disclosure on
 # top of the settings screen. Do not accept it implicitly during the Premium
 # focus check; dismiss it with the explicit cancel action, then inspect the
 # underlying license field in a fresh hierarchy dump.
@@ -573,12 +584,17 @@ if grep -Fq 'text="설치 앱 목록 접근 안내"' <<<"$premium_license_xml"; 
 fi
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
-if not any(node.attrib.get("class")=="android.widget.EditText"
-    and node.attrib.get("content-desc")=="PRO 라이선스 활성화 코드 입력"
-    and node.attrib.get("visible-to-user","true")=="true"
-    and node.attrib.get("focused")=="true"
-    for node in root.iter("node")):
-    raise SystemExit("Premium CTA did not focus the PRO license activation input.")' <<<"$premium_license_xml"
+nodes=[n for n in root.iter("node")
+       if n.attrib.get("class")=="android.widget.EditText"
+       and n.attrib.get("content-desc")=="PRO 라이선스 활성화 코드 입력"]
+if not nodes:
+    raise SystemExit("PRO activation diagnosis: input field was not created or is absent from the accessibility hierarchy.")
+node=nodes[0]
+if node.attrib.get("visible-to-user","true")!="true":
+    raise SystemExit("PRO activation diagnosis: input exists but Android marks it not visible to user.")
+if node.attrib.get("focused")!="true":
+    raise SystemExit("PRO activation diagnosis: input exists but did not receive focus.")
+' <<<"$premium_license_xml"
 adb_cmd shell input keyevent KEYCODE_BACK || true
 
 # The PRO feature cards are below the membership details on a phone-sized
