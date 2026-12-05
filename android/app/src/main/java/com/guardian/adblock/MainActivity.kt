@@ -1594,7 +1594,12 @@ class MainActivity : Activity() {
         val versionName = try {
             packageManager.getPackageInfo(packageName, 0).versionName ?: "확인 불가"
         } catch (_: Exception) { "확인 불가" }
-        body.addView(infoRow("설치 버전", "Guardian AdBlock", versionName, accent).withTop(14))
+        body.addView(infoRow(
+            "설치 버전",
+            "Guardian AdBlock · versionCode ${BuildConfig.VERSION_CODE}",
+            versionName,
+            accent
+        ).withTop(14))
 
         val developmentBuild = BuildConfig.DEBUG
         val stableUpdaterEnabled = BuildConfig.GUARDIAN_STABLE_UPDATER_ENABLED
@@ -1626,10 +1631,29 @@ class MainActivity : Activity() {
             12f, Color.WHITE, false
         ).withTop(12) as TextView
         body.addView(feedback)
-        val versionSelector = Spinner(this)
+        val versionSelector = Spinner(this).apply {
+            background = shape(panel2, 12)
+            setPadding(dp(10), dp(3), dp(10), dp(3))
+            setPopupBackgroundDrawable(shape(panel, 12))
+        }
+        fun versionAdapter(items: List<Any>) = object : ArrayAdapter<Any>(
+            this@MainActivity, android.R.layout.simple_spinner_item, items
+        ) {
+            override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View =
+                (super.getView(position, convertView, parent) as TextView).apply {
+                    setTextColor(Color.WHITE)
+                    setPadding(dp(10), dp(8), dp(10), dp(8))
+                }
+            override fun getDropDownView(position: Int, convertView: View?, parent: android.view.ViewGroup): View =
+                (super.getDropDownView(position, convertView, parent) as TextView).apply {
+                    setTextColor(Color.WHITE)
+                    setBackgroundColor(panel)
+                    setPadding(dp(14), dp(12), dp(14), dp(12))
+                }
+        }.apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
         if (developmentBuild) {
-            body.addView(text("설치 버전 선택", 13f, white, true).withTop(14))
-            versionSelector.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("버전 목록 조회 중…"))
+            body.addView(text("설치할 업데이트 버전 선택", 13f, white, true).withTop(14))
+            versionSelector.adapter = versionAdapter(listOf("버전 목록 조회 중…"))
             versionSelector.isEnabled = false
             body.addView(versionSelector, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(6) })
         }
@@ -1664,12 +1688,13 @@ class MainActivity : Activity() {
                 setUpdateActionState(installButton, false)
                 downloaded = null
                 val selectedVersionCode = if (developmentBuild) (versionSelector.selectedItem as? GuardianDevUpdateVersion)?.versionCode else null
-                if (developmentBuild && selectedVersionCode == null) {
-                    feedback.text = "설치 가능한 개발 버전이 없습니다."
-                    setUpdateActionState(actionButton, true)
-                    return@setOnClickListener
+                feedback.text = if (developmentBuild && selectedVersionCode == null) {
+                    "선택 버전이 없으므로 서버의 최신 개발 버전을 확인합니다…"
+                } else if (developmentBuild) {
+                    "선택한 개발 릴리스 확인 중…"
+                } else {
+                    "공식 정식 릴리스 확인 중…"
                 }
-                feedback.text = if (developmentBuild) "선택한 개발 릴리스 확인 중…" else "공식 정식 릴리스 확인 중…"
                 thread(name = "guardian-app-update-menu") {
                     try {
                         if (developmentBuild) {
@@ -1738,18 +1763,27 @@ class MainActivity : Activity() {
                 try {
                     val versions = DevUpdateManager.listAvailableVersions(this@MainActivity)
                     runOnUiThread {
-                        val versionItems: List<Any> = if (versions.isEmpty()) listOf("설치 가능한 새 버전 없음") else versions
-                        versionSelector.adapter = ArrayAdapter<Any>(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, versionItems)
+                        val versionItems: List<Any> = if (versions.isEmpty()) {
+                            listOf("현재 설치 버전 이후의 새 버전 없음 · 최신 확인은 가능")
+                        } else {
+                            versions
+                        }
+                        versionSelector.adapter = versionAdapter(versionItems)
                         versionSelector.isEnabled = versions.isNotEmpty()
-                        setUpdateActionState(checkButton, versions.isNotEmpty())
-                        feedback.text = if (versions.isEmpty()) "현재 설치 버전보다 높은 개발 버전이 없습니다." else "관리자 인증됨 · 설치할 개발 버전을 선택하세요."
+                        // A missing selectable version must not disable the explicit latest-version check.
+                        setUpdateActionState(checkButton, true)
+                        feedback.text = if (versions.isEmpty()) {
+                            "설치 버전 ${BuildConfig.VERSION_NAME} (#${BuildConfig.VERSION_CODE}) · 새 버전 선택지는 없지만 최신 버전 확인은 가능합니다."
+                        } else {
+                            "관리자 인증됨 · 설치할 개발 버전을 선택하세요."
+                        }
                     }
                 } catch (error: Exception) {
                     runOnUiThread {
-                        versionSelector.adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, listOf("버전 목록 조회 실패"))
+                        versionSelector.adapter = versionAdapter(listOf("버전 목록 조회 실패 · 최신 버전 확인으로 진행 가능"))
                         versionSelector.isEnabled = false
-                        feedback.text = "개발 버전 목록 조회 실패: " + SafeFailureSummary.describeForOperation(error, "개발 버전 목록 조회 중 예기치 않은 오류가 발생했습니다")
-                        setUpdateActionState(checkButton, false)
+                        feedback.text = "개발 버전 목록 조회 실패: " + SafeFailureSummary.describeForOperation(error, "개발 버전 목록 조회 중 예기치 않은 오류가 발생했습니다") + " 최신 버전 직접 확인은 계속 사용할 수 있습니다."
+                        setUpdateActionState(checkButton, true)
                     }
                 }
             }
