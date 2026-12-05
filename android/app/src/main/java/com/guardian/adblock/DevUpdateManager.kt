@@ -86,7 +86,13 @@ internal object DevUpdateManager {
         } finally {
             connection.disconnect()
         }
-        return parseAvailableVersions(response.toString(), BuildConfig.VERSION_CODE)
+        val rawCount = response.optJSONArray("updates")?.length() ?: 0
+        val selectable = parseAvailableVersions(response.toString(), BuildConfig.VERSION_CODE)
+        android.util.Log.i(
+            "GuardianDevUpdate",
+            "Version list response: rawCount=$rawCount selectableCount=${selectable.size} installedVersionCode=${BuildConfig.VERSION_CODE}"
+        )
+        return selectable
     }
 
     internal fun parseAvailableVersions(responseBody: String, installedVersionCode: Int): List<GuardianDevUpdateVersion> {
