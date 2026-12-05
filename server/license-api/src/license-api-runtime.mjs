@@ -916,7 +916,19 @@ async function createLicense(body) {
     );
     await recordEvent(client, inserted.rows[0].id, 'issued', 'admin', { planCode, maxDevices, days, customerLinked: Boolean(customerId) });
     await client.query('COMMIT');
-    return { license: inserted.rows[0], licenseKey: key };
+    let emailSent = false;
+    let emailDeliveryError = null;
+    if (customer) {
+      try {
+        await sendLicenseKeyEmail(customer, key, ref, inserted.rows[0].expires_at);
+        emailSent = true;
+      } catch {
+        // Keep the newly issued key visible to the authenticated administrator.
+        // A failed email must never hide the key or be reported as delivered.
+        emailDeliveryError = 'email_delivery_failed';
+      }
+    }
+    return { license: inserted.rows[0], licenseKey: key, emailSent, ...(emailDeliveryError ? { emailDeliveryError } : {}) };
   } catch (error) { await client.query('ROLLBACK'); throw error; }
   finally { client.release(); }
 }
