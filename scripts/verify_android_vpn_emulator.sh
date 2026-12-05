@@ -153,9 +153,9 @@ raise SystemExit(1)' "$wanted" <<<"$xml")" || {
   adb_cmd shell input tap "$x" "$y"
 }
 
-# DocumentsUI exposes some storage-root rows as non-clickable TextViews even
-# though tapping their row is supported. Use this only for that native picker
-# fallback; ordinary app controls must still be genuinely clickable.
+# Native DocumentsUI and AlertDialog ListView rows can be exposed as non-clickable
+# TextViews even though the platform handles row taps. Use this only after the
+# expected native picker title and exact row text have both been verified.
 tap_visible_text_bounds() {
   local wanted="$1"
   local xml bounds
@@ -1683,7 +1683,10 @@ if ! grep -Fq 'text="검사할 APK 선택"' <<<"$apk_picker_xml" || ! grep -Fq '
   echo "$apk_picker_xml"
   exit 1
 fi
-tap_text "guardian-apk-test.apk"
+# AlertDialog.setItems wires the ListView item listener, but API 35 exposes
+# the TextView row without a clickable accessibility ancestor. Tap its verified
+# on-screen bounds instead of treating this as an absent file or scanner failure.
+tap_visible_text_bounds "guardian-apk-test.apk"
 for attempt in $(seq 1 30); do
   sleep 1
   adb_cmd shell uiautomator dump /sdcard/guardian-apk-scan-result.xml >/dev/null 2>&1
