@@ -790,7 +790,7 @@ async function reviewLicenseApplication(id, body, req, decision) {
     const issued = await client.query(
       `INSERT INTO licenses(license_ref,product_id,customer_id,order_ref,key_salt,key_hash,key_lookup,expires_at,max_devices)
        VALUES($1,$2,$3,$4,$5,$6,$7,
-         CASE WHEN $8='lifetime' THEN TIMESTAMPTZ '9999-12-31 23:59:59.999+00'
+         CASE WHEN $8::text='lifetime' THEN TIMESTAMPTZ '9999-12-31 23:59:59.999+00'
               ELSE now()+($9::int * interval '1 day') END,$10)
        RETURNING id,license_ref,status,expires_at,max_devices,created_at`,
       [licenseRef, product.rows[0].id, saved.rows[0].id, application.order_ref,
@@ -867,7 +867,7 @@ async function createLicense(body) {
     const inserted = await client.query(
       `INSERT INTO licenses(license_ref,product_id,customer_id,order_ref,key_salt,key_hash,key_lookup,expires_at,max_devices)
        VALUES($1,$2,$3,$4,$5,$6,$7,
-         CASE WHEN $8='lifetime' THEN TIMESTAMPTZ '9999-12-31 23:59:59.999+00'
+         CASE WHEN $8::text='lifetime' THEN TIMESTAMPTZ '9999-12-31 23:59:59.999+00'
               ELSE now()+($9::int * interval '1 day') END,$10)
        RETURNING id,license_ref,status,expires_at,max_devices,created_at`,
       [ref, product.rows[0].id, customerId, customer?.orderRef || null, hashed.saltHex, hashed.hashHex, hashed.keyLookup, planCode, days, maxDevices]
