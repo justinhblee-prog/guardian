@@ -32,7 +32,7 @@ test('Neon deployment guard consumes the same build-time key and API URL as Andr
   // with the filter notification workflow; undefined config values must not
   // delete the separately patched SMTP settings from the deployed Function.
   assert.match(neonConfig, /GUARDIAN_LICENSE_PUBLIC_KEY: \{ value: process\.env\.GUARDIAN_LICENSE_PUBLIC_KEY, required: false, onUndefined: 'skip' \}/);
-  for (const key of ['GUARDIAN_ADMIN_SMTP_HOST', 'GUARDIAN_ADMIN_SMTP_PORT', 'GUARDIAN_ADMIN_SMTP_SECURE', 'GUARDIAN_ADMIN_SMTP_USER', 'GUARDIAN_ADMIN_SMTP_PASS', 'GUARDIAN_ADMIN_SMTP_FROM']) {
+  for (const key of ['GUARDIAN_ADMIN_EMAIL', 'GUARDIAN_ADMIN_SMTP_HOST', 'GUARDIAN_ADMIN_SMTP_PORT', 'GUARDIAN_ADMIN_SMTP_SECURE', 'GUARDIAN_ADMIN_SMTP_USER', 'GUARDIAN_ADMIN_SMTP_PASS', 'GUARDIAN_ADMIN_SMTP_FROM']) {
     assert.match(neonConfig, new RegExp(key + ': \\{ value: process\\.env\\.' + key + ', required: false, onUndefined: \'skip\' \\}'));
   }
 
@@ -40,6 +40,7 @@ test('Neon deployment guard consumes the same build-time key and API URL as Andr
   assert.match(deployScript, /GUARDIAN_LICENSE_API_BASE_URL/);
   assert.match(deployScript, /GUARDIAN_LICENSE_PUBLIC_KEY_SHA256/);
   assert.match(deployScript, /licenseSigningPublicKeySha256/);
+  assert.match(workflow, /GUARDIAN_ADMIN_EMAIL: \\$\\{\\{ vars\\.GUARDIAN_ADMIN_EMAIL \\|\\| secrets\\.GUARDIAN_ADMIN_EMAIL \\}\\}/);
   assert.match(workflow, /GUARDIAN_LICENSE_PUBLIC_KEY: \$\{\{ vars\.GUARDIAN_LICENSE_PUBLIC_KEY \}\}/);
   assert.match(deployScript, /form\.append\('environment', JSON\.stringify\(functionEnvironment\)\)/);
   assert.match(deployScript, /SMTP settings and the app-pinned public key are patched/);
