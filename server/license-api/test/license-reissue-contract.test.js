@@ -16,12 +16,13 @@ test('license reissue endpoint is authenticated, rate-limited, and UUID-scoped',
   assert.ok(runtime.includes('reissue$/.test(url.pathname)'), 'route must match a single license id followed by /reissue');
 });
 
-test('reissue sends to the registered customer and preserves old license until SMTP accepts', () => {
+test('reissue commits the replacement and revokes old key before SMTP delivery', () => {
   assert.match(runtime, /SELECT l\.\*,c\.name AS customer_name,c\.email AS customer_email/);
   assert.match(runtime, /if \(previous\.status !== 'active' \|\| !previous\.expires_at/);
-  assert.match(runtime, /await sendLicenseKeyEmail\(customer, key, ref, replacement\.rows\[0\]\.expires_at\);[\s\S]*?UPDATE licenses SET status='revoked'/);
+  assert.match(runtime, /UPDATE licenses SET status='revoked'[\\s\\S]*?await client\.query\('COMMIT'\);[\\s\\S]*?await sendLicenseKeyEmail\(customer, key, ref, replacement\.rows\[0\]\.expires_at\);/);
+  assert.match(runtime, /emailDeliveryError = 'email_delivery_failed'/);
+  assert.match(runtime, /emailSent, recipient: customer\.email/);
   assert.match(runtime, /catch \(error\) \{ await client\.query\('ROLLBACK'\); throw error; \}/);
-  assert.match(runtime, /emailSent: true, recipient: customer\.email/);
 });
 
 test('SMTP transport is bounded and never logs plaintext license keys', () => {
