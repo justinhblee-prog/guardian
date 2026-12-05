@@ -757,27 +757,27 @@ class MainActivity : Activity() {
             // first focus request can target a zero/stale rectangle and leave the
             // EditText below the viewport (the UI appears to ignore the CTA).
             window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-            scroll.post {
+            // Let the complete Premium hierarchy (including the expanded accordion)
+            // finish its first measure/layout before reading descendant coordinates.
+            // A global-layout listener is not reliable here: when the keyboard is
+            // already visible it may never receive another layout callback.
+            scroll.postDelayed({
                 val input = licenseKeyInput
-                if (input != null) {
+                if (input != null && input.isAttachedToWindow) {
+                    val bounds = android.graphics.Rect()
+                    input.getDrawingRect(bounds)
+                    scroll.offsetDescendantRectToMyCoords(input, bounds)
+                    val targetY = (bounds.top - dp(112)).coerceAtLeast(0)
+                    scroll.smoothScrollTo(0, targetY)
                     input.requestFocus()
-                    val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
-                    keyboard.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
-                    scroll.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
-                        override fun onGlobalLayout() {
-                            if (!input.isAttachedToWindow || input.height <= 0 || scroll.height <= 0) return
-                            scroll.viewTreeObserver.removeOnGlobalLayoutListener(this)
-                            val bounds = android.graphics.Rect()
-                            input.getDrawingRect(bounds)
-                            scroll.offsetDescendantRectToMyCoords(input, bounds)
-                            val targetY = (bounds.bottom - scroll.height + dp(32)).coerceAtLeast(0)
-                            scroll.scrollTo(0, targetY)
-                            input.requestFocus()
-                        }
-                    })
+                    input.postDelayed({
+                        input.requestFocus()
+                        val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                        keyboard.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                    }, 180L)
                 }
                 focusLicenseActivationOnBuild = false
-            }
+            }, 250L)
         }
 
         if (focusAppExclusionsOnBuild && tab == "settings") {
