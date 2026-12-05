@@ -167,6 +167,22 @@ tasks.matching { it.name in setOf("assembleDirect", "packageDirect") }
         dependsOn(validateGuardianReleaseSigning)
         dependsOn(validateGuardianReleaseServices)
     }
+tasks.register("verifyDirectOnlyDistribution") {
+    group = "verification"
+    description = "Verifies that only the dedicated direct-install production APK tasks are enabled."
+    doLast {
+        val forbidden = listOf("assembleRelease", "bundleRelease", "packageRelease")
+        val enabledForbidden = forbidden.filter { project.tasks.findByName(it)?.enabled == true }
+        check(enabledForbidden.isEmpty()) {
+            "Unsupported generic release/AAB tasks are enabled: ${enabledForbidden.joinToString()}"
+        }
+        val required = listOf("assembleDirect", "packageDirect")
+        val missingDirect = required.filter { project.tasks.findByName(it)?.enabled != true }
+        check(missingDirect.isEmpty()) {
+            "Required direct-install APK tasks are missing or disabled: ${missingDirect.joinToString()}"
+        }
+    }
+}
 android {
     buildFeatures { buildConfig = true }
     namespace = "com.guardian.adblock"
