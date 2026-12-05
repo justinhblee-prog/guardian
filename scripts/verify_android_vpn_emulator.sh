@@ -1318,9 +1318,12 @@ premium_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 text=" ".join(node.attrib.get("text","") for node in root.iter("node"))
-for expected in ("Guardian Premium", "GUARDIAN  /  PRO MEMBERSHIP"):
-    if expected not in text:
-        raise SystemExit("Premium screen is missing expected content: "+expected)' <<<"$premium_xml"
+# The activation form may occupy the initial viewport and push the
+# membership hero below the fold. Verify the screen identity here; the
+# membership and feature controls are checked after deliberate scrolling.
+expected = "Guardian Premium"
+if expected not in text:
+    raise SystemExit("Premium screen is missing expected content: "+expected)' <<<"$premium_xml"
 # Select the actual visible, clickable CTA button from the live hierarchy.
 # A lower membership label can coexist with the CTA; plain grep can select
 # an off-screen label and tap_text then fails to find a visible clickable parent.
