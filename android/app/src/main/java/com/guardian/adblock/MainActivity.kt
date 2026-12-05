@@ -2936,6 +2936,11 @@ class MainActivity : Activity() {
                             LicenseApiClient.activate(this@MainActivity, key, BuildConfig.VERSION_NAME)
                             runOnUiThread { showTab("premium") }
                         } catch (error: Exception) {
+                            android.util.Log.e(
+                                "GuardianLicense",
+                                "Activation failed; causeTypes=${SafeFailureSummary.diagnosticTypeChain(error)}",
+                                error
+                            )
                             runOnUiThread {
                                 licenseFeedback.text = "라이선스 활성화 실패: ${SafeFailureSummary.describeForOperation(error, "라이선스 활성화 중 예기치 않은 오류가 발생했습니다")}"
                                 isEnabled = true
