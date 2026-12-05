@@ -783,74 +783,80 @@ class MainActivity : Activity() {
         setContentView(root)
         root.requestApplyInsets()
         if (ActivityScreenState.shouldFocusLicenseActivation(tab, focusLicenseActivationOnBuild)) {
-            // Schedule only after setContentView attaches the ScrollView. A post
-            // queued before attachment can be lost on some emulator traversals;
-            // wait for a full layout pass before measuring the expanded content.
             window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            android.util.Log.i("GuardianUI", "PRO activation focus requested; scheduling after Premium layout")
             scroll.post {
                 var attempts = 0
                 val revealAndFocus = object : Runnable {
                     override fun run() {
                         val input = licenseKeyInput
-                        val content = scroll.getChildAt(0)
                         if (input == null || !input.isAttachedToWindow ||
-                            scroll.height <= 0 || content == null || content.height <= 0 ||
+                            !input.isShown || scroll.height <= 0 ||
                             input.width <= 0 || input.height <= 0
                         ) {
                             attempts += 1
-                            if (attempts < 30) {
+                            if (attempts < 40) {
                                 scroll.postDelayed(this, 50L)
                             } else {
                                 android.util.Log.e(
                                     "GuardianUI",
-                                    "PRO activation focus failed: input/content not measured after $attempts attempts"
+                                    "PRO activation focus failed: input not attached/visible after $attempts attempts"
                                 )
                                 focusLicenseActivationOnBuild = false
                             }
                             return
                         }
 
-                        val bounds = android.graphics.Rect()
-                        input.getDrawingRect(bounds)
-                        scroll.offsetDescendantRectToMyCoords(input, bounds)
-                        val maxScrollY = (content.height - scroll.height).coerceAtLeast(0)
-                        val targetY = (bounds.top - dp(112)).coerceIn(0, maxScrollY)
-                        scroll.scrollTo(0, targetY)
-                        // Ask the ScrollView to reveal the actual descendant too;
-                        // this handles nested cards/accordion containers reliably.
-                        scroll.requestChildRectangleOnScreen(
-                            input,
+                        // Let the focused EditText ask every nested parent to reveal it.
+                        input.requestFocus()
+                        input.requestRectangleOnScreen(
                             android.graphics.Rect(0, 0, input.width, input.height),
-                            false
+                            true
                         )
-                        input.postDelayed({
-                            val visibleBounds = android.graphics.Rect()
-                            input.getDrawingRect(visibleBounds)
-                            scroll.offsetDescendantRectToMyCoords(input, visibleBounds)
-                            val visible = visibleBounds.bottom > scroll.scrollY &&
-                                visibleBounds.top < scroll.scrollY + scroll.height
-                            if (visible) {
-                                input.requestFocus()
+                        scroll.postDelayed({
+                            val inputLocation = IntArray(2)
+                            val scrollLocation = IntArray(2)
+                            input.getLocationOnScreen(inputLocation)
+                            scroll.getLocationOnScreen(scrollLocation)
+                            val viewportTop = scrollLocation[1]
+                            val viewportBottom = viewportTop + scroll.height
+                            val inputTop = inputLocation[1]
+                            val inputBottom = inputTop + input.height
+                            if (inputBottom > viewportTop && inputTop < viewportBottom) {
                                 val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
                                 keyboard.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
                                 android.util.Log.i(
                                     "GuardianUI",
-                                    "PRO activation input revealed and focused; scrollY=${scroll.scrollY} targetY=$targetY"
+                                    "PRO activation input revealed and focused; screenTop=$inputTop viewportTop=$viewportTop viewportBottom=$viewportBottom scrollY=${scroll.scrollY}"
                                 )
+                                focusLicenseActivationOnBuild = false
                             } else {
-                                android.util.Log.e(
+                                val delta = when {
+                                    inputBottom > viewportBottom -> inputBottom - viewportBottom + dp(96)
+                                    inputTop < viewportTop -> inputTop - viewportTop - dp(96)
+                                    else -> 0
+                                }
+                                val maxScrollY = (scroll.getChildAt(0)?.height ?: 0) - scroll.height
+                                val targetY = (scroll.scrollY + delta).coerceIn(0, maxScrollY.coerceAtLeast(0))
+                                scroll.smoothScrollTo(0, targetY)
+                                attempts += 1
+                                android.util.Log.w(
                                     "GuardianUI",
-                                    "PRO activation input remains outside viewport; inputTop=${visibleBounds.top} scrollY=${scroll.scrollY} viewport=${scroll.height}"
+                                    "PRO activation input outside viewport; attempt=$attempts inputTop=$inputTop inputBottom=$inputBottom viewportTop=$viewportTop viewportBottom=$viewportBottom targetY=$targetY"
                                 )
+                                if (attempts < 8) {
+                                    scroll.postDelayed(this, 220L)
+                                } else {
+                                    android.util.Log.e("GuardianUI", "PRO activation focus failed after $attempts reveal attempts")
+                                    focusLicenseActivationOnBuild = false
+                                }
                             }
-                            focusLicenseActivationOnBuild = false
                         }, 220L)
                     }
                 }
-                scroll.postDelayed(revealAndFocus, 50L)
+                scroll.postDelayed(revealAndFocus, 80L)
             }
         }
-
         refreshStatus()
     }
 
