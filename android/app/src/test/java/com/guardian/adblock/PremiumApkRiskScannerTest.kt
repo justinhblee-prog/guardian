@@ -1,78 +1,95 @@
 package com.guardian.adblock
 
-import java.io.ByteArrayOutputStream
-import java.io.File
-import java.util.zip.ZipFile
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
 
-internal data class PremiumDexScanResult(
-    val indicators: List<String>,
-    val scannedBytes: Long,
-    val truncated: Boolean
-)
-
-/**
- * Bounded offline DEX string triage. API references are indicators only:
- * this does not disassemble methods, resolve call paths, or execute APK code.
- */
-internal object PremiumDexStringScanner {
-    private const val MAX_TOTAL_BYTES = 32L * 1024L * 1024L
-    private const val MAX_SINGLE_DEX_BYTES = 16L * 1024L * 1024L
-
-    private data class Marker(val needle: String, val label: String)
-    private val markers = listOf(
-        Marker("Ldalvik/system/DexClassLoader;", "동적 코드 로딩 API 참조"),
-        Marker("Ljava/lang/Runtime;", "Runtime API 클래스 참조"),
-        Marker("Ljava/lang/ProcessBuilder;", "외부 프로세스 생성 API 참조"),
-        Marker("Landroid/accessibilityservice/AccessibilityService;", "접근성 서비스 API 참조"),
-        Marker("Landroid/telephony/SmsManager;", "SMS 전송 API 참조"),
-        Marker("sendTextMessage", "SMS 전송 메서드 문자열 참조"),
-        Marker("addJavascriptInterface", "WebView JavaScript 브리지 메서드 참조"),
-        Marker("Landroid/content/pm/PackageInstaller;", "패키지 설치 API 참조"),
-        Marker("Landroid/app/admin/DevicePolicyManager;", "기기 관리자 API 참조"),
-        Marker("Landroid/media/MediaRecorder;", "미디어 녹음 API 참조"),
-        Marker("Landroid/net/VpnService;", "VPN 서비스 API 참조")
+class PremiumApkRiskScannerTest {
+    private fun metadata(
+        permissions: List<String> = emptyList(),
+        debuggable: Boolean = false,
+        testOnly: Boolean = false,
+        signerSha256: List<String> = listOf("A".repeat(64)),
+        targetSdk: Int = 35,
+        usesCleartextTraffic: Boolean = false,
+        exportedUnprotectedComponentCount: Int = 0,
+        dexIndicators: List<String> = emptyList(),
+        dexScanTruncated: Boolean = false
+    ) = PremiumApkMetadata(
+        packageName = "com.example.sample",
+        versionName = "1.0",
+        versionCode = 1L,
+        requestedPermissions = permissions,
+        debuggable = debuggable,
+        testOnly = testOnly,
+        signerSha256 = signerSha256,
+        targetSdk = targetSdk,
+        usesCleartextTraffic = usesCleartextTraffic,
+        exportedUnprotectedComponentCount = exportedUnprotectedComponentCount,
+        dexIndicators = dexIndicators,
+        dexScanTruncated = dexScanTruncated
     )
 
-    fun scan(apkFile: File): PremiumDexScanResult {
-        val found = linkedSetOf<String>()
-        var total = 0L
-        var truncated = false
-        ZipFile(apkFile).use { zip ->
-            val dexEntries = zip.entries().asSequence()
-                .filter { !it.isDirectory && it.name.matches(Regex("classes(\\d*)\\.dex")) }
-                .sortedBy { it.name }
-            for (entry in dexEntries) {
-                if (total >= MAX_TOTAL_BYTES) {
-                    truncated = true
-                    break
-                }
-                val allowance = minOf(MAX_SINGLE_DEX_BYTES, MAX_TOTAL_BYTES - total)
-                val output = ByteArrayOutputStream()
-                var entryTruncated = false
-                zip.getInputStream(entry).use { input ->
-                    val buffer = ByteArray(8192)
-                    var remaining = allowance
-                    while (remaining > 0) {
-                        val count = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
-                        if (count < 0) break
-                        output.write(buffer, 0, count)
-                        remaining -= count
-                    }
-                    if (remaining == 0L && input.read() >= 0) entryTruncated = true
-                }
-                total += output.size()
-                found += scanBytesForTest(output.toByteArray())
-                if (entryTruncated) {
-                    truncated = true
-                    if (total >= MAX_TOTAL_BYTES) break
-                }
-            }
-        }
-        return PremiumDexScanResult(found.toList(), total, truncated)
+    @Test
+    fun signedApkWithoutRiskSignalsIsLowRisk() {
+        val result = PremiumApkRiskScanner.analyze(metadata())
+        assertEquals(ApkRiskLevel.LOW, result.level)
+        assertEquals(0, result.riskScore)
+        assertTrue(result.indicators.isEmpty())
     }
 
-    internal fun scanBytesForTest(bytes: ByteArray): List<String> {
-        val text = String(bytes, Charsets.ISO_8859_1)
-        return markers.filter { text.contains(it.needle) }.map { it.label }
+    @Test
+    fun installerAndOverlayPermissionsTogetherAreHighRisk() {
+        val result = PremiumApkRiskScanner.analyze(
+            metadata(
+                permissions = listOf(
+                    "android.permission.REQUEST_INSTALL_PACKAGES",
+                    "android.permission.SYSTEM_ALERT_WINDOW"
+                )
+            )
+        )
+        assertEquals(ApkRiskLevel.HIGH, result.level)
+        assertTrue(result.indicators.any { it.contains("앱 설치 권한과 화면 오버레이 권한") })
+    }
+
+    @Test
+    fun sensitivePermissionsRequireReview() {
+        val result = PremiumApkRiskScanner.analyze(
+            metadata(permissions = listOf("android.permission.CAMERA"))
+        )
+        assertEquals(ApkRiskLevel.REVIEW, result.level)
+        assertTrue(result.indicators.any { it.contains("추가 확인이 필요한 권한") })
+    }
+
+    @Test
+    fun debuggableTestOnlyAndUnsignedPackagesAreHighRisk() {
+        assertEquals(ApkRiskLevel.HIGH, PremiumApkRiskScanner.analyze(metadata(debuggable = true)).level)
+        assertEquals(ApkRiskLevel.HIGH, PremiumApkRiskScanner.analyze(metadata(testOnly = true)).level)
+        assertEquals(ApkRiskLevel.HIGH, PremiumApkRiskScanner.analyze(metadata(signerSha256 = emptyList())).level)
+    }
+
+    @Test
+    fun cleartextAndUnprotectedExportedComponentsRequireReview() {
+        val result = PremiumApkRiskScanner.analyze(
+            metadata(usesCleartextTraffic = true, exportedUnprotectedComponentCount = 1)
+        )
+        assertEquals(ApkRiskLevel.REVIEW, result.level)
+        assertTrue(result.indicators.any { it.contains("암호화되지 않은 HTTP") })
+        assertTrue(result.indicators.any { it.contains("외부에 노출") })
+    }
+
+    @Test
+    fun oldTargetSdkAndDexApiIndicatorsRequireReview() {
+        val oldTarget = PremiumApkRiskScanner.analyze(metadata(targetSdk = 27))
+        val dexIndicator = PremiumApkRiskScanner.analyze(metadata(dexIndicators = listOf("SMS API")))
+        assertEquals(ApkRiskLevel.REVIEW, oldTarget.level)
+        assertEquals(ApkRiskLevel.REVIEW, dexIndicator.level)
+    }
+
+    @Test
+    fun truncatedDexScanCannotBeReportedAsLowRisk() {
+        val result = PremiumApkRiskScanner.analyze(metadata(dexScanTruncated = true))
+        assertEquals(ApkRiskLevel.REVIEW, result.level)
+        assertTrue(result.indicators.any { it.contains("일부 코드 문자열을 검사하지 못했습니다") })
     }
 }
