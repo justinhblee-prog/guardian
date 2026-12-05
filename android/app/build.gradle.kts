@@ -55,7 +55,7 @@ val guardianReleaseSigningConfigured = listOf(
 val validateGuardianReleaseSigning by tasks.registering {
     doLast {
         check(guardianReleaseSigningConfigured) {
-            "Release APK/AAB requires GUARDIAN_RELEASE_STORE_FILE, GUARDIAN_RELEASE_STORE_PASSWORD, GUARDIAN_RELEASE_KEY_ALIAS and GUARDIAN_RELEASE_KEY_PASSWORD."
+            "Guardian production APK requires GUARDIAN_RELEASE_STORE_FILE, GUARDIAN_RELEASE_STORE_PASSWORD, GUARDIAN_RELEASE_KEY_ALIAS and GUARDIAN_RELEASE_KEY_PASSWORD."
         }
         val keystoreFile = file(guardianReleaseStoreFile!!)
         check(keystoreFile.isFile) {
@@ -122,7 +122,7 @@ fun validateGuardianRsaPublicKey(encoded: String, variableName: String) {
 val validateGuardianReleaseServices by tasks.registering {
     doLast {
         check(guardianManifestBaseUrl.isNotBlank()) {
-            "Release APK/AAB requires GUARDIAN_MANIFEST_BASE_URL for signed filter delivery."
+            "Guardian production APK requires GUARDIAN_MANIFEST_BASE_URL for signed filter delivery."
         }
         val manifestUri = try {
             URI(guardianManifestBaseUrl.trimEnd('/'))
@@ -135,10 +135,10 @@ val validateGuardianReleaseServices by tasks.registering {
             "GUARDIAN_MANIFEST_BASE_URL must be an HTTPS origin/path without credentials, query or fragment."
         }
         check(guardianManifestPublicKey.isNotBlank()) {
-            "Release APK/AAB requires GUARDIAN_MANIFEST_PUBLIC_KEY."
+            "Guardian production APK requires GUARDIAN_MANIFEST_PUBLIC_KEY."
         }
         check(guardianLicenseApiBaseUrl.isNotBlank()) {
-            "Release APK/AAB requires GUARDIAN_LICENSE_API_BASE_URL."
+            "Guardian production APK requires GUARDIAN_LICENSE_API_BASE_URL."
         }
         val licenseUri = try {
             URI(guardianLicenseApiBaseUrl.trimEnd('/'))
@@ -151,17 +151,39 @@ val validateGuardianReleaseServices by tasks.registering {
             "GUARDIAN_LICENSE_API_BASE_URL must be an HTTPS origin/path without credentials, query or fragment."
         }
         check(guardianLicensePublicKey.isNotBlank()) {
-            "Release APK/AAB requires GUARDIAN_LICENSE_PUBLIC_KEY."
+            "Guardian production APK requires GUARDIAN_LICENSE_PUBLIC_KEY."
         }
         validateGuardianRsaPublicKey(guardianManifestPublicKey, "GUARDIAN_MANIFEST_PUBLIC_KEY")
         validateGuardianRsaPublicKey(guardianLicensePublicKey, "GUARDIAN_LICENSE_PUBLIC_KEY")
     }
 }
-tasks.matching { it.name in setOf("assembleRelease", "bundleRelease", "packageRelease", "assembleDirect", "packageDirect") }
+// Guardian production distribution is direct-install APK only. Disable the
+// generic release APK and Google Play AAB packaging tasks so they cannot be
+// mistaken for supported production artifacts.
+tasks.matching {
+    it.name in setOf("assembleRelease", "bundleRelease", "packageRelease", "bundleDirect")
+}.configureEach { enabled = false }
+tasks.matching { it.name in setOf("assembleDirect", "packageDirect") }
     .configureEach {
         dependsOn(validateGuardianReleaseSigning)
         dependsOn(validateGuardianReleaseServices)
     }
+tasks.register("verifyDirectOnlyDistribution") {
+    group = "verification"
+    description = "Verifies that only the dedicated direct-install production APK tasks are enabled."
+    doLast {
+        val forbidden = listOf("assembleRelease", "bundleRelease", "packageRelease", "bundleDirect")
+        val enabledForbidden = forbidden.filter { project.tasks.findByName(it)?.enabled == true }
+        check(enabledForbidden.isEmpty()) {
+            "Unsupported generic release/AAB tasks are enabled: ${enabledForbidden.joinToString()}"
+        }
+        val required = listOf("assembleDirect", "packageDirect")
+        val missingDirect = required.filter { project.tasks.findByName(it)?.enabled != true }
+        check(missingDirect.isEmpty()) {
+            "Required direct-install APK tasks are missing or disabled: ${missingDirect.joinToString()}"
+        }
+    }
+}
 android {
     buildFeatures { buildConfig = true }
     namespace = "com.guardian.adblock"
@@ -214,8 +236,8 @@ android {
             }
         }
         create("direct") {
-            // Sideloaded distribution uses the same production signer and stable
-            // GitHub updater, while the Play Store release variant remains store-managed.
+            // Direct APK is the only production distribution. It uses the same
+            // production signer and enables the Guardian GitHub stable updater.
             initWith(getByName("release"))
             isMinifyEnabled = false
             buildConfigField("boolean", "GUARDIAN_STABLE_UPDATER_ENABLED", "true")
