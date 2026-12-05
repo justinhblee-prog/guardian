@@ -143,7 +143,10 @@ async function main() {
   if (beforeReady.status !== 200 || beforeReadyPayload?.ok !== true) {
     throw new Error(`The active Neon Function is not ready (HTTP ${beforeReady.status}); refusing a replacement deployment.`);
   }
-  if (!beforeReadyPayload?.licenseSigningPublicKeySha256 ||
+  // The currently deployed Function may predate the signer-fingerprint field.
+  // If it exposes a fingerprint, it must match; the replacement deployment
+  // below is required to expose and pass the full fingerprint check.
+  if (beforeReadyPayload?.licenseSigningPublicKeySha256 &&
       beforeReadyPayload.licenseSigningPublicKeySha256 !== values.GUARDIAN_LICENSE_PUBLIC_KEY_SHA256) {
     throw new Error('The active Neon Function signer does not match the Android-pinned public key. Refusing deployment.');
   }
