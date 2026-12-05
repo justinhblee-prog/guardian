@@ -40,7 +40,7 @@ test('Neon deployment guard consumes the same build-time key and API URL as Andr
   assert.match(deployScript, /GUARDIAN_LICENSE_API_BASE_URL/);
   assert.match(deployScript, /GUARDIAN_LICENSE_PUBLIC_KEY_SHA256/);
   assert.match(deployScript, /licenseSigningPublicKeySha256/);
-  assert.match(workflow, /GUARDIAN_ADMIN_EMAIL: \\$\\{\\{ vars\\.GUARDIAN_ADMIN_EMAIL \\|\\| secrets\\.GUARDIAN_ADMIN_EMAIL \\}\\}/);
+  assert.match(workflow, /GUARDIAN_ADMIN_EMAIL: \$\{\{ vars\.GUARDIAN_ADMIN_EMAIL \|\| secrets\.GUARDIAN_ADMIN_EMAIL \}\}/);
   assert.match(workflow, /GUARDIAN_LICENSE_PUBLIC_KEY: \$\{\{ vars\.GUARDIAN_LICENSE_PUBLIC_KEY \}\}/);
   assert.match(deployScript, /form\.append\('environment', JSON\.stringify\(functionEnvironment\)\)/);
   assert.match(deployScript, /SMTP settings and the app-pinned public key are patched/);
