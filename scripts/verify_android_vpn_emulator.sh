@@ -1396,16 +1396,17 @@ for attempt in $(seq 1 8); do
 root=ET.fromstring(sys.stdin.read())
 visible={node.attrib.get("text","").strip() for node in root.iter("node")
          if node.attrib.get("visible-to-user","true")=="true"}
-# The current Premium UI renamed the old phishing-only status card to a
-# combined URL/APK risk-check card. Assert the live user-facing title and
-# implementation status; do not keep scrolling for labels removed from the app.
-current_card = (
-    "피싱 링크 · APK 위험 신호 검사" in visible
-    and "URL 휴리스틱 + APK 정적 메타데이터 검사 연결 · 코드/행위 분석은 미구현" in visible
-)
-legacy_card = ("피싱 URL 위험 신호 검사" in visible
-               and "오프라인 URL 휴리스틱 검사 연결 완료 · 앱 코드 분석 미지원" in visible)
-if current_card or legacy_card:
+# The actual screen exposes separate, working URL and APK analysis cards.
+# Verify the exact labels and on-device explanatory copy rendered by MainActivity;
+# do not expect the retired combined-card wording from an earlier UI iteration.
+required = {
+    "피싱 의심 URL 검사",
+    "URL 안전 신호 검사",
+    "APK 파일 정적 검사",
+    "인터넷 조회 없이 주소 형식, 비표준 IP 표기, 국제화 도메인, URL 단축기, 브랜드 사칭 단서 등을 기기 안에서 분석합니다. 평판 조회나 악성코드 확정 판정은 아닙니다.",
+    "APK 권한·서명·Manifest 노출 정보와 DEX 내부의 민감 API 문자열 참조를 기기 안에서 제한적으로 검사합니다. 앱을 실행하지 않으며 API 참조는 악성 행위의 증거가 아닙니다."
+}
+if required.issubset(visible):
     raise SystemExit(0)
 raise SystemExit(1)' <<<"$premium_features_xml"; then
     premium_features_visible=1
@@ -1413,7 +1414,7 @@ raise SystemExit(1)' <<<"$premium_features_xml"; then
   fi
 done
 if [[ "$premium_features_visible" -ne 1 ]]; then
-  echo "Premium phishing-protection status card did not become visible after scrolling."
+  echo "Premium URL/APK analysis controls and their explanatory copy did not become visible after scrolling."
   echo "$premium_features_xml"
   exit 1
 fi
