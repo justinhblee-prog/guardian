@@ -5,7 +5,11 @@ import { setTimeout as delay } from 'node:timers/promises';
 const required = [
   'NEON_API_KEY',
   'NEON_PROJECT_ID',
-  'NEON_BRANCH_ID'
+  'NEON_BRANCH_ID',
+  'GUARDIAN_ADMIN_SMTP_HOST',
+  'GUARDIAN_ADMIN_SMTP_USER',
+  'GUARDIAN_ADMIN_SMTP_PASS',
+  'GUARDIAN_ADMIN_SMTP_FROM'
 ];
 
 function requiredValue(name) {
@@ -34,6 +38,15 @@ async function validateSecrets() {
   catch { throw new Error('GUARDIAN_LICENSE_API_BASE_URL must be a valid HTTPS URL.'); }
   if (apiUrl.protocol !== 'https:' || apiUrl.username || apiUrl.password || apiUrl.search || apiUrl.hash) {
     throw new Error('GUARDIAN_LICENSE_API_BASE_URL must be an HTTPS URL without credentials, query or fragment.');
+  }
+  values.GUARDIAN_ADMIN_SMTP_PORT = (process.env.GUARDIAN_ADMIN_SMTP_PORT || '587').trim();
+  values.GUARDIAN_ADMIN_SMTP_SECURE = (process.env.GUARDIAN_ADMIN_SMTP_SECURE || 'false').trim().toLowerCase();
+  const smtpPort = Number(values.GUARDIAN_ADMIN_SMTP_PORT);
+  if (!Number.isInteger(smtpPort) || smtpPort < 1 || smtpPort > 65535) {
+    throw new Error('GUARDIAN_ADMIN_SMTP_PORT must be an integer from 1 to 65535.');
+  }
+  if (!['true', 'false'].includes(values.GUARDIAN_ADMIN_SMTP_SECURE)) {
+    throw new Error('GUARDIAN_ADMIN_SMTP_SECURE must be true or false.');
   }
   return values;
 }
@@ -91,6 +104,18 @@ async function main() {
   const form = new FormData();
   form.append('zip', new Blob([zipBytes], { type: 'application/zip' }), basename(zipPath));
   form.append('runtime', 'nodejs24');
+  // Neon merges the supplied environment map into the existing Function
+  // secrets. Only the six SMTP settings are patched; DB, storage, signing,
+  // admin and Neon Auth secrets remain untouched.
+  const functionEnvironment = Object.fromEntries([
+    'GUARDIAN_ADMIN_SMTP_HOST',
+    'GUARDIAN_ADMIN_SMTP_PORT',
+    'GUARDIAN_ADMIN_SMTP_SECURE',
+    'GUARDIAN_ADMIN_SMTP_USER',
+    'GUARDIAN_ADMIN_SMTP_PASS',
+    'GUARDIAN_ADMIN_SMTP_FROM'
+  ].map(name => [name, values[name]]));
+  form.append('environment', JSON.stringify(functionEnvironment));
   const requested = await neonRequest(`${base}/deployments`, values.NEON_API_KEY, {
     method: 'POST',
     body: form
@@ -121,6 +146,18 @@ async function main() {
     throw new Error(`Requested Neon deployment did not reach completed status within 180 seconds (last status: ${current?.status ?? 'unknown'}).`);
   }
   const functionData = functionInfo.data ?? functionInfo.function ?? functionInfo;
+  const deployedEnvironment = new Set(current?.environment ?? []);
+  const missingSmtp = [
+    'GUARDIAN_ADMIN_SMTP_HOST',
+    'GUARDIAN_ADMIN_SMTP_PORT',
+    'GUARDIAN_ADMIN_SMTP_SECURE',
+    'GUARDIAN_ADMIN_SMTP_USER',
+    'GUARDIAN_ADMIN_SMTP_PASS',
+    'GUARDIAN_ADMIN_SMTP_FROM'
+  ].filter(name => !deployedEnvironment.has(name));
+  if (missingSmtp.length) {
+    throw new Error(`Neon deployment completed without required SMTP environment keys: ${missingSmtp.join(', ')}.`);
+  }
   const invocationUrl = functionData.invocation_url;
   if (typeof invocationUrl !== 'string' || !invocationUrl.startsWith('https://')) {
     throw new Error('Neon reports a completed deployment but did not return an HTTPS invocation URL.');
