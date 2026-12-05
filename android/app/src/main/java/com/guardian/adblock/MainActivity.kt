@@ -751,27 +751,53 @@ class MainActivity : Activity() {
             )
         )
         if (focusLicenseActivationOnBuild && tab == "premium") {
-            // Wait until the rebuilt Premium hierarchy and the EditText have
-            // completed layout. A ScrollView.post alone can run before nested
-            // card children have final coordinates on slower/emulated devices.
+            // The activation field is nested in an expanded accordion near the
+            // top of a long Premium page. Wait for its layout, explicitly scroll
+            // it into the viewport, then reassert focus before showing the IME.
+            window.setSoftInputMode(
+                android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+            )
             scroll.post {
                 val input = licenseKeyInput
                 if (input != null) {
                     input.post {
-                        val bounds = android.graphics.Rect()
-                        input.getDrawingRect(bounds)
-                        scroll.offsetDescendantRectToMyCoords(input, bounds)
-                        val targetY = (bounds.top - dp(28)).coerceAtLeast(0)
-                        scroll.smoothScrollTo(0, targetY)
+                        input.isFocusable = true
                         input.isFocusableInTouchMode = true
+                        input.isCursorVisible = true
+
+                        val bounds = android.graphics.Rect(0, 0, input.width, input.height)
+                        scroll.offsetDescendantRectToMyCoords(input, bounds)
+                        val targetY = (bounds.top - dp(24)).coerceAtLeast(0)
+                        scroll.scrollTo(0, targetY)
+                        input.requestRectangleOnScreen(
+                            android.graphics.Rect(0, 0, input.width, input.height),
+                            true
+                        )
                         input.requestFocus()
+
                         scroll.postDelayed({
-                            // Reassert focus after the scroll animation and
-                            // before asking Android to display the IME.
+                            val visibleBounds = android.graphics.Rect()
+                            val isVisible = input.getGlobalVisibleRect(visibleBounds)
+                            if (!isVisible || visibleBounds.height() < input.height / 2) {
+                                input.requestRectangleOnScreen(
+                                    android.graphics.Rect(0, 0, input.width, input.height),
+                                    true
+                                )
+                            }
                             input.requestFocus()
                             val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
-                            keyboard.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
-                        }, 300)
+                            val shown = keyboard.showSoftInput(
+                                input,
+                                android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT
+                            )
+                            android.util.Log.i(
+                                "GuardianUI",
+                                "Premium license input focus requested; visible=" + isVisible +
+                                    " focused=" + input.isFocused +
+                                    " keyboardRequested=" + shown +
+                                    " scrollY=" + scroll.scrollY
+                            )
+                        }, 450)
                     }
                 } else {
                     android.util.Log.e("GuardianUI", "Premium license focus target was not created")
