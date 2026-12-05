@@ -1,6 +1,7 @@
 import { createHash, createPublicKey } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { basename, resolve } from 'node:path';
+import nodemailer from 'nodemailer';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const required = [
@@ -71,6 +72,31 @@ async function validateSecrets() {
   }
   return values;
 }
+async function verifyAdminSmtp(values) {
+  const port = Number(values.GUARDIAN_ADMIN_SMTP_PORT);
+  const transport = nodemailer.createTransport({
+    host: values.GUARDIAN_ADMIN_SMTP_HOST,
+    port,
+    secure: values.GUARDIAN_ADMIN_SMTP_SECURE === 'true' || port === 465,
+    auth: {
+      user: values.GUARDIAN_ADMIN_SMTP_USER,
+      pass: values.GUARDIAN_ADMIN_SMTP_PASS
+    },
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 20_000,
+    tls: { minVersion: 'TLSv1.2' }
+  });
+  try {
+    await transport.verify();
+  } catch {
+    // Do not disclose SMTP host responses, credentials, or provider diagnostics.
+    throw new Error('Guardian admin SMTP verification failed; refusing to deploy without working license email delivery.');
+  } finally {
+    transport.close();
+  }
+}
+
 async function neonRequest(url, apiKey, init = {}) {
   const response = await fetch(url, {
     ...init,
@@ -90,6 +116,8 @@ async function neonRequest(url, apiKey, init = {}) {
 
 async function main() {
   const values = await validateSecrets();
+  await verifyAdminSmtp(values);
+  console.log('Guardian admin SMTP connection and authentication verified.');
   const zipPath = resolve(process.argv[2] || '');
   if (!process.argv[2]) throw new Error('Usage: node scripts/deploy-neon-function.mjs <function-bundle.zip>');
   const zipInfo = await stat(zipPath);
