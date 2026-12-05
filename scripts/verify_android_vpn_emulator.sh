@@ -2303,12 +2303,16 @@ if grep -Fq 'text="설치 앱 목록 접근 안내"' <<<"$premium_license_xml"; 
 fi
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
-if not any(node.attrib.get("class")=="android.widget.EditText"
-    and node.attrib.get("content-desc")=="PRO 라이선스 활성화 코드 입력"
-    and node.attrib.get("visible-to-user","true")=="true"
-    and node.attrib.get("focused")=="true"
-    for node in root.iter("node")):
-    raise SystemExit("Premium CTA did not focus the PRO license activation input.")' <<<"$premium_license_xml"
+nodes=[n for n in root.iter("node")
+       if n.attrib.get("class")=="android.widget.EditText"
+       and n.attrib.get("content-desc")=="PRO 라이선스 활성화 코드 입력"]
+if not nodes:
+    raise SystemExit("PRO activation diagnosis: input field is absent from the accessibility hierarchy.")
+node=nodes[0]
+if node.attrib.get("visible-to-user","true")!="true":
+    raise SystemExit("PRO activation diagnosis: input exists but Android marks it not visible to user.")
+if node.attrib.get("focused")!="true":
+    raise SystemExit("PRO activation diagnosis: input exists but did not receive focus.")' <<<"$premium_license_xml"
 adb_cmd shell input keyevent KEYCODE_BACK || true
 
 # The PRO feature cards are below the membership details on a phone-sized
