@@ -2232,9 +2232,15 @@ class MainActivity : Activity() {
             val autoContextEnabled = profilePrefs.getBoolean(
                 GuardianVpnService.KEY_AUTO_CONTEXT_PROFILE, false
             )
-            val canAutoContext = proActive && entitlement != null
+            val canAutoContext = PremiumFeatureAccessPolicy.canAccess(proActive, developmentPreview)
             addView(Button(this@MainActivity).apply {
-                text = when { !canAutoContext -> "자동 상황별 전환: PRO 필요"; autoContextEnabled -> "자동 상황별 전환: 켬"; else -> "자동 상황별 전환: 끔" }
+                text = when {
+                    !canAutoContext -> "자동 상황별 전환: PRO 필요"
+                    developmentPreview && !proActive && autoContextEnabled -> "자동 상황별 전환: 켬 · 개발 미리보기"
+                    developmentPreview && !proActive -> "자동 상황별 전환: 끔 · 개발 미리보기"
+                    autoContextEnabled -> "자동 상황별 전환: 켬"
+                    else -> "자동 상황별 전환: 끔"
+                }
                 isAllCaps = false
                 textSize = 12f
                 isEnabled = canAutoContext
@@ -2258,7 +2264,11 @@ class MainActivity : Activity() {
                 }
             }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(9) })
             addView(text(
-                "자동 전환은 충전 중 강력, 일반 사용 중 균형, 절전 모드 또는 배터리 20% 이하에서 가벼움 프로필을 적용합니다. 유효한 PRO 라이선스가 필요하며 VPN 보호가 실행 중일 때 적용됩니다.",
+                if (developmentPreview && !proActive) {
+                    "개발 미리보기에서는 자동 전환 동작을 시험할 수 있습니다. 정식 배포에서는 유효한 PRO 라이선스가 필요하며 VPN 보호가 실행 중일 때 적용됩니다."
+                } else {
+                    "자동 전환은 충전 중 강력, 일반 사용 중 균형, 절전 모드 또는 배터리 20% 이하에서 가벼움 프로필을 적용합니다. 유효한 PRO 라이선스가 필요하며 VPN 보호가 실행 중일 때 적용됩니다."
+                },
                 10f, muted, false
             ).withTop(6))
             val profileRow = LinearLayout(this@MainActivity).apply {
