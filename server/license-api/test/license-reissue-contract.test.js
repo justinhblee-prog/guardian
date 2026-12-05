@@ -29,8 +29,11 @@ test('reissue commits the replacement and revokes old key before SMTP delivery',
   assert.match(runtime, /catch \(error\) \{ await client\.query\('ROLLBACK'\); throw error; \}/);
 });
 
-test('SMTP transport is bounded and never logs plaintext license keys', () => {
+test('SMTP transport retries transient failures, requires recipient acceptance, and never logs plaintext license keys', () => {
   assert.match(runtime, /connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 10000/);
+  assert.match(runtime, /for \(let attempt = 1; attempt <= 3; attempt \+= 1\)/);
+  assert.match(runtime, /result\?\.accepted\) \|\| result\.accepted\.length === 0/);
+  assert.match(runtime, /setTimeout\(resolve, attempt \* 1000\)/);
   assert.match(runtime, /licenseKey: key/);
   assert.doesNotMatch(runtime, /console\.(?:log|info|warn|error)\([^\n]*licenseKey|console\.(?:log|info|warn|error)\([^\n]*\bkey\b/);
 });
