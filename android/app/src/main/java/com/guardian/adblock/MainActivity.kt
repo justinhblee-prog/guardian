@@ -2682,7 +2682,13 @@ class MainActivity : Activity() {
                             runOnUiThread {
                                 issuedKey.text = key
                                 issuedCard.visibility = View.VISIBLE
-                                feedback.text = "발급 완료 · 키는 한 번만 표시됩니다."
+                                feedback.text = if (result.optBoolean("emailSent")) {
+                                    "발급 완료 · 키를 표시했고 고객 이메일로 전송했습니다."
+                                } else if (email.isNotBlank()) {
+                                    "발급 완료 · 키를 표시했습니다. 이메일 전송은 실패했으므로 고객 이메일과 SMTP 설정을 확인하세요."
+                                } else {
+                                    "발급 완료 · 키를 표시했습니다. 고객 이메일이 입력되지 않아 이메일은 전송하지 않았습니다."
+                                }
                                 isEnabled = true
                                 loadAdminLicenses(licenseList, feedback)
                             }
