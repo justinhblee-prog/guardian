@@ -24,7 +24,7 @@ def main() -> int:
         return (
             "/src/test/" in path or "/src/androidtest/" in path
             or n.startswith(("test_", "tests_"))
-            or n.endswith(("_test.py", ".spec.ts", ".test.ts", ".spec.js", ".test.js"))
+            or n.endswith(("_test.py", ".spec.ts", ".test.ts", ".spec.js", ".test.js", ".spec.mjs", ".test.mjs"))
             or (path.startswith("scripts/verify_") and n.endswith((".sh", ".py")))
         )
 
