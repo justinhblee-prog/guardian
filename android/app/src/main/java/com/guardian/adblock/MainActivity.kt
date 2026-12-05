@@ -2478,7 +2478,7 @@ class MainActivity : Activity() {
                 }
             }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(12) })
             addView(text(
-                "APK 권한·서명·Manifest 노출 정보와 DEX 내부의 민감 API 문자열 참조를 기기 안에서 제한적으로 검사합니다. 앱을 실행하지 않으며 API 참조는 악성 행위의 증거가 아닙니다.",
+                "APK가 있는 폴더를 선택한 뒤 검사할 파일을 고릅니다. 권한·서명·Manifest 노출 정보와 DEX 내부의 민감 API 문자열 참조를 기기 안에서 제한적으로 검사합니다. 앱을 실행하지 않으며 API 참조는 악성 행위의 증거가 아닙니다.",
                 11f, muted, false
             ).withTop(12))
             addView(Button(this@MainActivity).apply {
