@@ -2785,22 +2785,32 @@ class MainActivity : Activity() {
                                                     try {
                                                         val result = GuardianAdminApiClient.reissueLicense(this@MainActivity, id)
                                                         val key = result.optString("licenseKey")
-                                                        if (key.isBlank() || !result.optBoolean("emailSent")) throw IllegalStateException("새 키 또는 이메일 전송 결과를 확인하지 못했습니다.")
+                                                        if (key.isBlank()) throw IllegalStateException("새 라이선스 키를 응답에서 확인하지 못했습니다.")
+                                                        val emailSent = result.optBoolean("emailSent")
                                                         runOnUiThread {
                                                             val keyView = TextView(this@MainActivity).apply {
                                                                 text = key; textSize = 15f; setTextColor(accent)
                                                                 setPadding(dp(12), dp(12), dp(12), dp(12)); background = shape(panel2, 10)
                                                             }
+                                                            val deliveryMessage = if (emailSent) {
+                                                                "새 라이선스 키를 고객 이메일로 전송했습니다. 관리자 확인용 키입니다."
+                                                            } else {
+                                                                "새 키는 발급되었고 기존 키는 정지되었습니다. 이메일 전송은 실패했습니다. 아래 키를 복사해 고객에게 안전하게 전달해 주세요. SMTP 설정도 확인해야 합니다."
+                                                            }
                                                             AlertDialog.Builder(this@MainActivity)
-                                                                .setTitle("재발급 완료")
-                                                                .setMessage("새 라이선스 키를 고객 이메일로 전송했습니다. 관리자 확인용 키입니다.")
+                                                                .setTitle(if (emailSent) "재발급 및 이메일 전송 완료" else "재발급 완료 · 이메일 전송 실패")
+                                                                .setMessage(deliveryMessage)
                                                                 .setView(keyView)
                                                                 .setPositiveButton("키 복사") { _, _ ->
                                                                     val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
                                                                     clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Guardian license key", key))
                                                                     Toast.makeText(this@MainActivity, "새 라이선스 키를 복사했습니다.", Toast.LENGTH_SHORT).show()
                                                                 }.setNegativeButton("닫기", null).show()
-                                                            feedback?.text = "재발급 및 이메일 전송 완료 · " + result.optString("recipient")
+                                                            feedback?.text = if (emailSent) {
+                                                                "재발급 및 이메일 전송 완료 · " + result.optString("recipient")
+                                                            } else {
+                                                                "재발급 완료 · 이메일 전송 실패 · 새 키를 복사해 고객에게 전달하세요."
+                                                            }
                                                             loadAdminLicenses(container, feedback)
                                                         }
                                                     } catch (error: Exception) {
