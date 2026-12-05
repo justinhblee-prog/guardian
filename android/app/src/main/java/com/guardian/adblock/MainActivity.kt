@@ -129,6 +129,8 @@ class MainActivity : Activity() {
     private val bg = Color.rgb(10, 16, 30)
     private val panel = Color.rgb(20, 29, 48)
     private val panel2 = Color.rgb(27, 39, 61)
+    // Distinct, lighter surface for every editable or selectable control.
+    private val inputSurface = Color.rgb(48, 68, 94)
     private val accent = Color.rgb(72, 220, 174)
     private val muted = Color.rgb(151, 166, 190)
     private val white = Color.rgb(241, 246, 255)
@@ -1669,7 +1671,7 @@ class MainActivity : Activity() {
         ).withTop(12) as TextView
         body.addView(feedback)
         val versionSelector = Spinner(this).apply {
-            background = shape(panel2, 12)
+            background = shape(inputSurface, 12)
             setPadding(dp(10), dp(3), dp(10), dp(3))
             setPopupBackgroundDrawable(shape(panel, 12))
         }
@@ -1870,11 +1872,11 @@ class MainActivity : Activity() {
         val adminEmailInput = EditText(this).apply {
             hint = "1단계 · 관리자 이메일을 입력하세요"
             setHintTextColor(Color.rgb(105, 119, 132))
-            setTextColor(Color.rgb(25, 39, 52))
+            setTextColor(white)
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
             isSingleLine = true
             setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = shape(Color.rgb(242, 247, 251), 10)
+            background = shape(inputSurface, 10)
             contentDescription = "관리자 이메일 입력란"
         }
         privateChannelAuth.addView(adminEmailInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
@@ -2325,6 +2327,8 @@ class MainActivity : Activity() {
                         setSingleLine(true)
                         setTextColor(white)
                         setHintTextColor(muted)
+                        setPadding(dp(12), dp(10), dp(12), dp(10))
+                        background = shape(inputSurface, 10)
                     }
                     AlertDialog.Builder(this@MainActivity)
                         .setTitle("검사할 URL 입력")
@@ -2689,7 +2693,7 @@ class MainActivity : Activity() {
                     isSingleLine = true
                     inputType = inputTypeValue
                     setPadding(dp(11), dp(10), dp(11), dp(10))
-                    background = shape(panel2, 10)
+                    background = shape(inputSurface, 10)
                 }
 
             val customerName = field("고객 이름")
@@ -2715,7 +2719,7 @@ class MainActivity : Activity() {
                             setPadding(dp(14), dp(12), dp(14), dp(12))
                         }
                 }.apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
-                background = shape(panel2, 10)
+                background = shape(inputSurface, 10)
                 setSelection(3)
             }
             val daysInput = field("유효 기간 (일)", InputType.TYPE_CLASS_NUMBER).apply { setText("365") }
@@ -3039,7 +3043,7 @@ class MainActivity : Activity() {
                 isSaveEnabled = false
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
                 setPadding(dp(12), dp(12), dp(12), dp(12))
-                background = shape(panel2, 11)
+                background = shape(inputSurface, 11)
             }
             this@MainActivity.licenseKeyInput = licenseKeyInput
             addView(licenseKeyInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(12) })
@@ -3148,7 +3152,7 @@ class MainActivity : Activity() {
                     textSize = 13f
                     inputType = type
                     setPadding(dp(12), dp(12), dp(12), dp(12))
-                    background = shape(panel2, 11)
+                    background = shape(inputSurface, 11)
                 }
             val applicantName = applicationInput("이름", "PRO 라이선스 신청자 이름")
             val applicantEmail = applicationInput(
@@ -3323,7 +3327,7 @@ class MainActivity : Activity() {
                 setSingleLine(true)
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
                 setPadding(dp(12), dp(12), dp(12), dp(12))
-                background = shape(panel2, 11)
+                background = shape(inputSurface, 11)
                 setText(LicenseApiClient.configuredBaseUrl(this@MainActivity))
             }
             addView(serverUrlInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
@@ -3375,7 +3379,7 @@ class MainActivity : Activity() {
                 setSingleLine(true)
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
                 setPadding(dp(12), dp(12), dp(12), dp(12))
-                background = shape(panel2, 11)
+                background = shape(inputSurface, 11)
                 setText(FilterDistributionSettings.configuredBaseUrl(this@MainActivity))
             }
             addView(filterServerInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
@@ -3500,7 +3504,7 @@ class MainActivity : Activity() {
             setSingleLine(true)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             setPadding(dp(13), dp(12), dp(13), dp(12))
-            background = shape(panel2, 12)
+            background = shape(inputSurface, 12)
             setText(currentTlsHost)
             visibility = if (currentTransport == "dot" || currentTransport == "doh") View.VISIBLE else View.GONE
         }
@@ -3575,7 +3579,7 @@ class MainActivity : Activity() {
             setSingleLine(true)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             setPadding(dp(13), dp(12), dp(13), dp(12))
-            background = shape(panel2, 12)
+            background = shape(inputSurface, 12)
             if (knownDnsOptions.none { it.second == currentDns }) setText(currentDns)
         }
         dnsSection.addView(customDnsInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
@@ -3789,7 +3793,7 @@ class MainActivity : Activity() {
             setTextColor(white)
             textSize = 13f
             setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = shape(panel2, 10)
+            background = shape(inputSurface, 10)
             if (multiline) {
                 minLines = 4
                 maxLines = 7
@@ -3870,7 +3874,7 @@ class MainActivity : Activity() {
             textSize = 13f
             setSingleLine(true)
             setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = shape(panel2, 10)
+            background = shape(inputSurface, 10)
         }
         val ticketRef = input("접수 번호 (GDN-...)")
         val accessToken = input("접수 시 발급된 조회 코드")
@@ -4027,7 +4031,7 @@ class MainActivity : Activity() {
         )
         val intervalSpinner = Spinner(this)
         val intervalAdapter = darkSpinnerAdapter(intervals.map { it.first })
-        intervalSpinner.background = shape(panel2, 12)
+        intervalSpinner.background = shape(inputSurface, 12)
         intervalSpinner.setPadding(dp(8), dp(3), dp(8), dp(3))
         intervalSpinner.setPopupBackgroundDrawable(shape(panel, 12))
         intervalSpinner.adapter = intervalAdapter
@@ -4140,7 +4144,7 @@ class MainActivity : Activity() {
         val filterProfiles = FilterListManager.availableProfiles()
         val profileSpinner = Spinner(this)
         val profileAdapter = darkSpinnerAdapter(filterProfiles.map { it.label })
-        profileSpinner.background = shape(panel2, 12)
+        profileSpinner.background = shape(inputSurface, 12)
         profileSpinner.setPadding(dp(8), dp(3), dp(8), dp(3))
         profileSpinner.setPopupBackgroundDrawable(shape(panel, 12))
         profileSpinner.adapter = profileAdapter
@@ -4365,7 +4369,7 @@ class MainActivity : Activity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(8), dp(12), dp(8))
-            background = shape(panel2, 10)
+            background = shape(inputSurface, 10)
         }
         val appList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val inventorySummary = text("설치 앱 목록을 불러오는 중…", 11f, muted, false)
@@ -4666,7 +4670,7 @@ class MainActivity : Activity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(15), dp(12), dp(15), dp(12))
-            background = shape(panel2, 12).apply { setStroke(dp(1), accent) }
+            background = shape(inputSurface, 12).apply { setStroke(dp(1), accent) }
             if (Build.VERSION.SDK_INT >= 29) {
                 textCursorDrawable = GradientDrawable().apply {
                     setColor(accent)
@@ -5527,7 +5531,7 @@ class MainActivity : Activity() {
         setSingleLine(false)
         minLines = 3
         setPadding(dp(13), dp(13), dp(13), dp(13))
-        background = shape(panel2, 13)
+        background = shape(inputSurface, 13)
     }
 
     private fun editorHeight() = LinearLayout.LayoutParams(-1, dp(120))
