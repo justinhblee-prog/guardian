@@ -12,7 +12,7 @@ export default defineConfig({
       source: './functions/guardianapi/index.mjs',
       env: {
         GUARDIAN_ADMIN_TOKEN: { value: process.env.GUARDIAN_ADMIN_TOKEN, required: false },
-        GUARDIAN_ADMIN_EMAIL: { value: process.env.GUARDIAN_ADMIN_EMAIL, required: false },
+        GUARDIAN_ADMIN_EMAIL: { value: process.env.GUARDIAN_ADMIN_EMAIL, required: false, onUndefined: 'skip' },
         GUARDIAN_ADMIN_AUTH_SECRET: { value: process.env.GUARDIAN_ADMIN_AUTH_SECRET, required: false },
         GUARDIAN_ADMIN_SMTP_HOST: { value: process.env.GUARDIAN_ADMIN_SMTP_HOST, required: false, onUndefined: 'skip' },
         GUARDIAN_ADMIN_SMTP_PORT: { value: process.env.GUARDIAN_ADMIN_SMTP_PORT, required: false, onUndefined: 'skip' },
