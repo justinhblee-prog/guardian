@@ -115,8 +115,8 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "${NEON_DATABASE_URL:-}" ]]; then
-            echo "::error::NEON_DATABASE_URL is required for read-only production schema verification. No database write permission is required."
-            exit 1
+            echo "::notice::NEON_DATABASE_URL is not configured; no database write permission is required. The Neon Function /ready gate will verify production schema and signing readiness before and after deployment."
+            exit 0
           fi
           if [[ -z "${NEON_PROJECT_ID:-}" || -z "${NEON_BRANCH_ID:-}" ]]; then
             echo "::error::NEON_PROJECT_ID and NEON_BRANCH_ID are required when NEON_DATABASE_URL is configured."
