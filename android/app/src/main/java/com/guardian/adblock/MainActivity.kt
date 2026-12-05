@@ -1044,6 +1044,35 @@ class MainActivity : Activity() {
             addView(text("광고/추적 구분은 도메인 이름 기반 추정 분류입니다. 절약 데이터는 차단 1건당 24KB를 가정한 추정치이며 실제 전송량 측정값이 아닙니다.", 10f, muted, false).withTop(8))
         }
         body.addView(chartCard.withTop(12))
+        body.addView(text("기타 차단 세부 분류", 17f, white, true).withTop(18))
+        body.addView(text(
+            "기타 차단 도메인의 이름에서 추정한 참고 분류입니다. 실제 악성 여부를 확정하는 판정은 아닙니다.",
+            10f, muted, false
+        ).withTop(4))
+        body.addView(infoRow(
+            "악성코드 · 피싱 의심",
+            "도메인 이름 휴리스틱",
+            String.format(Locale.getDefault(), "%,d", prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_MALWARE_PHISHING_BLOCKED, 0L)),
+            Color.rgb(255, 125, 135)
+        ))
+        body.addView(infoRow(
+            "암호화폐 채굴",
+            "크립토마이닝 관련 도메인 추정",
+            String.format(Locale.getDefault(), "%,d", prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_CRYPTOMINING_BLOCKED, 0L)),
+            Color.rgb(208, 160, 255)
+        ))
+        body.addView(infoRow(
+            "앱 텔레메트리 · 오류 수집",
+            "진단·충돌 보고 도메인 추정",
+            String.format(Locale.getDefault(), "%,d", prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_TELEMETRY_BLOCKED, 0L)),
+            Color.rgb(116, 167, 255)
+        ))
+        body.addView(infoRow(
+            "기타 미분류",
+            "위 세부 규칙에 해당하지 않는 도메인",
+            String.format(Locale.getDefault(), "%,d", prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_MISC_BLOCKED, 0L)),
+            muted
+        ))
         body.addView(Button(this).apply {
             text = "DNS 규칙 엔진 테스트"
             isAllCaps = false
