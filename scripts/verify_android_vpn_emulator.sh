@@ -1539,7 +1539,53 @@ grep -Fq 'text="Guardian Premium · DNS 리포트"' <<<"$premium_report_result_x
 tap_text "닫기"
 echo "Premium DNS report interaction passed."
 
-echo "Premium menu, entitlement status, activation-field focus, security profiles, automation preview, URL scanner, and DNS report passed."
+echo "Exercising the on-device APK static scanner with the candidate APK."
+adb_cmd push android/app/build/outputs/apk/debug/app-debug.apk /sdcard/Download/guardian-apk-test.apk >/dev/null
+for attempt in $(seq 1 8); do
+  adb_cmd shell input swipe 540 650 540 1500 450
+  sleep 0.5
+  adb_cmd shell uiautomator dump /sdcard/guardian-premium-apk-picker-entry.xml >/dev/null 2>&1
+  premium_apk_entry_xml="$(adb_cmd shell cat /sdcard/guardian-premium-apk-picker-entry.xml | tr -d '\r')"
+  if grep -Fq 'text="APK 파일 정적 검사"' <<<"$premium_apk_entry_xml"; then break; fi
+done
+tap_text "APK 파일 정적 검사"
+sleep 1
+adb_cmd shell uiautomator dump /sdcard/guardian-apk-picker.xml >/dev/null 2>&1
+apk_picker_xml="$(adb_cmd shell cat /sdcard/guardian-apk-picker.xml | tr -d '\r')"
+if ! grep -Fq 'guardian-apk-test.apk' <<<"$apk_picker_xml"; then
+  # DocumentsUI may open in Recent or Downloads depending on emulator image.
+  tap_text "Downloads" || true
+  sleep 1
+  adb_cmd shell uiautomator dump /sdcard/guardian-apk-picker.xml >/dev/null 2>&1
+  apk_picker_xml="$(adb_cmd shell cat /sdcard/guardian-apk-picker.xml | tr -d '\r')"
+fi
+if ! grep -Fq 'guardian-apk-test.apk' <<<"$apk_picker_xml"; then
+  echo "Android document picker did not expose the pushed candidate APK."
+  echo "$apk_picker_xml"
+  exit 1
+fi
+tap_text "guardian-apk-test.apk"
+for attempt in $(seq 1 30); do
+  sleep 1
+  adb_cmd shell uiautomator dump /sdcard/guardian-apk-scan-result.xml >/dev/null 2>&1
+  apk_scan_result_xml="$(adb_cmd shell cat /sdcard/guardian-apk-scan-result.xml | tr -d '\r')"
+  if grep -Fq 'text="Guardian APK 정적 검사"' <<<"$apk_scan_result_xml"; then break; fi
+done
+python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+visible=[n.attrib.get("text","").strip() for n in root.iter("node") if n.attrib.get("visible-to-user","true")=="true"]
+joined="\n".join(visible)
+required=("Guardian APK 정적 검사","com.guardian.adblock","정적 위험 점수:","서명 인증서 SHA-256:")
+missing=[value for value in required if value not in joined]
+if missing: raise SystemExit("APK static scanner did not return the expected on-device analysis: "+repr(missing)+" visible="+repr(visible))' <<<"$apk_scan_result_xml" || {
+  echo "Premium APK static scanner assertion failed."
+  echo "$apk_scan_result_xml"
+  exit 1
+}
+tap_text "확인"
+echo "Premium APK static scanner parsed the candidate APK and displayed package, risk score, and signer data."
+
+echo "Premium menu, entitlement status, activation-field focus, security profiles, automation preview, URL scanner, APK scanner, and DNS report passed."
 
 echo "Verifying filter-screen and unsaved rule state survive device rotation."
 ensure_visible_rule_editor_element() {
