@@ -525,115 +525,7 @@ cache_ready() {
   return 0
 }
 
-echo "Verifying the dedicated Guardian Premium menu and license activation focus."
-dismiss_dev_update_prompt
-open_license_premium_menu
-sleep 1
-adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-premium_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
-python3 -c 'import sys,xml.etree.ElementTree as ET
-root=ET.fromstring(sys.stdin.read())
-text=" ".join(node.attrib.get("text","") for node in root.iter("node"))
-for expected in ("Guardian Premium", "GUARDIAN  /  PRO MEMBERSHIP"):
-    if expected not in text:
-        raise SystemExit("Premium screen is missing expected content: "+expected)' <<<"$premium_xml"
-# Select the actual visible, clickable CTA button from the live hierarchy.
-# A lower membership label can coexist with the CTA; plain grep can select
-# an off-screen label and tap_text then fails to find a visible clickable parent.
-cta_target="$(python3 -c 'import sys,xml.etree.ElementTree as ET
-root=ET.fromstring(sys.stdin.read())
-for node in root.iter("node"):
-    label=(node.attrib.get("text","")+" "+node.attrib.get("content-desc","")).strip()
-    if not any(key in label for key in ("PRO 라이선스 활성화","PRO 라이선스 관리")):
-        continue
-    if (node.attrib.get("class")!="android.widget.Button"
-        or node.attrib.get("visible-to-user","true")!="true"
-        or node.attrib.get("clickable")!="true"
-        or node.attrib.get("enabled")!="true"):
-        continue
-    parts=node.attrib.get("bounds","").strip("[]").split("][")
-    if len(parts)==2:
-        x1,y1=map(int,parts[0].split(",")); x2,y2=map(int,parts[1].split(","))
-        print(label.replace("|"," "), (x1+x2)//2, (y1+y2)//2, sep="|")
-        raise SystemExit(0)
-raise SystemExit(1)' <<<"$premium_xml")" || {
-  echo "Premium screen did not expose a visible, enabled activation or management CTA button."
-  echo "$premium_xml"
-  exit 1
-}
-IFS='|' read -r cta_label cta_x cta_y <<<"$cta_target"
-echo "PRO activation diagnostic: selected CTA='$cta_label' bounds-center=($cta_x,$cta_y)"
-adb_cmd logcat -c
-adb_cmd shell input tap "$cta_x" "$cta_y"
-sleep 2
-adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-premium_license_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
-echo "PRO activation diagnostic: post-tap accessibility hierarchy follows."
-echo "$premium_license_xml"
-echo "PRO activation diagnostic: app UI logs after CTA tap:"
-adb_cmd logcat -d -s GuardianUI:I GuardianUI:E AndroidRuntime:E
-# A prior UI flow can leave the first-run installed-app privacy disclosure on
-# top of the settings screen. Do not accept it implicitly during the Premium
-# focus check; dismiss it with the explicit cancel action, then inspect the
-# underlying license field in a fresh hierarchy dump.
-if grep -Fq 'text="설치 앱 목록 접근 안내"' <<<"$premium_license_xml"; then
-  tap_text "취소"
-  sleep 1
-  adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-  premium_license_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
-fi
-python3 -c 'import sys,xml.etree.ElementTree as ET
-root=ET.fromstring(sys.stdin.read())
-nodes=[n for n in root.iter("node")
-       if n.attrib.get("class")=="android.widget.EditText"
-       and n.attrib.get("content-desc")=="PRO 라이선스 활성화 코드 입력"]
-if not nodes:
-    raise SystemExit("PRO activation diagnosis: input field was not created or is absent from the accessibility hierarchy.")
-node=nodes[0]
-if node.attrib.get("visible-to-user","true")!="true":
-    raise SystemExit("PRO activation diagnosis: input exists but Android marks it not visible to user.")
-if node.attrib.get("focused")!="true":
-    raise SystemExit("PRO activation diagnosis: input exists but did not receive focus.")
-' <<<"$premium_license_xml"
-adb_cmd shell input keyevent KEYCODE_BACK || true
 
-# The PRO feature cards are below the membership details on a phone-sized
-# viewport. Return to Premium, scroll the actual page, and verify the feature
-# card only after it enters the visible UI hierarchy.
-open_license_premium_menu
-sleep 1
-premium_features_visible=0
-for attempt in $(seq 1 8); do
-  adb_cmd shell input swipe 540 1500 540 650 450
-  sleep 1
-  adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-  premium_features_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
-  if python3 -c 'import sys,xml.etree.ElementTree as ET
-root=ET.fromstring(sys.stdin.read())
-visible={node.attrib.get("text","").strip() for node in root.iter("node")
-         if node.attrib.get("visible-to-user","true")=="true"}
-# The current Premium UI renamed the old phishing-only status card to a
-# combined URL/APK risk-check card. Assert the live user-facing title and
-# implementation status; do not keep scrolling for labels removed from the app.
-current_card = (
-    "피싱 링크 · APK 위험 신호 검사" in visible
-    and "URL 휴리스틱 + APK 정적 메타데이터 검사 연결 · 코드/행위 분석은 미구현" in visible
-)
-legacy_card = ("피싱 URL 위험 신호 검사" in visible
-               and "오프라인 URL 휴리스틱 검사 연결 완료 · 앱 코드 분석 미지원" in visible)
-if current_card or legacy_card:
-    raise SystemExit(0)
-raise SystemExit(1)' <<<"$premium_features_xml"; then
-    premium_features_visible=1
-    break
-  fi
-done
-if [[ "$premium_features_visible" -ne 1 ]]; then
-  echo "Premium phishing-protection status card did not become visible after scrolling."
-  echo "$premium_features_xml"
-  exit 1
-fi
-echo "Premium menu, entitlement status, activation-field focus, and feature status passed."
 
 echo "Waiting for all enabled filter lists to be downloaded and cached."
 # This CI scenario explicitly enables the optional security filter before
@@ -1416,6 +1308,117 @@ fi
 
 # Exercise a real Activity recreation in landscape while unsaved user-rule text
 # is present. The tab and draft must survive rotation without saving to prefs.
+echo "Candidate APK is installed and MainActivity is foreground; running Premium activation assertions against the candidate build."
+echo "Verifying the dedicated Guardian Premium menu and license activation focus."
+dismiss_dev_update_prompt
+open_license_premium_menu
+sleep 1
+adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
+premium_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
+python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+text=" ".join(node.attrib.get("text","") for node in root.iter("node"))
+for expected in ("Guardian Premium", "GUARDIAN  /  PRO MEMBERSHIP"):
+    if expected not in text:
+        raise SystemExit("Premium screen is missing expected content: "+expected)' <<<"$premium_xml"
+# Select the actual visible, clickable CTA button from the live hierarchy.
+# A lower membership label can coexist with the CTA; plain grep can select
+# an off-screen label and tap_text then fails to find a visible clickable parent.
+cta_target="$(python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+for node in root.iter("node"):
+    label=(node.attrib.get("text","")+" "+node.attrib.get("content-desc","")).strip()
+    if not any(key in label for key in ("PRO 라이선스 활성화","PRO 라이선스 관리")):
+        continue
+    if (node.attrib.get("class")!="android.widget.Button"
+        or node.attrib.get("visible-to-user","true")!="true"
+        or node.attrib.get("clickable")!="true"
+        or node.attrib.get("enabled")!="true"):
+        continue
+    parts=node.attrib.get("bounds","").strip("[]").split("][")
+    if len(parts)==2:
+        x1,y1=map(int,parts[0].split(",")); x2,y2=map(int,parts[1].split(","))
+        print(label.replace("|"," "), (x1+x2)//2, (y1+y2)//2, sep="|")
+        raise SystemExit(0)
+raise SystemExit(1)' <<<"$premium_xml")" || {
+  echo "Premium screen did not expose a visible, enabled activation or management CTA button."
+  echo "$premium_xml"
+  exit 1
+}
+IFS='|' read -r cta_label cta_x cta_y <<<"$cta_target"
+echo "PRO activation diagnostic: selected CTA='$cta_label' bounds-center=($cta_x,$cta_y)"
+adb_cmd logcat -c
+adb_cmd shell input tap "$cta_x" "$cta_y"
+sleep 2
+adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
+premium_license_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
+echo "PRO activation diagnostic: post-tap accessibility hierarchy follows."
+echo "$premium_license_xml"
+echo "PRO activation diagnostic: app UI logs after CTA tap:"
+adb_cmd logcat -d -s GuardianUI:I GuardianUI:E AndroidRuntime:E
+# A prior UI flow can leave the first-run installed-app privacy disclosure on
+# top of the settings screen. Do not accept it implicitly during the Premium
+# focus check; dismiss it with the explicit cancel action, then inspect the
+# underlying license field in a fresh hierarchy dump.
+if grep -Fq 'text="설치 앱 목록 접근 안내"' <<<"$premium_license_xml"; then
+  tap_text "취소"
+  sleep 1
+  adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
+  premium_license_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
+fi
+python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+nodes=[n for n in root.iter("node")
+       if n.attrib.get("class")=="android.widget.EditText"
+       and n.attrib.get("content-desc")=="PRO 라이선스 활성화 코드 입력"]
+if not nodes:
+    raise SystemExit("PRO activation diagnosis: input field was not created or is absent from the accessibility hierarchy.")
+node=nodes[0]
+if node.attrib.get("visible-to-user","true")!="true":
+    raise SystemExit("PRO activation diagnosis: input exists but Android marks it not visible to user.")
+if node.attrib.get("focused")!="true":
+    raise SystemExit("PRO activation diagnosis: input exists but did not receive focus.")
+' <<<"$premium_license_xml"
+adb_cmd shell input keyevent KEYCODE_BACK || true
+
+# The PRO feature cards are below the membership details on a phone-sized
+# viewport. Return to Premium, scroll the actual page, and verify the feature
+# card only after it enters the visible UI hierarchy.
+open_license_premium_menu
+sleep 1
+premium_features_visible=0
+for attempt in $(seq 1 8); do
+  adb_cmd shell input swipe 540 1500 540 650 450
+  sleep 1
+  adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
+  premium_features_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
+  if python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+visible={node.attrib.get("text","").strip() for node in root.iter("node")
+         if node.attrib.get("visible-to-user","true")=="true"}
+# The current Premium UI renamed the old phishing-only status card to a
+# combined URL/APK risk-check card. Assert the live user-facing title and
+# implementation status; do not keep scrolling for labels removed from the app.
+current_card = (
+    "피싱 링크 · APK 위험 신호 검사" in visible
+    and "URL 휴리스틱 + APK 정적 메타데이터 검사 연결 · 코드/행위 분석은 미구현" in visible
+)
+legacy_card = ("피싱 URL 위험 신호 검사" in visible
+               and "오프라인 URL 휴리스틱 검사 연결 완료 · 앱 코드 분석 미지원" in visible)
+if current_card or legacy_card:
+    raise SystemExit(0)
+raise SystemExit(1)' <<<"$premium_features_xml"; then
+    premium_features_visible=1
+    break
+  fi
+done
+if [[ "$premium_features_visible" -ne 1 ]]; then
+  echo "Premium phishing-protection status card did not become visible after scrolling."
+  echo "$premium_features_xml"
+  exit 1
+fi
+echo "Premium menu, entitlement status, activation-field focus, and feature status passed."
+
 echo "Verifying filter-screen and unsaved rule state survive device rotation."
 ensure_visible_rule_editor_element() {
   local wanted="$1" kind="$2" attempt xml coordinates center_x start_y end_y
