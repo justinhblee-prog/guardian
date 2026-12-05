@@ -21,7 +21,7 @@ def main() -> int:
         "version-specific update request": "DevUpdateManager.checkForUpdate(this@MainActivity, selectedVersionCode)",
         "logout clears credentials": "AdminChannelAuthClient.clear(this@MainActivity)",
         "logout rebuilds locked settings": 'showTab("settings")',
-        "authenticated versions endpoint": '"/v1/admin/updates"',
+        "authenticated versions endpoint": '"/v1/admin/updates?channel=dev"',
         "selected version query": '?versionCode=$it',
         "no automatic download or install on resume/login": "runAutomaticDevUpdateCheck" not in ui,
         "manual install requires explicit install action": "installButton.setOnClickListener" in ui,
