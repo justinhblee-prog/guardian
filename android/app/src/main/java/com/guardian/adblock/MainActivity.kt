@@ -2416,7 +2416,7 @@ class MainActivity : Activity() {
                 typeface = Typeface.DEFAULT_BOLD
                 background = shape(accent, 12)
                 setOnClickListener {
-                    val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                    val picker = Intent(Intent.ACTION_GET_CONTENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
                         // Keep the picker in document-selection mode. Some Android
                         // DocumentsUI builds treat the APK package MIME as an
