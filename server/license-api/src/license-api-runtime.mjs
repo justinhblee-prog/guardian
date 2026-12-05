@@ -856,12 +856,24 @@ async function reissueLicense(id, req) {
     const replacement = await client.query(`INSERT INTO licenses(license_ref,product_id,customer_id,order_ref,key_salt,key_hash,key_lookup,expires_at,max_devices)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id,license_ref,status,expires_at,max_devices,created_at`,
       [ref, previous.product_id, previous.customer_id, previous.order_ref, hashed.saltHex, hashed.hashHex, hashed.keyLookup, previous.expires_at, previous.max_devices]);
-    await sendLicenseKeyEmail(customer, key, ref, replacement.rows[0].expires_at);
     await client.query("UPDATE licenses SET status='revoked',revoked_at=now() WHERE id=$1 AND status='active'", [licenseId]);
     await recordEvent(client, licenseId, 'reissued', 'admin', { replacementLicenseRef: ref, recipient: customer.email });
     await recordEvent(client, replacement.rows[0].id, 'issued', 'admin', { source: 'admin_reissue', previousLicenseRef: previous.license_ref, recipient: customer.email });
+    // Commit the replacement and revoke the old key before attempting SMTP.
+    // Never deliver a key that could be rolled back and become unusable.
     await client.query('COMMIT');
-    return { license: replacement.rows[0], licenseKey: key, emailSent: true, recipient: customer.email };
+    let emailSent = false;
+    let emailDeliveryError = null;
+    try {
+      await sendLicenseKeyEmail(customer, key, ref, replacement.rows[0].expires_at);
+      emailSent = true;
+    } catch {
+      // The authenticated admin receives the new plaintext key and can copy it
+      // or retry via another controlled reissue; do not claim delivery.
+      emailDeliveryError = 'email_delivery_failed';
+    }
+    return { license: replacement.rows[0], licenseKey: key, emailSent, recipient: customer.email,
+      ...(emailDeliveryError ? { emailDeliveryError } : {}) };
   } catch (error) { await client.query('ROLLBACK'); throw error; }
   finally { client.release(); }
 }
