@@ -46,6 +46,8 @@ test('Neon deployment guard consumes the same build-time key and API URL as Andr
   assert.match(deployScript, /Neon deployment completed without required environment keys/);
   assert.match(deployScript, /beforeReady\.status !== 200/);
   assert.match(deployScript, /expectedReadyStatus = 200/);
+  assert.match(deployScript, /beforeReadyPayload\?\.licenseSigningPublicKeySha256 &&/);
+  assert.match(deployScript, /payload\?\.licenseSigningPublicKeySha256 === values\.GUARDIAN_LICENSE_PUBLIC_KEY_SHA256/);
   assert.match(deployScript, /verifyEndpoint\(\s*'ready',\s*200/);
   assert.match(deployScript, /database readiness and Android\/server license signing key match verified/);
   assert.match(deployScript, /verifyEndpoint\('v1\/admin\/updates\?channel=dev', 401\)/);
