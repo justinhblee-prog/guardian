@@ -2280,39 +2280,7 @@ if [[ "$protection_stopped" -ne 1 ]]; then
   adb_cmd logcat -d -t 3000 | grep -E 'GuardianProtection|GuardianVpn|FATAL EXCEPTION' | tail -160 || true
   exit 1
 fi
-echo "Home protection start/stop toggle passed."\\t' read -r cta_label cta_x cta_y <<<"$cta_target"
-echo "PRO activation diagnostic: selected CTA='$cta_label' bounds-center=($cta_x,$cta_y)"
-adb_cmd logcat -c
-adb_cmd shell input tap "$cta_x" "$cta_y"
-sleep 2
-adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-premium_license_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\\r')"
-echo "PRO activation diagnostic: post-tap accessibility hierarchy follows."
-echo "$premium_license_xml"
-echo "PRO activation diagnostic: app UI logs after CTA tap:"
-adb_cmd logcat -d -s GuardianUI:I GuardianUI:E AndroidRuntime:E
-# A prior UI flow can leave the first-run installed-app privacy disclosure on
-# top of the settings screen. Do not accept it implicitly during the Premium
-# focus check; dismiss it with the explicit cancel action, then inspect the
-# underlying license field in a fresh hierarchy dump.
-if grep -Fq 'text="설치 앱 목록 접근 안내"' <<<"$premium_license_xml"; then
-  tap_text "취소"
-  sleep 1
-  adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-  premium_license_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
-fi
-python3 -c 'import sys,xml.etree.ElementTree as ET
-root=ET.fromstring(sys.stdin.read())
-nodes=[n for n in root.iter("node")
-       if n.attrib.get("class")=="android.widget.EditText"
-       and n.attrib.get("content-desc")=="PRO 라이선스 활성화 코드 입력"]
-if not nodes:
-    raise SystemExit("PRO activation diagnosis: input field is absent from the accessibility hierarchy.")
-node=nodes[0]
-if node.attrib.get("visible-to-user","true")!="true":
-    raise SystemExit("PRO activation diagnosis: input exists but Android marks it not visible to user.")
-if node.attrib.get("focused")!="true":
-    raise SystemExit("PRO activation diagnosis: input exists but did not receive focus.")' <<<"$premium_license_xml"
+echo "Home protection start/stop toggle passed."
 adb_cmd shell input keyevent KEYCODE_BACK || true
 
 # The PRO feature cards are below the membership details on a phone-sized
