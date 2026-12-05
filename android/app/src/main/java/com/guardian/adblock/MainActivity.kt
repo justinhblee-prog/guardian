@@ -1461,8 +1461,16 @@ class MainActivity : Activity() {
 
         body.addView(text("현재 보호 범위", 18f, white, true).withTop(24))
         body.addView(infoRow("DNS 프로토콜", "시스템 가상 DNS의 IPv4 / IPv6 요청", "UDP/53 · TCP/53", accent))
-        body.addView(infoRow("앱 자체 암호화 DNS", "앱 내부 DoH / DoT 요청 가로채기", "미지원", red))
-        body.addView(text("참고: Guardian이 필터링한 DNS 질의를 업스트림 서버로 전달할 때 사용하는 DoH / DoT 전송은 설정에서 지원합니다. 앱이 자체적으로 직접 연결하는 암호화 DNS를 가로채는 기능과는 다릅니다.", 11f, muted, false).withTop(6))
+        body.addView(infoRow(
+            "다른 앱의 자체 암호화 DNS",
+            "앱이 HTTPS/443 또는 TLS/853으로 직접 전송하는 DNS 질의 내용 판독",
+            "미지원",
+            red
+        ))
+        body.addView(text(
+            "이유: 다른 앱의 DoH/DoT 질의는 TLS로 암호화되어 Guardian의 시스템 DNS 필터(UDP/TCP 53)에 전달되지 않습니다. 내용을 읽으려면 TLS 중간자 복호화와 사용자 인증서 설치 등이 필요하지만, 인증서 고정 앱의 오작동과 통신 보안 약화 위험이 있어 적용하지 않습니다. Guardian 자체 업스트림 전송을 DoH/DoT로 암호화하는 기능은 지원합니다.",
+            11f, muted, false
+        ).withTop(6))
         body.addView(text(
             "DNS 이외의 네트워크 트래픽은 중계하지 않습니다. IPv6 확장 헤더와 IP 조각화, HTTPS 내부 광고 요소, 앱에 직접 내장된 광고 콘텐츠는 필터링하지 못할 수 있습니다.",
             11f, muted, false
