@@ -2321,7 +2321,7 @@ echo "Disabling the optional foreground-app auto-pause after its independent E2E
 # and running monitor receive the same change as a user interaction.
 auto_pause_control_xml="$(dump_ui_hierarchy /sdcard/guardian-auto-pause-disable.xml)"
 if ! grep -Fq 'content-desc="선택 앱 실행 중 VPN 자동 일시중지"' <<<"$auto_pause_control_xml"; then
-  scroll_to_text "선택 앱 실행 중 VPN 자동 일시중지"
+  ensure_text_visible "선택 앱 실행 중 VPN 자동 일시중지"
   auto_pause_control_xml="$(dump_ui_hierarchy /sdcard/guardian-auto-pause-disable.xml)"
 fi
 if ! grep -Fq 'content-desc="선택 앱 실행 중 VPN 자동 일시중지"' <<<"$auto_pause_control_xml"; then
