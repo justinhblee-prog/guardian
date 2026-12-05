@@ -1686,9 +1686,35 @@ class MainActivity : Activity() {
         ).withTop(12) as TextView
         body.addView(feedback)
         val versionSelector = Spinner(this)
+        fun setVersionItems(items: List<Any>) {
+            versionSelector.adapter = object : ArrayAdapter<Any>(
+                this@MainActivity,
+                android.R.layout.simple_spinner_item,
+                items
+            ) {
+                init {
+                    setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+                }
+
+                private fun styleVersionItem(view: View): View {
+                    (view as? TextView)?.apply {
+                        setTextColor(Color.WHITE)
+                        setPadding(dp(12), dp(10), dp(12), dp(10))
+                        background = shape(Color.rgb(28, 40, 56), 10)
+                    }
+                    return view
+                }
+
+                override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
+                    styleVersionItem(super.getView(position, convertView, parent))
+
+                override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View =
+                    styleVersionItem(super.getDropDownView(position, convertView, parent))
+            }
+        }
         if (developmentBuild) {
             body.addView(text("설치 버전 선택", 13f, white, true).withTop(14))
-            versionSelector.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("버전 목록 조회 중…"))
+            setVersionItems(listOf("버전 목록 조회 중…"))
             versionSelector.isEnabled = false
             body.addView(versionSelector, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(6) })
             body.addView(text(
@@ -1699,17 +1725,27 @@ class MainActivity : Activity() {
         var downloaded: File? = null
         fun setUpdateActionState(button: Button, enabled: Boolean) {
             button.isEnabled = enabled
-            button.alpha = if (enabled) 1f else 0.48f
-            button.setTextColor(if (enabled) bg else muted)
-            button.background = shape(if (enabled) accent else panel2, 12)
+            button.alpha = if (enabled) 1f else 0.88f
+            button.setTextColor(if (enabled) bg else Color.rgb(190, 201, 216))
+            button.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(12).toFloat()
+                setColor(if (enabled) accent else panel2)
+                if (!enabled) setStroke(dp(1), Color.rgb(79, 96, 116))
+            }
         }
         val installButton = Button(this).apply {
             text = "업데이트 설치"
             isAllCaps = false
             isEnabled = false
-            setTextColor(muted)
-            background = shape(panel2, 12)
-            alpha = 0.48f
+            setTextColor(Color.rgb(190, 201, 216))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(12).toFloat()
+                setColor(panel2)
+                setStroke(dp(1), Color.rgb(79, 96, 116))
+            }
+            alpha = 0.88f
         }
         val checkButton = Button(this).apply {
             text = if (developmentBuild) "개발 업데이트 확인" else "정식 업데이트 확인"
@@ -1733,11 +1769,7 @@ class MainActivity : Activity() {
                     runOnUiThread {
                         val versionItems: List<Any> =
                             if (versions.isEmpty()) listOf("설치 가능한 새 버전 없음") else versions
-                        versionSelector.adapter = ArrayAdapter<Any>(
-                            this@MainActivity,
-                            android.R.layout.simple_spinner_dropdown_item,
-                            versionItems
-                        )
+                        setVersionItems(versionItems)
                         versionSelector.isEnabled = versions.isNotEmpty()
                         checkButton.text = if (versions.isEmpty()) {
                             "개발 버전 목록 다시 확인"
@@ -1761,11 +1793,7 @@ class MainActivity : Activity() {
                         "Version list request failed: failureCode=${SafeFailureSummary.codeFor(error)} causeTypes=${SafeFailureSummary.diagnosticTypeChain(error)}"
                     )
                     runOnUiThread {
-                        versionSelector.adapter = ArrayAdapter<Any>(
-                            this@MainActivity,
-                            android.R.layout.simple_spinner_dropdown_item,
-                            listOf("버전 목록 조회 실패")
-                        )
+                        setVersionItems(listOf("버전 목록 조회 실패"))
                         versionSelector.isEnabled = false
                         checkButton.text = "개발 버전 목록 다시 불러오기"
                         feedback.text = "개발 버전 목록 조회 실패: " +
