@@ -471,7 +471,7 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == REQUEST_PREMIUM_APK && resultCode == RESULT_OK) {
-            data?.data?.let(::inspectPremiumApk)
+            data?.data?.let(::showPremiumApkFileChooser)
             return
         }
         if (requestCode == REQUEST_VPN) {
@@ -488,6 +488,78 @@ class MainActivity : Activity() {
                 } else {
                     filterStatusText?.text = message
                 }
+            }
+        }
+    }
+
+    private fun showPremiumApkFileChooser(treeUri: Uri) {
+        Toast.makeText(this, "선택한 폴더에서 APK 파일을 찾습니다.", Toast.LENGTH_SHORT).show()
+        thread {
+            val apkFiles = mutableListOf<Pair<String, Uri>>()
+            try {
+                val rootDocumentId = android.provider.DocumentsContract.getTreeDocumentId(treeUri)
+                val childrenUri = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(
+                    treeUri,
+                    rootDocumentId
+                )
+                val projection = arrayOf(
+                    android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE
+                )
+                contentResolver.query(childrenUri, projection, null, null, null)?.use { cursor ->
+                    val idColumn = cursor.getColumnIndexOrThrow(
+                        android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID
+                    )
+                    val nameColumn = cursor.getColumnIndexOrThrow(
+                        android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME
+                    )
+                    val mimeColumn = cursor.getColumnIndexOrThrow(
+                        android.provider.DocumentsContract.Document.COLUMN_MIME_TYPE
+                    )
+                    while (cursor.moveToNext()) {
+                        val name = cursor.getString(nameColumn) ?: continue
+                        val mime = cursor.getString(mimeColumn).orEmpty()
+                        if (name.endsWith(".apk", ignoreCase = true) ||
+                            mime.equals("application/vnd.android.package-archive", ignoreCase = true)
+                        ) {
+                            val documentId = cursor.getString(idColumn) ?: continue
+                            val documentUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(
+                                treeUri,
+                                documentId
+                            )
+                            apkFiles += name to documentUri
+                        }
+                    }
+                } ?: error("선택한 폴더의 파일 목록을 읽을 수 없습니다.")
+            } catch (error: Exception) {
+                runOnUiThread {
+                    AlertDialog.Builder(this)
+                        .setTitle("APK 폴더를 읽지 못했습니다")
+                        .setMessage(error.message ?: "폴더 접근 권한을 확인해 주세요.")
+                        .setPositiveButton("확인", null)
+                        .show()
+                }
+                return@thread
+            }
+
+            runOnUiThread {
+                if (apkFiles.isEmpty()) {
+                    AlertDialog.Builder(this)
+                        .setTitle("APK 파일 없음")
+                        .setMessage("선택한 폴더에서 .apk 파일을 찾지 못했습니다. APK가 있는 폴더를 다시 선택해 주세요.")
+                        .setPositiveButton("확인", null)
+                        .show()
+                    return@runOnUiThread
+                }
+                val sortedFiles = apkFiles.sortedBy { it.first.lowercase(Locale.ROOT) }
+                AlertDialog.Builder(this)
+                    .setTitle("검사할 APK 선택")
+                    .setItems(sortedFiles.map { it.first }.toTypedArray()) { _, which ->
+                        sortedFiles.getOrNull(which)?.second?.let(::inspectPremiumApk)
+                    }
+                    .setNegativeButton("취소", null)
+                    .show()
             }
         }
     }
@@ -750,22 +822,6 @@ class MainActivity : Activity() {
                 Gravity.TOP or Gravity.CENTER_HORIZONTAL
             )
         )
-        if (focusLicenseActivationOnBuild && tab == "settings-general") {
-            scroll.post {
-                licenseKeyInput?.let { input ->
-                    val bounds = android.graphics.Rect()
-                    input.getDrawingRect(bounds)
-                    scroll.offsetDescendantRectToMyCoords(input, bounds)
-                    scroll.smoothScrollTo(0, (bounds.top - dp(28)).coerceAtLeast(0))
-                    input.requestFocus()
-                    input.post {
-                        val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
-                        keyboard.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
-                    }
-                }
-                focusLicenseActivationOnBuild = false
-            }
-        }
 
         if (focusAppExclusionsOnBuild && tab == "settings") {
             window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
@@ -798,6 +854,81 @@ class MainActivity : Activity() {
         }
         setContentView(root)
         root.requestApplyInsets()
+        if (ActivityScreenState.shouldFocusLicenseActivation(tab, focusLicenseActivationOnBuild)) {
+            window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            android.util.Log.i("GuardianUI", "PRO activation focus requested; revealing input by descendant bounds")
+            scroll.post {
+                var attempts = 0
+                val revealAndFocus = object : Runnable {
+                    override fun run() {
+                        val input = licenseKeyInput
+                        if (input == null || !input.isAttachedToWindow ||
+                            !input.isShown || scroll.height <= 0 ||
+                            input.width <= 0 || input.height <= 0
+                        ) {
+                            attempts += 1
+                            if (attempts < 40) {
+                                scroll.postDelayed(this, 50L)
+                            } else {
+                                android.util.Log.e(
+                                    "GuardianUI",
+                                    "PRO activation focus failed: input not laid out after $attempts attempts"
+                                )
+                                focusLicenseActivationOnBuild = false
+                            }
+                            return
+                        }
+
+                        // ScrollView expects descendant coordinates, not screen-space deltas.
+                        // Move the field into the viewport synchronously before requesting IME focus.
+                        val inputBounds = android.graphics.Rect(0, 0, input.width, input.height)
+                        scroll.offsetDescendantRectToMyCoords(input, inputBounds)
+                        val targetY = (inputBounds.top - dp(28)).coerceAtLeast(0)
+                        scroll.scrollTo(0, targetY)
+                        input.requestFocus()
+                        input.requestRectangleOnScreen(
+                            android.graphics.Rect(0, 0, input.width, input.height),
+                            true
+                        )
+                        input.post {
+                            val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                            keyboard.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                        }
+                        scroll.postDelayed({
+                            val visibleBounds = android.graphics.Rect(0, 0, input.width, input.height)
+                            scroll.offsetDescendantRectToMyCoords(input, visibleBounds)
+                            val visible = visibleBounds.bottom > scroll.scrollY &&
+                                visibleBounds.top < scroll.scrollY + scroll.height
+                            if (input.hasFocus() && visible) {
+                                android.util.Log.i(
+                                    "GuardianUI",
+                                    "PRO activation input revealed and focused; top=${visibleBounds.top} bottom=${visibleBounds.bottom} scrollY=${scroll.scrollY} viewportHeight=${scroll.height}"
+                                )
+                                focusLicenseActivationOnBuild = false
+                            } else if (attempts < 8) {
+                                attempts += 1
+                                val correction = when {
+                                    visibleBounds.bottom > scroll.scrollY + scroll.height ->
+                                        visibleBounds.bottom - (scroll.scrollY + scroll.height) + dp(32)
+                                    visibleBounds.top < scroll.scrollY ->
+                                        visibleBounds.top - scroll.scrollY - dp(28)
+                                    else -> 0
+                                }
+                                scroll.scrollTo(0, (scroll.scrollY + correction).coerceAtLeast(0))
+                                scroll.postDelayed(this, 100L)
+                            } else {
+                                android.util.Log.e(
+                                    "GuardianUI",
+                                    "PRO activation focus failed: hasFocus=${input.hasFocus()} top=${visibleBounds.top} bottom=${visibleBounds.bottom} scrollY=${scroll.scrollY} viewportHeight=${scroll.height}"
+                                )
+                                focusLicenseActivationOnBuild = false
+                            }
+                        }, 180L)
+                    }
+                }
+                scroll.postDelayed(revealAndFocus, 40L)
+            }
+        }
         refreshStatus()
     }
 
@@ -1627,133 +1758,202 @@ class MainActivity : Activity() {
         ).withTop(12) as TextView
         body.addView(feedback)
         val versionSelector = Spinner(this)
+        fun setVersionItems(items: List<Any>) {
+            versionSelector.adapter = object : ArrayAdapter<Any>(
+                this@MainActivity,
+                android.R.layout.simple_spinner_item,
+                items
+            ) {
+                init {
+                    setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+                }
+
+                private fun styleVersionItem(view: View): View {
+                    (view as? TextView)?.apply {
+                        setTextColor(Color.WHITE)
+                        setPadding(dp(12), dp(10), dp(12), dp(10))
+                        background = shape(Color.rgb(28, 40, 56), 10)
+                    }
+                    return view
+                }
+
+                override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
+                    styleVersionItem(super.getView(position, convertView, parent))
+
+                override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View =
+                    styleVersionItem(super.getDropDownView(position, convertView, parent))
+            }
+        }
         if (developmentBuild) {
             body.addView(text("설치 버전 선택", 13f, white, true).withTop(14))
-            versionSelector.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("버전 목록 조회 중…"))
+            setVersionItems(listOf("버전 목록 조회 중…"))
             versionSelector.isEnabled = false
             body.addView(versionSelector, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(6) })
+            body.addView(text(
+                "설치 버튼은 선택 버전의 APK 다운로드와 SHA-256·패키지·서명 검증을 통과한 뒤 활성화됩니다.",
+                11f, muted, false
+            ).withTop(6))
         }
         var downloaded: File? = null
         fun setUpdateActionState(button: Button, enabled: Boolean) {
             button.isEnabled = enabled
-            button.alpha = if (enabled) 1f else 0.48f
-            button.setTextColor(if (enabled) bg else muted)
-            button.background = shape(if (enabled) accent else panel2, 12)
+            button.alpha = if (enabled) 1f else 0.88f
+            button.setTextColor(if (enabled) bg else Color.rgb(190, 201, 216))
+            button.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(12).toFloat()
+                setColor(if (enabled) accent else panel2)
+                if (!enabled) setStroke(dp(1), Color.rgb(79, 96, 116))
+            }
         }
         val installButton = Button(this).apply {
             text = "업데이트 설치"
             isAllCaps = false
             isEnabled = false
-            setTextColor(muted)
-            background = shape(panel2, 12)
-            alpha = 0.48f
+            setTextColor(Color.rgb(190, 201, 216))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(12).toFloat()
+                setColor(panel2)
+                setStroke(dp(1), Color.rgb(79, 96, 116))
+            }
+            alpha = 0.88f
         }
         val checkButton = Button(this).apply {
             text = if (developmentBuild) "개발 업데이트 확인" else "정식 업데이트 확인"
             isAllCaps = false
-            val actionButton = this
             setTextColor(bg)
             background = shape(accent, 12)
-            setUpdateActionState(actionButton, developmentBuild || stableUpdaterEnabled)
-            setOnClickListener {
-                android.util.Log.i(
-                    "GuardianDevUpdate",
-                    "Manual update check requested: channel=${if (developmentBuild) "dev" else "stable"} installedVersionCode=${BuildConfig.VERSION_CODE} adminAuthRequired=${developmentBuild}"
-                )
-                setUpdateActionState(actionButton, false)
-                setUpdateActionState(installButton, false)
-                downloaded = null
-                val selectedVersionCode = if (developmentBuild) (versionSelector.selectedItem as? GuardianDevUpdateVersion)?.versionCode else null
-                if (developmentBuild && selectedVersionCode == null) {
-                    feedback.text = "설치 가능한 개발 버전이 없습니다."
-                    setUpdateActionState(actionButton, true)
-                    return@setOnClickListener
+            setUpdateActionState(this, developmentBuild || stableUpdaterEnabled)
+        }
+        fun loadDevVersionList() {
+            if (!developmentBuild) return
+            setUpdateActionState(checkButton, false)
+            checkButton.text = "개발 버전 목록 조회 중…"
+            feedback.text = "관리자 인증 상태와 설치 가능한 개발 버전을 확인하고 있습니다."
+            thread(name = "guardian-dev-update-version-list") {
+                try {
+                    val versions = DevUpdateManager.listAvailableVersions(this@MainActivity)
+                    android.util.Log.i(
+                        "GuardianDevUpdate",
+                        "Version list loaded: installedVersionCode=${BuildConfig.VERSION_CODE} selectableCount=${versions.size}"
+                    )
+                    runOnUiThread {
+                        val versionItems: List<Any> =
+                            if (versions.isEmpty()) listOf("설치 가능한 새 버전 없음") else versions
+                        setVersionItems(versionItems)
+                        versionSelector.isEnabled = versions.isNotEmpty()
+                        checkButton.text = if (versions.isEmpty()) {
+                            "개발 버전 목록 다시 확인"
+                        } else {
+                            "개발 업데이트 확인"
+                        }
+                        // Keep the query action available even when the server
+                        // returns an empty list or a transient/auth error. Tapping
+                        // it again reloads the list instead of leaving both
+                        // update actions permanently disabled.
+                        setUpdateActionState(checkButton, true)
+                        feedback.text = if (versions.isEmpty()) {
+                            "설치 가능한 개발 버전이 없습니다. 버튼을 눌러 다시 확인할 수 있습니다."
+                        } else {
+                            "관리자 인증됨 · 설치할 개발 버전을 선택하세요."
+                        }
+                    }
+                } catch (error: Exception) {
+                    android.util.Log.e(
+                        "GuardianDevUpdate",
+                        "Version list request failed: failureCode=${SafeFailureSummary.codeFor(error)} causeTypes=${SafeFailureSummary.diagnosticTypeChain(error)}"
+                    )
+                    runOnUiThread {
+                        setVersionItems(listOf("버전 목록 조회 실패"))
+                        versionSelector.isEnabled = false
+                        checkButton.text = "개발 버전 목록 다시 불러오기"
+                        feedback.text = "개발 버전 목록 조회 실패: " +
+                            SafeFailureSummary.describeForOperation(error, "개발 버전 목록 조회 중 예기치 않은 오류가 발생했습니다")
+                        setUpdateActionState(checkButton, true)
+                    }
                 }
-                feedback.text = if (developmentBuild) "선택한 개발 릴리스 확인 중…" else "공식 정식 릴리스 확인 중…"
-                thread(name = "guardian-app-update-menu") {
-                    try {
-                        if (developmentBuild) {
-                            android.util.Log.i("GuardianDevUpdate", "Manual dev update request started")
-                            val update = DevUpdateManager.checkForUpdate(this@MainActivity, selectedVersionCode)
-                            android.util.Log.i(
-                                "GuardianDevUpdate",
-                                "Manual dev update response: result=${if (update == null) "up_to_date" else "update_available"} versionCode=${update?.versionCode ?: BuildConfig.VERSION_CODE}"
-                            )
-                            if (update == null) {
-                                runOnUiThread {
-                                    feedback.text = "현재 설치된 개발 버전이 최신입니다."
-                                    setUpdateActionState(actionButton, true)
-                                }
-                            } else {
-                                runOnUiThread {
-                                    feedback.text = "새 개발 버전 ${update.versionName} 발견 · APK 다운로드 및 검증 중…"
-                                }
-                                val apk = DevUpdateManager.download(this@MainActivity, update)
-                                runOnUiThread {
-                                    downloaded = apk
-                                    feedback.text = "${update.versionName} 다운로드 완료 · SHA-256, 패키지 및 개발 서명 인증서 검증 통과."
-                                    setUpdateActionState(installButton, true)
-                                    setUpdateActionState(actionButton, true)
-                                }
+            }
+        }
+        checkButton.setOnClickListener {
+            android.util.Log.i(
+                "GuardianDevUpdate",
+                "Manual update check requested: channel=${if (developmentBuild) "dev" else "stable"} installedVersionCode=${BuildConfig.VERSION_CODE} adminAuthRequired=${developmentBuild}"
+            )
+            setUpdateActionState(checkButton, false)
+            setUpdateActionState(installButton, false)
+            downloaded = null
+            val selectedVersionCode =
+                if (developmentBuild) (versionSelector.selectedItem as? GuardianDevUpdateVersion)?.versionCode else null
+            if (developmentBuild && selectedVersionCode == null) {
+                loadDevVersionList()
+                return@setOnClickListener
+            }
+            checkButton.text = if (developmentBuild) "개발 업데이트 확인" else "정식 업데이트 확인"
+            feedback.text = if (developmentBuild) "선택한 개발 릴리스 확인 중…" else "공식 정식 릴리스 확인 중…"
+            thread(name = "guardian-app-update-menu") {
+                try {
+                    if (developmentBuild) {
+                        android.util.Log.i("GuardianDevUpdate", "Manual dev update request started")
+                        val update = DevUpdateManager.checkForUpdate(this@MainActivity, selectedVersionCode)
+                        android.util.Log.i(
+                            "GuardianDevUpdate",
+                            "Manual dev update response: result=${if (update == null) "up_to_date" else "update_available"} versionCode=${update?.versionCode ?: BuildConfig.VERSION_CODE}"
+                        )
+                        if (update == null) {
+                            runOnUiThread {
+                                feedback.text = "현재 설치된 개발 버전이 최신입니다."
+                                setUpdateActionState(checkButton, true)
                             }
                         } else {
-                            val update = GuardianStableUpdateManager.checkForUpdate()
-                            if (update == null) {
-                                runOnUiThread {
-                                    feedback.text = "현재 설치된 정식 버전이 최신입니다."
-                                    setUpdateActionState(actionButton, true)
-                                }
-                            } else {
-                                runOnUiThread {
-                                    feedback.text = "새 정식 버전 ${update.versionName} 발견 · APK 다운로드 및 검증 중…"
-                                }
-                                val apk = GuardianStableUpdateManager.download(this@MainActivity, update)
-                                runOnUiThread {
-                                    downloaded = apk
-                                    feedback.text = "${update.versionName} 다운로드 완료 · SHA-256, 패키지 및 운영 서명 인증서 검증 통과."
-                                    setUpdateActionState(installButton, true)
-                                    setUpdateActionState(actionButton, true)
-                                }
+                            runOnUiThread {
+                                feedback.text = "새 개발 버전 ${update.versionName} 발견 · APK 다운로드 및 검증 중…"
+                            }
+                            val apk = DevUpdateManager.download(this@MainActivity, update)
+                            runOnUiThread {
+                                downloaded = apk
+                                feedback.text = "${update.versionName} 다운로드 완료 · SHA-256, 패키지 및 개발 서명 인증서 검증 통과."
+                                setUpdateActionState(installButton, true)
+                                setUpdateActionState(checkButton, true)
                             }
                         }
-                    } catch (error: Exception) {
-                        android.util.Log.e(
-                            "GuardianDevUpdate",
-                            "Manual update check failed: failureCode=${SafeFailureSummary.codeFor(error)} causeTypes=${SafeFailureSummary.diagnosticTypeChain(error)}"
-                        )
-                        runOnUiThread {
-                            downloaded = null
-                            setUpdateActionState(installButton, false)
-                            feedback.text = "업데이트 확인 또는 다운로드 실패: " + SafeFailureSummary.describeForOperation(error, "개발 업데이트 처리 중 예기치 않은 오류가 발생했습니다")
-                            setUpdateActionState(actionButton, true)
+                    } else {
+                        val update = GuardianStableUpdateManager.checkForUpdate()
+                        if (update == null) {
+                            runOnUiThread {
+                                feedback.text = "현재 설치된 정식 버전이 최신입니다."
+                                setUpdateActionState(checkButton, true)
+                            }
+                        } else {
+                            runOnUiThread {
+                                feedback.text = "새 정식 버전 ${update.versionName} 발견 · APK 다운로드 및 검증 중…"
+                            }
+                            val apk = GuardianStableUpdateManager.download(this@MainActivity, update)
+                            runOnUiThread {
+                                downloaded = apk
+                                feedback.text = "${update.versionName} 다운로드 완료 · SHA-256, 패키지 및 운영 서명 인증서 검증 통과."
+                                setUpdateActionState(installButton, true)
+                                setUpdateActionState(checkButton, true)
+                            }
                         }
+                    }
+                } catch (error: Exception) {
+                    android.util.Log.e(
+                        "GuardianDevUpdate",
+                        "Manual update check failed: failureCode=${SafeFailureSummary.codeFor(error)} causeTypes=${SafeFailureSummary.diagnosticTypeChain(error)}"
+                    )
+                    runOnUiThread {
+                        downloaded = null
+                        setUpdateActionState(installButton, false)
+                        feedback.text = "업데이트 확인 또는 다운로드 실패: " +
+                            SafeFailureSummary.describeForOperation(error, "개발 업데이트 처리 중 예기치 않은 오류가 발생했습니다")
+                        setUpdateActionState(checkButton, true)
                     }
                 }
             }
         }
         body.addView(checkButton, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(14) })
-        if (developmentBuild) {
-            setUpdateActionState(checkButton, false)
-            thread(name = "guardian-dev-update-version-list") {
-                try {
-                    val versions = DevUpdateManager.listAvailableVersions(this@MainActivity)
-                    runOnUiThread {
-                        val versionItems: List<Any> = if (versions.isEmpty()) listOf("설치 가능한 새 버전 없음") else versions
-                        versionSelector.adapter = ArrayAdapter<Any>(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, versionItems)
-                        versionSelector.isEnabled = versions.isNotEmpty()
-                        setUpdateActionState(checkButton, versions.isNotEmpty())
-                        feedback.text = if (versions.isEmpty()) "현재 설치 버전보다 높은 개발 버전이 없습니다." else "관리자 인증됨 · 설치할 개발 버전을 선택하세요."
-                    }
-                } catch (error: Exception) {
-                    runOnUiThread {
-                        versionSelector.adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, listOf("버전 목록 조회 실패"))
-                        versionSelector.isEnabled = false
-                        feedback.text = "개발 버전 목록 조회 실패: " + SafeFailureSummary.describeForOperation(error, "개발 버전 목록 조회 중 예기치 않은 오류가 발생했습니다")
-                        setUpdateActionState(checkButton, false)
-                    }
-                }
-            }
-        }
+        if (developmentBuild) loadDevVersionList()
         installButton.setOnClickListener {
             val apk = downloaded ?: return@setOnClickListener
             try {
@@ -1966,6 +2166,13 @@ class MainActivity : Activity() {
             13f, muted, false
         ).withTop(5))
 
+        if (focusLicenseActivationOnBuild) {
+            // Put the expanded activation form near the top of the viewport.
+            // The Premium preview card is intentionally moved below it for this
+            // navigation path so focus never depends on scrolling past a tall card.
+            buildLicenseActivationSection(body)
+        }
+
         body.addView(card(panel, 20).apply {
             setPadding(dp(18), dp(18), dp(18), dp(18))
             addView(text("GUARDIAN  /  PRO MEMBERSHIP", 10f, accent, true))
@@ -2012,7 +2219,9 @@ class MainActivity : Activity() {
             }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(16) })
         }.withTop(16))
 
-        buildLicenseActivationSection(body)
+        if (!focusLicenseActivationOnBuild) {
+            buildLicenseActivationSection(body)
+        }
 
         body.addView(text("멤버십 상태", 18f, white, true).withTop(22))
         body.addView(infoRow(
@@ -2123,9 +2332,15 @@ class MainActivity : Activity() {
             val autoContextEnabled = profilePrefs.getBoolean(
                 GuardianVpnService.KEY_AUTO_CONTEXT_PROFILE, false
             )
-            val canAutoContext = proActive && entitlement != null
+            val canAutoContext = PremiumFeatureAccessPolicy.canAccess(proActive, developmentPreview)
             addView(Button(this@MainActivity).apply {
-                text = when { !canAutoContext -> "자동 상황별 전환: PRO 필요"; autoContextEnabled -> "자동 상황별 전환: 켬"; else -> "자동 상황별 전환: 끔" }
+                text = when {
+                    !canAutoContext -> "자동 상황별 전환: PRO 필요"
+                    developmentPreview && !proActive && autoContextEnabled -> "자동 상황별 전환: 켬 · 개발 미리보기"
+                    developmentPreview && !proActive -> "자동 상황별 전환: 끔 · 개발 미리보기"
+                    autoContextEnabled -> "자동 상황별 전환: 켬"
+                    else -> "자동 상황별 전환: 끔"
+                }
                 isAllCaps = false
                 textSize = 12f
                 isEnabled = canAutoContext
@@ -2149,7 +2364,11 @@ class MainActivity : Activity() {
                 }
             }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(9) })
             addView(text(
-                "자동 전환은 충전 중 강력, 일반 사용 중 균형, 절전 모드 또는 배터리 20% 이하에서 가벼움 프로필을 적용합니다. 유효한 PRO 라이선스가 필요하며 VPN 보호가 실행 중일 때 적용됩니다.",
+                if (developmentPreview && !proActive) {
+                    "개발 미리보기에서는 자동 전환 동작을 시험할 수 있습니다. 정식 배포에서는 유효한 PRO 라이선스가 필요하며 VPN 보호가 실행 중일 때 적용됩니다."
+                } else {
+                    "자동 전환은 충전 중 강력, 일반 사용 중 균형, 절전 모드 또는 배터리 20% 이하에서 가벼움 프로필을 적용합니다. 유효한 PRO 라이선스가 필요하며 VPN 보호가 실행 중일 때 적용됩니다."
+                },
                 10f, muted, false
             ).withTop(6))
             val profileRow = LinearLayout(this@MainActivity).apply {
@@ -2162,6 +2381,8 @@ class MainActivity : Activity() {
                     isAllCaps = false
                     textSize = 12f
                     maxLines = 1
+                    isSelected = currentSecurityProfile?.key == profile.key
+                    contentDescription = "보안 프로필 ${profile.label}"
                     setTextColor(if (currentSecurityProfile?.key == profile.key) bg else white)
                     background = shape(
                         if (currentSecurityProfile?.key == profile.key) accent else panel,
@@ -2257,7 +2478,7 @@ class MainActivity : Activity() {
                 }
             }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(12) })
             addView(text(
-                "APK 권한·서명·Manifest 노출 정보와 DEX 내부의 민감 API 문자열 참조를 기기 안에서 제한적으로 검사합니다. 앱을 실행하지 않으며 API 참조는 악성 행위의 증거가 아닙니다.",
+                "APK가 있는 폴더를 선택한 뒤 검사할 파일을 고릅니다. 권한·서명·Manifest 노출 정보와 DEX 내부의 민감 API 문자열 참조를 기기 안에서 제한적으로 검사합니다. 앱을 실행하지 않으며 API 참조는 악성 행위의 증거가 아닙니다.",
                 11f, muted, false
             ).withTop(12))
             addView(Button(this@MainActivity).apply {
@@ -2267,9 +2488,11 @@ class MainActivity : Activity() {
                 typeface = Typeface.DEFAULT_BOLD
                 background = shape(accent, 12)
                 setOnClickListener {
-                    val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
-                        addCategory(Intent.CATEGORY_OPENABLE)
-                        type = "application/vnd.android.package-archive"
+                    val picker = Intent(Intent.ACTION_OPEN_DOCUMENT_TREE).apply {
+                        // DocumentsUI intentionally opens APK files through PackageInstaller,
+                        // even for ACTION_OPEN_DOCUMENT. Pick a folder instead, then let
+                        // Guardian enumerate and select APK documents inside the app.
+                        putExtra(Intent.EXTRA_LOCAL_ONLY, true)
                     }
                     startActivityForResult(picker, REQUEST_PREMIUM_APK)
                 }
@@ -3110,7 +3333,9 @@ class MainActivity : Activity() {
             addView(checkApplication, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
         }.withTop(10))
 
-        body.addView(settingsAccordion("PRO 라이선스 활성화", licenseContent, focusLicenseActivationOnBuild).withTop(10))
+        // Premium is the activation destination, not a collapsible Settings disclosure.
+        // Keep the activation form attached so CTA navigation can always focus it.
+        body.addView(licenseContent.withTop(10))
     }
 
     private fun buildSettingsGeneral(body: LinearLayout) {
