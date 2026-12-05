@@ -293,7 +293,14 @@ if (!databaseUrl) {
   test('readiness endpoint requires a reachable database and valid RSA signer', async () => {
     const response = await fetch(`${baseUrl}/ready`);
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { ok: true, service: 'guardian-license-api', database: 'ready', signer: 'ready' });
+    const publicKeyDer = publicKey.export({ type: 'spki', format: 'der' });
+    assert.deepEqual(await response.json(), {
+      ok: true,
+      service: 'guardian-license-api',
+      database: 'ready',
+      signer: 'ready',
+      licenseSigningPublicKeySha256: createHash('sha256').update(publicKeyDer).digest('hex')
+    });
   });
 
   after(async () => {
