@@ -1327,7 +1327,11 @@ if expected not in text:
 # Select the actual visible, clickable CTA button from the live hierarchy.
 # A lower membership label can coexist with the CTA; plain grep can select
 # an off-screen label and tap_text then fails to find a visible clickable parent.
-cta_target="$(python3 -c 'import sys,xml.etree.ElementTree as ET
+cta_target=""
+for attempt in $(seq 1 10); do
+  adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
+  premium_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
+  if cta_target="$(python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 for node in root.iter("node"):
     label=(node.attrib.get("text","")+" "+node.attrib.get("content-desc","")).strip()
@@ -1343,11 +1347,18 @@ for node in root.iter("node"):
         x1,y1=map(int,parts[0].split(",")); x2,y2=map(int,parts[1].split(","))
         print(label.replace("|"," "), (x1+x2)//2, (y1+y2)//2, sep="|")
         raise SystemExit(0)
-raise SystemExit(1)' <<<"$premium_xml")" || {
-  echo "Premium screen did not expose a visible, enabled activation or management CTA button."
+raise SystemExit(1)' <<<"$premium_xml")"; then
+    break
+  fi
+  echo "Premium activation CTA is below the current viewport; scrolling to it (attempt $attempt/10)."
+  adb_cmd shell input swipe 540 1500 540 650 450
+  sleep 0.4
+done
+if [[ -z "$cta_target" ]]; then
+  echo "Premium screen did not expose a visible, enabled activation or management CTA after scrolling."
   echo "$premium_xml"
   exit 1
-}
+fi
 IFS='|' read -r cta_label cta_x cta_y <<<"$cta_target"
 echo "PRO activation diagnostic: selected CTA='$cta_label' bounds-center=($cta_x,$cta_y)"
 adb_cmd logcat -c
