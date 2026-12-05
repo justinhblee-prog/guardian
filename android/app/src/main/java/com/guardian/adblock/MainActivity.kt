@@ -2539,7 +2539,7 @@ class MainActivity : Activity() {
     private fun buildAdmin(body: LinearLayout) {
         body.addView(text("라이선스 관리자", 25f, white, true))
         body.addView(text(
-            "관리자 이메일 OTP 인증 후 서버 권한을 확인하여 라이선스를 발급·조회·정지합니다. 발급 키는 생성 직후 한 번만 표시됩니다.",
+            "관리자 이메일 OTP 인증 후 라이선스를 발급·조회·정지·재발급합니다. 발급 키는 생성 직후 확인·복사할 수 있으며 재발급 키는 고객 이메일로 전송됩니다.",
             12f, muted, false
         ).withTop(5))
 
@@ -2748,6 +2748,53 @@ class MainActivity : Activity() {
                             setPadding(dp(12), dp(11), dp(12), dp(11))
                             addView(text(ref + " · " + state, 12f, white, true))
                             addView(text("등록 기기 " + devices + "/" + maxDevices + " · 만료 " + expires, 10f, muted, false).withTop(5))
+                            if (state == "active" && id.isNotBlank()) {
+                                addView(Button(this@MainActivity).apply {
+                                    text = "라이선스 재발급 및 이메일 전송"
+                                    isAllCaps = false
+                                    setTextColor(Color.WHITE)
+                                    background = shape(accent, 9)
+                                    setOnClickListener {
+                                        AlertDialog.Builder(this@MainActivity)
+                                            .setTitle("라이선스 재발급")
+                                            .setMessage("새 키를 고객 이메일로 전송하고 기존 키를 정지합니다. 계속하시겠습니까?")
+                                            .setNegativeButton("취소", null)
+                                            .setPositiveButton("재발급 및 전송") { _, _ ->
+                                                isEnabled = false
+                                                feedback?.text = "새 라이선스 발급 및 이메일 전송 중입니다."
+                                                Thread({
+                                                    try {
+                                                        val result = GuardianAdminApiClient.reissueLicense(this@MainActivity, id)
+                                                        val key = result.optString("licenseKey")
+                                                        if (key.isBlank() || !result.optBoolean("emailSent")) throw IllegalStateException("새 키 또는 이메일 전송 결과를 확인하지 못했습니다.")
+                                                        runOnUiThread {
+                                                            val keyView = TextView(this@MainActivity).apply {
+                                                                text = key; textSize = 15f; setTextColor(accent)
+                                                                setPadding(dp(12), dp(12), dp(12), dp(12)); background = shape(panel2, 10)
+                                                            }
+                                                            AlertDialog.Builder(this@MainActivity)
+                                                                .setTitle("재발급 완료")
+                                                                .setMessage("새 라이선스 키를 고객 이메일로 전송했습니다. 관리자 확인용 키입니다.")
+                                                                .setView(keyView)
+                                                                .setPositiveButton("키 복사") { _, _ ->
+                                                                    val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                                                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Guardian license key", key))
+                                                                    Toast.makeText(this@MainActivity, "새 라이선스 키를 복사했습니다.", Toast.LENGTH_SHORT).show()
+                                                                }.setNegativeButton("닫기", null).show()
+                                                            feedback?.text = "재발급 및 이메일 전송 완료 · " + result.optString("recipient")
+                                                            loadAdminLicenses(container, feedback)
+                                                        }
+                                                    } catch (error: Exception) {
+                                                        runOnUiThread {
+                                                            feedback?.text = "라이선스 재발급 실패: " + SafeFailureSummary.describeForOperation(error, "라이선스 재발급 또는 이메일 전송에 실패했습니다")
+                                                            isEnabled = true
+                                                        }
+                                                    }
+                                                }, "guardian-license-reissue").start()
+                                            }.show()
+                                    }
+                                }, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(8) })
+                            }
                             if (state != "revoked" && id.isNotBlank()) {
                                 addView(Button(this@MainActivity).apply {
                                     text = "라이선스 정지"
