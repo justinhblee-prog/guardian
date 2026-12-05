@@ -9,6 +9,7 @@ const required = [
   'NEON_PROJECT_ID',
   'NEON_BRANCH_ID',
   'GUARDIAN_LICENSE_PUBLIC_KEY',
+  'GUARDIAN_ADMIN_EMAIL',
   'GUARDIAN_ADMIN_SMTP_HOST',
   'GUARDIAN_ADMIN_SMTP_USER',
   'GUARDIAN_ADMIN_SMTP_PASS',
@@ -29,6 +30,10 @@ async function validateSecrets() {
     throw new Error(`Required deployment configuration is missing: ${missing.join(', ')}.`);
   }
   const values = Object.fromEntries(required.map(name => [name, requiredValue(name)]));
+  values.GUARDIAN_ADMIN_EMAIL = values.GUARDIAN_ADMIN_EMAIL.trim().toLowerCase();
+  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(values.GUARDIAN_ADMIN_EMAIL)) {
+    throw new Error('GUARDIAN_ADMIN_EMAIL must be a valid administrator email address.');
+  }
   const publicKeyBase64 = values.GUARDIAN_LICENSE_PUBLIC_KEY.replace(/\\s+/g, '');
   const publicKeyDer = Buffer.from(publicKeyBase64, 'base64');
   if (!publicKeyBase64 || publicKeyDer.toString('base64') !== publicKeyBase64) {
@@ -156,9 +161,10 @@ async function main() {
   form.append('zip', new Blob([zipBytes], { type: 'application/zip' }), basename(zipPath));
   form.append('runtime', 'nodejs24');
   // Neon merges this partial environment map into the existing Function
-  // environment. SMTP settings and the app-pinned public key are patched;
+  // environment. administrator email, SMTP settings and the app-pinned public key are patched;
   // database, storage, private signing, admin and Neon Auth secrets remain untouched.
   const functionEnvironment = Object.fromEntries([
+    'GUARDIAN_ADMIN_EMAIL',
     'GUARDIAN_ADMIN_SMTP_HOST',
     'GUARDIAN_ADMIN_SMTP_PORT',
     'GUARDIAN_ADMIN_SMTP_SECURE',
