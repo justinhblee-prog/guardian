@@ -32,6 +32,14 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Check notification sender syntax
+        working-directory: server/filter-distribution
+        run: node --check scripts/send-filter-notification.mjs
+
+      - name: Install filter distribution dependencies
+        working-directory: server/filter-distribution
+        run: npm install --ignore-scripts --no-audit --no-fund
+
       - name: Verify package scripts and test inventory
         working-directory: server/filter-distribution
         run: |
@@ -40,6 +48,7 @@ jobs:
           node -e "const p=require('./package.json'); if(p.scripts?.test !== 'node --test') process.exit(1)"
           test -s test/server.test.mjs
           test -s test/publisher.test.mjs
+          test -s test/notification.test.mjs
 
       - name: Run signed filter distribution tests
         working-directory: server/filter-distribution
