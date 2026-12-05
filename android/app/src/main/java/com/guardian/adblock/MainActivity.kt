@@ -1946,7 +1946,7 @@ class MainActivity : Activity() {
                 11f, muted, false
             ).withTop(14))
         }
-        return settingsAccordion(sectionTitle, privateChannelAuth)
+        return settingsAccordion(sectionTitle, privateChannelAuth, plainHeader = true)
     }
 
     private fun buildPremium(body: LinearLayout) {
@@ -2827,11 +2827,16 @@ class MainActivity : Activity() {
         }.withTop(12))
     }
 
-    private fun settingsAccordion(title: String, content: View, initiallyExpanded: Boolean = false): LinearLayout {
+    private fun settingsAccordion(
+        title: String,
+        content: View,
+        initiallyExpanded: Boolean = false,
+        plainHeader: Boolean = false
+    ): LinearLayout {
         val section = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = null
-            setPadding(dp(14), dp(4), dp(14), dp(4))
+            background = if (plainHeader) null else shape(panel, 14)
+            setPadding(dp(14), if (plainHeader) dp(4) else dp(8), dp(14), if (plainHeader) dp(4) else dp(8))
         }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -2846,10 +2851,16 @@ class MainActivity : Activity() {
             textSize = 20f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setTextColor(accent)
+            setTextColor(if (plainHeader) accent else Color.rgb(39, 52, 70))
             contentDescription = "아래로 펼치기"
-            background = null
-            elevation = 0f
+            background = if (plainHeader) null else GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.rgb(65, 205, 244), Color.rgb(13, 157, 218))
+            ).apply {
+                cornerRadius = dp(5).toFloat()
+                setStroke(dp(1), Color.rgb(48, 91, 132))
+            }
+            elevation = if (plainHeader) 0f else dp(3).toFloat()
             isClickable = false
             isFocusable = false
         }
@@ -3229,7 +3240,7 @@ class MainActivity : Activity() {
                     serverFeedback.text = "빌드 기본 주소로 되돌렸습니다."
                 }
             }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(6) })
-        }).withTop(12))
+        }, plainHeader = true).withTop(12))
         body.addView(settingsAccordion("서명 필터 배포 서버", card(panel, 14).apply {
             setPadding(dp(15), dp(15), dp(15), dp(15))
             addView(text("서명 필터 배포 서버", 15f, white, true))
@@ -3280,7 +3291,7 @@ class MainActivity : Activity() {
                     filterServerFeedback.text = "빌드 기본 주소로 되돌렸습니다."
                 }
             }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(6) })
-        }).withTop(12))
+        }, plainHeader = true).withTop(12))
         val dnsSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         dnsSection.addView(text("차단되지 않은 DNS 질의를 전달할 서버를 선택합니다.", 12f, muted, false).withTop(5))
         val dnsPrefs = getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE)
@@ -3484,7 +3495,7 @@ class MainActivity : Activity() {
         // Keep the device-wide compatibility option ahead of the large installed-app
         // inventory so it remains discoverable without scrolling through every app.
         dnsSection.addView(text("현재 DNS 필터는 UDP/53 및 TCP/53 요청을 처리합니다. 업스트림은 UDP/TCP, DNS-over-TLS 또는 DNS-over-HTTPS를 선택할 수 있습니다. 앱 자체 DoH/DoT 우회 요청, IPv6 확장 헤더·IP 조각화, 앱 내부 광고는 필터링하지 못할 수 있습니다.", 12f, muted, false).withTop(14))
-        body.addView(settingsAccordion("DNS 업스트림 서버 · 암호화 연결", dnsSection).withTop(10))
+        body.addView(settingsAccordion("DNS 업스트림 서버 · 암호화 연결", dnsSection, plainHeader = true).withTop(10))
         buildCompatibilityPauseSection(body)
     }
 
