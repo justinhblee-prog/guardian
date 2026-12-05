@@ -821,20 +821,21 @@ async function reviewLicenseApplication(id, body, req, decision) {
 
 async function sendLicenseKeyEmail(customer, licenseKey, licenseRef, expiresAt) {
   const email = String(customer?.email || '').trim().toLowerCase();
-  if (!email || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) throw Object.assign(new Error('라이선스 수신 고객 이메일이 등록되어 있지 않습니다.'), { status: 409 });
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw Object.assign(new Error('라이선스 수신 고객 이메일이 등록되어 있지 않습니다.'), { status: 409 });
   const required = [environment.GUARDIAN_ADMIN_SMTP_HOST, environment.GUARDIAN_ADMIN_SMTP_USER, environment.GUARDIAN_ADMIN_SMTP_PASS, environment.GUARDIAN_ADMIN_SMTP_FROM];
   if (required.some(value => !value)) throw Object.assign(new Error('라이선스 이메일 발송을 위한 SMTP 설정이 서버에 구성되지 않았습니다.'), { status: 503 });
   const port = Number(environment.GUARDIAN_ADMIN_SMTP_PORT || 587);
   const transport = nodemailer.createTransport({ host: environment.GUARDIAN_ADMIN_SMTP_HOST, port,
     secure: String(environment.GUARDIAN_ADMIN_SMTP_SECURE || '').toLowerCase() === 'true' || port === 465,
-    auth: { user: environment.GUARDIAN_ADMIN_SMTP_USER, pass: environment.GUARDIAN_ADMIN_SMTP_PASS } });
+    auth: { user: environment.GUARDIAN_ADMIN_SMTP_USER, pass: environment.GUARDIAN_ADMIN_SMTP_PASS },
+    connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 10000 });
   try {
     await transport.sendMail({ from: environment.GUARDIAN_ADMIN_SMTP_FROM, to: email,
       subject: '[Guardian] PRO 라이선스 키 발급 안내',
       text: [customer.name ? customer.name + '님, 안녕하세요.' : '안녕하세요.', '',
         'Guardian PRO 라이선스가 발급되었습니다.', '라이선스 키: ' + licenseKey,
         '라이선스 참조: ' + licenseRef, '만료 일시: ' + new Date(expiresAt).toISOString(), '',
-        '앱의 설정 > 라이선스 및 프리미엄에서 키를 입력해 활성화해 주세요.'].join('\\n') });
+        '앱의 설정 > 라이선스 및 프리미엄에서 키를 입력해 활성화해 주세요.'].join('\\n') });;
   } finally { if (typeof transport.close === 'function') transport.close(); }
 }
 async function reissueLicense(id, req) {
