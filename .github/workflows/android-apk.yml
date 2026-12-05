@@ -90,7 +90,7 @@ jobs:
           bash -n scripts/verify_android_emulator.sh
           bash -n scripts/verify_android_vpn_emulator.sh
           bash -n scripts/verify_android_responsive_emulator.sh
-          python3 -m py_compile scripts/verify_guardian_crash_log.py scripts/resolve_android_dialog_row.py scripts/android_navigation_compat.py scripts/test_android_responsive_navigation_contract.py
+          python3 -m py_compile scripts/verify_guardian_crash_log.py scripts/resolve_android_dialog_row.py scripts/android_navigation_compat.py scripts/test_android_responsive_navigation_contract.py scripts/verify_android_dev_admin_update_ui.py
           python3 -m unittest scripts/test_verify_guardian_crash_log.py scripts/test_resolve_android_dialog_row.py scripts/test_resolve_guardian_dev_version.py scripts/test_android_navigation_compat.py scripts/test_android_responsive_navigation_contract.py
 
       - name: Verify VPN manifest and branded launcher assets
@@ -169,6 +169,8 @@ jobs:
 
       - name: Verify Android admin license reissue contract
         run: python3 scripts/verify_android_admin_license_reissue.py
+      - name: Verify authenticated developer updater UI contract
+        run: python3 scripts/verify_android_dev_admin_update_ui.py
 
       - name: Run Android unit tests
         run: gradle -p android --no-daemon clean testDebugUnitTest
