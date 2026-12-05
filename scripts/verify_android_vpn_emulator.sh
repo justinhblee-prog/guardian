@@ -1571,9 +1571,9 @@ echo "Exercising the on-device APK static scanner with the candidate APK."
 # Android's Storage Access Framework disables "Use this folder" for the
 # Downloads root. Put the candidate APK in a child directory and grant access
 # to that child folder, which is selectable on Android 11+.
-adb_cmd shell mkdir -p /sdcard/Download/GuardianScanTest
-adb_cmd shell rm -f /sdcard/Download/GuardianScanTest/guardian-apk-test.apk
-adb_cmd push android/app/build/outputs/apk/debug/app-debug.apk /sdcard/Download/GuardianScanTest/guardian-apk-test.apk >/dev/null
+adb_cmd shell mkdir -p /sdcard/Documents/GuardianScanTest
+adb_cmd shell rm -f /sdcard/Documents/GuardianScanTest/guardian-apk-test.apk
+adb_cmd push android/app/build/outputs/apk/debug/app-debug.apk /sdcard/Documents/GuardianScanTest/guardian-apk-test.apk >/dev/null
 for attempt in $(seq 1 8); do
   adb_cmd shell input swipe 540 650 540 1500 450
   sleep 0.5
@@ -1593,24 +1593,34 @@ if grep -Fq 'content-desc="Show roots"' <<<"$apk_tree_picker_xml"; then
   sleep 0.5
   adb_cmd shell uiautomator dump /sdcard/guardian-apk-tree-roots.xml >/dev/null 2>&1
   apk_tree_roots_xml="$(adb_cmd shell cat /sdcard/guardian-apk-tree-roots.xml | tr -d '\r')"
-  if grep -Fq 'text="Downloads"' <<<"$apk_tree_roots_xml" || grep -Fq 'content-desc="Downloads"' <<<"$apk_tree_roots_xml"; then
-    if ! tap_text "Downloads" >/dev/null 2>&1; then tap_visible_text_bounds "Downloads"; fi
-  elif grep -Fq 'text="Download"' <<<"$apk_tree_roots_xml" || grep -Fq 'content-desc="Download"' <<<"$apk_tree_roots_xml"; then
-    if ! tap_text "Download" >/dev/null 2>&1; then tap_visible_text_bounds "Download"; fi
+  if grep -Fq 'text="Documents"' <<<"$apk_tree_roots_xml" || grep -Fq 'content-desc="Documents"' <<<"$apk_tree_roots_xml"; then
+    tap_text "Documents" >/dev/null 2>&1 || tap_visible_text_bounds "Documents"
   else
-    echo "DocumentsUI folder picker did not expose a Downloads directory."
+    echo "DocumentsUI folder picker did not expose the shared Documents directory."
     echo "$apk_tree_roots_xml"
     exit 1
   fi
 fi
-# Do not try to grant access to the Downloads root: Android deliberately
-# disables that action. Enter the dedicated child directory containing the APK.
-sleep 0.5
-adb_cmd shell uiautomator dump /sdcard/guardian-apk-tree-child.xml >/dev/null 2>&1
-apk_tree_child_xml="$(adb_cmd shell cat /sdcard/guardian-apk-tree-child.xml | tr -d '\r')"
+# The shared Documents directory is a normal user-selectable SAF location;
+# unlike the storage root and some special folders, it is not privacy-blocked.
+# Confirm navigation before looking for the child, and retry the row tap if the
+# first accessibility click was accepted by ADB but not processed by UI.
+apk_tree_child_xml=""
+for attempt in $(seq 1 3); do
+  sleep 0.5
+  adb_cmd shell uiautomator dump /sdcard/guardian-apk-tree-child.xml >/dev/null 2>&1
+  apk_tree_child_xml="$(adb_cmd shell cat /sdcard/guardian-apk-tree-child.xml | tr -d '\r')"
+  if grep -Fq 'text="GuardianScanTest"' <<<"$apk_tree_child_xml" ||
+     grep -Fq 'content-desc="GuardianScanTest"' <<<"$apk_tree_child_xml"; then
+    break
+  fi
+  if grep -Fq 'text="Documents"' <<<"$apk_tree_child_xml"; then
+    tap_text "Documents"
+  fi
+done
 if ! grep -Fq 'text="GuardianScanTest"' <<<"$apk_tree_child_xml" &&
    ! grep -Fq 'content-desc="GuardianScanTest"' <<<"$apk_tree_child_xml"; then
-  echo "DocumentsUI did not expose the dedicated GuardianScanTest child directory."
+  echo "DocumentsUI did not navigate into the shared Documents directory or expose GuardianScanTest."
   echo "$apk_tree_child_xml"
   exit 1
 fi
