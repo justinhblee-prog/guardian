@@ -751,33 +751,72 @@ class MainActivity : Activity() {
             )
         )
         if (ActivityScreenState.shouldFocusLicenseActivation(tab, focusLicenseActivationOnBuild)) {
-            // The activation editor is inside an initially expanded accordion near
-            // the bottom of a long Premium page. Wait for the expanded hierarchy
-            // to finish layout before calculating its coordinates; otherwise the
-            // first focus request can target a zero/stale rectangle and leave the
-            // EditText below the viewport (the UI appears to ignore the CTA).
+            // The activation editor is inside an expanded accordion near the
+            // bottom of a long Premium page. Do not calculate scroll coordinates
+            // until both the ScrollView and its complete content have been measured.
             window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-            // Let the complete Premium hierarchy (including the expanded accordion)
-            // finish its first measure/layout before reading descendant coordinates.
-            // A global-layout listener is not reliable here: when the keyboard is
-            // already visible it may never receive another layout callback.
-            scroll.postDelayed({
-                val input = licenseKeyInput
-                if (input != null && input.isAttachedToWindow) {
-                    val bounds = android.graphics.Rect()
-                    input.getDrawingRect(bounds)
-                    scroll.offsetDescendantRectToMyCoords(input, bounds)
-                    val targetY = (bounds.top - dp(112)).coerceAtLeast(0)
-                    scroll.smoothScrollTo(0, targetY)
-                    input.requestFocus()
-                    input.postDelayed({
-                        input.requestFocus()
-                        val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
-                        keyboard.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
-                    }, 180L)
+            scroll.post {
+                var attempts = 0
+                val revealAndFocus = object : Runnable {
+                    override fun run() {
+                        val input = licenseKeyInput
+                        val content = scroll.getChildAt(0)
+                        if (input == null || !input.isAttachedToWindow ||
+                            scroll.height <= 0 || content == null || content.height <= 0 ||
+                            input.width <= 0 || input.height <= 0
+                        ) {
+                            attempts += 1
+                            if (attempts < 30) {
+                                scroll.postDelayed(this, 50L)
+                            } else {
+                                android.util.Log.e(
+                                    "GuardianUI",
+                                    "PRO activation focus failed: input/content not measured after $attempts attempts"
+                                )
+                                focusLicenseActivationOnBuild = false
+                            }
+                            return
+                        }
+
+                        val bounds = android.graphics.Rect()
+                        input.getDrawingRect(bounds)
+                        scroll.offsetDescendantRectToMyCoords(input, bounds)
+                        val maxScrollY = (content.height - scroll.height).coerceAtLeast(0)
+                        val targetY = (bounds.top - dp(112)).coerceIn(0, maxScrollY)
+                        scroll.scrollTo(0, targetY)
+                        // Ask the ScrollView to reveal the actual descendant too;
+                        // this handles nested cards/accordion containers reliably.
+                        scroll.requestChildRectangleOnScreen(
+                            input,
+                            android.graphics.Rect(0, 0, input.width, input.height),
+                            false
+                        )
+                        input.postDelayed({
+                            val visibleBounds = android.graphics.Rect()
+                            input.getDrawingRect(visibleBounds)
+                            scroll.offsetDescendantRectToMyCoords(input, visibleBounds)
+                            val visible = visibleBounds.bottom > scroll.scrollY &&
+                                visibleBounds.top < scroll.scrollY + scroll.height
+                            if (visible) {
+                                input.requestFocus()
+                                val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                                keyboard.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                                android.util.Log.i(
+                                    "GuardianUI",
+                                    "PRO activation input revealed and focused; scrollY=${scroll.scrollY} targetY=$targetY"
+                                )
+                            } else {
+                                android.util.Log.e(
+                                    "GuardianUI",
+                                    "PRO activation input remains outside viewport; inputTop=${visibleBounds.top} scrollY=${scroll.scrollY} viewport=${scroll.height}"
+                                )
+                            }
+                            focusLicenseActivationOnBuild = false
+                        }, 220L)
+                    }
                 }
-                focusLicenseActivationOnBuild = false
-            }, 250L)
+                scroll.postDelayed(revealAndFocus, 50L)
+            }
         }
 
         if (focusAppExclusionsOnBuild && tab == "settings") {
