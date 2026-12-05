@@ -39,12 +39,23 @@ test("license issue form accepts only bounded integer values", () => {
   assert.deepEqual(validateIssueInput("365", "2"), { validDays: 365, maxDevices: 2, planCode: "custom" });
   assert.deepEqual(validateIssueInput("30", "2", "monthly_30d"), { validDays: 30, maxDevices: 2, planCode: "monthly_30d" });
   assert.throws(() => validateIssueInput("31", "2", "monthly_30d"), /상품과 유효 기간/);
-  assert.throws(() => validateIssueInput("30", "2", "lifetime"), /상품 유형/);
+  assert.deepEqual(validateIssueInput("36500", "2", "lifetime"), { validDays: 36500, maxDevices: 2, planCode: "lifetime" });
   for (const [days, devices] of [["0", "1"], ["36501", "1"], ["1.5", "1"], ["365", "0"], ["365", "21"], ["365", "1.5"]]) {
     assert.throws(() => validateIssueInput(days, devices), RangeError);
   }
 });
 
+
+test("lifetime licenses are selectable and rendered as perpetual in the admin UI", async () => {
+  const html = await readFile(new URL("../admin/index.html", import.meta.url), "utf8");
+  const js = await readFile(new URL("../admin/admin.js", import.meta.url), "utf8");
+  const runtime = await readFile(new URL("../src/license-api-runtime.mjs", import.meta.url), "utf8");
+  assert.match(html, /<option value="lifetime">영구<\\/option>/);
+  assert.match(js, /\["lifetime","영구"\]/);
+  assert.match(js, /value\.startsWith\("9999-"\).*영구/s);
+  assert.match(runtime, /CASE WHEN \$8='lifetime' THEN TIMESTAMPTZ '9999-12-31 23:59:59\.999\+00'/);
+  assert.match(runtime, /lifetime: 36500/);
+});
 
 test("new license issuance defaults to three devices in the UI and API", async () => {
   const html = await readFile(new URL("../admin/index.html", import.meta.url), "utf8");
