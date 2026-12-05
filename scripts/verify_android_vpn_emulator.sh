@@ -1586,6 +1586,7 @@ tap_text "닫기"
 echo "Premium DNS report interaction passed."
 
 echo "Exercising the on-device APK static scanner with the candidate APK."
+adb_cmd shell rm -f /sdcard/Download/guardian-apk-test.apk
 adb_cmd push android/app/build/outputs/apk/debug/app-debug.apk /sdcard/Download/guardian-apk-test.apk >/dev/null
 for attempt in $(seq 1 8); do
   adb_cmd shell input swipe 540 650 540 1500 450
@@ -1596,34 +1597,56 @@ for attempt in $(seq 1 8); do
 done
 tap_text "APK 파일 정적 검사"
 sleep 1
-adb_cmd shell uiautomator dump /sdcard/guardian-apk-picker.xml >/dev/null 2>&1
-apk_picker_xml="$(adb_cmd shell cat /sdcard/guardian-apk-picker.xml | tr -d '\r')"
-if ! grep -Fq 'guardian-apk-test.apk' <<<"$apk_picker_xml"; then
-  # DocumentsUI opens in Recent on current Android emulator images. "Downloads"
-  # is a storage root in the navigation drawer, not a button on the Recent page.
+adb_cmd shell uiautomator dump /sdcard/guardian-apk-tree-picker.xml >/dev/null 2>&1
+apk_tree_picker_xml="$(adb_cmd shell cat /sdcard/guardian-apk-tree-picker.xml | tr -d '\r')"
+if grep -Fq 'content-desc="Show roots"' <<<"$apk_tree_picker_xml"; then
+  # Select the Downloads directory itself. DocumentsUI intentionally opens APK
+  # documents through PackageInstaller, so Guardian selects a folder first and
+  # presents the APK list in its own UI instead.
   tap_content_description "Show roots"
   sleep 0.5
-  adb_cmd shell uiautomator dump /sdcard/guardian-apk-picker-roots.xml >/dev/null 2>&1
-  apk_picker_roots_xml="$(adb_cmd shell cat /sdcard/guardian-apk-picker-roots.xml | tr -d '\r')"
-  if grep -Fq 'text="Downloads"' <<<"$apk_picker_roots_xml" || grep -Fq 'content-desc="Downloads"' <<<"$apk_picker_roots_xml"; then
-    if ! tap_text "Downloads" >/dev/null 2>&1; then
-      tap_visible_text_bounds "Downloads"
-    fi
-  elif grep -Fq 'text="Download"' <<<"$apk_picker_roots_xml" || grep -Fq 'content-desc="Download"' <<<"$apk_picker_roots_xml"; then
-    if ! tap_text "Download" >/dev/null 2>&1; then
-      tap_visible_text_bounds "Download"
-    fi
+  adb_cmd shell uiautomator dump /sdcard/guardian-apk-tree-roots.xml >/dev/null 2>&1
+  apk_tree_roots_xml="$(adb_cmd shell cat /sdcard/guardian-apk-tree-roots.xml | tr -d '\r')"
+  if grep -Fq 'text="Downloads"' <<<"$apk_tree_roots_xml" || grep -Fq 'content-desc="Downloads"' <<<"$apk_tree_roots_xml"; then
+    if ! tap_text "Downloads" >/dev/null 2>&1; then tap_visible_text_bounds "Downloads"; fi
+  elif grep -Fq 'text="Download"' <<<"$apk_tree_roots_xml" || grep -Fq 'content-desc="Download"' <<<"$apk_tree_roots_xml"; then
+    if ! tap_text "Download" >/dev/null 2>&1; then tap_visible_text_bounds "Download"; fi
   else
-    echo "DocumentsUI storage drawer did not expose a Downloads root."
-    echo "$apk_picker_roots_xml"
+    echo "DocumentsUI folder picker did not expose a Downloads directory."
+    echo "$apk_tree_roots_xml"
     exit 1
   fi
-  sleep 1
+fi
+sleep 1
+adb_cmd shell uiautomator dump /sdcard/guardian-apk-tree-folder.xml >/dev/null 2>&1
+apk_tree_folder_xml="$(adb_cmd shell cat /sdcard/guardian-apk-tree-folder.xml | tr -d '\r')"
+if grep -Fq 'text="Use this folder"' <<<"$apk_tree_folder_xml"; then
+  tap_text "Use this folder"
+elif grep -Fq 'text="이 폴더 사용"' <<<"$apk_tree_folder_xml"; then
+  tap_text "이 폴더 사용"
+elif grep -Fq 'text="폴더 선택"' <<<"$apk_tree_folder_xml"; then
+  tap_text "폴더 선택"
+else
+  echo "DocumentsUI did not offer a folder-selection action for Downloads."
+  echo "$apk_tree_folder_xml"
+  exit 1
+fi
+sleep 1
+adb_cmd shell uiautomator dump /sdcard/guardian-apk-tree-permission.xml >/dev/null 2>&1
+apk_tree_permission_xml="$(adb_cmd shell cat /sdcard/guardian-apk-tree-permission.xml | tr -d '\r')"
+if grep -Fq 'text="Allow"' <<<"$apk_tree_permission_xml"; then
+  tap_text "Allow"
+elif grep -Fq 'text="허용"' <<<"$apk_tree_permission_xml"; then
+  tap_text "허용"
+fi
+for attempt in $(seq 1 20); do
+  sleep 0.5
   adb_cmd shell uiautomator dump /sdcard/guardian-apk-picker.xml >/dev/null 2>&1
   apk_picker_xml="$(adb_cmd shell cat /sdcard/guardian-apk-picker.xml | tr -d '\r')"
-fi
-if ! grep -Fq 'guardian-apk-test.apk' <<<"$apk_picker_xml"; then
-  echo "Android document picker did not expose the pushed candidate APK."
+  if grep -Fq 'text="검사할 APK 선택"' <<<"$apk_picker_xml" && grep -Fq 'guardian-apk-test.apk' <<<"$apk_picker_xml"; then break; fi
+done
+if ! grep -Fq 'text="검사할 APK 선택"' <<<"$apk_picker_xml" || ! grep -Fq 'guardian-apk-test.apk' <<<"$apk_picker_xml"; then
+  echo "Guardian did not present the selected folder's APK list."
   echo "$apk_picker_xml"
   exit 1
 fi
