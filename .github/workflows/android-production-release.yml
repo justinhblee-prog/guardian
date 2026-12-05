@@ -125,6 +125,16 @@ jobs:
           node --test scripts/test-create-guardian-update-manifest.mjs
       - name: Validate Gradle release configuration without production secrets
         run: gradle -p android --no-daemon tasks --all
+      - name: Prove generic release APK and Google Play AAB tasks are disabled
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle -p android --no-daemon clean assembleRelease bundleRelease
+          if find android/app/build/outputs -type f \\( -name 'app-release.apk' -o -name '*.aab' \\) -print -quit | grep -q .; then
+            echo "Unsupported generic release or Google Play AAB artifact was produced."
+            exit 1
+          fi
+          echo "Only the dedicated direct-install APK is an enabled production artifact."
       - name: Confirm direct APK build is blocked without a private keystore
         shell: bash
         run: |
