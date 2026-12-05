@@ -1574,15 +1574,31 @@ echo "Exercising the on-device APK static scanner with the candidate APK."
 adb_cmd shell mkdir -p /sdcard/Documents/GuardianScanTest
 adb_cmd shell rm -f /sdcard/Documents/GuardianScanTest/guardian-apk-test.apk
 adb_cmd push android/app/build/outputs/apk/debug/app-debug.apk /sdcard/Documents/GuardianScanTest/guardian-apk-test.apk >/dev/null
-for attempt in $(seq 1 8); do
-  # The APK scanner card is below the DNS report. Swipe upward to reveal
-  # lower content; a downward swipe returns to the top and hides the control.
-  adb_cmd shell input swipe 540 1500 540 650 450
-  sleep 0.5
-  adb_cmd shell uiautomator dump /sdcard/guardian-premium-apk-picker-entry.xml >/dev/null 2>&1
-  premium_apk_entry_xml="$(adb_cmd shell cat /sdcard/guardian-premium-apk-picker-entry.xml | tr -d '\r')"
-  if grep -Fq 'text="APK 파일 정적 검사"' <<<"$premium_apk_entry_xml"; then break; fi
+premium_apk_entry_visible=0
+# The DNS report dialog can leave the nested Settings detail pane at different
+# scroll offsets across API 35 builds. Search in both directions and only tap
+# after the accessibility tree confirms the scanner button is actually visible.
+for direction in down up; do
+  for attempt in $(seq 1 8); do
+    adb_cmd shell uiautomator dump /sdcard/guardian-premium-apk-picker-entry.xml >/dev/null 2>&1
+    premium_apk_entry_xml="$(adb_cmd shell cat /sdcard/guardian-premium-apk-picker-entry.xml | tr -d '\r')"
+    if grep -Fq 'text="APK 파일 정적 검사"' <<<"$premium_apk_entry_xml"; then
+      premium_apk_entry_visible=1
+      break 2
+    fi
+    if [[ "$direction" == "down" ]]; then
+      adb_cmd shell input swipe 540 1500 540 650 450
+    else
+      adb_cmd shell input swipe 540 650 540 1500 450
+    fi
+    sleep 0.5
+  done
 done
+if [[ "$premium_apk_entry_visible" -ne 1 ]]; then
+  echo "APK static scanner entry did not become visible in either scroll direction."
+  echo "$premium_apk_entry_xml"
+  exit 1
+fi
 tap_text "APK 파일 정적 검사"
 sleep 1
 adb_cmd shell uiautomator dump /sdcard/guardian-apk-tree-picker.xml >/dev/null 2>&1
