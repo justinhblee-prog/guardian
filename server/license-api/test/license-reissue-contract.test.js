@@ -19,7 +19,7 @@ test('license reissue endpoint is authenticated, rate-limited, and UUID-scoped',
 test('reissue commits the replacement and revokes old key before SMTP delivery', () => {
   assert.match(runtime, /SELECT l\.\*,c\.name AS customer_name,c\.email AS customer_email/);
   assert.match(runtime, /if \(previous\.status !== 'active' \|\| !previous\.expires_at/);
-  assert.match(runtime, /UPDATE licenses SET status='revoked'[\\s\\S]*?await client\.query\('COMMIT'\);[\\s\\S]*?await sendLicenseKeyEmail\(customer, key, ref, replacement\.rows\[0\]\.expires_at\);/);
+  assert.match(runtime, /UPDATE licenses SET status='revoked'[\s\S]*?await client\.query\('COMMIT'\);[\\s\\S]*?await sendLicenseKeyEmail\(customer, key, ref, replacement\.rows\[0\]\.expires_at\);/);
   assert.match(runtime, /emailDeliveryError = 'email_delivery_failed'/);
   assert.match(runtime, /emailSent, recipient: customer\.email/);
   assert.match(runtime, /catch \(error\) \{ await client\.query\('ROLLBACK'\); throw error; \}/);
