@@ -2595,11 +2595,22 @@ class MainActivity : Activity() {
             addView(orderRef, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(7) })
 
             val planSpinner = Spinner(this@MainActivity).apply {
-                adapter = ArrayAdapter(
+                adapter = object : ArrayAdapter<String>(
                     this@MainActivity,
-                    android.R.layout.simple_spinner_dropdown_item,
-                    listOf("7일", "30일", "90일", "365일", "직접 입력")
-                )
+                    android.R.layout.simple_spinner_item,
+                    listOf("7일", "30일", "90일", "365일", "영구", "직접 입력")
+                ) {
+                    override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View =
+                        (super.getView(position, convertView, parent) as TextView).apply { setTextColor(Color.WHITE) }
+
+                    override fun getDropDownView(position: Int, convertView: View?, parent: android.view.ViewGroup): View =
+                        (super.getDropDownView(position, convertView, parent) as TextView).apply {
+                            setTextColor(Color.WHITE)
+                            setBackgroundColor(panel)
+                            setPadding(dp(14), dp(12), dp(14), dp(12))
+                        }
+                }.apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+                background = shape(panel2, 10)
                 setSelection(3)
             }
             val daysInput = field("유효 기간 (일)", InputType.TYPE_CLASS_NUMBER).apply { setText("365") }
@@ -2612,10 +2623,10 @@ class MainActivity : Activity() {
             planSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                 override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
                 override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
-                    val fixed = listOf(7, 30, 90, 365).getOrNull(position)
+                    val fixed = listOf(7, 30, 90, 365, 36_500).getOrNull(position)
                     if (fixed != null) daysInput.setText(fixed.toString())
-                    daysInput.isEnabled = position == 4
-                    daysInput.alpha = if (position == 4) 1f else 0.65f
+                    daysInput.isEnabled = position == 5
+                    daysInput.alpha = if (position == 5) 1f else 0.65f
                 }
             }
 
@@ -2668,6 +2679,7 @@ class MainActivity : Activity() {
                         1 -> "monthly_30d"
                         2 -> "quarterly_90d"
                         3 -> "annual_365d"
+                        4 -> "lifetime"
                         else -> "custom"
                     }
                     isEnabled = false
@@ -2742,7 +2754,8 @@ class MainActivity : Activity() {
                         val state = item.optString("status")
                         val devices = item.optInt("active_devices", 0)
                         val maxDevices = item.optInt("max_devices", 0)
-                        val expires = item.optString("expires_at").ifBlank { "만료 정보 없음" }
+                        val rawExpires = item.optString("expires_at")
+                        val expires = if (rawExpires.startsWith("9999-")) "영구" else rawExpires.ifBlank { "만료 정보 없음" }
                         container.addView(card(panel, 11).apply {
                             orientation = LinearLayout.VERTICAL
                             setPadding(dp(12), dp(11), dp(12), dp(11))
@@ -2817,8 +2830,8 @@ class MainActivity : Activity() {
     private fun settingsAccordion(title: String, content: View, initiallyExpanded: Boolean = false): LinearLayout {
         val section = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = shape(panel, 14)
-            setPadding(dp(14), dp(8), dp(14), dp(8))
+            background = null
+            setPadding(dp(14), dp(4), dp(14), dp(4))
         }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -2833,16 +2846,10 @@ class MainActivity : Activity() {
             textSize = 20f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setTextColor(Color.rgb(39, 52, 70))
+            setTextColor(accent)
             contentDescription = "아래로 펼치기"
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.rgb(65, 205, 244), Color.rgb(13, 157, 218))
-            ).apply {
-                cornerRadius = dp(5).toFloat()
-                setStroke(dp(1), Color.rgb(48, 91, 132))
-            }
-            elevation = dp(3).toFloat()
+            background = null
+            elevation = 0f
             isClickable = false
             isFocusable = false
         }
@@ -3134,16 +3141,10 @@ class MainActivity : Activity() {
             textSize = 20f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setTextColor(Color.rgb(39, 52, 70))
+            setTextColor(accent)
             contentDescription = "아래로 펼치기"
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.rgb(65, 205, 244), Color.rgb(13, 157, 218))
-            ).apply {
-                cornerRadius = dp(5).toFloat()
-                setStroke(dp(1), Color.rgb(48, 91, 132))
-            }
-            elevation = dp(3).toFloat()
+            background = null
+            elevation = 0f
             isClickable = false
             isFocusable = false
         }
