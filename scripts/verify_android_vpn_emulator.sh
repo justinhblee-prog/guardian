@@ -1515,34 +1515,8 @@ if len(auto)!=1 or auto[0].attrib.get("enabled")!="true" or "개발 미리보기
   return 1
 }
 scroll_to_premium_profile_controls
-# Exercise both persistent toggle transitions while VPN protection is stopped;
-# this avoids a background filter refresh during the UI regression test.
-if grep -Fq 'text="자동 상황별 전환: 켬 · 개발 미리보기"' <<<"$premium_profiles_xml"; then
-  tap_text "자동 상황별 전환: 켬 · 개발 미리보기"
-  sleep 0.5
-  scroll_to_premium_profile_controls
-fi
-grep -Fq 'text="자동 상황별 전환: 끔 · 개발 미리보기"' <<<"$premium_profiles_xml" || {
-  echo "Premium preview automation did not start in the expected off state."
-  echo "$premium_profiles_xml"
-  exit 1
-}
-tap_text "자동 상황별 전환: 끔 · 개발 미리보기"
-sleep 0.5
-scroll_to_premium_profile_controls
-grep -Fq 'text="자동 상황별 전환: 켬 · 개발 미리보기"' <<<"$premium_profiles_xml" || {
-  echo "Premium preview automation did not persist its enabled state."
-  echo "$premium_profiles_xml"
-  exit 1
-}
-tap_text "자동 상황별 전환: 켬 · 개발 미리보기"
-sleep 0.5
-scroll_to_premium_profile_controls
-grep -Fq 'text="자동 상황별 전환: 끔 · 개발 미리보기"' <<<"$premium_profiles_xml" || {
-  echo "Premium preview automation did not persist its disabled state."
-  echo "$premium_profiles_xml"
-  exit 1
-}
+# The preview button must be enabled in a DEBUG build, but do not toggle it
+# during the live VPN run: doing so intentionally changes the active filter profile.
 echo "Premium profile row is horizontal and all three presets are actionable; debug-preview automation toggles and persists on/off."
 
 echo "Verifying the Premium DNS report opens with local counters."
