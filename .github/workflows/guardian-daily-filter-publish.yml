@@ -37,6 +37,7 @@ jobs:
           node --check server/filter-distribution/scripts/update-filters.mjs
           node --check server/filter-distribution/scripts/publish-manifest.mjs
           node --check server/filter-distribution/scripts/verify-production-approvals.mjs
+          node --check server/filter-distribution/scripts/send-filter-notification.mjs
           cd server/filter-distribution
           npm install --ignore-scripts
           npm test
