@@ -2319,17 +2319,8 @@ echo "Foreground-app auto-pause/resume passed: VPN tunnel and DNS processing rec
 echo "Disabling the optional foreground-app auto-pause after its independent E2E verification."
 # Use the real Settings switch so Android's in-process SharedPreferences cache
 # and running monitor receive the same change as a user interaction.
-auto_pause_control_xml="$(dump_ui_hierarchy /sdcard/guardian-auto-pause-disable.xml)"
-if ! grep -Fq 'content-desc="선택 앱 실행 중 VPN 자동 일시중지"' <<<"$auto_pause_control_xml"; then
-  ensure_text_visible "선택 앱 실행 중 VPN 자동 일시중지"
-  auto_pause_control_xml="$(dump_ui_hierarchy /sdcard/guardian-auto-pause-disable.xml)"
-fi
-if ! grep -Fq 'content-desc="선택 앱 실행 중 VPN 자동 일시중지"' <<<"$auto_pause_control_xml"; then
-  echo "Could not locate the enabled foreground-app auto-pause switch to isolate the package-update test."
-  echo "$auto_pause_control_xml"
-  exit 1
-fi
-tap_content_description "선택 앱 실행 중 VPN 자동 일시중지"
+# scroll_to_text clicks the actual visible control exactly once after revealing it.
+scroll_to_text "선택 앱 실행 중 VPN 자동 일시중지"
 compatibility_disabled=0
 for attempt in $(seq 1 15); do
   prefs="$(read_prefs)"
