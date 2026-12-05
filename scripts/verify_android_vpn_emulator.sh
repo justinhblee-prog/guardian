@@ -2305,7 +2305,9 @@ if [[ "$protection_stopped" -ne 1 ]]; then
   exit 1
 fi
 echo "Home protection start/stop toggle passed."
-adb_cmd shell input keyevent KEYCODE_BACK || true
+# Do not send KEYCODE_BACK here: on the Home screen Android interprets it as
+# an app-exit request and displays Guardian 종료, blocking the next navigation
+# lookup. open_license_premium_menu resolves Settings from the current screen.
 
 # The PRO feature cards are below the membership details on a phone-sized
 # viewport. Return to Premium, scroll the actual page, and verify the feature
