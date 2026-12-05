@@ -2317,16 +2317,7 @@ echo "Foreground-app auto-pause/resume passed: VPN tunnel and DNS processing rec
 # the package installer/system Settings foreground event must not be mistaken
 # for a failed VPN restore. Auto-pause/resume has already been verified above.
 echo "Disabling the optional foreground-app auto-pause after its independent E2E verification."
-# The redesigned Settings UI keeps this preference inside a collapsed accordion.
-# Expand the section first, then resolve and tap the actual switch exposed inside it.
-tap_content_description "앱 실행 중 VPN 자동 일시중지 펼치기"
-sleep 1
-auto_pause_settings_xml="$(dump_ui_hierarchy /sdcard/guardian-auto-pause-settings.xml)"
-if ! grep -Fq 'content-desc="선택 앱 실행 중 VPN 자동 일시중지"' <<<"$auto_pause_settings_xml"; then
-  echo "Expanded foreground-app auto-pause settings did not expose the expected switch."
-  echo "$auto_pause_settings_xml"
-  exit 1
-fi
+# This preference is a direct Settings switch, not an expandable row.
 tap_content_description "선택 앱 실행 중 VPN 자동 일시중지"
 compatibility_disabled=0
 for attempt in $(seq 1 15); do
