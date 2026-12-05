@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, createHmac, createPrivateKey, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, createPrivateKey, createPublicKey, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { verifyNeonAdminJwt } from './neon-admin-auth.mjs';
 import nodemailer from 'nodemailer';
 import { createPresignedObjectUrl } from './update-storage.mjs';
@@ -382,10 +382,35 @@ function requireSigner() {
     if (key.asymmetricKeyType !== 'rsa' || (key.asymmetricKeyDetails?.modulusLength || 0) < 2048) {
       throw new Error('weak_or_non_rsa_key');
     }
+    const configuredPublicKey = String(environment.GUARDIAN_LICENSE_PUBLIC_KEY || '').replace(/\\s+/g, '');
+    if (!configuredPublicKey) throw new Error('license_public_key_missing');
+    const expectedDer = Buffer.from(configuredPublicKey, 'base64');
+    if (expectedDer.toString('base64') !== configuredPublicKey) throw new Error('license_public_key_invalid');
+    const expectedKey = createPublicKey({ key: expectedDer, format: 'der', type: 'spki' });
+    const derivedKey = createPublicKey(key);
+    if (expectedKey.asymmetricKeyType !== 'rsa' ||
+        (expectedKey.asymmetricKeyDetails?.modulusLength || 0) < 2048) {
+      throw new Error('license_public_key_invalid');
+    }
+    const expectedPublicDer = expectedKey.export({ type: 'spki', format: 'der' });
+    const derivedPublicDer = derivedKey.export({ type: 'spki', format: 'der' });
+    if (expectedPublicDer.length !== derivedPublicDer.length ||
+        !timingSafeEqual(expectedPublicDer, derivedPublicDer)) {
+      throw new Error('license_signing_key_mismatch');
+    }
     return key;
-  } catch {
-    throw Object.assign(new Error('RSA 2048비트 이상의 라이선스 서명 키 구성이 올바르지 않습니다.'), { status: 503 });
+  } catch (error) {
+    const message = error.message === 'license_signing_key_mismatch'
+      ? '서버 라이선스 서명키와 앱 검증 공개키가 일치하지 않습니다.'
+      : error.message === 'license_public_key_missing'
+        ? '앱 검증 공개키가 서버에 구성되지 않았습니다.'
+        : 'RSA 2048비트 이상의 라이선스 서명 키와 공개키 구성이 올바르지 않습니다.';
+    throw Object.assign(new Error(message), { status: 503 });
   }
+}
+function licenseSignerPublicKeyFingerprint(key) {
+  const publicKeyDer = createPublicKey(key).export({ type: 'spki', format: 'der' });
+  return createHash('sha256').update(publicKeyDer).digest('hex');
 }
 function tokenFor(row, deviceBinding) {
   const token = issueEntitlementToken({
@@ -1237,7 +1262,8 @@ async function listAdminUpdates(req, channel = null) {
     if (req.method === 'GET' && url.pathname === '/ready') {
       try {
         requireEnv();
-        requireSigner();
+        const signer = requireSigner();
+        const licenseSigningPublicKeySha256 = licenseSignerPublicKeyFingerprint(signer);
         const schema = await pool.query(
           `SELECT
              to_regclass('public.products') AS products,
@@ -1257,7 +1283,13 @@ async function listAdminUpdates(req, channel = null) {
           throw new Error('license_database_schema_not_initialized');
         }
         await pool.query('SELECT 1');
-        return json(res, 200, { ok: true, service: 'guardian-license-api', database: 'ready', signer: 'ready' });
+        return json(res, 200, {
+          ok: true,
+          service: 'guardian-license-api',
+          database: 'ready',
+          signer: 'ready',
+          licenseSigningPublicKeySha256
+        });
       } catch {
         return json(res, 503, { ok: false, error: 'not_ready' });
       }
