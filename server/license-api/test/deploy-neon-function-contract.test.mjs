@@ -47,6 +47,13 @@ test('production Neon deployment requires SMTP and the Android-pinned license pu
   assert.match(workflow, /secrets\.GUARDIAN_FILTER_SMTP_PASS\s*\|\|\s*secrets\.GUARDIAN_ADMIN_SMTP_PASS/);
 });
 
+test('production deployment verifies SMTP connectivity before patching the live Function', () => {
+  assert.match(deploy, /async function verifyAdminSmtp\(values\)/);
+  assert.match(deploy, /await transport\.verify\(\)/);
+  assert.match(deploy, /await verifyAdminSmtp\(values\)/);
+  assert.match(deploy, /refusing to deploy without working license email delivery/);
+});
+
 test('Neon partial environment patch preserves unrelated Function secrets', () => {
   assert.match(deploy, /form\.append\('zip'/);
   assert.match(deploy, /SMTP settings and the app-pinned public key are patched/);
