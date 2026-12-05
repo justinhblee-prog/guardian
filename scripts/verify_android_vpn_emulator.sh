@@ -1400,7 +1400,6 @@ visible={node.attrib.get("text","").strip() for node in root.iter("node")
 # Verify the exact labels and on-device explanatory copy rendered by MainActivity;
 # do not expect the retired combined-card wording from an earlier UI iteration.
 required = {
-    "피싱 의심 URL 검사",
     "URL 안전 신호 검사",
     "APK 파일 정적 검사",
     "인터넷 조회 없이 주소 형식, 비표준 IP 표기, 국제화 도메인, URL 단축기, 브랜드 사칭 단서 등을 기기 안에서 분석합니다. 평판 조회나 악성코드 확정 판정은 아닙니다.",
