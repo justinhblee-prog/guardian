@@ -160,7 +160,7 @@ val validateGuardianReleaseServices by tasks.registering {
 // Guardian production distribution is direct-install APK only. Disable the
 // generic release APK and Google Play AAB packaging tasks so they cannot be
 // mistaken for supported production artifacts.
-tasks.matching { it.name in setOf("assembleRelease", "bundleRelease", "packageRelease") }
+tasks.matching { it.name in setOf("assembleRelease", "bundleRelease", "packageRelease", "bundleDirect") }
     .configureEach { enabled = false }
 tasks.matching { it.name in setOf("assembleDirect", "packageDirect") }
     .configureEach {
@@ -171,7 +171,7 @@ tasks.register("verifyDirectOnlyDistribution") {
     group = "verification"
     description = "Verifies that only the dedicated direct-install production APK tasks are enabled."
     doLast {
-        val forbidden = listOf("assembleRelease", "bundleRelease", "packageRelease")
+        val forbidden = listOf("assembleRelease", "bundleRelease", "packageRelease", "bundleDirect")
         val enabledForbidden = forbidden.filter { project.tasks.findByName(it)?.enabled == true }
         check(enabledForbidden.isEmpty()) {
             "Unsupported generic release/AAB tasks are enabled: ${enabledForbidden.joinToString()}"
