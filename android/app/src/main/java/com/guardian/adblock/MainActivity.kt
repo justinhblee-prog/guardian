@@ -2290,6 +2290,7 @@ class MainActivity : Activity() {
 
         // Production access is granted only by a currently verified signed
         // entitlement. DEBUG builds may preview the UI and local engines.
+        if (!PremiumFeatureAccessPolicy.canAccess(proActive, developmentPreview)) {
             body.addView(card(panel, 16).apply {
                 setPadding(dp(16), dp(16), dp(16), dp(16))
                 addView(text("PRO 라이선스 활성화 필요", 15f, white, true))
