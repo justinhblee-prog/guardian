@@ -2316,12 +2316,20 @@ echo "Foreground-app auto-pause/resume passed: VPN tunnel and DNS processing rec
 # Disable that optional feature before the independent package-replacement test:
 # the package installer/system Settings foreground event must not be mistaken
 # for a failed VPN restore. Auto-pause/resume has already been verified above.
-echo "Isolating package-update recovery from the already-verified optional auto-pause feature."
-compatibility_disabled_prefs="$(read_prefs | sed \
-  's|<boolean name="app_foreground_auto_pause_enabled" value="true" />|<boolean name="app_foreground_auto_pause_enabled" value="false" />|' \
-  's|<boolean name="app_foreground_auto_pause_active" value="true" />|<boolean name="app_foreground_auto_pause_active" value="false" />|')"
-printf '%s' "$compatibility_disabled_prefs" | adb_cmd shell run-as "$PACKAGE" tee shared_prefs/guardian_settings.xml >/dev/null
-adb_cmd shell am startservice -n "$PACKAGE/.GuardianVpnService" -a "com.guardian.adblock.COMPATIBILITY_SETTINGS_CHANGED" >/dev/null
+echo "Disabling the optional foreground-app auto-pause after its independent E2E verification."
+# Use the real Settings switch so Android's in-process SharedPreferences cache
+# and running monitor receive the same change as a user interaction.
+auto_pause_control_xml="$(dump_ui_hierarchy /sdcard/guardian-auto-pause-disable.xml)"
+if ! grep -Fq 'content-desc="선택 앱 실행 중 VPN 자동 일시중지"' <<<"$auto_pause_control_xml"; then
+  scroll_to_text "선택 앱 실행 중 VPN 자동 일시중지"
+  auto_pause_control_xml="$(dump_ui_hierarchy /sdcard/guardian-auto-pause-disable.xml)"
+fi
+if ! grep -Fq 'content-desc="선택 앱 실행 중 VPN 자동 일시중지"' <<<"$auto_pause_control_xml"; then
+  echo "Could not locate the enabled foreground-app auto-pause switch to isolate the package-update test."
+  echo "$auto_pause_control_xml"
+  exit 1
+fi
+tap_content_description "선택 앱 실행 중 VPN 자동 일시중지"
 compatibility_disabled=0
 for attempt in $(seq 1 15); do
   prefs="$(read_prefs)"
@@ -2333,12 +2341,12 @@ for attempt in $(seq 1 15); do
   sleep 1
 done
 if [[ "$compatibility_disabled" -ne 1 ]]; then
-  echo "Could not isolate package-update recovery from foreground-app auto-pause."
+  echo "Could not isolate package-update recovery from foreground-app auto-pause using the app Settings switch."
   read_prefs
   adb_cmd logcat -d -t 3000 | grep -E 'GuardianProtection|foreground|FATAL EXCEPTION' | tail -160 || true
   exit 1
 fi
-echo "Foreground-app auto-pause is disabled for the independent package-update recovery test."
+echo "Foreground-app auto-pause is disabled through the real Settings switch for the independent package-update recovery test."
 
 echo "Verifying the home protection control can stop an active VPN tunnel."
 adb_cmd shell monkey -p "$PACKAGE" 1 >/dev/null
