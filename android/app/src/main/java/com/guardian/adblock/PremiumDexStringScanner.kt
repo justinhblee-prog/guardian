@@ -61,7 +61,7 @@ internal object PremiumDexStringScanner {
                     if (remaining == 0L && input.read() >= 0) entryTruncated = true
                 }
                 total += output.size()
-                found += scanBytesForTest(output.toByteArray())
+                found += scanBytes(output.toByteArray())
                 if (entryTruncated) {
                     truncated = true
                     if (total >= MAX_TOTAL_BYTES) break
@@ -71,7 +71,7 @@ internal object PremiumDexStringScanner {
         return PremiumDexScanResult(found.toList(), total, truncated)
     }
 
-    internal fun scanBytesForTest(bytes: ByteArray): List<String> {
+    internal fun scanBytes(bytes: ByteArray): List<String> {
         val text = String(bytes, Charsets.ISO_8859_1)
         return markers.filter { text.contains(it.needle) }.map { it.label }
     }

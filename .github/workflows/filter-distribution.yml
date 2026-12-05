@@ -40,5 +40,7 @@ jobs:
           cp .env.example "$GUARDIAN_FILTER_ENV_FILE"
           mkdir -p "$GUARDIAN_FILTER_DIST_DIR"
           docker compose config --quiet
+      - name: Install filter distribution dependencies
+        run: npm install --ignore-scripts
       - name: Run signing and distribution tests
         run: npm test

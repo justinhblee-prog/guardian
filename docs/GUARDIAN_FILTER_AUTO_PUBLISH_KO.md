@@ -1,5 +1,14 @@
 # Guardian 필터 자동 수집·서명·배포 운영
 
+## 현재 운영 상태 (2026-12-05)
+
+Publisher workflow와 성공·실패 메일 알림 코드는 저장소에 있지만, 현재 운영 게시가 활성화된 상태는 아닙니다. main의 최근 예약 실행은 upstream 수집 전에 다음 필수 값이 비어 있어 중단됐습니다.
+
+- Repository variable: `GUARDIAN_FILTER_SOURCES_JSON`
+- Repository secret: `GUARDIAN_FILTER_SIGNING_PRIVATE_KEY`
+
+공개 origin인 `guardian-filter-data` 브랜치도 아직 확인되지 않았습니다. 기존 Android 고정 공개키와 짝이 맞는 운영 개인키 및 재배포 승인 근거가 복구되기 전에는 새 키 생성, 승인 플래그 변경, 게시 브랜치 생성을 하지 않습니다. 이 상태에서는 필터 게시와 성공 알림을 완료로 표시하지 않습니다.
+
 ## 자동 실행
 
 - 매일 한국시간 오전 4시 (UTC 19:00) GitHub Actions가 실행됩니다.
