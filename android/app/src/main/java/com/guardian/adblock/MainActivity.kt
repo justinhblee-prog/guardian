@@ -751,54 +751,54 @@ class MainActivity : Activity() {
             )
         )
         if (focusLicenseActivationOnBuild && tab == "premium") {
-            // The activation field is nested in an expanded accordion near the
-            // top of a long Premium page. Wait for its layout, explicitly scroll
-            // it into the viewport, then reassert focus before showing the IME.
+            // Wait until the expanded accordion and its descendants have completed
+            // layout. Calculate the target from screen coordinates so nested card
+            // padding and the ScrollView's own offset cannot leave the field clipped.
             window.setSoftInputMode(
                 android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
             )
             scroll.post {
                 val input = licenseKeyInput
                 if (input != null) {
-                    input.post {
-                        input.isFocusable = true
-                        input.isFocusableInTouchMode = true
-                        input.isCursorVisible = true
-
-                        val bounds = android.graphics.Rect(0, 0, input.width, input.height)
-                        scroll.offsetDescendantRectToMyCoords(input, bounds)
-                        val targetY = (bounds.top - dp(24)).coerceAtLeast(0)
-                        scroll.scrollTo(0, targetY)
-                        input.requestRectangleOnScreen(
-                            android.graphics.Rect(0, 0, input.width, input.height),
-                            true
-                        )
-                        input.requestFocus()
-
+                    input.isFocusable = true
+                    input.isFocusableInTouchMode = true
+                    input.isCursorVisible = true
+                    scroll.postDelayed({
+                        val scrollLocation = IntArray(2)
+                        val inputLocation = IntArray(2)
+                        scroll.getLocationOnScreen(scrollLocation)
+                        input.getLocationOnScreen(inputLocation)
+                        val maxScroll = (
+                            (scroll.getChildAt(0)?.height ?: scroll.height) - scroll.height
+                        ).coerceAtLeast(0)
+                        val targetY = (
+                            scroll.scrollY + inputLocation[1] - scrollLocation[1] - dp(32)
+                        ).coerceIn(0, maxScroll)
+                        scroll.smoothScrollTo(0, targetY)
                         scroll.postDelayed({
-                            val visibleBounds = android.graphics.Rect()
-                            val isVisible = input.getGlobalVisibleRect(visibleBounds)
-                            if (!isVisible || visibleBounds.height() < input.height / 2) {
-                                input.requestRectangleOnScreen(
-                                    android.graphics.Rect(0, 0, input.width, input.height),
-                                    true
-                                )
-                            }
                             input.requestFocus()
+                            input.requestRectangleOnScreen(
+                                android.graphics.Rect(0, 0, input.width, input.height),
+                                true
+                            )
                             val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
                             val shown = keyboard.showSoftInput(
                                 input,
                                 android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT
                             )
+                            val visibleBounds = android.graphics.Rect()
+                            val isVisible = input.getGlobalVisibleRect(visibleBounds)
                             android.util.Log.i(
                                 "GuardianUI",
                                 "Premium license input focus requested; visible=" + isVisible +
                                     " focused=" + input.isFocused +
                                     " keyboardRequested=" + shown +
-                                    " scrollY=" + scroll.scrollY
+                                    " inputScreenY=" + inputLocation[1] +
+                                    " targetScrollY=" + targetY +
+                                    " actualScrollY=" + scroll.scrollY
                             )
-                        }, 450)
-                    }
+                        }, 350)
+                    }, 250)
                 } else {
                     android.util.Log.e("GuardianUI", "Premium license focus target was not created")
                 }
