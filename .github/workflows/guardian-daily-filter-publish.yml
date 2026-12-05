@@ -83,6 +83,18 @@ jobs:
           console.log('Cloud configuration present; source count:', config.sources.length);
           NODE
 
+      - name: Verify SMTP notification delivery before publishing
+        working-directory: server/filter-distribution
+        env:
+          GUARDIAN_FILTER_SMTP_HOST: ${{ secrets.GUARDIAN_FILTER_SMTP_HOST || secrets.GUARDIAN_ADMIN_SMTP_HOST }}
+          GUARDIAN_FILTER_SMTP_PORT: ${{ secrets.GUARDIAN_FILTER_SMTP_PORT || secrets.GUARDIAN_ADMIN_SMTP_PORT }}
+          GUARDIAN_FILTER_SMTP_SECURE: ${{ secrets.GUARDIAN_FILTER_SMTP_SECURE || secrets.GUARDIAN_ADMIN_SMTP_SECURE }}
+          GUARDIAN_FILTER_SMTP_USER: ${{ secrets.GUARDIAN_FILTER_SMTP_USER || secrets.GUARDIAN_ADMIN_SMTP_USER }}
+          GUARDIAN_FILTER_SMTP_PASS: ${{ secrets.GUARDIAN_FILTER_SMTP_PASS || secrets.GUARDIAN_ADMIN_SMTP_PASS }}
+          GUARDIAN_FILTER_SMTP_FROM: ${{ secrets.GUARDIAN_FILTER_SMTP_FROM || secrets.GUARDIAN_ADMIN_SMTP_FROM }}
+          GUARDIAN_FILTER_NOTIFY_EMAIL: ${{ vars.GUARDIAN_FILTER_NOTIFY_EMAIL || vars.GUARDIAN_ADMIN_EMAIL }}
+        run: node scripts/send-filter-notification.mjs verify
+
       - name: Prepare existing public origin as publisher baseline
         env:
           GH_TOKEN: ${{ github.token }}
