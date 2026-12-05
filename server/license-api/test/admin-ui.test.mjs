@@ -53,7 +53,7 @@ test("lifetime licenses are selectable and rendered as perpetual in the admin UI
   assert.ok(html.includes('<option value="lifetime">영구</option>'));
   assert.match(js, /\["lifetime","영구"\]/);
   assert.match(js, /value\.startsWith\("9999-"\).*영구/s);
-  assert.match(runtime, /CASE WHEN \$8='lifetime' THEN TIMESTAMPTZ '9999-12-31 23:59:59\.999\+00'/);
+  assert.match(runtime, /CASE WHEN \$8::text='lifetime' THEN TIMESTAMPTZ '9999-12-31 23:59:59\.999\+00'/);
   assert.match(runtime, /lifetime: 36500/);
 });
 
