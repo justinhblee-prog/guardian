@@ -6,7 +6,7 @@ import { adminAssets } from '../../src/admin-assets.mjs';
 
 export function createNeonLicenseHandler(environment = process.env, options = {}) {
   const databaseUrl = environment.DATABASE_URL_UNPOOLED || environment.DATABASE_URL;
-  const runtime = createLicenseApiRuntime({ ...environment, DATABASE_URL: databaseUrl }, { adminAssets });
+  const runtime = createLicenseApiRuntime({ ...environment, DATABASE_URL: databaseUrl }, { ...options, adminAssets: options.adminAssets || adminAssets });
   const verifyUpdatePublisher = options.verifyUpdatePublisher || createGitHubActionsOidcVerifier({ fetchImpl: options.fetch || globalThis.fetch });
   if (runtime.pool && environment.NEON_BRANCH) attachDatabasePool(runtime.pool);
 
