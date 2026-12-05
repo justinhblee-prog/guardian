@@ -2390,7 +2390,15 @@ class MainActivity : Activity() {
                 setOnClickListener {
                     val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
-                        type = "application/vnd.android.package-archive"
+                        // Keep the picker in document-selection mode. Some Android
+                        // DocumentsUI builds treat the APK package MIME as an
+                        // install/open action instead of returning its content URI.
+                        type = "*/*"
+                        putExtra(
+                            Intent.EXTRA_MIME_TYPES,
+                            arrayOf("application/vnd.android.package-archive", "application/octet-stream")
+                        )
+                        putExtra(Intent.EXTRA_ALLOW_MULTIPLE, false)
                     }
                     startActivityForResult(picker, REQUEST_PREMIUM_APK)
                 }
