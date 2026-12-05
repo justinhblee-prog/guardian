@@ -1636,17 +1636,19 @@ class MainActivity : Activity() {
         var downloaded: File? = null
         fun setUpdateActionState(button: Button, enabled: Boolean) {
             button.isEnabled = enabled
-            button.alpha = if (enabled) 1f else 0.48f
-            button.setTextColor(if (enabled) bg else muted)
-            button.background = shape(if (enabled) accent else panel2, 12)
+            button.alpha = if (enabled) 1f else 0.88f
+            button.setTextColor(if (enabled) bg else Color.rgb(190, 201, 216))
+            button.background = shape(if (enabled) accent else panel2, 12).apply {
+                if (!enabled) setStroke(dp(1), Color.rgb(79, 96, 116))
+            }
         }
         val installButton = Button(this).apply {
             text = "업데이트 설치"
             isAllCaps = false
             isEnabled = false
-            setTextColor(muted)
-            background = shape(panel2, 12)
-            alpha = 0.48f
+            setTextColor(Color.rgb(190, 201, 216))
+            background = shape(panel2, 12).apply { setStroke(dp(1), Color.rgb(79, 96, 116)) }
+            alpha = 0.88f
         }
         val checkButton = Button(this).apply {
             text = if (developmentBuild) "개발 업데이트 확인" else "정식 업데이트 확인"
@@ -1739,7 +1741,29 @@ class MainActivity : Activity() {
                     val versions = DevUpdateManager.listAvailableVersions(this@MainActivity)
                     runOnUiThread {
                         val versionItems: List<Any> = if (versions.isEmpty()) listOf("설치 가능한 새 버전 없음") else versions
-                        versionSelector.adapter = ArrayAdapter<Any>(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, versionItems)
+                        versionSelector.adapter = object : ArrayAdapter<Any>(
+                            this@MainActivity,
+                            android.R.layout.simple_spinner_item,
+                            versionItems
+                        ) {
+                            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                                return (super.getView(position, convertView, parent) as TextView).apply {
+                                    setTextColor(Color.WHITE)
+                                    textSize = 13f
+                                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                                    background = shape(panel2, 10)
+                                }
+                            }
+
+                            override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
+                                return (super.getDropDownView(position, convertView, parent) as TextView).apply {
+                                    setTextColor(Color.WHITE)
+                                    textSize = 13f
+                                    setPadding(dp(14), dp(12), dp(14), dp(12))
+                                    background = shape(panel, 0)
+                                }
+                            }
+                        }
                         versionSelector.isEnabled = versions.isNotEmpty()
                         setUpdateActionState(checkButton, versions.isNotEmpty())
                         feedback.text = if (versions.isEmpty()) "현재 설치 버전보다 높은 개발 버전이 없습니다." else "관리자 인증됨 · 설치할 개발 버전을 선택하세요."
