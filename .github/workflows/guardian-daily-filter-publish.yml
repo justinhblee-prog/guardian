@@ -204,7 +204,7 @@ jobs:
 
       - name: Email filter update success
         if: success()
-        continue-on-error: true
+
         working-directory: server/filter-distribution
         env:
           GUARDIAN_FILTER_SMTP_HOST: ${{ secrets.GUARDIAN_FILTER_SMTP_HOST || secrets.GUARDIAN_ADMIN_SMTP_HOST }}
@@ -222,7 +222,7 @@ jobs:
 
       - name: Email filter update failure
         if: failure()
-        continue-on-error: true
+
         working-directory: server/filter-distribution
         env:
           GUARDIAN_FILTER_SMTP_HOST: ${{ secrets.GUARDIAN_FILTER_SMTP_HOST || secrets.GUARDIAN_ADMIN_SMTP_HOST }}
