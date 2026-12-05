@@ -50,7 +50,7 @@ test("lifetime licenses are selectable and rendered as perpetual in the admin UI
   const html = await readFile(new URL("../admin/index.html", import.meta.url), "utf8");
   const js = await readFile(new URL("../admin/admin.js", import.meta.url), "utf8");
   const runtime = await readFile(new URL("../src/license-api-runtime.mjs", import.meta.url), "utf8");
-  assert.match(html, /<option value="lifetime">영구<\\/option>/);
+  assert.ok(html.includes('<option value="lifetime">영구</option>'));
   assert.match(js, /\["lifetime","영구"\]/);
   assert.match(js, /value\.startsWith\("9999-"\).*영구/s);
   assert.match(runtime, /CASE WHEN \$8='lifetime' THEN TIMESTAMPTZ '9999-12-31 23:59:59\.999\+00'/);
