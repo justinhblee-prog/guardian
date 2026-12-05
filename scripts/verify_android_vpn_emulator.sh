@@ -2317,7 +2317,12 @@ echo "Foreground-app auto-pause/resume passed: VPN tunnel and DNS processing rec
 # the package installer/system Settings foreground event must not be mistaken
 # for a failed VPN restore. Auto-pause/resume has already been verified above.
 echo "Disabling the optional foreground-app auto-pause after its independent E2E verification."
-# This preference is a direct Settings switch, not an expandable row.
+# Returning from the foreground app recreates the Settings screen and collapses
+# its accordion. Reopen the actual General-section accordion before addressing
+# the nested switch; the switch is not exposed while the section is collapsed.
+ensure_text_visible "앱 실행 중 VPN 자동 일시중지"
+tap_content_description "앱 실행 중 VPN 자동 일시중지 펼치기"
+sleep 1
 tap_content_description "선택 앱 실행 중 VPN 자동 일시중지"
 compatibility_disabled=0
 for attempt in $(seq 1 15); do
