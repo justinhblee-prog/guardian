@@ -855,12 +855,25 @@ async function sendLicenseKeyEmail(customer, licenseKey, licenseRef, expiresAt) 
     auth: { user: environment.GUARDIAN_ADMIN_SMTP_USER, pass: environment.GUARDIAN_ADMIN_SMTP_PASS },
     connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 10000 });
   try {
-    await transport.sendMail({ from: environment.GUARDIAN_ADMIN_SMTP_FROM, to: email,
-      subject: '[Guardian] PRO 라이선스 키 발급 안내',
-      text: [customer.name ? customer.name + '님, 안녕하세요.' : '안녕하세요.', '',
-        'Guardian PRO 라이선스가 발급되었습니다.', '라이선스 키: ' + licenseKey,
-        '라이선스 참조: ' + licenseRef, '만료 일시: ' + new Date(expiresAt).toISOString(), '',
-        '앱의 설정 > 라이선스 및 프리미엄에서 키를 입력해 활성화해 주세요.'].join('\n') });
+    let lastError;
+    for (let attempt = 1; attempt <= 3; attempt += 1) {
+      try {
+        const result = await transport.sendMail({ from: environment.GUARDIAN_ADMIN_SMTP_FROM, to: email,
+          subject: '[Guardian] PRO 라이선스 키 발급 안내',
+          text: [customer.name ? customer.name + '님, 안녕하세요.' : '안녕하세요.', '',
+            'Guardian PRO 라이선스가 발급되었습니다.', '라이선스 키: ' + licenseKey,
+            '라이선스 참조: ' + licenseRef, '만료 일시: ' + new Date(expiresAt).toISOString(), '',
+            '앱의 설정 > 라이선스 및 프리미엄에서 키를 입력해 활성화해 주세요.'].join('\n') });
+        if (!Array.isArray(result?.accepted) || result.accepted.length === 0) {
+          throw new Error('SMTP server did not accept the license recipient.');
+        }
+        return result;
+      } catch (error) {
+        lastError = error;
+        if (attempt < 3) await new Promise(resolve => setTimeout(resolve, attempt * 1000));
+      }
+    }
+    throw lastError || new Error('License email delivery failed.');
   } finally { if (typeof transport.close === 'function') transport.close(); }
 }
 async function reissueLicense(id, req) {
