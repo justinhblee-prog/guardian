@@ -31,7 +31,7 @@ async function validateSecrets() {
   }
   const values = Object.fromEntries(required.map(name => [name, requiredValue(name)]));
   values.GUARDIAN_ADMIN_EMAIL = values.GUARDIAN_ADMIN_EMAIL.trim().toLowerCase();
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(values.GUARDIAN_ADMIN_EMAIL)) {
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.GUARDIAN_ADMIN_EMAIL)) {
     throw new Error('GUARDIAN_ADMIN_EMAIL must be a valid administrator email address.');
   }
   const publicKeyBase64 = values.GUARDIAN_LICENSE_PUBLIC_KEY.replace(/\\s+/g, '');
@@ -206,6 +206,7 @@ async function main() {
   const functionData = functionInfo.data ?? functionInfo.function ?? functionInfo;
   const deployedEnvironment = new Set(current?.environment ?? []);
   const missingEnvironment = [
+    'GUARDIAN_ADMIN_EMAIL',
     'GUARDIAN_ADMIN_SMTP_HOST',
     'GUARDIAN_ADMIN_SMTP_PORT',
     'GUARDIAN_ADMIN_SMTP_SECURE',
