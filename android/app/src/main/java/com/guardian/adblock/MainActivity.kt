@@ -3130,8 +3130,8 @@ class MainActivity : Activity() {
         body.addView(text("Guardian 앱 업데이트와 운영 서버 연결을 관리합니다.", 13f, muted, false).withTop(5))
         val updateSection = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = shape(panel, 14)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = null
+            setPadding(dp(14), dp(4), dp(14), dp(4))
         }
         val updateHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
