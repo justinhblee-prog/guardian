@@ -19,19 +19,25 @@ test('Neon deployment guard consumes the same build-time key and API URL as Andr
   assert.match(workflow, /migrations\/009_license_applications\.sql/);
   const neonConfig = await readFile(new URL('../neon.ts', import.meta.url), 'utf8');
   assert.match(neonConfig, /auth: true/);
-  // The Android/admin UI signs in through Neon Managed Auth. The legacy
-  // Guardian-owned SMTP OTP fallback is optional and is not a deployment gate.
-  for (const key of ['GUARDIAN_ADMIN_EMAIL', 'GUARDIAN_ADMIN_AUTH_SECRET', 'GUARDIAN_ADMIN_SMTP_HOST', 'GUARDIAN_ADMIN_SMTP_USER', 'GUARDIAN_ADMIN_SMTP_PASS', 'GUARDIAN_ADMIN_SMTP_FROM']) {
-    assert.match(neonConfig, new RegExp(key + ': \\{ value: process\\.env\\.' + key + ', required: false \\}'));
+  // Neon Managed Auth handles administrator sign-in. SMTP secrets are shared
+  // with the filter notification workflow; undefined config values must not
+  // delete the separately patched SMTP settings from the deployed Function.
+  assert.match(neonConfig, /GUARDIAN_LICENSE_PUBLIC_KEY: \{ value: process\.env\.GUARDIAN_LICENSE_PUBLIC_KEY, required: false, onUndefined: 'skip' \}/);
+  for (const key of ['GUARDIAN_ADMIN_SMTP_HOST', 'GUARDIAN_ADMIN_SMTP_PORT', 'GUARDIAN_ADMIN_SMTP_SECURE', 'GUARDIAN_ADMIN_SMTP_USER', 'GUARDIAN_ADMIN_SMTP_PASS', 'GUARDIAN_ADMIN_SMTP_FROM']) {
+    assert.match(neonConfig, new RegExp(key + ': \\{ value: process\\.env\\.' + key + ', required: false, onUndefined: \'skip\' \\}'));
   }
 
   const deployScript = await readFile(new URL('../scripts/deploy-neon-function.mjs', import.meta.url), 'utf8');
   assert.match(deployScript, /GUARDIAN_LICENSE_API_BASE_URL/);
-  assert.match(deployScript, /Omit the environment field entirely/);
-  assert.doesNotMatch(deployScript, /form\.append\('environment'/);
+  assert.match(deployScript, /GUARDIAN_LICENSE_PUBLIC_KEY_SHA256/);
+  assert.match(deployScript, /licenseSigningPublicKeySha256/);
+  assert.match(workflow, /GUARDIAN_LICENSE_PUBLIC_KEY: \$\{\{ vars\.GUARDIAN_LICENSE_PUBLIC_KEY \}\}/);
+  assert.match(deployScript, /form\.append\('environment', JSON\.stringify\(functionEnvironment\)\)/);
+  assert.match(deployScript, /SMTP settings and the app-pinned public key are patched/);
+  assert.match(deployScript, /Neon deployment completed without required environment keys/);
   assert.match(deployScript, /Cannot establish the active Function readiness state/);
   assert.match(deployScript, /expectedReadyStatus = beforeReady\.status/);
-  assert.match(deployScript, /database and license readiness were preserved/);
+  assert.match(deployScript, /database readiness and Android\/server license signing key match verified/);
   assert.match(deployScript, /pre-existing non-ready license state was preserved/);
   assert.match(deployScript, /verifyEndpoint\('v1\/admin\/updates\?channel=dev', 401\)/);
   assert.match(deployScript, /verifyEndpoint\('v1\/updates\/dev\?versionCode=3985', 401\)/);

@@ -92,6 +92,11 @@ class SafeFailureSummaryTest {
         assertFalse(SafeFailureSummary.describe(failure).contains("private response detail"))
     }
 
+    @Test fun classifiesAdminJwtVerificationHttpFailuresAsAdminFailures() {
+        assertEquals("ADMIN_AUTH_FAILED", SafeFailureSummary.codeFor(GuardianAdminApiException(403, "private server detail")))
+        assertEquals("ADMIN_SERVER_ERROR", SafeFailureSummary.codeFor(GuardianAdminApiException(503, "private server detail")))
+    }
+
     @Test fun sessionStorageStageRemainsMoreSpecificThanAuthenticationStage() {
         val storage = GuardianAdminSessionStorageException("preferences_commit", IllegalStateException("private"))
         assertEquals("ADMIN_SESSION_STORAGE_FAILED", SafeFailureSummary.codeFor(storage))

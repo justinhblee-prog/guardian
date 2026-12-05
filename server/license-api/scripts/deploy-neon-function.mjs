@@ -1,3 +1,4 @@
+import { createHash, createPublicKey } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { basename, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -5,7 +6,12 @@ import { setTimeout as delay } from 'node:timers/promises';
 const required = [
   'NEON_API_KEY',
   'NEON_PROJECT_ID',
-  'NEON_BRANCH_ID'
+  'NEON_BRANCH_ID',
+  'GUARDIAN_LICENSE_PUBLIC_KEY',
+  'GUARDIAN_ADMIN_SMTP_HOST',
+  'GUARDIAN_ADMIN_SMTP_USER',
+  'GUARDIAN_ADMIN_SMTP_PASS',
+  'GUARDIAN_ADMIN_SMTP_FROM'
 ];
 
 function requiredValue(name) {
@@ -22,6 +28,25 @@ async function validateSecrets() {
     throw new Error(`Required deployment configuration is missing: ${missing.join(', ')}.`);
   }
   const values = Object.fromEntries(required.map(name => [name, requiredValue(name)]));
+  const publicKeyBase64 = values.GUARDIAN_LICENSE_PUBLIC_KEY.replace(/\\s+/g, '');
+  const publicKeyDer = Buffer.from(publicKeyBase64, 'base64');
+  if (!publicKeyBase64 || publicKeyDer.toString('base64') !== publicKeyBase64) {
+    throw new Error('GUARDIAN_LICENSE_PUBLIC_KEY must be a valid base64-encoded RSA SubjectPublicKeyInfo value.');
+  }
+  let licensePublicKey;
+  try {
+    licensePublicKey = createPublicKey({ key: publicKeyDer, format: 'der', type: 'spki' });
+  } catch {
+    throw new Error('GUARDIAN_LICENSE_PUBLIC_KEY must be a valid RSA SubjectPublicKeyInfo value.');
+  }
+  if (licensePublicKey.asymmetricKeyType !== 'rsa' ||
+      (licensePublicKey.asymmetricKeyDetails?.modulusLength || 0) < 2048) {
+    throw new Error('GUARDIAN_LICENSE_PUBLIC_KEY must be RSA 2048-bit or stronger.');
+  }
+  values.GUARDIAN_LICENSE_PUBLIC_KEY = publicKeyBase64;
+  values.GUARDIAN_LICENSE_PUBLIC_KEY_SHA256 = createHash('sha256')
+    .update(licensePublicKey.export({ type: 'spki', format: 'der' }))
+    .digest('hex');
   const gradlePath = new URL('../../../android/app/build.gradle.kts', import.meta.url);
   const gradleSource = await readFile(gradlePath, 'utf8');
   const apiUrlMatch = /val guardianLicenseApiBaseUrl\s*=\s*[\s\S]*?\.getOrElse\("([^"]+)"\)/.exec(gradleSource);
@@ -34,6 +59,15 @@ async function validateSecrets() {
   catch { throw new Error('GUARDIAN_LICENSE_API_BASE_URL must be a valid HTTPS URL.'); }
   if (apiUrl.protocol !== 'https:' || apiUrl.username || apiUrl.password || apiUrl.search || apiUrl.hash) {
     throw new Error('GUARDIAN_LICENSE_API_BASE_URL must be an HTTPS URL without credentials, query or fragment.');
+  }
+  values.GUARDIAN_ADMIN_SMTP_PORT = (process.env.GUARDIAN_ADMIN_SMTP_PORT || '587').trim();
+  values.GUARDIAN_ADMIN_SMTP_SECURE = (process.env.GUARDIAN_ADMIN_SMTP_SECURE || 'false').trim().toLowerCase();
+  const smtpPort = Number(values.GUARDIAN_ADMIN_SMTP_PORT);
+  if (!Number.isInteger(smtpPort) || smtpPort < 1 || smtpPort > 65535) {
+    throw new Error('GUARDIAN_ADMIN_SMTP_PORT must be an integer from 1 to 65535.');
+  }
+  if (!['true', 'false'].includes(values.GUARDIAN_ADMIN_SMTP_SECURE)) {
+    throw new Error('GUARDIAN_ADMIN_SMTP_SECURE must be true or false.');
   }
   return values;
 }
@@ -64,8 +98,8 @@ async function main() {
 
   const base = `https://console.neon.tech/api/v2/projects/${encodeURIComponent(values.NEON_PROJECT_ID)}/branches/${encodeURIComponent(values.NEON_BRANCH_ID)}/functions/guardianapi`;
 
-  // Capture readiness before code-only deployment. The API environment field
-  // is intentionally omitted below, so all existing secret values stay intact.
+  // Capture readiness before deployment. The environment field below is a
+  // partial patch: Neon preserves every existing Function secret not listed.
   const beforeInfo = await neonRequest(base, values.NEON_API_KEY);
   const beforeData = beforeInfo.data ?? beforeInfo.function ?? beforeInfo;
   const beforeUrl = beforeData.invocation_url;
@@ -84,13 +118,28 @@ async function main() {
     throw new Error('Cannot establish the active Function readiness state; refusing a replacement deployment.');
   }
   const expectedReadyStatus = beforeReady.status;
-
-  // Omit the environment field entirely. Neon then keeps the active Function's
-  // complete existing secret set (DB, storage, admin, and license signing keys).
+  if (expectedReadyStatus === 200 &&
+      beforeReadyPayload?.licenseSigningPublicKeySha256 &&
+      beforeReadyPayload.licenseSigningPublicKeySha256 !== values.GUARDIAN_LICENSE_PUBLIC_KEY_SHA256) {
+    throw new Error('The active Neon Function signer does not match the Android-pinned public key. Refusing deployment.');
+  }
 
   const form = new FormData();
   form.append('zip', new Blob([zipBytes], { type: 'application/zip' }), basename(zipPath));
   form.append('runtime', 'nodejs24');
+  // Neon merges this partial environment map into the existing Function
+  // environment. SMTP settings and the app-pinned public key are patched;
+  // database, storage, private signing, admin and Neon Auth secrets remain untouched.
+  const functionEnvironment = Object.fromEntries([
+    'GUARDIAN_ADMIN_SMTP_HOST',
+    'GUARDIAN_ADMIN_SMTP_PORT',
+    'GUARDIAN_ADMIN_SMTP_SECURE',
+    'GUARDIAN_ADMIN_SMTP_USER',
+    'GUARDIAN_ADMIN_SMTP_PASS',
+    'GUARDIAN_ADMIN_SMTP_FROM',
+    'GUARDIAN_LICENSE_PUBLIC_KEY'
+  ].map(name => [name, values[name]]));
+  form.append('environment', JSON.stringify(functionEnvironment));
   const requested = await neonRequest(`${base}/deployments`, values.NEON_API_KEY, {
     method: 'POST',
     body: form
@@ -121,6 +170,19 @@ async function main() {
     throw new Error(`Requested Neon deployment did not reach completed status within 180 seconds (last status: ${current?.status ?? 'unknown'}).`);
   }
   const functionData = functionInfo.data ?? functionInfo.function ?? functionInfo;
+  const deployedEnvironment = new Set(current?.environment ?? []);
+  const missingEnvironment = [
+    'GUARDIAN_ADMIN_SMTP_HOST',
+    'GUARDIAN_ADMIN_SMTP_PORT',
+    'GUARDIAN_ADMIN_SMTP_SECURE',
+    'GUARDIAN_ADMIN_SMTP_USER',
+    'GUARDIAN_ADMIN_SMTP_PASS',
+    'GUARDIAN_ADMIN_SMTP_FROM',
+    'GUARDIAN_LICENSE_PUBLIC_KEY'
+  ].filter(name => !deployedEnvironment.has(name));
+  if (missingEnvironment.length) {
+    throw new Error(`Neon deployment completed without required environment keys: ${missingEnvironment.join(', ')}.`);
+  }
   const invocationUrl = functionData.invocation_url;
   if (typeof invocationUrl !== 'string' || !invocationUrl.startsWith('https://')) {
     throw new Error('Neon reports a completed deployment but did not return an HTTPS invocation URL.');
@@ -155,8 +217,13 @@ async function main() {
   await verifyEndpoint('v1/admin/updates?channel=dev', 401);
   await verifyEndpoint('v1/updates/dev?versionCode=3985', 401);
   if (expectedReadyStatus === 200) {
-    await verifyEndpoint('ready', 200, payload => payload?.ok === true);
-    console.log('Guardian API code deployment completed; database and license readiness were preserved.');
+    await verifyEndpoint(
+      'ready',
+      200,
+      payload => payload?.ok === true &&
+        payload?.licenseSigningPublicKeySha256 === values.GUARDIAN_LICENSE_PUBLIC_KEY_SHA256
+    );
+    console.log('Guardian API code deployment completed; database readiness and Android/server license signing key match verified.');
   } else {
     await verifyEndpoint('ready', 503, payload => payload?.ok === false);
     console.log('Guardian API code deployment completed; pre-existing non-ready license state was preserved.');

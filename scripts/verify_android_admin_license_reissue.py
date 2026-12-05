@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+"""Regression contract for Android admin license-key reissue UX and API wiring."""
+from pathlib import Path
+import re
+
+ROOT = Path(__file__).resolve().parents[1]
+client = (ROOT / "android/app/src/main/java/com/guardian/adblock/GuardianAdminApiClient.kt").read_text()
+activity = (ROOT / "android/app/src/main/java/com/guardian/adblock/MainActivity.kt").read_text()
+
+def require(pattern: str, source: str, description: str) -> None:
+    if not re.search(pattern, source, re.MULTILINE | re.DOTALL):
+        raise SystemExit(f"FAIL: {description}")
+
+require(r"fun reissueLicense\(context: Context, licenseId: String\): JSONObject", client,
+        "admin API exposes license reissue")
+require(r"licenseId\.matches\(Regex\(", client,
+        "license ID is validated before request")
+require(r'"/v1/admin/licenses/\$licenseId/reissue"', client,
+        "API calls the scoped reissue endpoint")
+require(r"라이선스 재발급 및 이메일 전송", activity, "admin UI exposes reissue action")
+require(r"새 키를 고객 이메일로 전송하고 기존 키를 정지합니다", activity,
+        "reissue action explains key rotation")
+require(r'issuedKey\.text = key', activity,
+        "initially issued plaintext key is shown to the administrator")
+require(r'발급 완료 · 키를 화면에서 확인하고 복사할 수 있습니다', activity,
+        "initial issue feedback accurately explains key visibility without claiming an email was sent")
+require(r'ClipData\.newPlainText\("Guardian license key", key\)', activity,
+        "new key can be copied")
+require(r"loadAdminLicenses\(container, feedback\)", activity,
+        "license list refreshes after reissue")
+require(r'val emailSent = result\.optBoolean\("emailSent"\)', activity,
+        "email delivery result is handled without hiding the replacement key")
+require(r'재발급 완료 · 이메일 전송 실패', activity,
+        "replacement key remains visible when email delivery fails")
+require(r'아래 키를 복사해 고객에게 안전하게 전달', activity,
+        "admin has a manual delivery fallback")
+print("PASS: Android admin license reissue contract")

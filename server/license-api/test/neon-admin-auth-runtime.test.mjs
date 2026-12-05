@@ -99,7 +99,7 @@ test('legacy static admin token remains supported during migration', async () =>
 });
 
 
-function createUpdateRuntime() {
+function createUpdateRuntime({ updates = [] } = {}) {
   const pool = {
     async query(sql, params) {
       if (sql.includes('neon_auth."user"')) {
@@ -107,7 +107,7 @@ function createUpdateRuntime() {
         return { rowCount: 1, rows: [{ id: subject, email: 'admin@example.invalid' }] };
       }
       if (/FROM guardian_update_manifests/.test(sql)) {
-        return { rowCount: 0, rows: [] };
+        return { rowCount: updates.length, rows: updates };
       }
       throw new Error('Unexpected SQL in isolated update auth test');
     }
@@ -145,6 +145,22 @@ test('Neon Auth admin JWT can list private development update versions', async (
   }), runtime, '127.0.0.1');
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { updates: [] });
+});
+
+test('Neon Auth admin JWT receives published private development version metadata', async () => {
+  clearNeonAuthJwksCacheForTests();
+  const update = {
+    channel: 'dev', version_code: 3986, version_name: '0.7.77-dev',
+    sha256: '87df1f4e38a960cef960513f2d0947e364121c5c2103f09bc0996c49e0cc2c12',
+    size_bytes: '3322811', min_supported_version_code: 3985,
+    published: true, published_at: '2026-12-04T23:57:38.400Z'
+  };
+  const runtime = createUpdateRuntime({ updates: [update] });
+  const response = await handleFetchRequest(new Request('https://guardian.test/v1/admin/updates?channel=dev', {
+    headers: { authorization: 'Bearer ' + makeJwt() }
+  }), runtime, '127.0.0.1');
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { updates: [update] });
 });
 
 test('private development version list rejects unauthenticated callers', async () => {

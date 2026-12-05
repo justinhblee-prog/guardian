@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { createHash, generateKeyPairSync } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { createNeonLicenseHandler } from '../functions/guardianapi/index.mjs';
 
@@ -24,6 +25,51 @@ test('Neon Function fails administrator authentication closed when the server to
 test('Neon Function fails readiness closed until database and signing secrets exist', async () => {
   const response = await handler.fetch(new Request('https://guardian.example/ready'));
   assert.equal(response.status, 503);
+});
+
+function readyDatabasePool() {
+  const tableNames = new Proxy({}, { get: (_target, property) => String(property) });
+  return {
+    async query(sql) {
+      if (String(sql).includes('to_regclass')) return { rows: [tableNames], rowCount: 1 };
+      return { rows: [{ one: 1 }], rowCount: 1 };
+    }
+  };
+}
+
+test('Neon readiness confirms the server private key matches the Android-pinned public key', async () => {
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const privateKeyPem = privateKey.export({ type: 'pkcs8', format: 'pem' });
+  const publicKeyDer = publicKey.export({ type: 'spki', format: 'der' });
+  const publicKeyBase64 = publicKeyDer.toString('base64');
+  const readyHandler = createNeonLicenseHandler({
+    NODE_ENV: 'test',
+    DATABASE_URL: 'postgres://guardian-test/guardian',
+    GUARDIAN_LICENSE_LOOKUP_SECRET: 'test-lookup-secret-'.padEnd(40, 'x'),
+    GUARDIAN_LICENSE_PRIVATE_KEY: privateKeyPem,
+    GUARDIAN_LICENSE_PUBLIC_KEY: publicKeyBase64
+  }, { pool: readyDatabasePool() });
+
+  const response = await readyHandler.fetch(new Request('https://guardian.example/ready'));
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.equal(payload.licenseSigningPublicKeySha256, createHash('sha256').update(publicKeyDer).digest('hex'));
+});
+
+test('Neon readiness rejects a private key that does not match the Android-pinned public key', async () => {
+  const signer = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const unrelated = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const readyHandler = createNeonLicenseHandler({
+    NODE_ENV: 'test',
+    DATABASE_URL: 'postgres://guardian-test/guardian',
+    GUARDIAN_LICENSE_LOOKUP_SECRET: 'test-lookup-secret-'.padEnd(40, 'x'),
+    GUARDIAN_LICENSE_PRIVATE_KEY: signer.privateKey.export({ type: 'pkcs8', format: 'pem' }),
+    GUARDIAN_LICENSE_PUBLIC_KEY: unrelated.publicKey.export({ type: 'spki', format: 'der' }).toString('base64')
+  }, { pool: readyDatabasePool() });
+
+  const response = await readyHandler.fetch(new Request('https://guardian.example/ready'));
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { ok: false, error: 'not_ready' });
 });
 
 const adminToken = 'guardian-admin-test-token-'.padEnd(64, 'x');

@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, createHmac, createPrivateKey, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, createPrivateKey, createPublicKey, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { verifyNeonAdminJwt } from './neon-admin-auth.mjs';
 import nodemailer from 'nodemailer';
 import { createPresignedObjectUrl } from './update-storage.mjs';
@@ -41,7 +41,7 @@ const RATE_LIMITED_PATHS = new Set([
   '/v1/licenses/activate', '/v1/licenses/refresh', '/v1/licenses/deactivate',
   '/v1/licenses/status', '/v1/licenses/applications', '/v1/licenses/applications/status', '/v1/licenses/applications/acknowledge',
   '/v1/admin/licenses/applications', '/v1/admin/licenses/applications/*/approve', '/v1/admin/licenses/applications/*/reject',
-  '/v1/admin/licenses', '/v1/admin/events', '/v1/admin/customers',
+  '/v1/admin/licenses', '/v1/admin/licenses/*/reissue', '/v1/admin/events', '/v1/admin/customers',
   '/v1/support/tickets', '/v1/admin/support/tickets', '/v1/support/tickets/lookup',
   '/v1/updates/stable', '/v1/updates/beta', '/v1/updates/dev',
   '/v1/admin/auth/verify', '/v1/admin/auth/request-code', '/v1/admin/auth/verify-code', '/v1/admin/auth/neon-session', '/v1/admin/auth/logout', '/v1/admin/updates', '/v1/admin/updates/upload-url', '/v1/admin/updates/publish'
@@ -382,10 +382,35 @@ function requireSigner() {
     if (key.asymmetricKeyType !== 'rsa' || (key.asymmetricKeyDetails?.modulusLength || 0) < 2048) {
       throw new Error('weak_or_non_rsa_key');
     }
+    const configuredPublicKey = String(environment.GUARDIAN_LICENSE_PUBLIC_KEY || '').replace(/\\s+/g, '');
+    if (!configuredPublicKey) throw new Error('license_public_key_missing');
+    const expectedDer = Buffer.from(configuredPublicKey, 'base64');
+    if (expectedDer.toString('base64') !== configuredPublicKey) throw new Error('license_public_key_invalid');
+    const expectedKey = createPublicKey({ key: expectedDer, format: 'der', type: 'spki' });
+    const derivedKey = createPublicKey(key);
+    if (expectedKey.asymmetricKeyType !== 'rsa' ||
+        (expectedKey.asymmetricKeyDetails?.modulusLength || 0) < 2048) {
+      throw new Error('license_public_key_invalid');
+    }
+    const expectedPublicDer = expectedKey.export({ type: 'spki', format: 'der' });
+    const derivedPublicDer = derivedKey.export({ type: 'spki', format: 'der' });
+    if (expectedPublicDer.length !== derivedPublicDer.length ||
+        !timingSafeEqual(expectedPublicDer, derivedPublicDer)) {
+      throw new Error('license_signing_key_mismatch');
+    }
     return key;
-  } catch {
-    throw Object.assign(new Error('RSA 2048비트 이상의 라이선스 서명 키 구성이 올바르지 않습니다.'), { status: 503 });
+  } catch (error) {
+    const message = error.message === 'license_signing_key_mismatch'
+      ? '서버 라이선스 서명키와 앱 검증 공개키가 일치하지 않습니다.'
+      : error.message === 'license_public_key_missing'
+        ? '앱 검증 공개키가 서버에 구성되지 않았습니다.'
+        : 'RSA 2048비트 이상의 라이선스 서명 키와 공개키 구성이 올바르지 않습니다.';
+    throw Object.assign(new Error(message), { status: 503 });
   }
+}
+function licenseSignerPublicKeyFingerprint(key) {
+  const publicKeyDer = createPublicKey(key).export({ type: 'spki', format: 'der' });
+  return createHash('sha256').update(publicKeyDer).digest('hex');
 }
 function tokenFor(row, deviceBinding) {
   const token = issueEntitlementToken({
@@ -819,6 +844,65 @@ async function reviewLicenseApplication(id, body, req, decision) {
   }
 }
 
+async function sendLicenseKeyEmail(customer, licenseKey, licenseRef, expiresAt) {
+  const email = String(customer?.email || '').trim().toLowerCase();
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw Object.assign(new Error('라이선스 수신 고객 이메일이 등록되어 있지 않습니다.'), { status: 409 });
+  const required = [environment.GUARDIAN_ADMIN_SMTP_HOST, environment.GUARDIAN_ADMIN_SMTP_USER, environment.GUARDIAN_ADMIN_SMTP_PASS, environment.GUARDIAN_ADMIN_SMTP_FROM];
+  if (required.some(value => !value)) throw Object.assign(new Error('라이선스 이메일 발송을 위한 SMTP 설정이 서버에 구성되지 않았습니다.'), { status: 503 });
+  const port = Number(environment.GUARDIAN_ADMIN_SMTP_PORT || 587);
+  const transport = nodemailer.createTransport({ host: environment.GUARDIAN_ADMIN_SMTP_HOST, port,
+    secure: String(environment.GUARDIAN_ADMIN_SMTP_SECURE || '').toLowerCase() === 'true' || port === 465,
+    auth: { user: environment.GUARDIAN_ADMIN_SMTP_USER, pass: environment.GUARDIAN_ADMIN_SMTP_PASS },
+    connectionTimeout: 8000, greetingTimeout: 8000, socketTimeout: 10000 });
+  try {
+    await transport.sendMail({ from: environment.GUARDIAN_ADMIN_SMTP_FROM, to: email,
+      subject: '[Guardian] PRO 라이선스 키 발급 안내',
+      text: [customer.name ? customer.name + '님, 안녕하세요.' : '안녕하세요.', '',
+        'Guardian PRO 라이선스가 발급되었습니다.', '라이선스 키: ' + licenseKey,
+        '라이선스 참조: ' + licenseRef, '만료 일시: ' + new Date(expiresAt).toISOString(), '',
+        '앱의 설정 > 라이선스 및 프리미엄에서 키를 입력해 활성화해 주세요.'].join('\n') });
+  } finally { if (typeof transport.close === 'function') transport.close(); }
+}
+async function reissueLicense(id, req) {
+  requireEnv(); requireAdmin(req);
+  const licenseId = validateUuid(id, '라이선스 ID');
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const found = await client.query(`SELECT l.*,c.name AS customer_name,c.email AS customer_email
+      FROM licenses l LEFT JOIN customers c ON c.id=l.customer_id WHERE l.id=$1 FOR UPDATE OF l`, [licenseId]);
+    if (!found.rowCount) throw Object.assign(new Error('라이선스를 찾을 수 없습니다.'), { status: 404 });
+    const previous = found.rows[0];
+    if (previous.status !== 'active' || !previous.expires_at || new Date(previous.expires_at).getTime() <= Date.now())
+      throw Object.assign(new Error('활성 상태이며 만료되지 않은 라이선스만 재발급할 수 있습니다.'), { status: 409 });
+    const customer = { name: previous.customer_name || '', email: previous.customer_email || '' };
+    if (!customer.email) throw Object.assign(new Error('기존 라이선스에 고객 이메일이 등록되어 있지 않습니다.'), { status: 409 });
+    const key = newLicenseKey(), hashed = await hashLicenseKey(key, LOOKUP_SECRET), ref = randomUUID();
+    const replacement = await client.query(`INSERT INTO licenses(license_ref,product_id,customer_id,order_ref,key_salt,key_hash,key_lookup,expires_at,max_devices)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id,license_ref,status,expires_at,max_devices,created_at`,
+      [ref, previous.product_id, previous.customer_id, previous.order_ref, hashed.saltHex, hashed.hashHex, hashed.keyLookup, previous.expires_at, previous.max_devices]);
+    await client.query("UPDATE licenses SET status='revoked',revoked_at=now() WHERE id=$1 AND status='active'", [licenseId]);
+    await recordEvent(client, licenseId, 'reissued', 'admin', { replacementLicenseRef: ref, recipient: customer.email });
+    await recordEvent(client, replacement.rows[0].id, 'issued', 'admin', { source: 'admin_reissue', previousLicenseRef: previous.license_ref, recipient: customer.email });
+    // Commit the replacement and revoke the old key before attempting SMTP.
+    // Never deliver a key that could be rolled back and become unusable.
+    await client.query('COMMIT');
+    let emailSent = false;
+    let emailDeliveryError = null;
+    try {
+      await sendLicenseKeyEmail(customer, key, ref, replacement.rows[0].expires_at);
+      emailSent = true;
+    } catch {
+      // The authenticated admin receives the new plaintext key and can copy it
+      // or retry via another controlled reissue; do not claim delivery.
+      emailDeliveryError = 'email_delivery_failed';
+    }
+    return { license: replacement.rows[0], licenseKey: key, emailSent, recipient: customer.email,
+      ...(emailDeliveryError ? { emailDeliveryError } : {}) };
+  } catch (error) { await client.query('ROLLBACK'); throw error; }
+  finally { client.release(); }
+}
+
 async function createLicense(body) {
   requireEnv();
   requireAdmin(body.req);
@@ -870,7 +954,19 @@ async function createLicense(body) {
     );
     await recordEvent(client, inserted.rows[0].id, 'issued', 'admin', { planCode, maxDevices, days, customerLinked: Boolean(customerId) });
     await client.query('COMMIT');
-    return { license: inserted.rows[0], licenseKey: key };
+    let emailSent = false;
+    let emailDeliveryError = null;
+    if (customer) {
+      try {
+        await sendLicenseKeyEmail(customer, key, ref, inserted.rows[0].expires_at);
+        emailSent = true;
+      } catch {
+        // Keep the newly issued key visible to the authenticated administrator.
+        // A failed email must never hide the key or be reported as delivered.
+        emailDeliveryError = 'email_delivery_failed';
+      }
+    }
+    return { license: inserted.rows[0], licenseKey: key, emailSent, ...(emailDeliveryError ? { emailDeliveryError } : {}) };
   } catch (error) { await client.query('ROLLBACK'); throw error; }
   finally { client.release(); }
 }
@@ -1166,7 +1262,8 @@ async function listAdminUpdates(req, channel = null) {
     if (req.method === 'GET' && url.pathname === '/ready') {
       try {
         requireEnv();
-        requireSigner();
+        const signer = requireSigner();
+        const licenseSigningPublicKeySha256 = licenseSignerPublicKeyFingerprint(signer);
         const schema = await pool.query(
           `SELECT
              to_regclass('public.products') AS products,
@@ -1186,7 +1283,13 @@ async function listAdminUpdates(req, channel = null) {
           throw new Error('license_database_schema_not_initialized');
         }
         await pool.query('SELECT 1');
-        return json(res, 200, { ok: true, service: 'guardian-license-api', database: 'ready', signer: 'ready' });
+        return json(res, 200, {
+          ok: true,
+          service: 'guardian-license-api',
+          database: 'ready',
+          signer: 'ready',
+          licenseSigningPublicKeySha256
+        });
       } catch {
         return json(res, 503, { ok: false, error: 'not_ready' });
       }
@@ -1232,7 +1335,10 @@ async function listAdminUpdates(req, channel = null) {
       result = await reviewLicenseApplication(url.pathname.split('/')[5], body, req, 'approve');
     } else if (/^\/v1\/admin\/licenses\/applications\/[^/]+\/reject$/.test(url.pathname)) {
       result = await reviewLicenseApplication(url.pathname.split('/')[5], body, req, 'reject');
-    } else if (url.pathname === '/v1/admin/updates/upload-url') result = await createUpdateUploadUrl(body, req);
+    } else if (/^\/v1\/admin\/licenses\/[^/]+\/reissue$/.test(url.pathname)) {
+      result = await reissueLicense(url.pathname.split('/')[4], req);
+    }
+    else if (url.pathname === '/v1/admin/updates/upload-url') result = await createUpdateUploadUrl(body, req);
     else if (url.pathname === '/v1/admin/updates/publish') result = await publishUpdate(body, req);
     else if (url.pathname === '/v1/support/tickets') result = await createSupportTicket(body);
     else if (url.pathname === '/v1/support/tickets/lookup') result = await getSupportTicket(body.ticketRef, body.accessToken);
