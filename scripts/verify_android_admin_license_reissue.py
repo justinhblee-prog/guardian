@@ -42,4 +42,12 @@ require(r'재발급 완료 · 이메일 전송 실패', activity,
         "replacement key remains visible when email delivery fails")
 require(r'아래 키를 복사해 고객에게 안전하게 전달', activity,
         "admin has a manual delivery fallback")
+require(r'val planOptions = listOf\("7일", "30일", "90일", "365일", "영구", "직접 입력"\)', activity,
+        "Android admin license form exposes lifetime duration")
+require(r'4 -> "lifetime"', activity,
+        "lifetime preset is sent with its own plan code")
+require(r'val lifetime = planSpinner\.selectedItemPosition == 4', activity,
+        "lifetime selection uses the no-expiry value")
+require(r'val days = if \(lifetime\) 0', activity,
+        "lifetime selection sends zero days rather than a fabricated expiry")
 print("PASS: Android admin license reissue contract")
