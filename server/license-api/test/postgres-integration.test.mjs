@@ -770,7 +770,9 @@ if (!databaseUrl) {
     assert.ok(mailBodyStart >= 0);
     let mailBody = capturedAdminEmail.slice(mailBodyStart + 4);
     const mailEncoding = /Content-Transfer-Encoding:\s*([^\r\n]+)/i.exec(capturedAdminEmail)?.[1]?.trim().toLowerCase();
-    if (mailEncoding === 'quoted-printable') {
+    if (mailEncoding === 'base64') {
+      mailBody = Buffer.from(mailBody.replace(/\s+/g, ''), 'base64').toString('utf8');
+    } else if (mailEncoding === 'quoted-printable') {
       const decoded = mailBody.replace(/=\r\n/g, '').replace(/=([A-F0-9]{2})/gi, (_, hex) =>
         String.fromCharCode(parseInt(hex, 16))
       );
