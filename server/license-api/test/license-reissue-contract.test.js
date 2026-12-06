@@ -20,7 +20,7 @@ test('reissue commits the replacement and revokes old key before SMTP delivery',
   assert.match(runtime, /SELECT l\.\*,c\.name AS customer_name,c\.email AS customer_email/);
   assert.match(runtime, /UPDATE activations SET deactivated_at=now\(\) WHERE license_id=\$1 AND deactivated_at IS NULL/);
   assert.match(runtime, /if \(previous\.status !== 'active' \|\| \(previous\.expires_at != null && new Date\(previous\.expires_at\)\.getTime\(\) <= Date\.now\(\)\)\)/);
-  assert.match(runtime, /previous\.expires_at\);/);
+  assert.match(runtime, /hashed\.keyLookup, previous\.expires_at, previous\.max_devices/);
   const revokeIndex = runtime.indexOf("UPDATE licenses SET status='revoked'");
   const commitIndex = runtime.indexOf("await client.query('COMMIT');", revokeIndex);
   const mailIndex = runtime.indexOf("await sendLicenseKeyEmail(customer, key, ref, replacement.rows[0].expires_at);", commitIndex);
