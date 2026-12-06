@@ -20,7 +20,7 @@ test('Neon deployment guard consumes the same build-time key and API URL as Andr
   assert.match(workflow, /to_regclass\('public\.guardian_admin_sessions'\)/);
   assert.match(workflow, /column_default='3'/);
   assert.match(workflow, /to_regclass\('public\.license_applications'\)/);
-  assert.match(workflow, /Production schema migrations 006 through 009 verified using read-only database access/);
+  assert.match(workflow, /Production schema migrations 006 through 010 verified using read-only database access/);
   assert.doesNotMatch(workflow, /psql "\$NEON_DATABASE_URL"[^\n]*-f migrations\//);
   assert.match(workflow, /migrations\/006_private_update_channels\.sql/);
   assert.match(workflow, /migrations\/007_admin_email_otp_sessions\.sql/);
