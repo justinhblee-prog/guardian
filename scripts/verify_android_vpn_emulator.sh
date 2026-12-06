@@ -1317,7 +1317,30 @@ if ! grep -q 'name="filter_auto_update"[^>]*value="false"' <<<"$prefs"; then
   exit 1
 fi
 
-echo "New version requested VPN restoration automatically. Verifying the restored tunnel blocks DNS."
+# Settings is configured as an auto-pause target in this E2E fixture.
+# Package replacement correctly requests restoration, but protection must stay
+# paused while Settings remains foreground. Return to Guardian before checking
+# that the restored tunnel processes and blocks DNS.
+echo "Returning Guardian to foreground after package replacement; Settings auto-pause is enabled in this fixture."
+adb_cmd shell monkey -p "$PACKAGE" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
+post_update_foreground_ready=0
+for attempt in $(seq 1 30); do
+  prefs="$(read_prefs)"
+  if grep -q 'name="protection_active"[^>]*value="true"' <<<"$prefs" &&
+     ! grep -q 'name="app_foreground_auto_pause_active"[^>]*value="true"' <<<"$prefs"; then
+    post_update_foreground_ready=1
+    break
+  fi
+  sleep 1
+done
+if [[ "$post_update_foreground_ready" -ne 1 ]]; then
+  echo "Guardian did not resume VPN protection after returning to foreground following package replacement."
+  read_prefs
+  adb_cmd logcat -d -t 6000 | grep -E 'GuardianProtection|GuardianVpn|MY_PACKAGE_REPLACED|FATAL EXCEPTION' | tail -250 || true
+  exit 1
+fi
+
+echo "New version requested VPN restoration and foreground auto-pause was released. Verifying the restored tunnel blocks DNS."
 after_update_dns=0
 for attempt in $(seq 1 45); do
   prefs="$(read_prefs)"
@@ -3407,7 +3430,30 @@ if ! grep -q 'name="filter_auto_update"[^>]*value="false"' <<<"$prefs"; then
   exit 1
 fi
 
-echo "New version requested VPN restoration automatically. Verifying the restored tunnel blocks DNS."
+# Settings is configured as an auto-pause target in this E2E fixture.
+# Package replacement correctly requests restoration, but protection must stay
+# paused while Settings remains foreground. Return to Guardian before checking
+# that the restored tunnel processes and blocks DNS.
+echo "Returning Guardian to foreground after package replacement; Settings auto-pause is enabled in this fixture."
+adb_cmd shell monkey -p "$PACKAGE" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
+post_update_foreground_ready=0
+for attempt in $(seq 1 30); do
+  prefs="$(read_prefs)"
+  if grep -q 'name="protection_active"[^>]*value="true"' <<<"$prefs" &&
+     ! grep -q 'name="app_foreground_auto_pause_active"[^>]*value="true"' <<<"$prefs"; then
+    post_update_foreground_ready=1
+    break
+  fi
+  sleep 1
+done
+if [[ "$post_update_foreground_ready" -ne 1 ]]; then
+  echo "Guardian did not resume VPN protection after returning to foreground following package replacement."
+  read_prefs
+  adb_cmd logcat -d -t 6000 | grep -E 'GuardianProtection|GuardianVpn|MY_PACKAGE_REPLACED|FATAL EXCEPTION' | tail -250 || true
+  exit 1
+fi
+
+echo "New version requested VPN restoration and foreground auto-pause was released. Verifying the restored tunnel blocks DNS."
 after_update_dns=0
 for attempt in $(seq 1 45); do
   prefs="$(read_prefs)"
