@@ -787,41 +787,55 @@ class MainActivity : Activity() {
         setContentView(root)
         if (focusLicenseActivationOnBuild && tab == "premium") {
             window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-            val input = licenseKeyInput
-            if (input != null) {
-                // Register only after setContentView: an observer obtained before
-                // attachment can be replaced during the first view-tree attach.
-                val observer = scroll.viewTreeObserver
-                observer.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
-                    override fun onGlobalLayout() {
-                        if (!input.isAttachedToWindow || !input.isLaidOut || input.width <= 0 || input.height <= 0) {
-                            return
-                        }
-                        if (scroll.viewTreeObserver.isAlive) {
-                            scroll.viewTreeObserver.removeOnGlobalLayoutListener(this)
-                        }
-                        val bounds = android.graphics.Rect(0, 0, input.width, input.height)
-                        scroll.offsetDescendantRectToMyCoords(input, bounds)
-                        val targetY = (bounds.top - dp(28)).coerceAtLeast(0)
-                        scroll.scrollTo(0, targetY)
-                        input.requestFocus()
+            fun focusPremiumLicenseInput(attempt: Int) {
+                val input = licenseKeyInput
+                if (input == null || !input.isAttachedToWindow || !input.isLaidOut ||
+                    input.width <= 0 || input.height <= 0) {
+                    if (attempt < 24) {
+                        root.postDelayed({ focusPremiumLicenseInput(attempt + 1) }, 150L)
+                    } else {
                         android.util.Log.e(
                             "GuardianLicense",
-                            "PRO activation field revealed after global layout; targetY=$targetY inputHeight=${input.height}"
+                            "PRO activation input did not attach/layout after retries; inputCreated=${input != null} rootAttached=${root.isAttachedToWindow}"
                         )
-                        input.postDelayed({
-                            if (input.isAttachedToWindow) {
-                                input.requestFocus()
-                                val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
-                                keyboard.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
-                            }
-                        }, 250L)
                     }
-                })
-                scroll.requestLayout()
-                input.requestLayout()
-            } else {
-                android.util.Log.e("GuardianLicense", "PRO activation field was not created during Premium layout")
+                    return
+                }
+                val bounds = android.graphics.Rect(0, 0, input.width, input.height)
+                scroll.offsetDescendantRectToMyCoords(input, bounds)
+                val targetY = (bounds.top - dp(28)).coerceAtLeast(0)
+                scroll.smoothScrollTo(0, targetY)
+                scroll.post {
+                    if (!input.isAttachedToWindow) return@post
+                    val visibleRect = android.graphics.Rect(0, 0, input.width, input.height)
+                    val requestedReveal = input.requestRectangleOnScreen(visibleRect, true)
+                    input.requestFocus()
+                    android.util.Log.e(
+                        "GuardianLicense",
+                        "PRO activation input focus requested after root attach; attempt=$attempt targetY=$targetY reveal=$requestedReveal scrollY=${scroll.scrollY} inputHeight=${input.height}"
+                    )
+                    input.postDelayed({
+                        if (input.isAttachedToWindow) {
+                            input.requestRectangleOnScreen(
+                                android.graphics.Rect(0, 0, input.width, input.height),
+                                true
+                            )
+                            input.requestFocus()
+                            val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                            keyboard.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                        }
+                    }, 250L)
+                }
+            }
+            // View.post runs after the new content root is attached. The earlier
+            // observer registration happened before the first attach and could
+            // be stranded on a ViewTreeObserver that Android replaced.
+            root.post {
+                android.util.Log.e(
+                    "GuardianLicense",
+                    "PRO activation focus task started; rootAttached=${root.isAttachedToWindow} inputCreated=${licenseKeyInput != null}"
+                )
+                focusPremiumLicenseInput(0)
             }
             focusLicenseActivationOnBuild = false
         }
@@ -1668,23 +1682,19 @@ class MainActivity : Activity() {
 
         val developmentBuild = BuildConfig.DEBUG
         val stableUpdaterEnabled = BuildConfig.GUARDIAN_STABLE_UPDATER_ENABLED
-        val adminSessionAvailable = if (developmentBuild) {
-            try {
-                AdminChannelAuthClient.hasStoredToken(this)
-            } catch (error: Exception) {
-                body.addView(text(
-                    "관리자 인증 상태를 확인하지 못했습니다. 비공개 채널은 숨기고 공식 업데이트만 표시합니다. " +
-                        SafeFailureSummary.describeForOperation(error, "관리자 인증 저장 정보를 확인할 수 없습니다"),
-                    12f, Color.WHITE, false
-                ).withTop(12))
-                false
-            }
-        } else false
-        val privateChannelsEnabled = developmentBuild && adminSessionAvailable
-        val availableChannels = GuardianUpdateChannelPolicy.availableChannels(
-            developmentBuild, adminSessionAvailable
-        )
-        var selectedChannel = if (privateChannelsEnabled) "dev" else "stable"
+        val adminSessionAvailable = try {
+            AdminChannelAuthClient.hasStoredToken(this)
+        } catch (error: Exception) {
+            body.addView(text(
+                "관리자 인증 상태를 확인하지 못했습니다. 비공개 채널은 숨기고 공식 업데이트만 표시합니다. " +
+                    SafeFailureSummary.describeForOperation(error, "관리자 인증 저장 정보를 확인할 수 없습니다"),
+                12f, Color.WHITE, false
+            ).withTop(12))
+            false
+        }
+        val privateChannelsEnabled = adminSessionAvailable
+        val availableChannels = GuardianUpdateChannelPolicy.availableChannels(adminSessionAvailable)
+        var selectedChannel = if (developmentBuild && privateChannelsEnabled) "dev" else "stable"
         val feedback = text(
             when {
                 privateChannelsEnabled -> "관리자 인증됨 · 공식·베타·개발 업데이트 채널을 선택할 수 있습니다."
