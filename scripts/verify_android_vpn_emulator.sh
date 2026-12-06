@@ -827,10 +827,26 @@ if len(editors)!=1:
 print(len(editors[0].attrib.get("text","")))' <<<"$xml")" || return 1
 
   if (( remaining_chars > 0 )); then
-    echo "Ctrl+A left $remaining_chars characters; using end-of-text Backspace fallback."
-    adb_cmd shell input keyevent KEYCODE_MOVE_END
-    delete_count=$((remaining_chars + 4))
-    for ((i=0; i<delete_count; i++)); do delete_events+=(KEYCODE_DEL); done
+    echo "Ctrl+A left $remaining_chars characters; clearing from the first visible text position."
+    local bounds x1 y1 x2 y2
+    bounds="$(python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+editors=[n for n in root.iter("node")
+         if n.attrib.get("class")=="android.widget.EditText"
+         and n.attrib.get("focused")=="true"]
+if len(editors)!=1:
+    raise SystemExit("Focused rule editor bounds were not available for fallback clearing.")
+parts=editors[0].attrib.get("bounds","").strip("[]").split("][")
+if len(parts)!=2:
+    raise SystemExit("Focused rule editor bounds were malformed.")
+x1,y1=map(int,parts[0].split(",")); x2,y2=map(int,parts[1].split(","))
+print(x1,y1,x2,y2)' <<<"$xml")" || return 1
+    read -r x1 y1 x2 y2 <<<"$bounds"
+    # domainEditor() pads text by 13dp; tap just inside that first-line origin.
+    adb_cmd shell input tap "$((x1 + 40))" "$((y1 + 40))"
+    delete_count=$((remaining_chars + 6))
+    delete_events=()
+    for ((i=0; i<delete_count; i++)); do delete_events+=(KEYCODE_FORWARD_DEL); done
     adb_cmd shell input keyevent "${delete_events[@]}"
   fi
 
