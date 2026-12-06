@@ -114,10 +114,22 @@ for node in root.iter("node"):
   adb_cmd shell input tap "$x" "$y"
 }
 
+LAST_UI_XML=""
+LAST_UI_XML_TARGET=""
+
 tap_content_description() {
   local wanted="$1"
   local xml bounds
-  xml="$(dump_ui_hierarchy /sdcard/guardian-window.xml)"
+  # Reuse the exact hierarchy already validated by the preceding visibility
+  # check. A second UIAutomator dump immediately after an IME change or swipe
+  # can intermittently return a malformed XML prolog on Android 15.
+  if [[ "${LAST_UI_XML_TARGET:-}" == "$wanted" && -n "${LAST_UI_XML:-}" ]]; then
+    xml="$LAST_UI_XML"
+  else
+    xml="$(dump_ui_hierarchy /sdcard/guardian-window.xml)"
+  fi
+  LAST_UI_XML=""
+  LAST_UI_XML_TARGET=""
   bounds="$(python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 for node in root.iter("node"):
@@ -1950,6 +1962,8 @@ for node in root.iter("node"):
         and (kind not in {"button","description"} or (node.attrib.get("clickable")=="true" and node.attrib.get("enabled")=="true"))):
         raise SystemExit(0)
 raise SystemExit(1)' "$wanted" "$kind" <<<"$xml"; then
+      LAST_UI_XML="$xml"
+      LAST_UI_XML_TARGET="$wanted"
       return 0
     fi
     if ! coordinates="$(resolve_scroll_view_swipe "$xml" "$direction")"; then
@@ -2088,14 +2102,10 @@ else
   ensure_visible_rule_editor_element "허용 도메인" text
   ensure_visible_rule_editor_element "규칙 저장 및 적용" button
   if [[ "$has_current_toggle" -eq 1 ]]; then
+    # The visibility helper already verifies the collapse toggle is visible,
+    # clickable and enabled. Reuse its validated snapshot for the actual tap;
+    # do not issue a duplicate UIAutomator dump for the same control.
     ensure_visible_rule_editor_element "전체 필터 규칙 편집 접기" description down
-    rules_expanded_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-expanded.xml)"
-    python3 -c 'import sys,xml.etree.ElementTree as ET
-root=ET.fromstring(sys.stdin.read())
-if not any(node.attrib.get("content-desc","").strip()=="전체 필터 규칙 편집 접기"
- and node.attrib.get("clickable")=="true"
- and node.attrib.get("visible-to-user","true")=="true" for node in root.iter("node")):
-    raise SystemExit("Expanded inline editor did not expose its collapse toggle.")' <<<"$rules_expanded_xml"
     tap_content_description "전체 필터 규칙 편집 접기"
   else
     ensure_visible_rule_editor_element "접기" button down
@@ -2269,6 +2279,8 @@ for node in root.iter("node"):
         and (kind not in {"button","description"} or (node.attrib.get("clickable")=="true" and node.attrib.get("enabled")=="true"))):
         raise SystemExit(0)
 raise SystemExit(1)' "$wanted" "$kind" <<<"$xml"; then
+      LAST_UI_XML="$xml"
+      LAST_UI_XML_TARGET="$wanted"
       return 0
     fi
     if ! coordinates="$(resolve_scroll_view_swipe "$xml" "$direction")"; then
@@ -3769,6 +3781,8 @@ for node in root.iter("node"):
         and (kind not in {"button","description"} or (node.attrib.get("clickable")=="true" and node.attrib.get("enabled")=="true"))):
         raise SystemExit(0)
 raise SystemExit(1)' "$wanted" "$kind" <<<"$xml"; then
+      LAST_UI_XML="$xml"
+      LAST_UI_XML_TARGET="$wanted"
       return 0
     fi
     if ! coordinates="$(resolve_scroll_view_swipe "$xml" "$direction")"; then
@@ -3865,14 +3879,10 @@ else
   ensure_visible_rule_editor_element "허용 도메인" text
   ensure_visible_rule_editor_element "규칙 저장 및 적용" button
   if [[ "$has_current_toggle" -eq 1 ]]; then
+    # The visibility helper already verifies the collapse toggle is visible,
+    # clickable and enabled. Reuse its validated snapshot for the actual tap;
+    # do not issue a duplicate UIAutomator dump for the same control.
     ensure_visible_rule_editor_element "전체 필터 규칙 편집 접기" description down
-    rules_expanded_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-expanded.xml)"
-    python3 -c 'import sys,xml.etree.ElementTree as ET
-root=ET.fromstring(sys.stdin.read())
-if not any(node.attrib.get("content-desc","").strip()=="전체 필터 규칙 편집 접기"
- and node.attrib.get("clickable")=="true"
- and node.attrib.get("visible-to-user","true")=="true" for node in root.iter("node")):
-    raise SystemExit("Expanded inline editor did not expose its collapse toggle.")' <<<"$rules_expanded_xml"
     tap_content_description "전체 필터 규칙 편집 접기"
   else
     ensure_visible_rule_editor_element "접기" button down
@@ -4027,6 +4037,8 @@ for node in root.iter("node"):
         and (kind not in {"button","description"} or (node.attrib.get("clickable")=="true" and node.attrib.get("enabled")=="true"))):
         raise SystemExit(0)
 raise SystemExit(1)' "$wanted" "$kind" <<<"$xml"; then
+      LAST_UI_XML="$xml"
+      LAST_UI_XML_TARGET="$wanted"
       return 0
     fi
     if ! coordinates="$(resolve_scroll_view_swipe "$xml" "$direction")"; then
