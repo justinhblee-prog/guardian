@@ -1603,7 +1603,11 @@ fi
 sleep 1
 adb_cmd shell uiautomator dump /sdcard/guardian-apk-tree-folder.xml >/dev/null 2>&1
 apk_tree_folder_xml="$(adb_cmd shell cat /sdcard/guardian-apk-tree-folder.xml | tr -d '\r')"
-if grep -Fq 'text="Use this folder"' <<<"$apk_tree_folder_xml"; then
+if grep -Fq 'text="USE THIS FOLDER"' <<<"$apk_tree_folder_xml"; then
+  # Android 16 emulator DocumentsUI renders the confirmation action in all
+  # caps. Match the actual accessibility text rather than assuming title case.
+  tap_text "USE THIS FOLDER"
+elif grep -Fq 'text="Use this folder"' <<<"$apk_tree_folder_xml"; then
   tap_text "Use this folder"
 elif grep -Fq 'text="이 폴더 사용"' <<<"$apk_tree_folder_xml"; then
   tap_text "이 폴더 사용"
