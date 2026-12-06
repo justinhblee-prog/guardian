@@ -1679,34 +1679,29 @@ class MainActivity : Activity() {
                 AdminChannelAuthClient.hasStoredToken(this)
             } catch (error: Exception) {
                 body.addView(text(
-                    "기존 관리자 인증 정보를 읽지 못했습니다. 저장된 암호화 정보는 삭제하지 않았습니다. " +
+                    "관리자 인증 상태를 확인하지 못했습니다. 비공개 채널은 숨기고 공식 업데이트만 표시합니다. " +
                         SafeFailureSummary.describeForOperation(error, "관리자 인증 저장 정보를 확인할 수 없습니다"),
                     12f, Color.WHITE, false
                 ).withTop(12))
-                return
+                false
             }
-        } else true
-        if (developmentBuild && !adminSessionAvailable) {
-            body.addView(text(
-                "비공개 개발 업데이트는 관리자 인증 후 사용할 수 있습니다. 아래의 ‘비공개 업데이터 채널 인증’을 먼저 완료하세요.",
-                12f, muted, false
-            ).withTop(12))
-            return
-        }
+        } else false
+        val privateChannelsEnabled = developmentBuild && adminSessionAvailable
+        val availableChannels = GuardianUpdateChannelPolicy.availableChannels(
+            developmentBuild, adminSessionAvailable
+        )
+        var selectedChannel = if (privateChannelsEnabled) "dev" else "stable"
         val feedback = text(
             when {
-                developmentBuild -> "관리자 인증 후 비공개 개발 채널에서 새 버전을 확인할 수 있습니다."
-                stableUpdaterEnabled -> "정식 업데이트 확인 전"
+                privateChannelsEnabled -> "관리자 인증됨 · 공식·베타·개발 업데이트 채널을 선택할 수 있습니다."
+                developmentBuild -> "관리자 인증 전 · 공식(Stable) 업데이트만 사용할 수 있습니다."
+                stableUpdaterEnabled -> "공식(Stable) 업데이트 확인 전"
                 else -> "이 배포 유형에서는 인앱 업데이트가 비활성화되어 있습니다."
             },
             12f, Color.WHITE, false
         ).withTop(12) as TextView
         body.addView(feedback)
-        val versionSelector = Spinner(this).apply {
-            background = shape(inputSurface, 12)
-            setPadding(dp(10), dp(3), dp(10), dp(3))
-            setPopupBackgroundDrawable(shape(panel, 12))
-        }
+
         fun versionAdapter(items: List<Any>) = object : ArrayAdapter<Any>(
             this@MainActivity, android.R.layout.simple_spinner_item, items
         ) {
@@ -1722,13 +1717,34 @@ class MainActivity : Activity() {
                     setPadding(dp(14), dp(12), dp(14), dp(12))
                 }
         }.apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
-        if (developmentBuild) {
+
+        val channelSelector = Spinner(this).apply {
+            background = shape(inputSurface, 12)
+            setPadding(dp(10), dp(3), dp(10), dp(3))
+            setPopupBackgroundDrawable(shape(panel, 12))
+            adapter = versionAdapter(availableChannels.map { GuardianUpdateChannelPolicy.label(it) })
+            isEnabled = privateChannelsEnabled
+        }
+        body.addView(text("업데이트 채널", 13f, white, true).withTop(14))
+        body.addView(channelSelector, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(6) })
+        channelSelector.setSelection(availableChannels.indexOf(selectedChannel).coerceAtLeast(0), false)
+
+        val versionSelector = Spinner(this).apply {
+            background = shape(inputSurface, 12)
+            setPadding(dp(10), dp(3), dp(10), dp(3))
+            setPopupBackgroundDrawable(shape(panel, 12))
+            visibility = if (privateChannelsEnabled && selectedChannel != "stable") View.VISIBLE else View.GONE
+        }
+        if (privateChannelsEnabled) {
             body.addView(text("설치할 업데이트 버전 선택", 13f, white, true).withTop(14))
-            versionSelector.adapter = versionAdapter(listOf("버전 목록 조회 중…"))
+            versionSelector.adapter = versionAdapter(listOf("비공개 버전 목록 조회 중…"))
             versionSelector.isEnabled = false
             body.addView(versionSelector, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(6) })
         }
+
         var downloaded: File? = null
+        var downloadedChannel: String? = null
+        var versionLoadGeneration = 0
         fun setUpdateActionState(button: Button, enabled: Boolean) {
             button.isEnabled = enabled
             button.alpha = if (enabled) 1f else 0.48f
@@ -1744,50 +1760,57 @@ class MainActivity : Activity() {
             alpha = 0.48f
         }
         val checkButton = Button(this).apply {
-            text = if (developmentBuild) "개발 업데이트 확인" else "정식 업데이트 확인"
+            text = "${GuardianUpdateChannelPolicy.label(selectedChannel)} 업데이트 확인"
             isAllCaps = false
             val actionButton = this
             setTextColor(bg)
             background = shape(accent, 12)
             setUpdateActionState(actionButton, developmentBuild || stableUpdaterEnabled)
             setOnClickListener {
+                val channel = selectedChannel
+                val isPrivateChannel = channel == "beta" || channel == "dev"
+                val selectedVersionCode = if (isPrivateChannel) {
+                    (versionSelector.selectedItem as? GuardianDevUpdateVersion)?.versionCode
+                } else null
                 android.util.Log.i(
-                    "GuardianDevUpdate",
-                    "Manual update check requested: channel=${if (developmentBuild) "dev" else "stable"} installedVersionCode=${BuildConfig.VERSION_CODE} adminAuthRequired=${developmentBuild}"
+                    "GuardianUpdate",
+                    "Manual update check requested: channel=$channel installedVersionCode=${BuildConfig.VERSION_CODE} privateAuth=$privateChannelsEnabled"
                 )
                 setUpdateActionState(actionButton, false)
                 setUpdateActionState(installButton, false)
                 downloaded = null
-                val selectedVersionCode = if (developmentBuild) (versionSelector.selectedItem as? GuardianDevUpdateVersion)?.versionCode else null
-                feedback.text = if (developmentBuild && selectedVersionCode == null) {
-                    "선택 버전이 없으므로 서버의 최신 개발 버전을 확인합니다…"
-                } else if (developmentBuild) {
-                    "선택한 개발 릴리스 확인 중…"
-                } else {
-                    "공식 정식 릴리스 확인 중…"
+                downloadedChannel = null
+                feedback.text = when {
+                    isPrivateChannel && selectedVersionCode == null ->
+                        "선택 버전이 없으므로 ${GuardianUpdateChannelPolicy.label(channel)} 최신 버전을 확인합니다…"
+                    isPrivateChannel ->
+                        "선택한 ${GuardianUpdateChannelPolicy.label(channel)} 릴리스 확인 중…"
+                    else -> "공식 정식 릴리스 확인 중…"
                 }
                 thread(name = "guardian-app-update-menu") {
                     try {
-                        if (developmentBuild) {
-                            android.util.Log.i("GuardianDevUpdate", "Manual dev update request started")
-                            val update = DevUpdateManager.checkForUpdate(this@MainActivity, selectedVersionCode)
+                        if (isPrivateChannel) {
+                            val update = DevUpdateManager.checkForUpdate(
+                                this@MainActivity, selectedVersionCode, channel
+                            )
                             android.util.Log.i(
-                                "GuardianDevUpdate",
-                                "Manual dev update response: result=${if (update == null) "up_to_date" else "update_available"} versionCode=${update?.versionCode ?: BuildConfig.VERSION_CODE}"
+                                "GuardianUpdate",
+                                "Private update response: channel=$channel result=${if (update == null) "up_to_date" else "update_available"} versionCode=${update?.versionCode ?: BuildConfig.VERSION_CODE}"
                             )
                             if (update == null) {
                                 runOnUiThread {
-                                    feedback.text = "현재 설치된 개발 버전이 최신입니다."
+                                    feedback.text = "현재 설치된 ${GuardianUpdateChannelPolicy.label(channel)} 버전이 최신입니다."
                                     setUpdateActionState(actionButton, true)
                                 }
                             } else {
                                 runOnUiThread {
-                                    feedback.text = "새 개발 버전 ${update.versionName} 발견 · APK 다운로드 및 검증 중…"
+                                    feedback.text = "새 ${GuardianUpdateChannelPolicy.label(channel)} 버전 ${update.versionName} 발견 · APK 다운로드 및 검증 중…"
                                 }
                                 val apk = DevUpdateManager.download(this@MainActivity, update)
                                 runOnUiThread {
                                     downloaded = apk
-                                    feedback.text = "${update.versionName} 다운로드 완료 · SHA-256, 패키지 및 개발 서명 인증서 검증 통과."
+                                    downloadedChannel = channel
+                                    feedback.text = "${update.versionName} 다운로드 완료 · SHA-256, 패키지 및 설치 인증서 검증 통과."
                                     setUpdateActionState(installButton, true)
                                     setUpdateActionState(actionButton, true)
                                 }
@@ -1796,7 +1819,7 @@ class MainActivity : Activity() {
                             val update = GuardianStableUpdateManager.checkForUpdate()
                             if (update == null) {
                                 runOnUiThread {
-                                    feedback.text = "현재 설치된 정식 버전이 최신입니다."
+                                    feedback.text = "현재 설치된 공식 버전이 최신입니다."
                                     setUpdateActionState(actionButton, true)
                                 }
                             } else {
@@ -1806,6 +1829,7 @@ class MainActivity : Activity() {
                                 val apk = GuardianStableUpdateManager.download(this@MainActivity, update)
                                 runOnUiThread {
                                     downloaded = apk
+                                    downloadedChannel = "stable"
                                     feedback.text = "${update.versionName} 다운로드 완료 · SHA-256, 패키지 및 운영 서명 인증서 검증 통과."
                                     setUpdateActionState(installButton, true)
                                     setUpdateActionState(actionButton, true)
@@ -1814,58 +1838,106 @@ class MainActivity : Activity() {
                         }
                     } catch (error: Exception) {
                         android.util.Log.e(
-                            "GuardianDevUpdate",
+                            "GuardianUpdate",
                             "Manual update check failed: failureCode=${SafeFailureSummary.codeFor(error)} causeTypes=${SafeFailureSummary.diagnosticTypeChain(error)}"
                         )
                         runOnUiThread {
                             downloaded = null
+                            downloadedChannel = null
                             setUpdateActionState(installButton, false)
-                            feedback.text = "업데이트 확인 또는 다운로드 실패: " + SafeFailureSummary.describeForOperation(error, "개발 업데이트 처리 중 예기치 않은 오류가 발생했습니다")
+                            feedback.text = "업데이트 확인 또는 다운로드 실패: " +
+                                SafeFailureSummary.describeForOperation(error, "업데이트 처리 중 예기치 않은 오류가 발생했습니다")
                             setUpdateActionState(actionButton, true)
                         }
                     }
                 }
             }
         }
-        body.addView(checkButton, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(14) })
-        if (developmentBuild) {
+
+        fun loadPrivateVersions(channel: String) {
+            if (channel != "beta" && channel != "dev") return
+            versionLoadGeneration += 1
+            val generation = versionLoadGeneration
+            versionSelector.visibility = View.VISIBLE
+            versionSelector.adapter = versionAdapter(listOf("${GuardianUpdateChannelPolicy.label(channel)} 버전 목록 조회 중…"))
+            versionSelector.isEnabled = false
             setUpdateActionState(checkButton, false)
-            thread(name = "guardian-dev-update-version-list") {
+            feedback.text = "${GuardianUpdateChannelPolicy.label(channel)} 비공개 버전 목록을 확인하고 있습니다."
+            thread(name = "guardian-private-update-version-list-$channel") {
                 try {
-                    val versions = DevUpdateManager.listAvailableVersions(this@MainActivity)
+                    val versions = DevUpdateManager.listAvailableVersions(this@MainActivity, channel)
                     runOnUiThread {
+                        if (generation != versionLoadGeneration || selectedChannel != channel) return@runOnUiThread
                         val versionItems: List<Any> = if (versions.isEmpty()) {
-                            listOf("현재 설치 버전 이후의 새 버전 없음 · 최신 확인은 가능")
+                            listOf("선택할 새 버전 없음 · 최신 확인은 가능")
                         } else {
                             versions
                         }
                         versionSelector.adapter = versionAdapter(versionItems)
                         versionSelector.isEnabled = versions.isNotEmpty()
-                        // A missing selectable version must not disable the explicit latest-version check.
                         setUpdateActionState(checkButton, true)
                         feedback.text = if (versions.isEmpty()) {
-                            "설치 버전 ${BuildConfig.VERSION_NAME} (#${BuildConfig.VERSION_CODE}) · 새 버전 선택지는 없지만 최신 버전 확인은 가능합니다."
+                            "설치 버전 ${BuildConfig.VERSION_NAME} (#${BuildConfig.VERSION_CODE}) · 선택할 새 ${GuardianUpdateChannelPolicy.label(channel)} 버전은 없지만 최신 확인은 가능합니다."
                         } else {
-                            "관리자 인증됨 · 설치할 개발 버전을 선택하세요."
+                            "관리자 인증됨 · ${GuardianUpdateChannelPolicy.label(channel)} 설치 버전을 선택하세요."
                         }
                     }
                 } catch (error: Exception) {
                     runOnUiThread {
+                        if (generation != versionLoadGeneration || selectedChannel != channel) return@runOnUiThread
                         versionSelector.adapter = versionAdapter(listOf("버전 목록 조회 실패 · 최신 버전 확인으로 진행 가능"))
                         versionSelector.isEnabled = false
-                        feedback.text = "개발 버전 목록 조회 실패: " + SafeFailureSummary.describeForOperation(error, "개발 버전 목록 조회 중 예기치 않은 오류가 발생했습니다") + " 최신 버전 직접 확인은 계속 사용할 수 있습니다."
+                        feedback.text = "${GuardianUpdateChannelPolicy.label(channel)} 버전 목록 조회 실패: " +
+                            SafeFailureSummary.describeForOperation(error, "비공개 업데이트 버전 목록 조회 중 오류가 발생했습니다") +
+                            " 최신 버전 직접 확인은 계속 사용할 수 있습니다."
                         setUpdateActionState(checkButton, true)
                     }
                 }
             }
         }
+
+        channelSelector.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(
+                parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long
+            ) {
+                val nextChannel = availableChannels.getOrNull(position) ?: "stable"
+                if (nextChannel == selectedChannel) return
+                selectedChannel = nextChannel
+                downloaded = null
+                downloadedChannel = null
+                setUpdateActionState(installButton, false)
+                checkButton.text = "${GuardianUpdateChannelPolicy.label(nextChannel)} 업데이트 확인"
+                if (nextChannel == "stable") {
+                    versionLoadGeneration += 1
+                    versionSelector.visibility = View.GONE
+                    feedback.text = if (stableUpdaterEnabled || developmentBuild) {
+                        "공식(Stable) 업데이트 확인 전"
+                    } else {
+                        "이 배포 유형에서는 공식 인앱 업데이트가 비활성화되어 있습니다."
+                    }
+                    setUpdateActionState(checkButton, developmentBuild || stableUpdaterEnabled)
+                } else {
+                    loadPrivateVersions(nextChannel)
+                }
+            }
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+        }
+
+        body.addView(checkButton, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(14) })
+        if (selectedChannel == "beta" || selectedChannel == "dev") {
+            loadPrivateVersions(selectedChannel)
+        } else {
+            setUpdateActionState(checkButton, developmentBuild || stableUpdaterEnabled)
+        }
+
         installButton.setOnClickListener {
             val apk = downloaded ?: return@setOnClickListener
+            val channel = downloadedChannel ?: return@setOnClickListener
             try {
-                val launched = if (developmentBuild) {
-                    DevUpdateManager.install(this@MainActivity, apk)
-                } else {
+                val launched = if (channel == "stable") {
                     GuardianStableUpdateManager.install(this@MainActivity, apk)
+                } else {
+                    DevUpdateManager.install(this@MainActivity, apk)
                 }
                 feedback.text = if (launched) {
                     "Android 시스템 설치 확인 화면을 열었습니다."
@@ -1873,13 +1945,13 @@ class MainActivity : Activity() {
                     "알 수 없는 앱 설치 권한을 허용한 뒤 다시 설치를 누르세요."
                 }
             } catch (error: Exception) {
-                feedback.text = "설치 화면을 열지 못했습니다: " + SafeFailureSummary.describeForOperation(error, "업데이트 설치 화면을 여는 중 예기치 않은 오류가 발생했습니다")
+                feedback.text = "설치 화면을 열지 못했습니다: " +
+                    SafeFailureSummary.describeForOperation(error, "업데이트 설치 화면을 여는 중 예기치 않은 오류가 발생했습니다")
             }
         }
         body.addView(installButton, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
-
-
     }
+
     private fun buildPrivateChannelAuthSection(
         sectionTitle: String = "비공개 업데이터 채널 인증",
         isPrivateUpdater: Boolean = true
