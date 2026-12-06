@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validateIssueInput } from "../admin/admin-model.mjs";
+import { effectiveLicenseStatus, sortLicenses, validateIssueInput } from "../admin/admin-model.mjs";
 
 test("fixed license plans preserve their explicit commercial duration", () => {
   assert.deepEqual(validateIssueInput("30", "2", "monthly_30d"), {
@@ -41,4 +41,11 @@ test("unknown plan codes are rejected", () => {
 test("device and duration bounds remain enforced", () => {
   assert.throws(() => validateIssueInput("0", "2", "custom"), /유효 기간/);
   assert.throws(() => validateIssueInput("30", "21", "custom"), /최대 기기/);
+});
+
+test("lifetime licenses remain active and sort after dated licenses by expiry", () => {
+  const lifetime = { id: "lifetime", status: "active", expires_at: null, created_at: "2026-01-01T00:00:00Z" };
+  const dated = { id: "dated", status: "active", expires_at: "2027-01-01T00:00:00Z", created_at: "2026-01-02T00:00:00Z" };
+  assert.equal(effectiveLicenseStatus(lifetime, Date.parse("2035-01-01T00:00:00Z")), "active");
+  assert.deepEqual(sortLicenses([lifetime, dated], "expiry").map(item => item.id), ["dated", "lifetime"]);
 });
