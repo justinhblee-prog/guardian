@@ -827,7 +827,7 @@ if len(editors)!=1:
 print(len(editors[0].attrib.get("text","")))' <<<"$xml")" || return 1
 
   if (( remaining_chars > 0 )); then
-    echo "Ctrl+A left $remaining_chars characters; clearing from the first visible text position."
+    echo "Ctrl+A left $remaining_chars characters; moving to the second-line end and using Backspace."
     local bounds x1 y1 x2 y2
     bounds="$(python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
@@ -842,11 +842,14 @@ if len(parts)!=2:
 x1,y1=map(int,parts[0].split(",")); x2,y2=map(int,parts[1].split(","))
 print(x1,y1,x2,y2)' <<<"$xml")" || return 1
     read -r x1 y1 x2 y2 <<<"$bounds"
-    # domainEditor() pads text by 13dp; tap just inside that first-line origin.
-    adb_cmd shell input tap "$((x1 + 40))" "$((y1 + 40))"
-    delete_count=$((remaining_chars + 6))
+    # The seeded block list is multiline. Tap near the right edge of its second
+    # line so Android places the caret at the end of the existing text, then
+    # use the IME's normal Backspace key (Forward Delete is ignored by Gboard).
+    adb_cmd shell input tap "$((x2 - 40))" "$((y1 + 95))"
+    adb_cmd shell input keyevent KEYCODE_MOVE_END
+    delete_count=$((remaining_chars + 8))
     delete_events=()
-    for ((i=0; i<delete_count; i++)); do delete_events+=(KEYCODE_FORWARD_DEL); done
+    for ((i=0; i<delete_count; i++)); do delete_events+=(KEYCODE_DEL); done
     adb_cmd shell input keyevent "${delete_events[@]}"
   fi
 
