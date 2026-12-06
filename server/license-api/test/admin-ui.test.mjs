@@ -145,3 +145,11 @@ test("administrator email OTP settings are documented without committing credent
   for (const key of ["GUARDIAN_ADMIN_EMAIL=", "GUARDIAN_ADMIN_AUTH_SECRET=", "GUARDIAN_ADMIN_SMTP_HOST=", "GUARDIAN_ADMIN_SMTP_USER=", "GUARDIAN_ADMIN_SMTP_PASS=", "GUARDIAN_ADMIN_SMTP_FROM="]) assert.match(env, new RegExp(key));
   assert.doesNotMatch(env, /smtp\\.gmail\\.com.*real-password/i);
 });
+
+
+test("lifetime license migration makes only the license expiry nullable", async () => {
+  const migration = await readFile(new URL("../migrations/010_lifetime_licenses.sql", import.meta.url), "utf8");
+  assert.match(migration, /ALTER TABLE licenses ALTER COLUMN expires_at DROP NOT NULL/);
+  assert.match(migration, /NULL means lifetime/);
+  assert.doesNotMatch(migration, /DROP TABLE|TRUNCATE|DELETE FROM/i);
+});
