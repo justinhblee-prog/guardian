@@ -40,9 +40,8 @@ class DevUpdateManagerTest {
     }
 
     @Test fun exposesPrivateChannelsOnlyToAuthenticatedDevelopmentBuilds() {
-        assertEquals(listOf("stable"), GuardianUpdateChannelPolicy.availableChannels(false, true))
-        assertEquals(listOf("stable"), GuardianUpdateChannelPolicy.availableChannels(true, false))
-        assertEquals(listOf("stable", "beta", "dev"), GuardianUpdateChannelPolicy.availableChannels(true, true))
+        assertEquals(listOf("stable"), GuardianUpdateChannelPolicy.availableChannels(false))
+        assertEquals(listOf("stable", "beta", "dev"), GuardianUpdateChannelPolicy.availableChannels(true))
     }
 
     @Test fun acceptsOnlyCredentialFreeHttpsDownloadUrls() {
