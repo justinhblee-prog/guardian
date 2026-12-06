@@ -403,8 +403,12 @@ raise SystemExit(1)' <<<"$xml"; then
 root=ET.fromstring(sys.stdin.read())
 visible={n.attrib.get("text","").strip() for n in root.iter("node")
          if n.attrib.get("visible-to-user","true")=="true"}
-expanded=("차단 도메인" in visible and "허용 도메인" in visible
-          and any(n.attrib.get("class")=="android.widget.EditText"
+editors=[n for n in root.iter("node")
+         if n.attrib.get("class")=="android.widget.EditText"
+         and n.attrib.get("visible-to-user","true")=="true"]
+expanded=("허용 도메인" in visible
+          and len(editors) >= 2
+          and any(n.attrib.get("text","").strip()=="규칙 저장 및 적용"
                   and n.attrib.get("visible-to-user","true")=="true"
                   for n in root.iter("node")))
 if expanded:
@@ -3739,8 +3743,12 @@ if python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 visible={n.attrib.get("text","").strip() for n in root.iter("node")
          if n.attrib.get("visible-to-user","true")=="true"}
-expanded=("차단 도메인" in visible and "허용 도메인" in visible
-          and any(n.attrib.get("class")=="android.widget.EditText"
+editors=[n for n in root.iter("node")
+         if n.attrib.get("class")=="android.widget.EditText"
+         and n.attrib.get("visible-to-user","true")=="true"]
+expanded=("허용 도메인" in visible
+          and len(editors) >= 2
+          and any(n.attrib.get("text","").strip()=="규칙 저장 및 적용"
                   and n.attrib.get("visible-to-user","true")=="true"
                   for n in root.iter("node")))
 raise SystemExit(0 if expanded else 1)' <<<"$rules_screen_xml"; then
