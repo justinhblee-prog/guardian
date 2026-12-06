@@ -57,23 +57,21 @@ dump_ui_hierarchy() {
     dump_result="$(adb_cmd shell uiautomator dump "$remote_path" 2>&1 || true)"
     if grep -Eq 'UI hier(archy|chary) dumped to:' <<<"$dump_result"; then
       xml="$(adb_cmd shell cat "$remote_path" 2>/dev/null | tr -d '\r' || true)"
-      # UIAutomator's XML declaration is not needed by ElementTree. Strip it
-      # before returning the hierarchy so a transient malformed declaration
-      # cannot abort downstream scroll/visibility parsers even when the
-      # <hierarchy> document itself is complete.
-      if [[ "$xml" == '<?xml'* && "$xml" == *'?>'* ]]; then
-        xml="${xml#*?>}"
-      fi
+      # Normalize from the hierarchy root rather than assuming the XML
+      # declaration begins at byte zero. UIAutomator can prepend whitespace,
+      # a BOM, or diagnostic text; that leaves a malformed declaration in
+      # front of <hierarchy> and previously bypassed the declaration stripper.
       if [[ "$xml" == *'<hierarchy'* && "$xml" == *'</hierarchy>'* ]]; then
-        # Presence of opening/closing tags alone does not prove UIAutomator
-        # finished writing a parseable XML document. A transient partial or
-        # malformed dump previously escaped this check and crashed the caller's
-        # ElementTree parser. Validate the complete document here so the capture
-        # loop retries instead of aborting the entire VPN/rotation E2E.
-        if python3 -c 'import sys,xml.etree.ElementTree as ET
-root=ET.fromstring(sys.stdin.read())
+        xml="$(python3 -c 'import sys,xml.etree.ElementTree as ET
+raw=sys.stdin.read()
+start=raw.find("<hierarchy")
+if start < 0:
+    raise SystemExit("UIAutomator hierarchy root is missing.")
+root=ET.fromstring(raw[start:])
 if root.tag != "hierarchy":
-    raise SystemExit("UIAutomator dump root is not <hierarchy>.")' <<<"$xml" >/dev/null 2>&1; then
+    raise SystemExit("UIAutomator dump root is not <hierarchy>.")
+sys.stdout.write(ET.tostring(root, encoding="unicode"))' <<<"$xml" 2>/dev/null)" || xml=""
+        if [[ -n "$xml" ]]; then
           printf '%s' "$xml"
           return 0
         fi
@@ -1860,6 +1858,10 @@ if not any(node.attrib.get("content-desc","").strip()=="전체 필터 규칙 편
   has_current_toggle=1
   echo "Opening the current icon-only full filter-rule editor toggle."
   tap_content_description "전체 필터 규칙 편집 펼치기"
+  # Expanding the editor can restore focus to a child EditText. Hide the IME
+  # before scrolling so the lower allow-domain and save controls remain visible.
+  adb_cmd shell input keyevent KEYCODE_BACK
+  sleep 0.3
 else
   if ! python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
