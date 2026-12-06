@@ -669,8 +669,8 @@ jobs:
           - APK 생성 상태: ${APK_STATUS}
           - APK SHA-256: ${APK_SHA256}
           - 테스트 및 빌드 단계의 실제 결과는 위 GitHub Actions 단계 결과를 기준으로 확인합니다.
-          - 에뮬레이터 업그레이드 및 VPN DNS E2E: ${{ steps.android_emulator.outcome }}
-          - VPN E2E가 실패한 경우 APK는 빌드 검증 산출물일 뿐, 차단 기능 검증 완료로 간주하지 않습니다.
+          - Android 에뮬레이터 통합 E2E 단계 결과: ${{ steps.android_emulator.outcome }}
+          - 통합 E2E에는 VPN/DNS, Premium UI·기능, APK 정적 검사, 화면 회전 및 업그레이드 검증이 포함됩니다. 하위 기능별 판정은 해당 검증 로그를 기준으로 분리하며, 통합 단계 실패를 VPN/DNS 실패로 간주하지 않습니다.
           - 실기기 검증은 별도입니다.
           EOF
 
