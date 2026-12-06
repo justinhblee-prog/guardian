@@ -842,11 +842,15 @@ if len(parts)!=2:
 x1,y1=map(int,parts[0].split(",")); x2,y2=map(int,parts[1].split(","))
 print(x1,y1,x2,y2)' <<<"$xml")" || return 1
     read -r x1 y1 x2 y2 <<<"$bounds"
-    # domainEditor() pads text by 13dp; tap just inside that first-line origin.
+    # Move the caret to the actual end of the multiline field, then use
+    # Backspace. Forward-delete from the first line does not clear text that
+    # remains after the caret (the previous fallback left the saved 35-char
+    # fixture untouched on Android 15).
     adb_cmd shell input tap "$((x1 + 40))" "$((y1 + 40))"
+    adb_cmd shell input keycombination KEYCODE_CTRL_LEFT KEYCODE_MOVE_END
     delete_count=$((remaining_chars + 6))
     delete_events=()
-    for ((i=0; i<delete_count; i++)); do delete_events+=(KEYCODE_FORWARD_DEL); done
+    for ((i=0; i<delete_count; i++)); do delete_events+=(KEYCODE_DEL); done
     adb_cmd shell input keyevent "${delete_events[@]}"
   fi
 
