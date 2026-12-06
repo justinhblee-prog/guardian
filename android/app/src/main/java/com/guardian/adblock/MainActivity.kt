@@ -2256,7 +2256,7 @@ class MainActivity : Activity() {
                 "URL 휴리스틱과 APK Manifest·서명·DEX 민감 API 문자열을 기기 안에서 검사합니다. DEX 검사는 API 참조 단서만 찾으며 메서드 디컴파일·실행 행위 분석·온라인 평판 조회는 수행하지 않습니다.",
                 11f, muted, false
             ).withTop(6))
-            addView(text("URL 휴리스틱 + APK Manifest/DEX 문자열 정적 분석 연결", 10f, Color.rgb(238, 176, 82), true).withTop(9))
+            addView(text("URL 휴리스틱 및 APK Manifest/DEX 문자열 정적 검사 구현 · 실기기 검증 대기", 10f, Color.rgb(238, 176, 82), true).withTop(9))
         }.withTop(10))
         body.addView(card(panel, 16).apply {
             setPadding(dp(15), dp(15), dp(15), dp(15))
