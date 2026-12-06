@@ -939,6 +939,7 @@ async function createLicense(body) {
   const days = lifetime ? 0 : (Number.isInteger(body.validDays) ? body.validDays : 365);
   const expectedDays = planDurations[planCode];
   if (!['custom', 'lifetime', ...Object.keys(planDurations)].includes(planCode) ||
+      (lifetime && body.validDays !== undefined && body.validDays !== 0) ||
       (lifetime ? days !== 0 : ((expectedDays !== undefined && days !== expectedDays) || days < 1 || days > 36500)) ||
       maxDevices < 1 || maxDevices > 20) {
     throw Object.assign(new Error('기기 수 또는 유효 기간 설정이 범위를 벗어났습니다.'), { status: 400 });
