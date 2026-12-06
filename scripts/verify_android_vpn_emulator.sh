@@ -2398,7 +2398,8 @@ visible={node.attrib.get("text","").strip() for node in root.iter("node")
 title="피싱 링크 · APK 위험 신호 검사"
 # Match the actual current UI label. The previous expectation described an
 # older implementation state and made a working Premium preview fail E2E.
-status="URL 휴리스틱 및 APK Manifest/DEX 문자열 정적 검사 구현 · 실기기 검증 대기"
+# Assert the exact status text rendered by the current Premium preview card.
+status="URL 휴리스틱 + APK Manifest/DEX 문자열 정적 분석 연결"
 if title in visible and status in visible:
     raise SystemExit(0)
 if title in visible:
