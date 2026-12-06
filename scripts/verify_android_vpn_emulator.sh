@@ -1960,9 +1960,28 @@ if not any(node.attrib.get("content-desc","").strip()=="전체 필터 규칙 편
   # then target the Home DNS dashboard instead of the editor.
   ime_state="$(adb_cmd shell dumpsys input_method 2>/dev/null | tr -d "\\r" || true)"
   if grep -Eqi "mInputShown=true|mShowRequested=true|isInputViewShown=true" <<<"$ime_state"; then
-    echo "Hiding the visible keyboard before scrolling the expanded filter editor."
+    echo "Dismissing the keyboard before scrolling the expanded filter editor."
     adb_cmd shell input keyevent KEYCODE_BACK
     sleep 0.3
+    # On some Android 15 emulator builds KEYCODE_BACK dismisses the IME but
+    # also pops the selected Settings detail to Home. Never assume the editor
+    # remains foreground: re-resolve the actual Filter Rules destination.
+    post_ime_xml="$(dump_ui_hierarchy /sdcard/guardian-after-ime-dismiss.xml)"
+    if ! grep -Fq 'text="필터 규칙"' <<<"$post_ime_xml" &&
+       ! grep -Fq '전체 필터 규칙 편집 접기' <<<"$post_ime_xml"; then
+      echo "IME dismissal left the Filter Rules detail; navigating back to it explicitly."
+      open_settings_menu_item "필터 관리"
+    fi
+    post_ime_xml="$(dump_ui_hierarchy /sdcard/guardian-after-filter-restore.xml)"
+    if grep -Fq '전체 필터 규칙 편집 펼치기' <<<"$post_ime_xml"; then
+      echo "Filter Rules detail was restored with the editor collapsed; reopening it."
+      tap_content_description "전체 필터 규칙 편집 펼치기"
+      sleep 0.5
+    elif ! grep -Fq '전체 필터 규칙 편집 접기' <<<"$post_ime_xml"; then
+      echo "Filter Rules detail was not restored after IME dismissal."
+      echo "$post_ime_xml"
+      exit 1
+    fi
   else
     echo "Keyboard is not visible; keeping the Filter Rules editor in the foreground."
   fi
