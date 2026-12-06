@@ -423,31 +423,60 @@ raise SystemExit(1)' <<<"$xml"; then
     }
 
     xml="$(dump_ui_hierarchy /sdcard/guardian-settings-menu.xml)"
-    if grep -Fq 'content-desc="전체 필터 규칙 편집 펼치기"' <<<"$xml"; then
-      ensure_filter_editor_toggle_visible
-      return $?
-    fi
-    if grep -Fq 'content-desc="필터링 설정"' <<<"$xml"; then
-      tap_content_description "필터링 설정"
-      # First confirm that the category tap actually opened the right detail.
-      local filter_detail_ready=0
+    # Never infer that the Filter Rules detail is open merely because a
+    # similarly named item exists somewhere in the hierarchy. First require
+    # the actual detail heading to be visible inside the app viewport.
+    local filter_detail_ready=0
+    if python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+for n in root.iter("node"):
+    if n.attrib.get("text","").strip()=="필터 규칙" and n.attrib.get("visible-to-user","true")=="true":
+        p=n.attrib.get("bounds","").strip("[]").split("][")
+        if len(p)==2:
+            x1,y1=map(int,p[0].split(",")); x2,y2=map(int,p[1].split(","))
+            if x2>x1 and y2>y1 and x2>0 and y2>63 and x1<1080 and y1<1689:
+                raise SystemExit(0)
+raise SystemExit(1)' <<<"$xml"; then
+      filter_detail_ready=1
+    else
+      # Resolve the actual category row from the live Settings hierarchy.
+      # The old special case only recognized one content-description string;
+      # when the app exposed a text-only row it silently fell through to a
+      # generic scroll-only helper and left the test on the Home screen.
+      local filter_category_target
+      filter_category_target="$(python3 scripts/android_navigation_compat.py settings-item "필터 관리" <<<"$xml")" || {
+        echo "Could not resolve the Filter Rules category from the live Settings index."
+        echo "$xml"
+        return 1
+      }
+      scroll_to_text "$filter_category_target"
+      tap_text "$filter_category_target"
       for attempt in $(seq 1 10); do
         sleep 0.4
         xml="$(dump_ui_hierarchy /sdcard/guardian-settings-menu.xml)"
-        if grep -Fq 'text="필터 규칙"' <<<"$xml"; then
+        if python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+for n in root.iter("node"):
+    if n.attrib.get("text","").strip()=="필터 규칙" and n.attrib.get("visible-to-user","true")=="true":
+        p=n.attrib.get("bounds","").strip("[]").split("][")
+        if len(p)==2:
+            x1,y1=map(int,p[0].split(",")); x2,y2=map(int,p[1].split(","))
+            if x2>x1 and y2>y1 and x2>0 and y2>63 and x1<1080 and y1<1689:
+                raise SystemExit(0)
+raise SystemExit(1)' <<<"$xml"; then
           filter_detail_ready=1
           break
         fi
       done
-      if [[ "$filter_detail_ready" -ne 1 ]]; then
-        echo "Filter category tap did not open the Filter Rules detail."
-        echo "Current accessibility hierarchy:"
-        echo "$xml"
-        return 1
-      fi
-      ensure_filter_editor_toggle_visible
-      return $?
     fi
+    if [[ "$filter_detail_ready" -ne 1 ]]; then
+      echo "Filter category selection did not open the visible Filter Rules detail."
+      echo "Current accessibility hierarchy:"
+      echo "$xml"
+      return 1
+    fi
+    ensure_filter_editor_toggle_visible
+    return $?
   fi
 
   # Premium has a dedicated resolver because its split-pane category row
