@@ -1170,7 +1170,7 @@ fi
 echo "Live exclusion enable passed: explicit Save persisted the draft and Android accepted the VPN exclusion."
 tap_checkbox "com.android.settings"
 prefs="$(read_prefs)"
-if ! pref_set_contains "excluded_apps" "com.android.settings" "$prefs"; then
+if pref_set_absent "excluded_apps" "com.android.settings" "$prefs"; then
   echo "Removing an app changed persisted exclusions before the explicit Save button was pressed."
   read_prefs
   exit 1
@@ -1179,7 +1179,7 @@ tap_content_description "앱별 보호 제외 변경사항 저장"
 excluded_removed=0
 for attempt in $(seq 1 20); do
   prefs="$(read_prefs)"
-  if ! pref_set_contains "excluded_apps" "com.android.settings" "$prefs"; then
+  if pref_set_absent "excluded_apps" "com.android.settings" "$prefs"; then
     excluded_removed=1
     break
   fi
@@ -1194,7 +1194,7 @@ restored_included=0
 for attempt in $(seq 1 30); do
   prefs="$(read_prefs)"
   if grep -q 'name="protection_active"[^>]*value="true"' <<<"$prefs" &&
-     ! pref_set_contains "excluded_apps_applied" "com.android.settings" "$prefs"; then
+     pref_set_absent "excluded_apps_applied" "com.android.settings" "$prefs"; then
     restored_included=1
     break
   fi
@@ -3272,7 +3272,7 @@ fi
 echo "Live exclusion enable passed: explicit Save persisted the draft and Android accepted the VPN exclusion."
 tap_checkbox "com.android.settings"
 prefs="$(read_prefs)"
-if ! pref_set_contains "excluded_apps" "com.android.settings" "$prefs"; then
+if pref_set_absent "excluded_apps" "com.android.settings" "$prefs"; then
   echo "Removing an app changed persisted exclusions before the explicit Save button was pressed."
   read_prefs
   exit 1
@@ -3281,7 +3281,7 @@ tap_content_description "앱별 보호 제외 변경사항 저장"
 excluded_removed=0
 for attempt in $(seq 1 20); do
   prefs="$(read_prefs)"
-  if ! pref_set_contains "excluded_apps" "com.android.settings" "$prefs"; then
+  if pref_set_absent "excluded_apps" "com.android.settings" "$prefs"; then
     excluded_removed=1
     break
   fi
@@ -3296,7 +3296,7 @@ restored_included=0
 for attempt in $(seq 1 30); do
   prefs="$(read_prefs)"
   if grep -q 'name="protection_active"[^>]*value="true"' <<<"$prefs" &&
-     ! pref_set_contains "excluded_apps_applied" "com.android.settings" "$prefs"; then
+     pref_set_absent "excluded_apps_applied" "com.android.settings" "$prefs"; then
     restored_included=1
     break
   fi
