@@ -2323,6 +2323,9 @@ echo "Disabling the optional foreground-app auto-pause after its independent E2E
 ensure_text_visible "앱 실행 중 VPN 자동 일시중지"
 tap_content_description "앱 실행 중 VPN 자동 일시중지 펼치기"
 sleep 1
+# Expanding the accordion inserts the switch below the fold. Scroll the
+# actual detail pane until the nested switch is visible before tapping it.
+ensure_text_visible "선택 앱 실행 중 VPN 자동 일시중지"
 tap_content_description "선택 앱 실행 중 VPN 자동 일시중지"
 compatibility_disabled=0
 for attempt in $(seq 1 15); do
