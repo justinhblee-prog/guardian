@@ -395,17 +395,36 @@ raise SystemExit(1)' <<<"$xml"; then
       local attempt xml coordinates center_x start_y end_y
       for attempt in $(seq 1 12); do
         xml="$(dump_ui_hierarchy /sdcard/guardian-settings-menu.xml)"
+        # After Android 15 IME dismissal the inline editor can remain expanded
+        # even though the Settings detail was reselected. In that state the
+        # expand chevron is intentionally absent; recognize the live editor
+        # before attempting any scroll toward a collapsed-only control.
         if python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
+visible={n.attrib.get("text","").strip() for n in root.iter("node")
+         if n.attrib.get("visible-to-user","true")=="true"}
+expanded=("차단 도메인" in visible and "허용 도메인" in visible
+          and any(n.attrib.get("class")=="android.widget.EditText"
+                  and n.attrib.get("visible-to-user","true")=="true"
+                  for n in root.iter("node")))
+if expanded:
+    raise SystemExit(0)
 if any(n.attrib.get("content-desc")=="전체 필터 규칙 편집 펼치기"
        and n.attrib.get("clickable")=="true"
        and n.attrib.get("enabled")=="true"
        and n.attrib.get("visible-to-user","true")=="true"
        for n in root.iter("node")):
-    raise SystemExit(0)
-raise SystemExit(1)' <<<"$xml"; then
-          echo "Verified visible, enabled Filter Rules editor toggle."
+    raise SystemExit(1)
+raise SystemExit(2)' <<<"$xml"; then
+          echo "Verified Filter Rules editor is already expanded; reusing its live state."
           return 0
+        else
+          local state_status=$?
+          if [[ "$state_status" -eq 2 ]]; then
+            echo "Filter Rules detail has neither expanded editor fields nor a collapsed expand toggle."
+            echo "$xml"
+            return 1
+          fi
         fi
         if ! coordinates="$(resolve_scroll_view_swipe "$xml" up)"; then
           echo "Filter Rules detail is open, but no safe visible ScrollView swipe is available."
