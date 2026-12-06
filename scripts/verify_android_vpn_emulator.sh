@@ -1740,7 +1740,7 @@ if ! grep -Fq 'text="검사할 APK 선택"' <<<"$apk_picker_xml" || ! grep -Fq '
   echo "$apk_picker_xml"
   exit 1
 fi
-tap_text "guardian-apk-test.apk"
+tap_visible_text_bounds "guardian-apk-test.apk"
 for attempt in $(seq 1 30); do
   sleep 1
   adb_cmd shell uiautomator dump /sdcard/guardian-apk-scan-result.xml >/dev/null 2>&1
