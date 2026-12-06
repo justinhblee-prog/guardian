@@ -787,39 +787,8 @@ class MainActivity : Activity() {
         setContentView(root)
         if (focusLicenseActivationOnBuild && tab == "premium") {
             window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-            fun focusPremiumLicenseInput(attempt: Int) {
-                val input = licenseKeyInput
-                if (input == null || !input.isLaidOut || input.height <= 0) {
-                    if (attempt < 12) {
-                        root.postDelayed({ focusPremiumLicenseInput(attempt + 1) }, 150L)
-                    } else {
-                        android.util.Log.w("GuardianUI", "PRO activation input did not complete layout; focus attempt exhausted")
-                    }
-                    return
-                }
-                val inputLocation = IntArray(2)
-                val scrollLocation = IntArray(2)
-                input.getLocationOnScreen(inputLocation)
-                scroll.getLocationOnScreen(scrollLocation)
-                val targetY = (
-                    scroll.scrollY + inputLocation[1] - scrollLocation[1] - dp(28)
-                ).coerceAtLeast(0)
-                android.util.Log.i(
-                    "GuardianUI",
-                    "Focusing PRO activation input after attachment; attempt=$attempt targetY=$targetY inputHeight=${input.height}"
-                )
-                // Use an immediate scroll so the field is in the viewport before focus
-                // and keyboard requests; a smooth scroll can be interrupted by IME resize.
-                scroll.scrollTo(0, targetY)
-                input.requestFocus()
-                input.postDelayed({
-                    if (!input.isAttachedToWindow) return@postDelayed
-                    input.requestFocus()
-                    val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
-                    keyboard.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
-                }, 250L)
-            }
-            root.postDelayed({ focusPremiumLicenseInput(0) }, 250L)
+            // The input schedules its own focus after attachment from
+            // buildLicenseActivationSection; clear the one-shot request here.
             focusLicenseActivationOnBuild = false
         }
         root.requestApplyInsets()
@@ -3070,6 +3039,36 @@ class MainActivity : Activity() {
             }
             this@MainActivity.licenseKeyInput = licenseKeyInput
             addView(licenseKeyInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(12) })
+            if (focusLicenseActivationOnBuild) {
+                fun focusActivationInput(attempt: Int) {
+                    if (!licenseKeyInput.isAttachedToWindow || !licenseKeyInput.isLaidOut ||
+                        licenseKeyInput.width <= 0 || licenseKeyInput.height <= 0) {
+                        if (attempt < 12) {
+                            licenseKeyInput.postDelayed({ focusActivationInput(attempt + 1) }, 150L)
+                        } else {
+                            android.util.Log.w("GuardianLicenseFocus", "Activation input did not attach and lay out")
+                        }
+                        return
+                    }
+                    licenseKeyInput.requestFocus()
+                    licenseKeyInput.requestRectangleOnScreen(
+                        android.graphics.Rect(0, 0, licenseKeyInput.width, licenseKeyInput.height),
+                        true
+                    )
+                    android.util.Log.i("GuardianLicenseFocus", "Activation input requested visible focus")
+                    licenseKeyInput.postDelayed({
+                        if (licenseKeyInput.isAttachedToWindow) {
+                            licenseKeyInput.requestFocus()
+                            val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                            keyboard.showSoftInput(
+                                licenseKeyInput,
+                                android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT
+                            )
+                        }
+                    }, 250L)
+                }
+                licenseKeyInput.postDelayed({ focusActivationInput(0) }, 500L)
+            }
             val licenseFeedback = text(
                 if (LicenseApiClient.configuredBaseUrl(this@MainActivity).isBlank()) "운영 라이선스 서버 주소가 아직 설정되지 않았습니다."
                 else "라이선스 키는 서버에서 확인하며 앱에는 원문을 저장하지 않습니다.",
