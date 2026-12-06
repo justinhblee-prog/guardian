@@ -56,6 +56,20 @@ internal object SafeFailureSummary {
                 is GuardianAdminAuthResponseException -> "ADMIN_AUTH_RESPONSE_INVALID"
                 is GuardianAdminSessionStorageException -> "ADMIN_SESSION_STORAGE_FAILED"
                 is GuardianAdminAuthException -> current.stage.failureCode
+                is LicenseActivationFailureException -> when (current.stage) {
+                    "verifier_key_configuration" -> "LICENSE_VERIFIER_KEY_INVALID"
+                    "server_response_json" -> "LICENSE_SERVER_RESPONSE_INVALID"
+                    "server_token_missing" -> "LICENSE_SERVER_TOKEN_MISSING"
+                    "token_signature_verification" -> "LICENSE_TOKEN_SIGNATURE_INVALID"
+                    else -> "LICENSE_ACTIVATION_STAGE_FAILED"
+                }
+                is LicenseApiException -> when (current.statusCode) {
+                    400 -> "LICENSE_REQUEST_REJECTED"
+                    401, 403 -> "LICENSE_KEY_REJECTED"
+                    429 -> "LICENSE_RATE_LIMITED"
+                    in 500..599 -> "LICENSE_SERVER_ERROR"
+                    else -> "LICENSE_REQUEST_FAILED"
+                }
                 is GuardianAdminApiException -> when (current.statusCode) {
                     401, 403 -> "ADMIN_AUTH_FAILED"
                     429 -> "ADMIN_RATE_LIMITED"
@@ -151,6 +165,16 @@ internal object SafeFailureSummary {
         "ADMIN_RATE_LIMITED" -> "관리자 요청이 많습니다. 잠시 후 다시 시도하세요"
         "ADMIN_SERVER_ERROR" -> "관리자 서버에서 일시적인 오류가 발생했습니다"
         "ADMIN_REQUEST_FAILED" -> "관리자 요청을 처리하지 못했습니다"
+        "LICENSE_VERIFIER_KEY_INVALID" -> "앱의 라이선스 검증 공개키 설정 오류"
+        "LICENSE_SERVER_RESPONSE_INVALID" -> "라이선스 서버 응답 형식 오류"
+        "LICENSE_SERVER_TOKEN_MISSING" -> "서버가 서명된 라이선스 토큰을 반환하지 않았습니다"
+        "LICENSE_TOKEN_SIGNATURE_INVALID" -> "서버 라이선스 서명 검증 실패"
+        "LICENSE_ACTIVATION_STAGE_FAILED" -> "라이선스 활성화 내부 단계 오류"
+        "LICENSE_REQUEST_REJECTED" -> "라이선스 활성화 요청 값이 서버 검증을 통과하지 못했습니다"
+        "LICENSE_KEY_REJECTED" -> "라이선스 키가 유효하지 않거나 만료·정지되었습니다"
+        "LICENSE_RATE_LIMITED" -> "라이선스 요청이 많습니다. 잠시 후 다시 시도하세요"
+        "LICENSE_SERVER_ERROR" -> "라이선스 서버에서 일시적인 오류가 발생했습니다"
+        "LICENSE_REQUEST_FAILED" -> "라이선스 서버 요청을 처리하지 못했습니다"
         "INVALID_CONFIGURATION_OR_RESPONSE" -> "설정 또는 응답 형식 확인 필요"
         "INVALID_RUNTIME_STATE" -> "보호 엔진 내부 상태 오류"
         "IO_FAILURE" -> "네트워크 또는 입출력 오류"

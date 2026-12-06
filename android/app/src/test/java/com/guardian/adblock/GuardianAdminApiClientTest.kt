@@ -24,6 +24,8 @@ class GuardianAdminApiClientTest {
         assertFalse(GuardianAdminApiClient.isValidIssueParameters(0, 3, "custom"))
         assertFalse(GuardianAdminApiClient.isValidIssueParameters(365, 0, "annual_365d"))
         assertFalse(GuardianAdminApiClient.isValidIssueParameters(365, 21, "annual_365d"))
+        assertTrue(GuardianAdminApiClient.isValidIssueParameters(36_500, 3, "lifetime"))
         assertFalse(GuardianAdminApiClient.isValidIssueParameters(365, 3, "lifetime"))
+        assertFalse(GuardianAdminApiClient.isValidIssueParameters(36_500, 21, "lifetime"))
     }
 }

@@ -13,6 +13,25 @@ class DomainFilterTest {
         assertEquals(DomainFilter.BlockCategory.OTHER, DomainFilter.classifyBlockedDomain("malware.example"))
     }
 
+    @Test fun classifiesOtherBlockedDomainsIntoDetailedReportingSubcategories() {
+        assertEquals(
+            DomainFilter.OtherBlockSubcategory.MALWARE_PHISHING,
+            DomainFilter.classifyOtherBlockedDomain("phishing-warning.example")
+        )
+        assertEquals(
+            DomainFilter.OtherBlockSubcategory.CRYPTOMINING,
+            DomainFilter.classifyOtherBlockedDomain("api.coinhive.com")
+        )
+        assertEquals(
+            DomainFilter.OtherBlockSubcategory.TELEMETRY,
+            DomainFilter.classifyOtherBlockedDomain("events.crashlytics.com")
+        )
+        assertEquals(
+            DomainFilter.OtherBlockSubcategory.OTHER,
+            DomainFilter.classifyOtherBlockedDomain("unclassified.example")
+        )
+    }
+
     @Test fun loadsSharedRuleFormatAndAllowTakesPrecedence() {
         DomainFilter.loadRules(listOf(
             "# comment",

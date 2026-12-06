@@ -17,7 +17,8 @@ internal data class GuardianDevUpdateVersion(
     val versionName: String,
     val versionCode: Int,
     val releaseNotes: String,
-    val publishedAt: String
+    val publishedAt: String,
+    val channel: String = "dev"
 ) {
     override fun toString(): String = "$versionName  ·  #$versionCode"
 }
@@ -29,12 +30,42 @@ internal data class GuardianDevUpdate(
     val signerSha256: String,
     val apkUrl: String,
     val sizeBytes: Long,
-    val notes: String
+    val notes: String,
+    val channel: String = "dev"
 )
+
+internal object GuardianUpdateChannelPolicy {
+    fun availableChannels(adminSessionAvailable: Boolean): List<String> =
+        if (adminSessionAvailable) listOf("stable", "beta", "dev") else listOf("stable")
+
+    fun label(channel: String): String = when (channel) {
+        "stable" -> "공식 (Stable)"
+        "beta" -> "베타 (Beta)"
+        "dev" -> "개발판 (Dev)"
+        else -> "알 수 없는 채널"
+    }
+}
 
 internal object DevUpdateManager {
     private const val PACKAGE_NAME = "com.guardian.adblock"
     private const val MAX_APK_BYTES = 100L * 1024L * 1024L
+
+    internal fun isSelectablePrivateVersion(
+        channel: String,
+        published: Boolean,
+        versionCode: Int,
+        versionName: String,
+        installedVersionCode: Int,
+        minSupportedVersionCode: Int = 0
+    ): Boolean {
+        val validName = when (channel) {
+            "beta" -> versionName.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+-beta(?:\\.[0-9]+)?"))
+            "dev" -> versionName.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+-dev"))
+            else -> false
+        }
+        return validName && published && versionCode > installedVersionCode &&
+            minSupportedVersionCode <= installedVersionCode
+    }
 
     internal fun isNewerMatchingRelease(installedVersionCode: Int, tagVersion: Int, manifestVersionCode: Int): Boolean =
         tagVersion > installedVersionCode && manifestVersionCode == tagVersion
@@ -46,16 +77,17 @@ internal object DevUpdateManager {
         versionName: String,
         installedVersionCode: Int,
         minSupportedVersionCode: Int = 0
-    ): Boolean = channel == "dev" && published && versionCode > installedVersionCode &&
-        minSupportedVersionCode <= installedVersionCode &&
-        versionName.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+-dev"))
+    ): Boolean = isSelectablePrivateVersion(
+        "dev", published, versionCode, versionName, installedVersionCode, minSupportedVersionCode
+    )
 
-    fun listAvailableVersions(context: Context): List<GuardianDevUpdateVersion> {
+    fun listAvailableVersions(context: Context, channel: String = "dev"): List<GuardianDevUpdateVersion> {
+        require(channel == "beta" || channel == "dev") { "비공개 업데이트 채널이 올바르지 않습니다." }
         val base = LicenseApiClient.configuredBaseUrl(context).trim()
-        require(base.isNotBlank()) { "개발 업데이트 서버 주소가 설정되지 않았습니다." }
+        require(base.isNotBlank()) { "비공개 업데이트 서버 주소가 설정되지 않았습니다." }
         val token = AdminChannelAuthClient.loadToken(context) ?: throw AdminChannelAuthenticationRequiredException()
         val activeToken = AdminChannelAuthClient.currentAccessToken(context, token)
-        val endpoint = URL(parseLicenseApiBaseUrl(base).toExternalForm().trimEnd('/') + "/v1/admin/updates?channel=dev")
+        val endpoint = URL(parseLicenseApiBaseUrl(base).toExternalForm().trimEnd('/') + "/v1/admin/updates?channel=$channel")
         val connection = (endpoint.openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 12_000
@@ -86,27 +118,35 @@ internal object DevUpdateManager {
         } finally {
             connection.disconnect()
         }
-        return parseAvailableVersions(response.toString(), BuildConfig.VERSION_CODE)
+        return parseAvailableVersions(response.toString(), BuildConfig.VERSION_CODE, channel)
     }
 
-    internal fun parseAvailableVersions(responseBody: String, installedVersionCode: Int): List<GuardianDevUpdateVersion> {
+    internal fun parseAvailableVersions(
+        responseBody: String, installedVersionCode: Int, channel: String = "dev"
+    ): List<GuardianDevUpdateVersion> {
         val updates = JSONObject(responseBody).optJSONArray("updates") ?: return emptyList()
         return (0 until updates.length()).mapNotNull { index ->
             val item = updates.optJSONObject(index) ?: return@mapNotNull null
             val code = item.optInt("version_code", item.optInt("versionCode", 0))
             val name = item.optString("version_name", item.optString("versionName"))
-            if (!isSelectableDevVersion(
-                    item.optString("channel"), item.optBoolean("published", false), code, name, installedVersionCode,
+            val itemChannel = item.optString("channel")
+            if (itemChannel != channel || !isSelectablePrivateVersion(
+                    itemChannel, item.optBoolean("published", false), code, name, installedVersionCode,
                     item.optInt("min_supported_version_code", item.optInt("minSupportedVersionCode", 0))
                 )) return@mapNotNull null
-            GuardianDevUpdateVersion(name, code, item.optString("release_notes", item.optString("releaseNotes")).take(2000),
-                item.optString("published_at", item.optString("publishedAt")))
+            GuardianDevUpdateVersion(
+                name, code, item.optString("release_notes", item.optString("releaseNotes")).take(2000),
+                item.optString("published_at", item.optString("publishedAt")), itemChannel
+            )
         }.sortedByDescending { it.versionCode }
     }
 
-    fun checkForUpdate(context: Context, selectedVersionCode: Int? = null): GuardianDevUpdate? {
+    fun checkForUpdate(
+        context: Context, selectedVersionCode: Int? = null, channel: String = "dev"
+    ): GuardianDevUpdate? {
+        require(channel == "beta" || channel == "dev") { "비공개 업데이트 채널이 올바르지 않습니다." }
         val base = LicenseApiClient.configuredBaseUrl(context).trim()
-        require(base.isNotBlank()) { "개발 업데이트 서버 주소가 설정되지 않았습니다. 관리자 서버 설정을 확인하세요." }
+        require(base.isNotBlank()) { "비공개 업데이트 서버 주소가 설정되지 않았습니다. 관리자 서버 설정을 확인하세요." }
         val token = AdminChannelAuthClient.loadToken(context)
             ?: throw AdminChannelAuthenticationRequiredException()
         val activeToken = AdminChannelAuthClient.currentAccessToken(context, token)
@@ -115,7 +155,7 @@ internal object DevUpdateManager {
             "현재 설치 버전보다 높은 버전만 선택할 수 있습니다."
         }
         val versionQuery = selectedVersionCode?.let { "?versionCode=$it" }.orEmpty()
-        val endpoint = URL("$apiBase/v1/updates/dev$versionQuery")
+        val endpoint = URL("$apiBase/v1/updates/$channel$versionQuery")
         val connection = (endpoint.openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 12000
@@ -149,14 +189,17 @@ internal object DevUpdateManager {
             connection.disconnect()
         }
         val update = JSONObject(body).optJSONObject("update") ?: return null
-        if (update.optString("channel") != "dev") return null
+        if (update.optString("channel") != channel) return null
         if (update.optString("packageName", PACKAGE_NAME) != PACKAGE_NAME) return null
         val versionCode = update.optInt("versionCode", 0)
         if (!isNewerMatchingRelease(BuildConfig.VERSION_CODE, versionCode, versionCode)) return null
 
         val versionName = update.optString("versionName")
-        require(versionName.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+-dev"))) {
-            "개발 업데이트 버전 형식이 올바르지 않습니다."
+        val minSupportedVersionCode = update.optInt("minSupportedVersionCode", 1)
+        require(isSelectablePrivateVersion(
+            channel, true, versionCode, versionName, BuildConfig.VERSION_CODE, minSupportedVersionCode
+        )) {
+            "비공개 업데이트 버전 형식 또는 최소 지원 버전이 올바르지 않습니다."
         }
         val digest = update.optString("sha256").lowercase()
         val signer = update.optString("signerSha256").lowercase()
@@ -165,7 +208,7 @@ internal object DevUpdateManager {
         require(signer.matches(Regex("[a-f0-9]{64}"))) { "업데이트 서명 지문 형식이 올바르지 않습니다." }
         require(sizeBytes in 1..MAX_APK_BYTES) { "업데이트 APK 크기가 허용 범위를 벗어났습니다." }
         val apkUrl = update.optString("apkUrl")
-        require(isSecureDownloadUrl(apkUrl)) { "개발 업데이트 APK 주소가 안전한 HTTPS 주소가 아닙니다." }
+        require(isSecureDownloadUrl(apkUrl)) { "비공개 업데이트 APK 주소가 안전한 HTTPS 주소가 아닙니다." }
         return GuardianDevUpdate(
             versionName = versionName,
             versionCode = versionCode,
@@ -173,7 +216,8 @@ internal object DevUpdateManager {
             signerSha256 = signer,
             apkUrl = apkUrl,
             sizeBytes = sizeBytes,
-            notes = update.optString("releaseNotes").take(2000)
+            notes = update.optString("releaseNotes").take(2000),
+            channel = channel
         )
     }
 
@@ -185,7 +229,7 @@ internal object DevUpdateManager {
 
     fun download(context: Context, update: GuardianDevUpdate): File {
         require(update.signerSha256 == installedSignerSha256(context)) {
-            "업데이트 서명 인증서가 현재 설치된 개발 버전과 다릅니다. 설치를 중단했습니다."
+            "업데이트 서명 인증서가 현재 설치된 앱과 다릅니다. 설치를 중단했습니다."
         }
         val directory = File(context.cacheDir, "updates").apply { mkdirs() }
         val target = File(directory, "guardian-${update.versionCode}.apk")

@@ -563,27 +563,36 @@ raise SystemExit(1)' <<<"$premium_xml")" || {
 }
 read -r cta_x cta_y <<<"$cta_bounds"
 adb_cmd shell input tap "$cta_x" "$cta_y"
-sleep 1
-adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-premium_license_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
-# A prior UI flow can leave the first-run installed-app privacy disclosure on
-# top of the settings screen. Do not accept it implicitly during the Premium
-# focus check; dismiss it with the explicit cancel action, then inspect the
-# underlying license field in a fresh hierarchy dump.
-if grep -Fq 'text="설치 앱 목록 접근 안내"' <<<"$premium_license_xml"; then
-  tap_text "취소"
-  sleep 1
+premium_focus_ready=0
+for attempt in $(seq 1 10); do
   adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
   premium_license_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
-fi
-python3 -c 'import sys,xml.etree.ElementTree as ET
+  # A prior UI flow can leave the first-run installed-app privacy disclosure on
+  # top of the settings screen. Dismiss it explicitly; never accept it implicitly.
+  if grep -Fq 'text="설치 앱 목록 접근 안내"' <<<"$premium_license_xml"; then
+    tap_text "취소"
+    sleep 0.5
+    continue
+  fi
+  if python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 if not any(node.attrib.get("class")=="android.widget.EditText"
     and node.attrib.get("content-desc")=="PRO 라이선스 활성화 코드 입력"
     and node.attrib.get("visible-to-user","true")=="true"
     and node.attrib.get("focused")=="true"
     for node in root.iter("node")):
-    raise SystemExit("Premium CTA did not focus the PRO license activation input.")' <<<"$premium_license_xml"
+    raise SystemExit(1)' <<<"$premium_license_xml"; then
+    premium_focus_ready=1
+    break
+  fi
+  echo "Waiting for the Premium activation field to scroll into view and receive focus ($attempt/10)."
+  sleep 0.5
+done
+if [[ "$premium_focus_ready" -ne 1 ]]; then
+  echo "Premium CTA did not focus the PRO license activation input after 5 seconds."
+  echo "$premium_license_xml"
+  exit 1
+fi
 adb_cmd shell input keyevent KEYCODE_BACK || true
 
 # The PRO feature cards are below the membership details on a phone-sized
