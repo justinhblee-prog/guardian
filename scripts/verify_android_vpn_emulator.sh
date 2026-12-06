@@ -403,7 +403,35 @@ raise SystemExit(1)' <<<"$xml"; then
     fi
     if grep -Fq 'content-desc="필터링 설정"' <<<"$xml"; then
       tap_content_description "필터링 설정"
-      sleep 1
+      # A successful tap is not proof that the split-pane detail changed.
+      # Wait for the actual Filter Rules heading and its enabled editor control.
+      local filter_detail_ready=0
+      for attempt in $(seq 1 10); do
+        sleep 0.4
+        xml="$(dump_ui_hierarchy /sdcard/guardian-settings-menu.xml)"
+        if python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+visible=[n.attrib.get("text","").strip() for n in root.iter("node")
+         if n.attrib.get("visible-to-user","true")=="true"]
+editor=any(n.attrib.get("content-desc")=="전체 필터 규칙 편집 펼치기"
+           and n.attrib.get("clickable")=="true"
+           and n.attrib.get("enabled")=="true"
+           and n.attrib.get("visible-to-user","true")=="true"
+           for n in root.iter("node"))
+if "필터 규칙" in visible and editor:
+    raise SystemExit(0)
+raise SystemExit(1)' <<<"$xml"; then
+          filter_detail_ready=1
+          break
+        fi
+      done
+      if [[ "$filter_detail_ready" -ne 1 ]]; then
+        echo "Filter category tap did not open the Filter Rules detail and editor control."
+        echo "Current accessibility hierarchy:"
+        echo "$xml"
+        return 1
+      fi
+      echo "Verified Filter Rules detail and enabled editor control."
       return 0
     fi
   fi
