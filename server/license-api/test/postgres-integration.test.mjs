@@ -762,7 +762,17 @@ if (!databaseUrl) {
     const issued = await issuedResponse.json();
     assert.equal(issued.license.expires_at, null);
     assert.equal(issued.emailSent, true);
-    assert.match(capturedAdminEmail, /영구 \(만료 없음\)/);
+    const mailBodyStart = capturedAdminEmail.indexOf('\r\n\r\n');
+    assert.ok(mailBodyStart >= 0);
+    let mailBody = capturedAdminEmail.slice(mailBodyStart + 4);
+    const mailEncoding = /Content-Transfer-Encoding:\s*([^\r\n]+)/i.exec(capturedAdminEmail)?.[1]?.trim().toLowerCase();
+    if (mailEncoding === 'quoted-printable') {
+      const decoded = mailBody.replace(/=\r\n/g, '').replace(/=([A-F0-9]{2})/gi, (_, hex) =>
+        String.fromCharCode(parseInt(hex, 16))
+      );
+      mailBody = Buffer.from(decoded, 'binary').toString('utf8');
+    }
+    assert.match(mailBody, /영구 \(만료 없음\)/);
 
     const device = 'b'.repeat(64);
     const activation = await post('/v1/licenses/activate', {
