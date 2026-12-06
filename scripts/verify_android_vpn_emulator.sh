@@ -1938,8 +1938,13 @@ ensure_visible_rule_editor_element() {
 root=ET.fromstring(sys.stdin.read())
 wanted,kind=sys.argv[1:3]
 for node in root.iter("node"):
-    matches = (node.attrib.get("content-desc","")==wanted if kind=="description"
-               else node.attrib.get("text","").strip()==wanted)
+    if kind=="description":
+        matches = node.attrib.get("content-desc","")==wanted
+    elif kind=="field":
+        matches = (node.attrib.get("class")=="android.widget.EditText"
+                   and wanted in node.attrib.get("text",""))
+    else:
+        matches = node.attrib.get("text","").strip()==wanted
     if (matches
         and node.attrib.get("visible-to-user","true")=="true"
         and (kind not in {"button","description"} or (node.attrib.get("clickable")=="true" and node.attrib.get("enabled")=="true"))):
@@ -2076,7 +2081,10 @@ if grep -Fq 'content-desc="전체 필터 규칙 편집 닫기"' <<<"$opened_edit
   ensure_visible_rule_editor_element "규칙 저장 및 적용" button down
   echo "Legacy modal rule editor detected; editable sections are visible."
 else
-  ensure_visible_rule_editor_element "차단 도메인" text
+  # The current inline editor exposes the seeded blocked-domain EditText
+  # directly; unlike the legacy modal, it does not render a separate
+  # "차단 도메인" TextView in the accessibility tree. Match the field content.
+  ensure_visible_rule_editor_element "ads.example.com" field
   ensure_visible_rule_editor_element "허용 도메인" text
   ensure_visible_rule_editor_element "규칙 저장 및 적용" button
   if [[ "$has_current_toggle" -eq 1 ]]; then
