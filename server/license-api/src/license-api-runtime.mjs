@@ -864,7 +864,7 @@ async function sendLicenseKeyEmail(customer, licenseKey, licenseRef, expiresAt) 
           subject: '[Guardian] PRO 라이선스 키 발급 안내',
           text: [customer.name ? customer.name + '님, 안녕하세요.' : '안녕하세요.', '',
             'Guardian PRO 라이선스가 발급되었습니다.', '라이선스 키: ' + licenseKey,
-            '라이선스 참조: ' + licenseRef, '만료 일시: ' + (expiresAt == null ? '영구 (만료 없음)' : new Date(expiresAt).toISOString()), '',
+            '라이선스 참조: ' + licenseRef, '만료 일시: ' + (expiresAt === null ? '영구 (만료 없음)' : new Date(expiresAt).toISOString()), '',
             '앱의 설정 > 라이선스 및 프리미엄에서 키를 입력해 활성화해 주세요.'].join('\n') });
         if (!Array.isArray(result?.accepted) || result.accepted.length === 0) {
           throw new Error('SMTP server did not accept the license recipient.');
