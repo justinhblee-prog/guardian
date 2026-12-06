@@ -2839,7 +2839,7 @@ class MainActivity : Activity() {
             addView(customerEmail, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(7) })
             addView(orderRef, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(7) })
 
-            val planOptions = listOf("7일", "30일", "90일", "365일", "직접 입력")
+            val planOptions = listOf("7일", "30일", "90일", "365일", "영구", "직접 입력")
             val planAdapter = object : ArrayAdapter<String>(
                 this@MainActivity, android.R.layout.simple_spinner_item, planOptions
             ) {
@@ -2877,8 +2877,9 @@ class MainActivity : Activity() {
                 override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
                     val fixed = listOf(7, 30, 90, 365).getOrNull(position)
                     if (fixed != null) daysInput.setText(fixed.toString())
-                    daysInput.isEnabled = position == 4
-                    daysInput.alpha = if (position == 4) 1f else 0.65f
+                    else if (position == 4) daysInput.setText("0")
+                    daysInput.isEnabled = position == 5
+                    daysInput.alpha = if (position == 5) 1f else 0.65f
                 }
             }
 
@@ -2912,10 +2913,11 @@ class MainActivity : Activity() {
                 setTextColor(bg)
                 background = shape(accent, 12)
                 setOnClickListener {
-                    val days = daysInput.text.toString().toIntOrNull()
+                    val lifetime = planSpinner.selectedItemPosition == 4
+                    val days = if (lifetime) 0 else daysInput.text.toString().toIntOrNull()
                     val devices = devicesInput.text.toString().toIntOrNull()
-                    if (days == null || days !in 1..36_500 || devices == null || devices !in 1..20) {
-                        feedback.text = "유효 기간은 1~36500일, 기기 수는 1~20대로 입력하세요."
+                    if (days == null || (!lifetime && days !in 1..36_500) || devices == null || devices !in 1..20) {
+                        feedback.text = "유효 기간은 1~36500일 또는 영구, 기기 수는 1~20대로 입력하세요."
                         return@setOnClickListener
                     }
                     val name = customerName.text.toString().trim()
@@ -2931,6 +2933,7 @@ class MainActivity : Activity() {
                         1 -> "monthly_30d"
                         2 -> "quarterly_90d"
                         3 -> "annual_365d"
+                        4 -> "lifetime"
                         else -> "custom"
                     }
                     isEnabled = false
