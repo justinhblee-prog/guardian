@@ -1438,39 +1438,49 @@ adb_cmd shell input keyevent KEYCODE_BACK || true
 # card only after it enters the visible UI hierarchy.
 open_license_premium_menu
 sleep 1
-premium_features_visible=0
-for attempt in $(seq 1 8); do
+premium_features_seen=()
+premium_features_required=(
+  "URL 안전 신호 검사"
+  "APK 파일 정적 검사"
+  "인터넷 조회 없이 주소 형식, 비표준 IP 표기, 국제화 도메인, URL 단축기, 브랜드 사칭 단서 등을 기기 안에서 분석합니다. 평판 조회나 악성코드 확정 판정은 아닙니다."
+  "APK가 있는 폴더를 선택한 뒤 검사할 파일을 고릅니다. 권한·서명·Manifest 노출 정보와 DEX 내부의 민감 API 문자열 참조를 기기 안에서 제한적으로 검사합니다. 앱을 실행하지 않으며 API 참조는 악성 행위의 증거가 아닙니다."
+)
+for attempt in $(seq 1 12); do
   adb_cmd shell input swipe 540 1500 540 650 450
-  sleep 1
+  sleep 0.6
   adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
   premium_features_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
-  if python3 -c 'import sys,xml.etree.ElementTree as ET
+  seen_now="$(python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 visible={node.attrib.get("text","").strip() for node in root.iter("node")
          if node.attrib.get("visible-to-user","true")=="true"}
-# The actual screen exposes separate, working URL and APK analysis cards.
-# Verify the exact labels and on-device explanatory copy rendered by MainActivity;
-# do not expect the retired combined-card wording from an earlier UI iteration.
 required = {
     "URL 안전 신호 검사",
     "APK 파일 정적 검사",
     "인터넷 조회 없이 주소 형식, 비표준 IP 표기, 국제화 도메인, URL 단축기, 브랜드 사칭 단서 등을 기기 안에서 분석합니다. 평판 조회나 악성코드 확정 판정은 아닙니다.",
     "APK가 있는 폴더를 선택한 뒤 검사할 파일을 고릅니다. 권한·서명·Manifest 노출 정보와 DEX 내부의 민감 API 문자열 참조를 기기 안에서 제한적으로 검사합니다. 앱을 실행하지 않으며 API 참조는 악성 행위의 증거가 아닙니다."
 }
-if required.issubset(visible):
-    raise SystemExit(0)
-raise SystemExit(1)' <<<"$premium_features_xml"; then
-    premium_features_visible=1
-    break
+for item in sorted(required & visible):
+    print(item)' <<<"$premium_features_xml")"
+  while IFS= read -r item; do
+    [[ -n "$item" ]] && premium_features_seen+=("$item")
+  done <<<"$seen_now"
+  seen_count="$(printf '%s\n' "${premium_features_seen[@]}" | sort -u | grep -c . || true)"
+  if [[ "$seen_count" -ge "${#premium_features_required[@]}" ]]; then break; fi
+done
+missing_features=()
+for item in "${premium_features_required[@]}"; do
+  if ! printf '%s\n' "${premium_features_seen[@]}" | grep -Fqx -- "$item"; then
+    missing_features+=("$item")
   fi
 done
-if [[ "$premium_features_visible" -ne 1 ]]; then
-  echo "Premium URL/APK analysis controls and their explanatory copy did not become visible after scrolling."
+if [[ "${#missing_features[@]}" -ne 0 ]]; then
+  echo "Premium URL/APK controls were not all observed while scrolling. Missing: ${missing_features[*]}"
   echo "$premium_features_xml"
   exit 1
 fi
 echo "Exercising the actual on-device Premium URL risk scanner."
-tap_text "URL 안전 신호 검사"
+scroll_to_text "URL 안전 신호 검사"
 sleep 1
 adb_cmd shell uiautomator dump /sdcard/guardian-url-scan-input.xml >/dev/null 2>&1
 url_input_xml="$(adb_cmd shell cat /sdcard/guardian-url-scan-input.xml | tr -d '\r')"
@@ -1586,7 +1596,7 @@ for attempt in $(seq 1 8); do
   premium_apk_entry_xml="$(adb_cmd shell cat /sdcard/guardian-premium-apk-picker-entry.xml | tr -d '\r')"
   if grep -Fq 'text="APK 파일 정적 검사"' <<<"$premium_apk_entry_xml"; then break; fi
 done
-tap_text "APK 파일 정적 검사"
+scroll_to_text "APK 파일 정적 검사"
 sleep 1
 adb_cmd shell uiautomator dump /sdcard/guardian-apk-tree-picker.xml >/dev/null 2>&1
 apk_tree_picker_xml="$(adb_cmd shell cat /sdcard/guardian-apk-tree-picker.xml | tr -d '\r')"
