@@ -753,17 +753,48 @@ class MainActivity : Activity() {
             )
         )
         if (focusLicenseActivationOnBuild && tab == "premium") {
+            window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
             scroll.post {
-                licenseKeyInput?.let { input ->
-                    val bounds = android.graphics.Rect()
-                    input.getDrawingRect(bounds)
-                    scroll.offsetDescendantRectToMyCoords(input, bounds)
-                    scroll.smoothScrollTo(0, (bounds.top - dp(28)).coerceAtLeast(0))
-                    input.requestFocus()
-                    input.post {
-                        val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
-                        keyboard.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
-                    }
+                val input = licenseKeyInput
+                if (input != null) {
+                    // Wait for the expanded activation accordion and its EditText to finish
+                    // layout before measuring the target. A pre-layout drawing rect is zero,
+                    // which previously left the field below the fold and unfocused.
+                    scroll.viewTreeObserver.addOnGlobalLayoutListener(
+                        object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
+                            override fun onGlobalLayout() {
+                                if (!scroll.isLaidOut || !input.isLaidOut || input.height <= 0) return
+                                if (scroll.viewTreeObserver.isAlive) {
+                                    scroll.viewTreeObserver.removeOnGlobalLayoutListener(this)
+                                }
+                                val inputLocation = IntArray(2)
+                                val scrollLocation = IntArray(2)
+                                input.getLocationOnScreen(inputLocation)
+                                scroll.getLocationOnScreen(scrollLocation)
+                                val targetY = (
+                                    scroll.scrollY + inputLocation[1] - scrollLocation[1] - dp(28)
+                                ).coerceAtLeast(0)
+                                android.util.Log.i(
+                                    "GuardianUI",
+                                    "Focusing PRO activation input after layout; targetY=$targetY inputHeight=${input.height}"
+                                )
+                                scroll.smoothScrollTo(0, targetY)
+                                input.postDelayed({
+                                    if (!input.isAttachedToWindow) return@postDelayed
+                                    val visibleBounds = android.graphics.Rect()
+                                    val fullyVisible = input.getGlobalVisibleRect(visibleBounds) &&
+                                        visibleBounds.height() >= input.height
+                                    if (!fullyVisible) scroll.scrollTo(0, targetY)
+                                    input.requestFocus()
+                                    val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                                    keyboard.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                                }, 350L)
+                            }
+                        }
+                    )
+                    scroll.requestLayout()
+                } else {
+                    android.util.Log.w("GuardianUI", "PRO activation focus requested before the input view was built")
                 }
                 focusLicenseActivationOnBuild = false
             }
