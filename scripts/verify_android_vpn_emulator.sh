@@ -1782,6 +1782,13 @@ echo "Premium APK static scanner parsed the candidate APK and displayed package,
 echo "Premium menu, entitlement status, activation-field focus, security profiles, automation preview, URL scanner, APK scanner, and DNS report passed."
 
 echo "Verifying filter-screen and unsaved rule state survive device rotation."
+# Premium activation/scanner checks may leave an EditText focused with the IME
+# covering the lower part of the next screen. Dismiss that stale keyboard and
+# bring Guardian back to the foreground before navigating into the filter editor.
+adb_cmd shell input keyevent KEYCODE_BACK
+sleep 0.5
+adb_cmd shell am start -n "$PACKAGE/.MainActivity" >/dev/null 2>&1
+sleep 1
 ensure_visible_rule_editor_element() {
   local wanted="$1" kind="$2" attempt xml coordinates center_x start_y end_y
   for attempt in $(seq 1 12); do
