@@ -1925,10 +1925,18 @@ if not any(node.attrib.get("content-desc","").strip()=="전체 필터 규칙 편
   has_current_toggle=1
   echo "Opening the current icon-only full filter-rule editor toggle."
   tap_content_description "전체 필터 규칙 편집 펼치기"
-  # Expanding the editor can restore focus to a child EditText. Hide the IME
-  # before scrolling so the lower allow-domain and save controls remain visible.
-  adb_cmd shell input keyevent KEYCODE_BACK
-  sleep 0.3
+  # Only dismiss Back when the Android IME is actually visible. Sending
+  # KEYCODE_BACK unconditionally exits the Filter Rules detail on builds where
+  # expanding the inline editor does not focus an EditText; subsequent swipes
+  # then target the Home DNS dashboard instead of the editor.
+  ime_state="$(adb_cmd shell dumpsys input_method 2>/dev/null | tr -d "\\r" || true)"
+  if grep -Eqi "mInputShown=true|mShowRequested=true|isInputViewShown=true" <<<"$ime_state"; then
+    echo "Hiding the visible keyboard before scrolling the expanded filter editor."
+    adb_cmd shell input keyevent KEYCODE_BACK
+    sleep 0.3
+  else
+    echo "Keyboard is not visible; keeping the Filter Rules editor in the foreground."
+  fi
 else
   if ! python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
