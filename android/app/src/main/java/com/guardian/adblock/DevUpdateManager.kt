@@ -35,8 +35,8 @@ internal data class GuardianDevUpdate(
 )
 
 internal object GuardianUpdateChannelPolicy {
-    fun availableChannels(developmentBuild: Boolean, adminSessionAvailable: Boolean): List<String> =
-        if (developmentBuild && adminSessionAvailable) listOf("stable", "beta", "dev") else listOf("stable")
+    fun availableChannels(adminSessionAvailable: Boolean): List<String> =
+        if (adminSessionAvailable) listOf("stable", "beta", "dev") else listOf("stable")
 
     fun label(channel: String): String = when (channel) {
         "stable" -> "공식 (Stable)"
@@ -195,8 +195,9 @@ internal object DevUpdateManager {
         if (!isNewerMatchingRelease(BuildConfig.VERSION_CODE, versionCode, versionCode)) return null
 
         val versionName = update.optString("versionName")
+        val minSupportedVersionCode = update.optInt("minSupportedVersionCode", 1)
         require(isSelectablePrivateVersion(
-            channel, true, versionCode, versionName, BuildConfig.VERSION_CODE
+            channel, true, versionCode, versionName, BuildConfig.VERSION_CODE, minSupportedVersionCode
         )) {
             "비공개 업데이트 버전 형식 또는 최소 지원 버전이 올바르지 않습니다."
         }
@@ -207,7 +208,7 @@ internal object DevUpdateManager {
         require(signer.matches(Regex("[a-f0-9]{64}"))) { "업데이트 서명 지문 형식이 올바르지 않습니다." }
         require(sizeBytes in 1..MAX_APK_BYTES) { "업데이트 APK 크기가 허용 범위를 벗어났습니다." }
         val apkUrl = update.optString("apkUrl")
-        require(isSecureDownloadUrl(apkUrl)) { "개발 업데이트 APK 주소가 안전한 HTTPS 주소가 아닙니다." }
+        require(isSecureDownloadUrl(apkUrl)) { "비공개 업데이트 APK 주소가 안전한 HTTPS 주소가 아닙니다." }
         return GuardianDevUpdate(
             versionName = versionName,
             versionCode = versionCode,
@@ -228,7 +229,7 @@ internal object DevUpdateManager {
 
     fun download(context: Context, update: GuardianDevUpdate): File {
         require(update.signerSha256 == installedSignerSha256(context)) {
-            "업데이트 서명 인증서가 현재 설치된 개발 버전과 다릅니다. 설치를 중단했습니다."
+            "업데이트 서명 인증서가 현재 설치된 앱과 다릅니다. 설치를 중단했습니다."
         }
         val directory = File(context.cacheDir, "updates").apply { mkdirs() }
         val target = File(directory, "guardian-${update.versionCode}.apk")
