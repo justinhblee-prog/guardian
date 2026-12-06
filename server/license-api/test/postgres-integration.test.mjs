@@ -835,6 +835,42 @@ if (!databaseUrl) {
   });
 
 
+  test('lifetime PRO applications can be approved and activated without an expiry date', async () => {
+    const email = 'lifetime-application-' + randomUUID() + '@example.test';
+    const submitted = await post('/v1/licenses/applications', {
+      name: 'Lifetime Application Customer', email, orderRef: 'ORDER-APP-LIFETIME'
+    });
+    assert.equal(submitted.status, 200);
+    const receipt = await submitted.json();
+    const row = await pool.query(
+      'SELECT id FROM license_applications WHERE request_ref=$1',
+      [receipt.application.request_ref]
+    );
+    assert.equal(row.rowCount, 1);
+
+    const approved = await post(
+      '/v1/admin/licenses/applications/' + encodeURIComponent(row.rows[0].id) + '/approve',
+      { planCode: 'lifetime', maxDevices: 2 }, adminHeaders
+    );
+    assert.equal(approved.status, 200);
+    const result = await approved.json();
+    assert.equal(result.license.expires_at, null);
+
+    const lookup = await post('/v1/licenses/applications/status', {
+      requestRef: receipt.application.request_ref, accessToken: receipt.accessToken
+    });
+    assert.equal(lookup.status, 200);
+    const application = await lookup.json();
+    assert.match(application.licenseKey, /^GDN-/);
+    const activation = await post('/v1/licenses/activate', {
+      licenseKey: application.licenseKey,
+      deviceBinding: 'a'.repeat(64),
+      appVersion: 'lifetime-application'
+    });
+    assert.equal(activation.status, 200);
+    assertSignedToken(await activation.json());
+  });
+
   test('PRO license application requires a customer request and admin approval before activation', async () => {
     const submitted = await post('/v1/licenses/applications', {
       name: '승인 테스트 고객', email: 'pro-application@example.com',
