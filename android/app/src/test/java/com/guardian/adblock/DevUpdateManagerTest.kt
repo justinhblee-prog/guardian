@@ -53,3 +53,11 @@ class DevUpdateManagerTest {
     }
 
 }
+
+    @Test fun betaAndDevChannelsAcceptOnlyTheirOwnPublishedVersions() {
+        assertTrue(DevUpdateManager.isSelectableChannelVersion("beta", true, 4100, "1.0.0-beta.2", 4000))
+        assertTrue(DevUpdateManager.isSelectableChannelVersion("dev", true, 4101, "1.0.1-dev", 4000))
+        assertFalse(DevUpdateManager.isSelectableChannelVersion("beta", true, 4100, "1.0.0-dev", 4000))
+        assertFalse(DevUpdateManager.isSelectableChannelVersion("dev", true, 4100, "1.0.0-beta.2", 4000))
+        assertFalse(DevUpdateManager.isSelectableChannelVersion("beta", false, 4100, "1.0.0-beta.2", 4000))
+    }
