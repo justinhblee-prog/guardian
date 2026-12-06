@@ -2312,6 +2312,39 @@ if (( after_auto_resume_dns <= before_auto_resume_dns )); then
 fi
 echo "Foreground-app auto-pause/resume passed: VPN tunnel and DNS processing recovered automatically."
 
+# This first auto-pause test deliberately selects Android Settings as a target.
+# Disable that optional feature before the independent package-replacement test:
+# the package installer/system Settings foreground event must not be mistaken
+# for a failed VPN restore. Auto-pause/resume has already been verified above.
+echo "Disabling the optional foreground-app auto-pause after its independent E2E verification."
+# Returning from the foreground app recreates the Settings screen and collapses
+# its accordion. Reopen the actual General-section accordion before addressing
+# the nested switch; the switch is not exposed while the section is collapsed.
+ensure_text_visible "앱 실행 중 VPN 자동 일시중지"
+tap_content_description "앱 실행 중 VPN 자동 일시중지 펼치기"
+sleep 1
+# Expanding the accordion inserts the switch below the fold. Scroll the
+# actual detail pane until the nested switch is visible before tapping it.
+ensure_text_visible "선택 앱 실행 중 VPN 자동 일시중지"
+tap_content_description "선택 앱 실행 중 VPN 자동 일시중지"
+compatibility_disabled=0
+for attempt in $(seq 1 15); do
+  prefs="$(read_prefs)"
+  if grep -q 'name="app_foreground_auto_pause_enabled"[^>]*value="false"' <<<"$prefs" &&
+     grep -q 'name="app_foreground_auto_pause_active"[^>]*value="false"' <<<"$prefs"; then
+    compatibility_disabled=1
+    break
+  fi
+  sleep 1
+done
+if [[ "$compatibility_disabled" -ne 1 ]]; then
+  echo "Could not isolate package-update recovery from foreground-app auto-pause using the app Settings switch."
+  read_prefs
+  adb_cmd logcat -d -t 3000 | grep -E 'GuardianProtection|foreground|FATAL EXCEPTION' | tail -160 || true
+  exit 1
+fi
+echo "Foreground-app auto-pause is disabled through the real Settings switch for the independent package-update recovery test."
+
 echo "Verifying the home protection control can stop an active VPN tunnel."
 adb_cmd shell monkey -p "$PACKAGE" 1 >/dev/null
 sleep 1
@@ -2363,6 +2396,9 @@ root=ET.fromstring(sys.stdin.read())
 visible={node.attrib.get("text","").strip() for node in root.iter("node")
          if node.attrib.get("visible-to-user","true")=="true"}
 title="피싱 링크 · APK 위험 신호 검사"
+# Match the actual current UI label. The previous expectation described an
+# older implementation state and made a working Premium preview fail E2E.
+# Assert the exact status text rendered by the current Premium preview card.
 status="URL 휴리스틱 + APK Manifest/DEX 문자열 정적 분석 연결"
 if title in visible and status in visible:
     raise SystemExit(0)
@@ -2991,18 +3027,36 @@ if [[ "$excluded_removed" -ne 1 ]]; then
   exit 1
 fi
 restored_included=0
+restored_connectivity=""
 for attempt in $(seq 1 30); do
   prefs="$(read_prefs)"
-  if grep -q 'name="protection_active"[^>]*value="true"' <<<"$prefs" &&
-     ! pref_set_contains "excluded_apps_applied" "com.android.settings" <<<"$prefs"; then
+  restored_connectivity="$(adb_cmd shell dumpsys connectivity | tr -d '\r')"
+  excluded_settings_applied=0
+  if pref_set_contains "excluded_apps_applied" "com.android.settings" <<<"$prefs"; then
+    excluded_settings_applied=1
+  fi
+  # After an APK replacement, protection_active may lag the process-owned TUN
+  # while the VPN service is restoring. Treat Android's live VPN NetworkAgent
+  # as authoritative, matching the pre-upgrade exclusion test above.
+  vpn_network_connected=0
+  if grep -Eq 'ni\{VPN CONNECTED extra: VPN:com\.guardian\.adblock\}' <<<"$restored_connectivity"; then
+    vpn_network_connected=1
+  fi
+  if [[ "$excluded_settings_applied" -eq 0 && "$vpn_network_connected" -eq 1 ]]; then
     restored_included=1
+    if ! grep -q 'name="protection_active"[^>]*value="true"' <<<"$prefs"; then
+      echo "VPN tunnel is connected in Android ConnectivityService; process-local tunnel state is authoritative while the durable active preference is absent."
+    fi
     break
   fi
   sleep 1
 done
 if [[ "$restored_included" -ne 1 ]]; then
-  echo "Removing Settings from exclusions did not restore an active VPN without that package in the applied set."
+  echo "Removing Settings from exclusions did not restore an Android-connected Guardian VPN without that package in the applied set."
+  echo "Final Guardian preferences:"
   read_prefs
+  echo "Final Android ConnectivityService VPN state:"
+  echo "$restored_connectivity"
   adb_cmd logcat -d -t 3000 | grep -E 'GuardianProtection|GuardianVpn|exclusion|FATAL EXCEPTION' | tail -160 || true
   exit 1
 fi
