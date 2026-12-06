@@ -90,7 +90,7 @@ def main() -> int:
         if failed_ui:
             print("FAIL: Guardian 1.0 settings UI contract: " + ", ".join(failed_ui))
             return 1
-    print("PASS: private updater is locked before admin auth, explicit version selection is required, and 1.0 settings are grouped.")
+    print("PASS: stable, beta and dev channels have separate version selection; private channels require admin auth and installation is explicit.")
     return 0
 
 
