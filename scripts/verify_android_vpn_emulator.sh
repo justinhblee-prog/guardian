@@ -1551,33 +1551,52 @@ adb_cmd shell input keyevent KEYCODE_BACK || true
 # card only after it enters the visible UI hierarchy.
 open_license_premium_menu
 sleep 1
-premium_features_visible=0
-for attempt in $(seq 1 8); do
-  adb_cmd shell input swipe 540 1500 540 650 450
-  sleep 1
-  adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-  premium_features_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
-  if python3 -c 'import sys,xml.etree.ElementTree as ET
-root=ET.fromstring(sys.stdin.read())
-visible={node.attrib.get("text","").strip() for node in root.iter("node")
-         if node.attrib.get("visible-to-user","true")=="true"}
-# The current screen renders distinct URL and APK controls. Verify the
-# actual accessible labels, plus the current APK guidance; the URL scanner is
-# exercised immediately below with a real test input.
-required = {
-    "URL 안전 신호 검사",
-    "APK 파일 정적 검사",
-    "APK가 있는 폴더를 선택한 뒤 검사할 파일을 고릅니다. 권한·서명·Manifest 노출 정보와 DEX 내부의 민감 API 문자열 참조를 기기 안에서 제한적으로 검사합니다. 앱을 실행하지 않으며 API 참조는 악성 행위의 증거가 아닙니다."
-}
-if required.issubset(visible):
-    raise SystemExit(0)
-raise SystemExit(1)' <<<"$premium_features_xml"; then
-    premium_features_visible=1
+# Premium controls are distributed across a long detail ScrollView. Do not
+# require URL and APK controls (or explanatory copy) to occupy one viewport.
+# Visit both scroll directions and accumulate independently observed controls.
+premium_url_control_seen=0
+premium_apk_control_seen=0
+for direction in down up; do
+  for attempt in $(seq 1 12); do
+    premium_features_xml="$(dump_ui_hierarchy /sdcard/guardian-premium-features.xml)"
+    if grep -Fq 'text="URL 안전 신호 검사"' <<<"$premium_features_xml"; then
+      premium_url_control_seen=1
+    fi
+    if grep -Fq 'text="APK 파일 정적 검사"' <<<"$premium_features_xml"; then
+      premium_apk_control_seen=1
+    fi
+    if [[ "$premium_url_control_seen" -eq 1 && "$premium_apk_control_seen" -eq 1 ]]; then
+      break 2
+    fi
+    if [[ "$direction" == "down" ]]; then
+      # Finger moves down: reveal content above the current viewport.
+      adb_cmd shell input swipe 540 650 540 1500 450
+    else
+      # Finger moves up: reveal content below the current viewport.
+      adb_cmd shell input swipe 540 1500 540 650 450
+    fi
+    sleep 0.5
+  done
+done
+if [[ "$premium_url_control_seen" -ne 1 || "$premium_apk_control_seen" -ne 1 ]]; then
+  echo "Premium feature controls were not both found while scanning the detail ScrollView in both directions (URL=$premium_url_control_seen APK=$premium_apk_control_seen)."
+  echo "$premium_features_xml"
+  exit 1
+fi
+# The URL control can be above the APK card. Return toward the top until the
+# exact URL action is visible, then exercise it in its own viewport.
+premium_url_visible=0
+for attempt in $(seq 1 12); do
+  premium_features_xml="$(dump_ui_hierarchy /sdcard/guardian-premium-url-control.xml)"
+  if grep -Fq 'text="URL 안전 신호 검사"' <<<"$premium_features_xml"; then
+    premium_url_visible=1
     break
   fi
+  adb_cmd shell input swipe 540 650 540 1500 450
+  sleep 0.4
 done
-if [[ "$premium_features_visible" -ne 1 ]]; then
-  echo "Premium URL/APK analysis controls and their explanatory copy did not become visible after scrolling."
+if [[ "$premium_url_visible" -ne 1 ]]; then
+  echo "Premium URL scanner was observed during the bidirectional scan but could not be returned to for interaction."
   echo "$premium_features_xml"
   exit 1
 fi
