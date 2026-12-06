@@ -814,23 +814,42 @@ class MainActivity : Activity() {
             ResponsiveLayoutPolicy.contentAreaWidthDp(screenWidthDp),
             resources.displayMetrics.density
         )
-        scroll.addView(
-            body,
-            FrameLayout.LayoutParams(
-                contentWidth,
-                if (tab == "settings") ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        val mainContent: View = if (tab == "settings") {
+            // Settings owns its vertical scrolling in the detail pane. Putting the
+            // weighted settings workspace inside this outer ScrollView causes its
+            // child to be measured with an unbounded height, collapsing the detail
+            // viewport and clipping cards below the first filter profile.
+            FrameLayout(this).apply {
+                addView(
+                    body,
+                    FrameLayout.LayoutParams(
+                        contentWidth,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                    )
+                )
+            }
+        } else {
+            scroll.addView(
+                body,
+                FrameLayout.LayoutParams(
+                    contentWidth,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.TOP or Gravity.CENTER_HORIZONTAL
+                )
             )
-        )
+            scroll
+        }
 
         if (focusAppExclusionsOnBuild && tab == "settings") {
             window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-            scroll.post {
+            val focusScroll = contentScrollView ?: scroll
+            focusScroll.post {
                 appExclusionsSearchInput?.let { input ->
                     val bounds = android.graphics.Rect()
                     input.getDrawingRect(bounds)
-                    scroll.offsetDescendantRectToMyCoords(input, bounds)
-                    scroll.smoothScrollTo(0, (bounds.top - dp(18)).coerceAtLeast(0))
+                    focusScroll.offsetDescendantRectToMyCoords(input, bounds)
+                    focusScroll.smoothScrollTo(0, (bounds.top - dp(18)).coerceAtLeast(0))
                     input.requestFocus()
                     input.post {
                         val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
@@ -846,10 +865,10 @@ class MainActivity : Activity() {
                 setBackgroundColor(bg)
             }
             workspace.addView(bottomNav(tab, asRail = true), LinearLayout.LayoutParams(dp(88), -1))
-            workspace.addView(scroll, LinearLayout.LayoutParams(0, -1, 1f))
+            workspace.addView(mainContent, LinearLayout.LayoutParams(0, -1, 1f))
             root.addView(workspace, LinearLayout.LayoutParams(-1, 0, 1f))
         } else {
-            root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+            root.addView(mainContent, LinearLayout.LayoutParams(-1, 0, 1f))
             root.addView(bottomNav(tab))
         }
         setContentView(root)
@@ -2647,6 +2666,9 @@ class MainActivity : Activity() {
             clipToPadding = false
             addView(content, FrameLayout.LayoutParams(-1, -2))
         }
+        // The settings tab now sits directly in the root workspace, so this is
+        // the authoritative scroll container for saved position and focus restore.
+        contentScrollView = detailScroll
         workspace.addView(detailScroll, LinearLayout.LayoutParams(0, -1, 1f).apply {
             leftMargin = dp(8)
         })
