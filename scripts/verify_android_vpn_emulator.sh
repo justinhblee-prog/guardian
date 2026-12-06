@@ -388,51 +388,65 @@ raise SystemExit(1)' <<<"$xml"; then
   # the editor E2E fail before it reaches the real Edit button. Prefer the
   # existing detail pane, otherwise select the actual Filter category card.
   if [[ "$title" == "필터 관리" ]]; then
-    xml="$(dump_ui_hierarchy /sdcard/guardian-settings-menu.xml)"
-    if python3 -c 'import sys,xml.etree.ElementTree as ET
+    # The Filter Rules detail pane opens at its top. The editor card is farther
+    # down the same ScrollView, so it is not part of UIAutomator's visible
+    # hierarchy until we deliberately scroll it into the viewport.
+    ensure_filter_editor_toggle_visible() {
+      local attempt xml coordinates center_x start_y end_y
+      for attempt in $(seq 1 12); do
+        xml="$(dump_ui_hierarchy /sdcard/guardian-settings-menu.xml)"
+        if python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
-visible=[n.attrib.get("text","").strip() for n in root.iter("node")
-         if n.attrib.get("visible-to-user","true")=="true"]
-if "필터 규칙" in visible and any(n.attrib.get("content-desc")=="전체 필터 규칙 편집 펼치기"
-       and n.attrib.get("clickable")=="true" and n.attrib.get("enabled")=="true"
+if any(n.attrib.get("content-desc")=="전체 필터 규칙 편집 펼치기"
+       and n.attrib.get("clickable")=="true"
+       and n.attrib.get("enabled")=="true"
+       and n.attrib.get("visible-to-user","true")=="true"
        for n in root.iter("node")):
     raise SystemExit(0)
 raise SystemExit(1)' <<<"$xml"; then
-      echo "Filter Rules detail is already selected; continuing to the inline editor."
-      return 0
+          echo "Verified visible, enabled Filter Rules editor toggle."
+          return 0
+        fi
+        if ! coordinates="$(resolve_scroll_view_swipe "$xml" up)"; then
+          echo "Filter Rules detail is open, but no safe visible ScrollView swipe is available."
+          echo "$xml"
+          return 1
+        fi
+        read -r center_x start_y end_y <<<"$coordinates"
+        echo "Scrolling Filter Rules detail to its editor toggle (attempt $attempt/12; x=$center_x y=$start_y->$end_y)."
+        adb_cmd shell input swipe "$center_x" "$start_y" "$center_x" "$end_y" 450
+        sleep 0.4
+      done
+      echo "Filter Rules editor toggle did not enter the visible viewport."
+      echo "$xml"
+      return 1
+    }
+
+    xml="$(dump_ui_hierarchy /sdcard/guardian-settings-menu.xml)"
+    if grep -Fq 'content-desc="전체 필터 규칙 편집 펼치기"' <<<"$xml"; then
+      ensure_filter_editor_toggle_visible
+      return $?
     fi
     if grep -Fq 'content-desc="필터링 설정"' <<<"$xml"; then
       tap_content_description "필터링 설정"
-      # A successful tap is not proof that the split-pane detail changed.
-      # Wait for the actual Filter Rules heading and its enabled editor control.
+      # First confirm that the category tap actually opened the right detail.
       local filter_detail_ready=0
       for attempt in $(seq 1 10); do
         sleep 0.4
         xml="$(dump_ui_hierarchy /sdcard/guardian-settings-menu.xml)"
-        if python3 -c 'import sys,xml.etree.ElementTree as ET
-root=ET.fromstring(sys.stdin.read())
-visible=[n.attrib.get("text","").strip() for n in root.iter("node")
-         if n.attrib.get("visible-to-user","true")=="true"]
-editor=any(n.attrib.get("content-desc")=="전체 필터 규칙 편집 펼치기"
-           and n.attrib.get("clickable")=="true"
-           and n.attrib.get("enabled")=="true"
-           and n.attrib.get("visible-to-user","true")=="true"
-           for n in root.iter("node"))
-if "필터 규칙" in visible and editor:
-    raise SystemExit(0)
-raise SystemExit(1)' <<<"$xml"; then
+        if grep -Fq 'text="필터 규칙"' <<<"$xml"; then
           filter_detail_ready=1
           break
         fi
       done
       if [[ "$filter_detail_ready" -ne 1 ]]; then
-        echo "Filter category tap did not open the Filter Rules detail and editor control."
+        echo "Filter category tap did not open the Filter Rules detail."
         echo "Current accessibility hierarchy:"
         echo "$xml"
         return 1
       fi
-      echo "Verified Filter Rules detail and enabled editor control."
-      return 0
+      ensure_filter_editor_toggle_visible
+      return $?
     fi
   fi
 
