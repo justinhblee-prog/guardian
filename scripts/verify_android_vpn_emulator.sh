@@ -58,8 +58,19 @@ dump_ui_hierarchy() {
     if grep -Eq 'UI hier(archy|chary) dumped to:' <<<"$dump_result"; then
       xml="$(adb_cmd shell cat "$remote_path" 2>/dev/null | tr -d '\r' || true)"
       if [[ "$xml" == *'<hierarchy'* && "$xml" == *'</hierarchy>'* ]]; then
-        printf '%s' "$xml"
-        return 0
+        # Presence of opening/closing tags alone does not prove UIAutomator
+        # finished writing a parseable XML document. A transient partial or
+        # malformed dump previously escaped this check and crashed the caller's
+        # ElementTree parser. Validate the complete document here so the capture
+        # loop retries instead of aborting the entire VPN/rotation E2E.
+        if python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+if root.tag != "hierarchy":
+    raise SystemExit("UIAutomator dump root is not <hierarchy>.")' <<<"$xml" >/dev/null 2>&1; then
+          printf '%s' "$xml"
+          return 0
+        fi
+        echo "UIAutomator returned malformed or incomplete XML; retrying capture ($attempt/5)." >&2
       fi
     fi
     echo "Retrying UIAutomator hierarchy capture ($attempt/5): ${dump_result:-no dump response}" >&2
