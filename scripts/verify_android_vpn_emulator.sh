@@ -1167,8 +1167,14 @@ fi
 restored_included=0
 for attempt in $(seq 1 30); do
   prefs="$(read_prefs)"
-  if grep -q 'name="protection_active"[^>]*value="true"' <<<"$prefs" &&
-     ! grep -A2 -B1 'name="excluded_apps_applied"' <<<"$prefs" | grep -Fq '<string>com.android.settings</string>'; then
+  if python3 -c 'import sys, xml.etree.ElementTree as ET
+root = ET.fromstring(sys.stdin.read())
+active = root.find("./boolean[@name=\"protection_active\"]")
+applied = root.find("./set[@name=\"excluded_apps_applied\"]")
+packages = {node.text for node in applied or [] if node.text}
+if active is not None and active.attrib.get("value") == "true" and "com.android.settings" not in packages:
+    raise SystemExit(0)
+raise SystemExit(1)' <<<"$prefs"; then
     restored_included=1
     break
   fi
@@ -3229,8 +3235,14 @@ fi
 restored_included=0
 for attempt in $(seq 1 30); do
   prefs="$(read_prefs)"
-  if grep -q 'name="protection_active"[^>]*value="true"' <<<"$prefs" &&
-     ! grep -A2 -B1 'name="excluded_apps_applied"' <<<"$prefs" | grep -Fq '<string>com.android.settings</string>'; then
+  if python3 -c 'import sys, xml.etree.ElementTree as ET
+root = ET.fromstring(sys.stdin.read())
+active = root.find("./boolean[@name=\"protection_active\"]")
+applied = root.find("./set[@name=\"excluded_apps_applied\"]")
+packages = {node.text for node in applied or [] if node.text}
+if active is not None and active.attrib.get("value") == "true" and "com.android.settings" not in packages:
+    raise SystemExit(0)
+raise SystemExit(1)' <<<"$prefs"; then
     restored_included=1
     break
   fi
