@@ -2646,18 +2646,17 @@ adb_cmd shell input keyevent KEYCODE_BACK || true
 open_license_premium_menu
 sleep 1
 premium_features_visible=0
-for attempt in $(seq 1 8); do
-  adb_cmd shell input swipe 540 1500 540 650 450
-  sleep 1
+# Inspect before moving, then advance in short increments. Large full-screen
+# swipes can jump completely over the compact feature-status card on phones.
+# The previous test only inspected after eight long swipes and could therefore
+# miss a card that was present between two sampled positions.
+for attempt in $(seq 1 24); do
   adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
   premium_features_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
   if python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 visible={node.attrib.get("text","").strip() for node in root.iter("node")
          if node.attrib.get("visible-to-user","true")=="true"}
-# The current Premium UI renamed the old phishing-only status card to a
-# combined URL/APK risk-check card. Assert the live user-facing title and
-# implementation status; do not keep scrolling for labels removed from the app.
 current_card = (
     "피싱 링크 · APK 위험 신호 검사" in visible
     and "URL 휴리스틱 및 APK Manifest/DEX 문자열 정적 검사 구현 · 실기기 검증 대기" in visible
@@ -2670,6 +2669,8 @@ raise SystemExit(1)' <<<"$premium_features_xml"; then
     premium_features_visible=1
     break
   fi
+  adb_cmd shell input swipe 540 1250 540 900 350
+  sleep 0.4
 done
 if [[ "$premium_features_visible" -ne 1 ]]; then
   echo "Premium phishing-protection status card did not become visible after scrolling."
