@@ -525,7 +525,7 @@ cache_ready() {
   return 0
 }
 
-echo "Verifying the dedicated Guardian Premium menu and license activation focus."
+echo "Verifying the dedicated Guardian Premium menu on the previous published APK."
 dismiss_dev_update_prompt
 open_license_premium_menu
 sleep 1
@@ -537,63 +537,8 @@ text=" ".join(node.attrib.get("text","") for node in root.iter("node"))
 for expected in ("Guardian Premium", "GUARDIAN  /  PRO MEMBERSHIP"):
     if expected not in text:
         raise SystemExit("Premium screen is missing expected content: "+expected)' <<<"$premium_xml"
-# Select the actual visible, clickable CTA button from the live hierarchy.
-# A lower membership label can coexist with the CTA; plain grep can select
-# an off-screen label and tap_text then fails to find a visible clickable parent.
-cta_bounds="$(python3 -c 'import sys,xml.etree.ElementTree as ET
-root=ET.fromstring(sys.stdin.read())
-for node in root.iter("node"):
-    label=node.attrib.get("text","")+" "+node.attrib.get("content-desc","")
-    if not any(key in label for key in ("PRO 라이선스 활성화","PRO 라이선스 관리")):
-        continue
-    if (node.attrib.get("class")!="android.widget.Button"
-        or node.attrib.get("visible-to-user","true")!="true"
-        or node.attrib.get("clickable")!="true"
-        or node.attrib.get("enabled")!="true"):
-        continue
-    parts=node.attrib.get("bounds","").strip("[]").split("][")
-    if len(parts)==2:
-        x1,y1=map(int,parts[0].split(",")); x2,y2=map(int,parts[1].split(","))
-        print((x1+x2)//2,(y1+y2)//2)
-        raise SystemExit(0)
-raise SystemExit(1)' <<<"$premium_xml")" || {
-  echo "Premium screen did not expose a visible, enabled activation or management CTA button."
-  echo "$premium_xml"
-  exit 1
-}
-read -r cta_x cta_y <<<"$cta_bounds"
-adb_cmd shell input tap "$cta_x" "$cta_y"
-premium_focus_ready=0
-for attempt in $(seq 1 10); do
-  adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-  premium_license_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
-  # A prior UI flow can leave the first-run installed-app privacy disclosure on
-  # top of the settings screen. Dismiss it explicitly; never accept it implicitly.
-  if grep -Fq 'text="설치 앱 목록 접근 안내"' <<<"$premium_license_xml"; then
-    tap_text "취소"
-    sleep 0.5
-    continue
-  fi
-  if python3 -c 'import sys,xml.etree.ElementTree as ET
-root=ET.fromstring(sys.stdin.read())
-if not any(node.attrib.get("class")=="android.widget.EditText"
-    and node.attrib.get("content-desc")=="PRO 라이선스 활성화 코드 입력"
-    and node.attrib.get("visible-to-user","true")=="true"
-    and node.attrib.get("focused")=="true"
-    for node in root.iter("node")):
-    raise SystemExit(1)' <<<"$premium_license_xml"; then
-    premium_focus_ready=1
-    break
-  fi
-  echo "Waiting for the Premium activation field to scroll into view and receive focus ($attempt/10)."
-  sleep 0.5
-done
-if [[ "$premium_focus_ready" -ne 1 ]]; then
-  echo "Premium CTA did not focus the PRO license activation input after 5 seconds."
-  echo "$premium_license_xml"
-  exit 1
-fi
-adb_cmd shell input keyevent KEYCODE_BACK || true
+# Premium activation focus is intentionally tested only after the candidate APK is installed.
+
 
 # The PRO feature cards are below the membership details on a phone-sized
 # viewport. Return to Premium, scroll the actual page, and verify the feature
@@ -631,7 +576,7 @@ if [[ "$premium_features_visible" -ne 1 ]]; then
   echo "$premium_features_xml"
   exit 1
 fi
-echo "Premium menu, entitlement status, activation-field focus, and feature status passed."
+echo "Previous APK Premium menu, entitlement status, and feature status passed."
 
 echo "Waiting for all enabled filter lists to be downloaded and cached."
 # This CI scenario explicitly enables the optional security filter before
@@ -1640,6 +1585,73 @@ echo "Verifying the newly installed APK's inline full filter-rule editor."
 # previous-version upgrade test. Bring the current app back before UI checks.
 adb_cmd shell monkey -p "$PACKAGE" 1 >/dev/null
 sleep 2
+
+echo "Verifying Premium activation-field focus on the newly installed candidate APK."
+dismiss_dev_update_prompt
+open_license_premium_menu
+sleep 1
+adb_cmd shell uiautomator dump /sdcard/guardian-current-premium.xml >/dev/null 2>&1
+current_premium_xml="$(adb_cmd shell cat /sdcard/guardian-current-premium.xml | tr -d '\r')"
+python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+text=" ".join(node.attrib.get("text","") for node in root.iter("node"))
+for expected in ("Guardian Premium", "GUARDIAN  /  PRO MEMBERSHIP"):
+    if expected not in text:
+        raise SystemExit("Current candidate APK is missing Premium content: "+expected)' <<<"$current_premium_xml"
+cta_bounds="$(python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+for node in root.iter("node"):
+    label=node.attrib.get("text","")+" "+node.attrib.get("content-desc","")
+    if not any(key in label for key in ("PRO 라이선스 활성화","PRO 라이선스 관리")):
+        continue
+    if (node.attrib.get("class")!="android.widget.Button"
+        or node.attrib.get("visible-to-user","true")!="true"
+        or node.attrib.get("clickable")!="true"
+        or node.attrib.get("enabled")!="true"):
+        continue
+    parts=node.attrib.get("bounds","").strip("[]").split("][")
+    if len(parts)==2:
+        x1,y1=map(int,parts[0].split(",")); x2,y2=map(int,parts[1].split(","))
+        print((x1+x2)//2,(y1+y2)//2)
+        raise SystemExit(0)
+raise SystemExit(1)' <<<"$current_premium_xml")" || {
+  echo "Current candidate APK did not expose a visible, enabled Premium activation CTA."
+  echo "$current_premium_xml"
+  exit 1
+}
+read -r cta_x cta_y <<<"$cta_bounds"
+adb_cmd shell input tap "$cta_x" "$cta_y"
+premium_focus_ready=0
+for attempt in $(seq 1 10); do
+  adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
+  premium_license_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
+  if grep -Fq 'text="설치 앱 목록 접근 안내"' <<<"$premium_license_xml"; then
+    tap_text "취소"
+    sleep 0.5
+    continue
+  fi
+  if python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+if not any(node.attrib.get("class")=="android.widget.EditText"
+    and node.attrib.get("content-desc")=="PRO 라이선스 활성화 코드 입력"
+    and node.attrib.get("visible-to-user","true")=="true"
+    and node.attrib.get("focused")=="true"
+    for node in root.iter("node")):
+    raise SystemExit(1)' <<<"$premium_license_xml"; then
+    premium_focus_ready=1
+    break
+  fi
+  echo "Waiting for the current APK Premium activation field to receive focus ($attempt/10)."
+  sleep 0.5
+done
+if [[ "$premium_focus_ready" -ne 1 ]]; then
+  echo "Current candidate APK Premium CTA did not focus the PRO license activation input."
+  echo "$premium_license_xml"
+  adb_cmd logcat -d -s GuardianUI:I GuardianLicense:E | tail -100 || true
+  exit 1
+fi
+adb_cmd shell input keyevent KEYCODE_BACK || true
+echo "Current candidate APK Premium activation CTA focused the license input successfully."
 tap_content_description "홈"
 sleep 1
 open_settings_menu_item "필터 관리"
