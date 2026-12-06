@@ -3709,50 +3709,67 @@ raise SystemExit(1)' "$wanted" "$kind" <<<"$xml"; then
   return 1
 }
 open_settings_menu_item "필터 관리"
-# The current inline editor exposes an icon-only toggle via contentDescription,
-# not a text-labeled "Edit" button. Keep compatibility with the older modal UI.
-rules_screen_xml=""
-for attempt in $(seq 1 10); do
-  rules_screen_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-collapsed.xml)"
-  if python3 -c 'import sys,xml.etree.ElementTree as ET
-root=ET.fromstring(sys.stdin.read())
-if any(node.attrib.get("content-desc","").strip()=="전체 필터 규칙 편집 펼치기"
-       and node.attrib.get("clickable")=="true"
-       and node.attrib.get("visible-to-user","true")=="true"
-       for node in root.iter("node")) or any(
-       node.attrib.get("text","").strip()=="편집"
-       and node.attrib.get("clickable")=="true"
-       and node.attrib.get("visible-to-user","true")=="true"
-       for node in root.iter("node")):
-    raise SystemExit(0)
-raise SystemExit(1)' <<<"$rules_screen_xml"; then break; fi
-  adb_cmd shell input swipe 540 1500 540 600 450
-  sleep 0.4
-done
+# Keyboard dismissal can leave the inline editor expanded. Detect that state
+# before searching for the collapsed expand chevron: the expanded ScrollView
+# may have no reachable expand control, and repeated swipes cannot reveal one.
+# This is the exact state observed after IME dismissal on Android 15.
+rules_screen_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-current.xml)"
 editor_modal=0
 has_current_toggle=0
 if python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
-if not any(node.attrib.get("content-desc","").strip()=="전체 필터 규칙 편집 펼치기"
-           and node.attrib.get("clickable")=="true"
-           and node.attrib.get("visible-to-user","true")=="true"
-           for node in root.iter("node")):
-    raise SystemExit(1)' <<<"$rules_screen_xml"; then
+visible={n.attrib.get("text","").strip() for n in root.iter("node")
+         if n.attrib.get("visible-to-user","true")=="true"}
+expanded=("차단 도메인" in visible and "허용 도메인" in visible
+          and any(n.attrib.get("class")=="android.widget.EditText"
+                  and n.attrib.get("visible-to-user","true")=="true"
+                  for n in root.iter("node")))
+raise SystemExit(0 if expanded else 1)' <<<"$rules_screen_xml"; then
   has_current_toggle=1
-  echo "Opening the current icon-only full filter-rule editor toggle."
-  tap_content_description "전체 필터 규칙 편집 펼치기"
+  echo "Filter Rules editor is already expanded after IME dismissal; reusing its live state."
 else
-  if ! python3 -c 'import sys,xml.etree.ElementTree as ET
+  # The current inline editor exposes an icon-only toggle via contentDescription,
+  # not a text-labeled "Edit" button. Keep compatibility with the older modal UI.
+  for attempt in $(seq 1 12); do
+    if python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
-raise SystemExit(0 if any(node.attrib.get("text","").strip()=="편집"
- and node.attrib.get("clickable")=="true"
- and node.attrib.get("visible-to-user","true")=="true" for node in root.iter("node")) else 1)' <<<"$rules_screen_xml"; then
-    echo "Neither current filter-editor toggle nor legacy Edit control became visible."
-    dump_ui_hierarchy /sdcard/guardian-rules-editor-not-found.xml
-    exit 1
+if any(n.attrib.get("content-desc","").strip()=="전체 필터 규칙 편집 펼치기"
+       and n.attrib.get("clickable")=="true"
+       and n.attrib.get("visible-to-user","true")=="true" for n in root.iter("node")) or any(
+       n.attrib.get("text","").strip()=="편집" and n.attrib.get("clickable")=="true"
+       and n.attrib.get("visible-to-user","true")=="true" for n in root.iter("node")):
+    raise SystemExit(0)
+raise SystemExit(1)' <<<"$rules_screen_xml"; then break; fi
+    if ! coordinates="$(resolve_scroll_view_swipe "$rules_screen_xml" up)"; then
+      echo "Filter Rules collapsed editor control is not reachable in a scrollable detail."
+      echo "$rules_screen_xml"
+      exit 1
+    fi
+    read -r center_x start_y end_y <<<"$coordinates"
+    adb_cmd shell input swipe "$center_x" "$start_y" "$center_x" "$end_y" 450
+    sleep 0.4
+    rules_screen_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-collapsed.xml)"
+  done
+  if python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+raise SystemExit(0 if any(n.attrib.get("content-desc","").strip()=="전체 필터 규칙 편집 펼치기"
+ and n.attrib.get("clickable")=="true" and n.attrib.get("visible-to-user","true")=="true"
+ for n in root.iter("node")) else 1)' <<<"$rules_screen_xml"; then
+    has_current_toggle=1
+    echo "Opening the current icon-only full filter-rule editor toggle."
+    tap_content_description "전체 필터 규칙 편집 펼치기"
+  else
+    if ! python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+raise SystemExit(0 if any(n.attrib.get("text","").strip()=="편집" and n.attrib.get("clickable")=="true"
+ and n.attrib.get("visible-to-user","true")=="true" for n in root.iter("node")) else 1)' <<<"$rules_screen_xml"; then
+      echo "Neither current filter-editor toggle nor legacy Edit control became visible."
+      dump_ui_hierarchy /sdcard/guardian-rules-editor-not-found.xml
+      exit 1
+    fi
+    echo "Opening the legacy text-labeled filter editor."
+    tap_text "편집"
   fi
-  echo "Opening the legacy text-labeled filter editor."
-  tap_text "편집"
 fi
 sleep 1
 opened_editor_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-opened.xml)"
