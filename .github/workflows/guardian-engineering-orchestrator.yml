@@ -23,7 +23,7 @@ permissions:
 
 concurrency:
   group: guardian-orchestrator-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   android:
@@ -65,10 +65,13 @@ jobs:
       - name: Validate development version resolver contract
         run: python3 -m unittest scripts/test_resolve_guardian_dev_version.py
       - name: Unit tests
+        timeout-minutes: 15
         run: gradle -p android --no-daemon clean testDebugUnitTest
       - name: Lint
+        timeout-minutes: 15
         run: gradle -p android --no-daemon lintDebug
       - name: Assemble APK
+        timeout-minutes: 15
         run: gradle -p android --no-daemon assembleDebug
       - name: Record APK evidence
         shell: bash

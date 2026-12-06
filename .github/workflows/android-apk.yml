@@ -168,9 +168,11 @@ jobs:
           gradle-version: '8.9'
 
       - name: Run Android unit tests
+        timeout-minutes: 15
         run: gradle -p android --no-daemon clean testDebugUnitTest
 
       - name: Run Android lint checks
+        timeout-minutes: 15
         run: gradle -p android --no-daemon lintDebug
 
       - name: Verify stable development signing certificate
@@ -243,6 +245,7 @@ jobs:
           echo "Previous release APK package and signing certificate independently verified."
 
       - name: Assemble current debug APK for build verification
+        timeout-minutes: 15
         shell: bash
         env:
           # Public verification keys and HTTPS service origins are safe to embed in the APK.

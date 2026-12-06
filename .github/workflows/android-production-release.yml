@@ -28,6 +28,10 @@ name: Guardian AdBlock Production Release
       - 'server/license-api/windows/README_KO.md'
       - '.github/workflows/android-production-release.yml'
   workflow_dispatch:
+concurrency:
+  group: guardian-production-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 jobs:
@@ -140,6 +144,7 @@ jobs:
           fi
           grep -F "Guardian production APK requires" /tmp/guardian-direct-without-key.log
       - name: Build and verify ephemeral direct APK (no production secrets)
+        timeout-minutes: 20
         shell: bash
         run: |
           set -euo pipefail
@@ -310,6 +315,7 @@ jobs:
           keytool -list -keystore android/app/guardian-release.jks -storepass "$GUARDIAN_RELEASE_STORE_PASSWORD" -alias "$GUARDIAN_RELEASE_KEY_ALIAS" >/dev/null
 
       - name: Run tests, lint and signed direct APK build
+        timeout-minutes: 20
         run: gradle -p android --no-daemon clean testDebugUnitTest testDirectUnitTest lintDirect assembleDirect
       - name: Verify bundled DNS filter library in direct APK
         shell: bash
