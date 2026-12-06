@@ -36,7 +36,9 @@ on:
 # an older run for that same PR; unrelated PRs never cancel one another.
 # New commits supersede stale runs for both PRs and main.
 concurrency:
-  group: ${{ github.ref == 'refs/heads/main' && 'guardian-android-dev-release' || format('guardian-android-{0}', github.event.pull_request.number || github.ref) }}
+  # Version the concurrency namespace so a runner lost while holding the
+  # previous group cannot block the next bounded verification attempt.
+  group: ${{ github.ref == 'refs/heads/main' && 'guardian-android-dev-release-v2' || format('guardian-android-v2-{0}', github.event.pull_request.number || github.ref) }}
   cancel-in-progress: true
 
 permissions:
