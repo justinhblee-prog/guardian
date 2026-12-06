@@ -845,7 +845,7 @@ print(x1,y1,x2,y2)' <<<"$xml")" || return 1
     # Place the caret directly at the end of the last visible line.
     # Android 15's emulator IME does not reliably honor Ctrl+End for this
     # multiline field, so use the measured EditText bounds instead.
-    adb_cmd shell input tap "$((x2 - 24))" "$((y1 + 78))"
+    adb_cmd shell input tap "$((x2 - 24))" "$((y2 - 20))"
     delete_count=$((remaining_chars + 6))
     delete_events=()
     for ((i=0; i<delete_count; i++)); do delete_events+=(KEYCODE_DEL); done
