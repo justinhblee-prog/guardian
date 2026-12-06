@@ -62,15 +62,18 @@ dump_ui_hierarchy() {
       # a BOM, or diagnostic text; that leaves a malformed declaration in
       # front of <hierarchy> and previously bypassed the declaration stripper.
       if [[ "$xml" == *'<hierarchy'* && "$xml" == *'</hierarchy>'* ]]; then
-        xml="$(python3 -c 'import sys,xml.etree.ElementTree as ET
+        # Do not parse UIAutomator's prolog here: Android versions emit
+        # single-quoted XML declarations, which are not valid XML syntax.
+        # Extract the document element verbatim and let the downstream parser
+        # validate the actual hierarchy content.
+        xml="$(python3 -c 'import sys
 raw=sys.stdin.read()
 start=raw.find("<hierarchy")
-if start < 0:
-    raise SystemExit("UIAutomator hierarchy root is missing.")
-root=ET.fromstring(raw[start:])
-if root.tag != "hierarchy":
-    raise SystemExit("UIAutomator dump root is not <hierarchy>.")
-sys.stdout.write(ET.tostring(root, encoding="unicode"))' <<<"$xml" 2>/dev/null)" || xml=""
+end=raw.rfind("</hierarchy>")
+if start < 0 or end < start:
+    raise SystemExit("UIAutomator hierarchy root is missing or incomplete.")
+end += len("</hierarchy>")
+sys.stdout.write(raw[start:end])' <<<"$xml" 2>/dev/null)" || xml=""
         if [[ -n "$xml" ]]; then
           printf '%s' "$xml"
           return 0
