@@ -15,25 +15,28 @@ def main() -> int:
     session_store = SESSION_STORE.read_text(encoding="utf-8")
     filter_manager = FILTER_MANAGER.read_text(encoding="utf-8")
     checks = {
-        "unauthenticated updater gate": "if (developmentBuild && !adminSessionAvailable)",
+        "three explicit update channels": 'val channelCodes = listOf("stable", "beta", "dev")',
         "unauthenticated-only login form": ("private fun buildPrivateChannelAuthSection" if "private fun buildPrivateChannelAuthSection" in ui else "private fun buildPrivateUpdateAuthentication"),
         "version selector": 'text("설치 버전 선택"',
-        "version-specific update request": "DevUpdateManager.checkForUpdate(this@MainActivity, selectedVersionCode)",
+        "version-specific beta/dev update request": "DevUpdateManager.checkForUpdate(this@MainActivity, selectedVersionCode, channel)",
         "logout clears credentials": "AdminChannelAuthClient.clear(this@MainActivity)",
         "logout rebuilds locked settings": 'showTab("settings")',
-        "authenticated versions endpoint": '"/v1/admin/updates"',
+        "authenticated channel versions endpoint": '"/v1/admin/updates?channel=$channel"',
         "selected version query": '?versionCode=$it',
         "no automatic download or install on resume/login": "runAutomaticDevUpdateCheck" not in ui,
         "manual install requires explicit install action": "installButton.setOnClickListener" in ui,
+        "version selector uses a high-contrast custom adapter": "versionSelector.adapter = object : ArrayAdapter<Any>" in ui and "setTextColor(Color.WHITE)" in ui,
+        "disabled updater buttons retain readable contrast": "Color.rgb(190, 201, 216)" in ui and "setStroke(dp(1), Color.rgb(79, 96, 116))" in ui,
+        "disabled updater buttons avoid excessive dimming": "else 0.88f" in ui,
     }
     missing = [label for label, marker in checks.items() if (not marker if isinstance(marker, bool) else marker not in ui + manager)]
     if missing:
         print("FAIL: missing admin updater UI contract: " + ", ".join(missing))
         return 1
-    gate = ui.index("if (developmentBuild && !adminSessionAvailable)")
-    updater = ui.index("val feedback = text(", gate)
+    gate = ui.index('val channelCodes = listOf("stable", "beta", "dev")')
+    updater = ui.index("val versionSelector = Spinner(this)", gate)
     if gate > updater:
-        print("FAIL: private updater controls are built before the authentication gate")
+        print("FAIL: channel selector must be built before version selection")
         return 1
     if "private fun buildPrivateChannelAuthSection" in ui:
         general_start = ui.index("private fun buildSettingsGeneral")
@@ -64,27 +67,30 @@ def main() -> int:
             "encrypted admin session is not deleted on read failure": "remove(key)" not in session_store and 'GuardianAdminSessionStorageException("keystore_decryption"' in session_store,
             "session decryption never creates a replacement key": "existingSecretKey()" in session_store,
             "admin auth errors use operation-specific messaging": 'SafeFailureSummary.describeForOperation(error, "관리자 로그인 처리 중 예기치 않은 오류가 발생했습니다")' in ui,
-            "dev update errors use operation-specific messaging": 'SafeFailureSummary.describeForOperation(error, "개발 업데이트 처리 중 예기치 않은 오류가 발생했습니다")' in ui,
+            "update errors use operation-specific messaging": 'SafeFailureSummary.describeForOperation(error, "업데이트 처리 중 예기치 않은 오류가 발생했습니다")' in ui,
             "PRO activation is not in General": "PRO 라이선스 활성화" not in general,
             "PRO activation is inside Premium": "buildLicenseActivationSection(body)" in premium,
             "operating server is collapsed": 'settingsAccordion("운영 서버 주소"' in general,
             "filter server is collapsed": 'settingsAccordion("서명 필터 배포 서버"' in general,
             "DNS settings are collapsed": 'settingsAccordion("DNS 업스트림 서버 · 암호화 연결"' in general,
             "app VPN pause is collapsed": 'settingsAccordion("앱 실행 중 VPN 자동 일시중지"' in ui,
-            "private updater auth is debug-only": "if (BuildConfig.DEBUG) {\n            body.addView(buildPrivateChannelAuthSection()" in general,
+            "private updater auth is available to direct release builds": "if (BuildConfig.DEBUG || BuildConfig.GUARDIAN_STABLE_UPDATER_ENABLED)" in general,
             "admin workspace has its own OTP login in all build variants": 'buildPrivateChannelAuthSection(\n                sectionTitle = "관리자 인증",\n                isPrivateUpdater = false' in admin,
             "mobile settings rail is icon-only": "val compactRail = resources.configuration.screenWidthDp < 600" in ui and "if (!compactRail)" in ui and "LinearLayout.LayoutParams(dp(if (compactRail) 58 else 104), -1)" in ui,
             "phone bottom navigation is larger": "LinearLayout.LayoutParams(0, dp(56), 1f)" in ui,
             "filter source deletion has a separate settings menu": 'Triple("filter-sources", "⌫", "보호 및 필터 소스 삭제")' in settings and '"filter-sources" -> buildFilterSourceMaintenance(content)' in settings,
             "app exit is a separate settings menu": 'Triple("exit", "⏻", "앱 종료")' in settings and '"exit" -> buildExitSettings(content)' in settings,
             "filter cleanup preserves anti-rollback history": "manifest_timestamps.properties is deliberately preserved" in filter_manager,
+            "stable version selection is wired": "GuardianStableUpdateManager.listAvailableVersions()" in updates,
+            "beta and dev version selection is wired": "DevUpdateManager.listAvailableVersions(this@MainActivity, channel)" in updates,
+            "selected versions are checked before download": "GuardianStableUpdateManager.checkForUpdate(selectedVersionCode)" in updates and "DevUpdateManager.checkForUpdate(this@MainActivity, selectedVersionCode, channel)" in updates,
             "private update description is manual": "실행 시 비공개 개발 채널을 자동 확인" not in ui,
         }
         failed_ui = [name for name, passed in ui_checks.items() if not passed]
         if failed_ui:
             print("FAIL: Guardian 1.0 settings UI contract: " + ", ".join(failed_ui))
             return 1
-    print("PASS: private updater is locked before admin auth, explicit version selection is required, and 1.0 settings are grouped.")
+    print("PASS: stable, beta and dev channels have separate version selection; private channels require admin auth and installation is explicit.")
     return 0
 
 

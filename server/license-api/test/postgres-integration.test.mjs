@@ -14,6 +14,7 @@ if (!databaseUrl) {
   process.env.GUARDIAN_LICENSE_LOOKUP_SECRET = 'integration-lookup-secret-at-least-32-characters';
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   process.env.GUARDIAN_LICENSE_PRIVATE_KEY = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+  process.env.GUARDIAN_LICENSE_PUBLIC_KEY = publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
   process.env.AWS_ACCESS_KEY_ID = 'integration-storage-access-key';
   process.env.AWS_SECRET_ACCESS_KEY = 'integration-storage-secret-key-long-enough';
   process.env.AWS_ENDPOINT_URL_S3 = 'https://storage.integration.example/';
@@ -292,7 +293,14 @@ if (!databaseUrl) {
   test('readiness endpoint requires a reachable database and valid RSA signer', async () => {
     const response = await fetch(`${baseUrl}/ready`);
     assert.equal(response.status, 200);
-    assert.deepEqual(await response.json(), { ok: true, service: 'guardian-license-api', database: 'ready', signer: 'ready' });
+    const publicKeyDer = publicKey.export({ type: 'spki', format: 'der' });
+    assert.deepEqual(await response.json(), {
+      ok: true,
+      service: 'guardian-license-api',
+      database: 'ready',
+      signer: 'ready',
+      licenseSigningPublicKeySha256: createHash('sha256').update(publicKeyDer).digest('hex')
+    });
   });
 
   after(async () => {
@@ -710,8 +718,12 @@ if (!databaseUrl) {
   });
 
 
-  test('existing license databases can apply migrations 002 through 009 repeatedly', async () => {
+  test('existing license databases can apply migrations 002 through 010 repeatedly', async () => {
     await pool.query('DROP TABLE IF EXISTS license_applications; DROP TABLE IF EXISTS guardian_admin_sessions; DROP TABLE IF EXISTS guardian_admin_auth_challenges; DROP TABLE IF EXISTS guardian_update_manifests; DROP TABLE IF EXISTS support_tickets; DROP TABLE IF EXISTS api_rate_limit_buckets;');
+    // Recreate the pre-lifetime NOT NULL contract after all lifetime tests have
+    // finished so migration 010 proves an old database can be upgraded in place.
+    await pool.query('UPDATE licenses SET expires_at=now() WHERE expires_at IS NULL');
+    await pool.query('ALTER TABLE licenses ALTER COLUMN expires_at SET NOT NULL');
     for (const migrationPath of [
       new URL('../migrations/002_shared_rate_limit_buckets.sql', import.meta.url),
       new URL('../migrations/003_support_tickets.sql', import.meta.url),
@@ -719,7 +731,9 @@ if (!databaseUrl) {
       new URL('../migrations/005_shared_guardian_product.sql', import.meta.url),
       new URL('../migrations/006_private_update_channels.sql', import.meta.url),
       new URL('../migrations/007_admin_email_otp_sessions.sql', import.meta.url),
-      new URL('../migrations/009_license_applications.sql', import.meta.url)
+      new URL('../migrations/008_default_license_device_cap.sql', import.meta.url),
+      new URL('../migrations/009_license_applications.sql', import.meta.url),
+      new URL('../migrations/010_lifetime_licenses.sql', import.meta.url)
     ]) {
       const sql = readFileSync(migrationPath, 'utf8');
       await pool.query(sql);
@@ -736,6 +750,82 @@ if (!databaseUrl) {
     assert.equal(tables.rows[0].admin_sessions, 'guardian_admin_sessions');
     assert.equal(tables.rows[0].license_applications, 'license_applications');
     assert.equal(tables.rows[0].shared_product, 'guardian-pro');
+    const expiryColumn = await pool.query(
+      "SELECT is_nullable FROM information_schema.columns WHERE table_schema='public' AND table_name='licenses' AND column_name='expires_at'"
+    );
+    assert.equal(expiryColumn.rows[0].is_nullable, 'YES');
+  });
+
+  test('lifetime license remains perpetual through activation, renewal and reissue', async () => {
+    const email = 'lifetime-' + randomUUID() + '@example.test';
+    const issuedResponse = await post('/v1/admin/licenses', {
+      planCode: 'lifetime', validDays: 0, maxDevices: 2,
+      customer: { name: 'Lifetime Integration', email, orderRef: 'ORDER-LIFETIME' }
+    }, adminHeaders);
+    assert.equal(issuedResponse.status, 200);
+    const issued = await issuedResponse.json();
+    assert.equal(issued.license.expires_at, null);
+    assert.equal(issued.emailSent, true);
+    const mailBodyStart = capturedAdminEmail.indexOf('\r\n\r\n');
+    assert.ok(mailBodyStart >= 0);
+    let mailBody = capturedAdminEmail.slice(mailBodyStart + 4);
+    const mailEncoding = /Content-Transfer-Encoding:\s*([^\r\n]+)/i.exec(capturedAdminEmail)?.[1]?.trim().toLowerCase();
+    if (mailEncoding === 'base64') {
+      mailBody = Buffer.from(mailBody.replace(/\s+/g, ''), 'base64').toString('utf8');
+    } else if (mailEncoding === 'quoted-printable') {
+      const decoded = mailBody.replace(/=\r\n/g, '').replace(/=([A-F0-9]{2})/gi, (_, hex) =>
+        String.fromCharCode(parseInt(hex, 16))
+      );
+      mailBody = Buffer.from(decoded, 'binary').toString('utf8');
+    }
+    assert.match(mailBody, /영구 \(만료 없음\)/);
+
+    const device = 'b'.repeat(64);
+    const activation = await post('/v1/licenses/activate', {
+      licenseKey: issued.licenseKey, deviceBinding: device, appVersion: 'lifetime-integration'
+    });
+    assert.equal(activation.status, 200);
+    assertSignedToken(await activation.json());
+
+    const status = await post('/v1/licenses/status', {
+      deviceBinding: device, licenseRef: issued.license.license_ref
+    });
+    assert.equal(status.status, 200);
+    const statusBody = await status.json();
+    assert.equal(statusBody.status, 'active');
+    assert.equal(statusBody.expiresAt, null);
+
+    const refreshed = await post('/v1/licenses/refresh', {
+      deviceBinding: device, licenseRef: issued.license.license_ref
+    });
+    assert.equal(refreshed.status, 200);
+    assertSignedToken(await refreshed.json());
+
+    const reissuedResponse = await post(
+      '/v1/admin/licenses/' + encodeURIComponent(issued.license.id) + '/reissue',
+      {}, adminHeaders
+    );
+    assert.equal(reissuedResponse.status, 200);
+    const reissued = await reissuedResponse.json();
+    assert.equal(reissued.license.expires_at, null);
+    assert.equal(reissued.emailSent, true);
+    assert.notEqual(reissued.licenseKey, issued.licenseKey);
+
+    const oldKeyRefresh = await post('/v1/licenses/refresh', {
+      deviceBinding: device, licenseRef: issued.license.license_ref
+    });
+    assert.equal(oldKeyRefresh.status, 403);
+
+    const replacementActivation = await post('/v1/licenses/activate', {
+      licenseKey: reissued.licenseKey, deviceBinding: device, appVersion: 'lifetime-reissue'
+    });
+    assert.equal(replacementActivation.status, 200);
+    assertSignedToken(await replacementActivation.json());
+
+    const mismatch = await post('/v1/admin/licenses', {
+      planCode: 'lifetime', validDays: 365, maxDevices: 2
+    }, adminHeaders);
+    assert.equal(mismatch.status, 400);
   });
 
   test('admin license issuance enforces plan duration and records the selected plan', async () => {
@@ -760,6 +850,42 @@ if (!databaseUrl) {
     assert.match((await mismatch.json()).error, /기간 설정/);
   });
 
+
+  test('lifetime PRO applications can be approved and activated without an expiry date', async () => {
+    const email = 'lifetime-application-' + randomUUID() + '@example.test';
+    const submitted = await post('/v1/licenses/applications', {
+      name: 'Lifetime Application Customer', email, orderRef: 'ORDER-APP-LIFETIME'
+    });
+    assert.equal(submitted.status, 200);
+    const receipt = await submitted.json();
+    const row = await pool.query(
+      'SELECT id FROM license_applications WHERE request_ref=$1',
+      [receipt.application.request_ref]
+    );
+    assert.equal(row.rowCount, 1);
+
+    const approved = await post(
+      '/v1/admin/licenses/applications/' + encodeURIComponent(row.rows[0].id) + '/approve',
+      { planCode: 'lifetime', maxDevices: 2 }, adminHeaders
+    );
+    assert.equal(approved.status, 200);
+    const result = await approved.json();
+    assert.equal(result.license.expires_at, null);
+
+    const lookup = await post('/v1/licenses/applications/status', {
+      requestRef: receipt.application.request_ref, accessToken: receipt.accessToken
+    });
+    assert.equal(lookup.status, 200);
+    const application = await lookup.json();
+    assert.match(application.licenseKey, /^GDN-/);
+    const activation = await post('/v1/licenses/activate', {
+      licenseKey: application.licenseKey,
+      deviceBinding: 'a'.repeat(64),
+      appVersion: 'lifetime-application'
+    });
+    assert.equal(activation.status, 200);
+    assertSignedToken(await activation.json());
+  });
 
   test('PRO license application requires a customer request and admin approval before activation', async () => {
     const submitted = await post('/v1/licenses/applications', {

@@ -90,7 +90,7 @@ jobs:
           bash -n scripts/verify_android_emulator.sh
           bash -n scripts/verify_android_vpn_emulator.sh
           bash -n scripts/verify_android_responsive_emulator.sh
-          python3 -m py_compile scripts/verify_guardian_crash_log.py scripts/resolve_android_dialog_row.py scripts/android_navigation_compat.py scripts/test_android_responsive_navigation_contract.py
+          python3 -m py_compile scripts/verify_guardian_crash_log.py scripts/resolve_android_dialog_row.py scripts/android_navigation_compat.py scripts/test_android_responsive_navigation_contract.py scripts/verify_android_dev_admin_update_ui.py
           python3 -m unittest scripts/test_verify_guardian_crash_log.py scripts/test_resolve_android_dialog_row.py scripts/test_resolve_guardian_dev_version.py scripts/test_android_navigation_compat.py scripts/test_android_responsive_navigation_contract.py
 
       - name: Verify VPN manifest and branded launcher assets
@@ -167,6 +167,11 @@ jobs:
         with:
           gradle-version: '8.9'
 
+      - name: Verify Android admin license reissue contract
+        run: python3 scripts/verify_android_admin_license_reissue.py
+      - name: Verify authenticated developer updater UI contract
+        run: python3 scripts/verify_android_dev_admin_update_ui.py
+
       - name: Run Android unit tests
         run: gradle -p android --no-daemon clean testDebugUnitTest
 
@@ -207,11 +212,33 @@ jobs:
           PY
           )"
           mkdir -p /tmp/guardian-previous-release
-          gh release download "$PREVIOUS_TAG" \
-            --repo "$GITHUB_REPOSITORY" \
-            --pattern guardian-android-dev.apk \
-            --pattern guardian-android-dev.json \
-            --dir /tmp/guardian-previous-release
+          download_succeeded=0
+          for attempt in 1 2 3 4 5; do
+            if download_output="$(gh release download "$PREVIOUS_TAG" \
+              --repo "$GITHUB_REPOSITORY" \
+              --pattern guardian-android-dev.apk \
+              --pattern guardian-android-dev.json \
+              --dir /tmp/guardian-previous-release 2>&1)"; then
+              printf '%s\n' "$download_output"
+              download_succeeded=1
+              break
+            fi
+            printf '%s\n' "$download_output" >&2
+            # Retry only transient GitHub asset-delivery failures. Auth, missing
+            # release, and other deterministic errors should fail immediately.
+            if ! grep -Eq 'HTTP 5[0-9][0-9]: Server Error|HTTP 429|temporarily unavailable|connection reset|TLS handshake timeout' <<<"$download_output"; then
+              echo "Previous published APK download failed with a non-retryable error."
+              exit 1
+            fi
+            if [[ "$attempt" -lt 5 ]]; then
+              echo "Transient GitHub release-asset error; retrying download ($attempt/5)."
+              sleep "$((attempt * 3))"
+            fi
+          done
+          if [[ "$download_succeeded" -ne 1 ]]; then
+            echo "Previous published APK download failed after five transient-error retries."
+            exit 1
+          fi
           PREVIOUS_APK="/tmp/guardian-previous-release/guardian-android-dev.apk"
           PREVIOUS_MANIFEST="/tmp/guardian-previous-release/guardian-android-dev.json"
           test -s "$PREVIOUS_APK"

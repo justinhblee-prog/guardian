@@ -39,7 +39,10 @@ test("license issue form accepts only bounded integer values", () => {
   assert.deepEqual(validateIssueInput("365", "2"), { validDays: 365, maxDevices: 2, planCode: "custom" });
   assert.deepEqual(validateIssueInput("30", "2", "monthly_30d"), { validDays: 30, maxDevices: 2, planCode: "monthly_30d" });
   assert.throws(() => validateIssueInput("31", "2", "monthly_30d"), /상품과 유효 기간/);
-  assert.throws(() => validateIssueInput("30", "2", "lifetime"), /상품 유형/);
+  assert.deepEqual(validateIssueInput("0", "2", "lifetime"), {
+    validDays: 0, maxDevices: 2, planCode: "lifetime"
+  });
+  assert.throws(() => validateIssueInput("30", "2", "lifetime"), /영구 라이선스/);
   for (const [days, devices] of [["0", "1"], ["36501", "1"], ["1.5", "1"], ["365", "0"], ["365", "21"], ["365", "1.5"]]) {
     assert.throws(() => validateIssueInput(days, devices), RangeError);
   }
@@ -144,4 +147,22 @@ test("administrator email OTP settings are documented without committing credent
   const env = await readFile(new URL("../.env.example", import.meta.url), "utf8");
   for (const key of ["GUARDIAN_ADMIN_EMAIL=", "GUARDIAN_ADMIN_AUTH_SECRET=", "GUARDIAN_ADMIN_SMTP_HOST=", "GUARDIAN_ADMIN_SMTP_USER=", "GUARDIAN_ADMIN_SMTP_PASS=", "GUARDIAN_ADMIN_SMTP_FROM="]) assert.match(env, new RegExp(key));
   assert.doesNotMatch(env, /smtp\\.gmail\\.com.*real-password/i);
+});
+
+
+test("lifetime license migration makes only the license expiry nullable", async () => {
+  const migration = await readFile(new URL("../migrations/010_lifetime_licenses.sql", import.meta.url), "utf8");
+  assert.match(migration, /ALTER TABLE licenses ALTER COLUMN expires_at DROP NOT NULL/);
+  assert.match(migration, /NULL means lifetime/);
+  assert.doesNotMatch(migration, /DROP TABLE|TRUNCATE|DELETE FROM/i);
+});
+
+test("web admin exposes lifetime issuance, approval and a perpetual expiry label", async () => {
+  const html = await readFile(new URL("../admin/index.html", import.meta.url), "utf8");
+  const js = await readFile(new URL("../admin/admin.js", import.meta.url), "utf8");
+  assert.match(html, /option value="lifetime">Pro 영구 · 만료 없음/);
+  assert.match(js, /\["lifetime","영구 · 만료 없음"\]/);
+  assert.match(js, /if \(value == null\) return "영구"/);
+  assert.match(js, /item\.expires_at == null \? "영구"/);
+  assert.match(js, /preset === "lifetime"/);
 });

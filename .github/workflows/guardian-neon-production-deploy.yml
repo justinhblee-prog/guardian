@@ -72,7 +72,7 @@ jobs:
             sleep 2
           done
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f schema.sql
-          for migration in migrations/002_shared_rate_limit_buckets.sql migrations/003_support_tickets.sql migrations/004_customers.sql migrations/005_shared_guardian_product.sql migrations/006_private_update_channels.sql migrations/007_admin_email_otp_sessions.sql migrations/008_default_license_device_cap.sql migrations/009_license_applications.sql; do
+          for migration in migrations/002_shared_rate_limit_buckets.sql migrations/003_support_tickets.sql migrations/004_customers.sql migrations/005_shared_guardian_product.sql migrations/006_private_update_channels.sql migrations/007_admin_email_otp_sessions.sql migrations/008_default_license_device_cap.sql migrations/009_license_applications.sql migrations/010_lifetime_licenses.sql; do
             psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
           done
 
@@ -107,7 +107,7 @@ jobs:
           test "$(unzip -Z1 "$RUNNER_TEMP/guardianapi.zip" | tr -d '\\r')" = 'index.mjs'
           echo "Neon ZIP contains exactly one bundled root entrypoint: index.mjs"
 
-      - name: Verify Neon database URL targets the selected project and branch, then apply migrations 006 through 009
+      - name: Verify Neon database URL targets the selected project and migrations 006 through 010 are applied (read-only)
         env:
           NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
           NEON_PROJECT_ID: wispy-surf-33052072
@@ -115,8 +115,8 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "${NEON_DATABASE_URL:-}" ]]; then
-            echo "::error::NEON_DATABASE_URL is required to apply and verify production migrations 006 through 009. Refusing to deploy an API that requires the missing license_applications table."
-            exit 1
+            echo "::notice::NEON_DATABASE_URL is not configured; no database write permission is required. The Neon Function /ready gate will verify production schema and signing readiness before and after deployment."
+            exit 0
           fi
           if [[ -z "${NEON_PROJECT_ID:-}" || -z "${NEON_BRANCH_ID:-}" ]]; then
             echo "::error::NEON_PROJECT_ID and NEON_BRANCH_ID are required when NEON_DATABASE_URL is configured."
@@ -128,15 +128,47 @@ jobs:
             echo "::error::NEON_DATABASE_URL does not point to the configured Neon project/branch."
             exit 1
           fi
-          psql "$NEON_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/006_private_update_channels.sql
-          psql "$NEON_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/007_admin_email_otp_sessions.sql
-          psql "$NEON_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/008_default_license_device_cap.sql
-          psql "$NEON_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/009_license_applications.sql
-
+          schema_status="$(psql "$NEON_DATABASE_URL" -X -A -t -v ON_ERROR_STOP=1 -c "
+            SELECT CASE WHEN
+              to_regclass('public.guardian_update_manifests') IS NOT NULL
+              AND to_regclass('public.guardian_update_manifests_published_idx') IS NOT NULL
+              AND to_regclass('public.guardian_admin_auth_challenges') IS NOT NULL
+              AND to_regclass('public.guardian_admin_auth_challenges_email_time_idx') IS NOT NULL
+              AND to_regclass('public.guardian_admin_sessions') IS NOT NULL
+              AND to_regclass('public.guardian_admin_sessions_expiry_idx') IS NOT NULL
+              AND EXISTS (
+                SELECT 1 FROM information_schema.columns
+                WHERE table_schema='public' AND table_name='licenses'
+                  AND column_name='max_devices' AND column_default='3'
+              )
+              AND to_regclass('public.license_applications') IS NOT NULL
+              AND to_regclass('public.license_applications_status_time_idx') IS NOT NULL
+              AND to_regclass('public.license_applications_email_time_idx') IS NOT NULL
+              AND EXISTS (
+                SELECT 1 FROM information_schema.columns
+                WHERE table_schema='public' AND table_name='licenses'
+                  AND column_name='expires_at' AND is_nullable='YES'
+              )
+            THEN 'ready' ELSE 'missing' END
+          ")"
+          if [[ "$schema_status" != "ready" ]]; then
+            echo "::error::Production schema migrations 006 through 010 are incomplete on the selected Neon branch."
+            exit 1
+          fi
+          echo "Production schema migrations 006 through 010 verified using read-only database access."
       - name: Deploy to Neon and verify live readiness
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           NEON_PROJECT_ID: wispy-surf-33052072
           NEON_BRANCH_ID: br-shiny-mountain-bi4ia7g2
           GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
+          GUARDIAN_LICENSE_PUBLIC_KEY: ${{ vars.GUARDIAN_LICENSE_PUBLIC_KEY }}
+          GUARDIAN_ADMIN_EMAIL: ${{ vars.GUARDIAN_ADMIN_EMAIL || secrets.GUARDIAN_ADMIN_EMAIL }}
+          GUARDIAN_ADMIN_AUTH_SECRET: ${{ secrets.GUARDIAN_ADMIN_AUTH_SECRET }}
+          GUARDIAN_ADMIN_SMTP_HOST: ${{ secrets.GUARDIAN_FILTER_SMTP_HOST || secrets.GUARDIAN_ADMIN_SMTP_HOST }}
+          GUARDIAN_ADMIN_SMTP_PORT: ${{ secrets.GUARDIAN_FILTER_SMTP_PORT || secrets.GUARDIAN_ADMIN_SMTP_PORT }}
+          GUARDIAN_ADMIN_SMTP_SECURE: ${{ secrets.GUARDIAN_FILTER_SMTP_SECURE || secrets.GUARDIAN_ADMIN_SMTP_SECURE }}
+          GUARDIAN_ADMIN_SMTP_USER: ${{ secrets.GUARDIAN_FILTER_SMTP_USER || secrets.GUARDIAN_ADMIN_SMTP_USER }}
+          GUARDIAN_ADMIN_SMTP_PASS: ${{ secrets.GUARDIAN_FILTER_SMTP_PASS || secrets.GUARDIAN_ADMIN_SMTP_PASS }}
+          GUARDIAN_ADMIN_SMTP_FROM: ${{ secrets.GUARDIAN_FILTER_SMTP_FROM || secrets.GUARDIAN_ADMIN_SMTP_FROM }}
         run: node scripts/deploy-neon-function.mjs "$RUNNER_TEMP/guardianapi.zip"
