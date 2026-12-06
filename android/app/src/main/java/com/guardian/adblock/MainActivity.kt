@@ -787,48 +787,42 @@ class MainActivity : Activity() {
         setContentView(root)
         if (focusLicenseActivationOnBuild && tab == "premium") {
             window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-            fun focusPremiumLicenseInput(attempt: Int) {
-                val input = licenseKeyInput
-                if (input == null || !input.isAttachedToWindow || !input.isLaidOut || input.height <= 0) {
-                    if (attempt < 12) {
-                        window.decorView.postDelayed({ focusPremiumLicenseInput(attempt + 1) }, 150L)
-                    } else {
-                        android.util.Log.e("GuardianLicense", "PRO activation input never attached and laid out")
-                    }
-                    return
-                }
-                android.util.Log.i(
-                    "GuardianLicense",
-                    "PRO activation focus callback attached; attempt=$attempt height=${input.height}"
-                )
-                // Ask the actual ScrollView ancestor to reveal the input. This
-                // is more reliable than treating descendant coordinates as an
-                // absolute scroll offset after nested accordion layout.
-                scroll.post {
-                    if (!input.isAttachedToWindow) return@post
-                    val visibleRect = android.graphics.Rect(0, 0, input.width, input.height)
-                    val requestedReveal = input.requestRectangleOnScreen(visibleRect, true)
-                    input.requestFocus()
-                    android.util.Log.i(
-                        "GuardianLicense",
-                        "PRO activation input reveal requested; attempt=$attempt revealed=$requestedReveal scrollY=${scroll.scrollY} height=${input.height}"
-                    )
-                    input.postDelayed({
-                        if (input.isAttachedToWindow) {
-                            input.requestRectangleOnScreen(
-                                android.graphics.Rect(0, 0, input.width, input.height),
-                                true
-                            )
-                            input.requestFocus()
-                            val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
-                            keyboard.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+            val input = licenseKeyInput
+            if (input != null) {
+                // Register only after setContentView: an observer obtained before
+                // attachment can be replaced during the first view-tree attach.
+                val observer = scroll.viewTreeObserver
+                observer.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
+                    override fun onGlobalLayout() {
+                        if (!input.isAttachedToWindow || !input.isLaidOut || input.width <= 0 || input.height <= 0) {
+                            return
                         }
-                    }, 250L)
-                }
+                        if (scroll.viewTreeObserver.isAlive) {
+                            scroll.viewTreeObserver.removeOnGlobalLayoutListener(this)
+                        }
+                        val bounds = android.graphics.Rect(0, 0, input.width, input.height)
+                        scroll.offsetDescendantRectToMyCoords(input, bounds)
+                        val targetY = (bounds.top - dp(28)).coerceAtLeast(0)
+                        scroll.scrollTo(0, targetY)
+                        input.requestFocus()
+                        android.util.Log.e(
+                            "GuardianLicense",
+                            "PRO activation field revealed after global layout; targetY=$targetY inputHeight=${input.height}"
+                        )
+                        input.postDelayed({
+                            if (input.isAttachedToWindow) {
+                                input.requestFocus()
+                                val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                                keyboard.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                            }
+                        }, 250L)
+                    }
+                })
+                scroll.requestLayout()
+                input.requestLayout()
+            } else {
+                android.util.Log.e("GuardianLicense", "PRO activation field was not created during Premium layout")
             }
-            // The decor view is already attached when this callback is posted;
-            // this avoids queuing focus work on the not-yet-attached content root.
-            window.decorView.postDelayed({ focusPremiumLicenseInput(0) }, 300L)
             focusLicenseActivationOnBuild = false
         }
         root.requestApplyInsets()
