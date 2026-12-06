@@ -797,23 +797,34 @@ class MainActivity : Activity() {
                     }
                     return
                 }
-                val bounds = android.graphics.Rect()
-                input.getDrawingRect(bounds)
-                scroll.offsetDescendantRectToMyCoords(input, bounds)
-                val targetY = (bounds.top - dp(28)).coerceAtLeast(0)
-                scroll.scrollTo(0, targetY)
-                input.requestFocus()
-                android.util.Log.e(
+                android.util.Log.i(
                     "GuardianLicense",
-                    "PRO activation input focus requested after attach; attempt=$attempt targetY=$targetY height=${input.height}"
+                    "PRO activation focus callback attached; attempt=$attempt height=${input.height}"
                 )
-                input.postDelayed({
-                    if (input.isAttachedToWindow) {
-                        input.requestFocus()
-                        val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
-                        keyboard.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
-                    }
-                }, 250L)
+                // Ask the actual ScrollView ancestor to reveal the input. This
+                // is more reliable than treating descendant coordinates as an
+                // absolute scroll offset after nested accordion layout.
+                scroll.post {
+                    if (!input.isAttachedToWindow) return@post
+                    val visibleRect = android.graphics.Rect(0, 0, input.width, input.height)
+                    val requestedReveal = input.requestRectangleOnScreen(visibleRect, true)
+                    input.requestFocus()
+                    android.util.Log.i(
+                        "GuardianLicense",
+                        "PRO activation input reveal requested; attempt=$attempt revealed=$requestedReveal scrollY=${scroll.scrollY} height=${input.height}"
+                    )
+                    input.postDelayed({
+                        if (input.isAttachedToWindow) {
+                            input.requestRectangleOnScreen(
+                                android.graphics.Rect(0, 0, input.width, input.height),
+                                true
+                            )
+                            input.requestFocus()
+                            val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                            keyboard.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                        }
+                    }, 250L)
+                }
             }
             // The decor view is already attached when this callback is posted;
             // this avoids queuing focus work on the not-yet-attached content root.
