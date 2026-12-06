@@ -49,7 +49,7 @@ export function issueEntitlementToken({
   // A NULL database expiry represents a lifetime license. The signed device
   // token remains short-lived and must be refreshed, so lifetime never means
   // an indefinitely valid offline token.
-  const licenseExpiry = expiresAt == null
+  const licenseExpiry = expiresAt === null
     ? Number.POSITIVE_INFINITY
     : Math.floor(new Date(expiresAt).getTime() / 1000);
   if (Number.isNaN(licenseExpiry) || licenseExpiry <= issued) {
