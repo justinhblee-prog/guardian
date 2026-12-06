@@ -1624,21 +1624,31 @@ fi
 # Confirm navigation before looking for the child, and retry the row tap if the
 # first accessibility click was accepted by ADB but not processed by UI.
 apk_tree_child_xml=""
-for attempt in $(seq 1 3); do
+# On API 35, DocumentsUI may expose the shared Documents folder as a
+# non-clickable TextView inside a clickable GridView card. The generic
+# clickable-ancestor tap can be accepted by ADB without changing the picker
+# directory. Verify the breadcrumb transition and retry using the exact visible
+# row bounds before attempting to select the test child directory.
+documents_directory_open=0
+for attempt in $(seq 1 8); do
   sleep 0.5
   adb_cmd shell uiautomator dump /sdcard/guardian-apk-tree-child.xml >/dev/null 2>&1
   apk_tree_child_xml="$(adb_cmd shell cat /sdcard/guardian-apk-tree-child.xml | tr -d '\r')"
   if grep -Fq 'text="GuardianScanTest"' <<<"$apk_tree_child_xml" ||
      grep -Fq 'content-desc="GuardianScanTest"' <<<"$apk_tree_child_xml"; then
+    documents_directory_open=1
     break
   fi
   if grep -Fq 'text="Documents"' <<<"$apk_tree_child_xml"; then
-    tap_text "Documents"
+    if (( attempt % 2 == 1 )); then
+      tap_visible_text_bounds "Documents"
+    else
+      tap_text "Documents"
+    fi
   fi
 done
-if ! grep -Fq 'text="GuardianScanTest"' <<<"$apk_tree_child_xml" &&
-   ! grep -Fq 'content-desc="GuardianScanTest"' <<<"$apk_tree_child_xml"; then
-  echo "DocumentsUI did not navigate into the shared Documents directory or expose GuardianScanTest."
+if [[ "$documents_directory_open" -ne 1 ]]; then
+  echo "DocumentsUI did not navigate into the shared Documents directory; expected GuardianScanTest in the live picker hierarchy."
   echo "$apk_tree_child_xml"
   exit 1
 fi
