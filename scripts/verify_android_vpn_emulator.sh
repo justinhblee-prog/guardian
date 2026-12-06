@@ -154,7 +154,14 @@ for node in root.iter("node"):
 tap_text() {
   local wanted="$1"
   local xml bounds
-  xml="$(dump_ui_hierarchy /sdcard/guardian-window.xml)"
+  # The same cached hierarchy can serve a matching preceding visibility check.
+  if [[ "${LAST_UI_XML_TARGET:-}" == "$wanted" && -n "${LAST_UI_XML:-}" ]]; then
+    xml="$LAST_UI_XML"
+  else
+    xml="$(dump_ui_hierarchy /sdcard/guardian-window.xml)"
+  fi
+  LAST_UI_XML=""
+  LAST_UI_XML_TARGET=""
   bounds="$(python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 parents={child: parent for parent in root.iter() for child in parent}
