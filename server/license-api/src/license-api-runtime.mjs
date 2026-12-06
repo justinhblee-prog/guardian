@@ -897,6 +897,10 @@ async function reissueLicense(id, req) {
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id,license_ref,status,expires_at,max_devices,created_at`,
       [ref, previous.product_id, previous.customer_id, previous.order_ref, hashed.saltHex, hashed.hashHex, hashed.keyLookup, previous.expires_at, previous.max_devices]);
     await client.query("UPDATE licenses SET status='revoked',revoked_at=now() WHERE id=$1 AND status='active'", [licenseId]);
+    await client.query(
+      'UPDATE activations SET deactivated_at=now() WHERE license_id=$1 AND deactivated_at IS NULL',
+      [licenseId]
+    );
     await recordEvent(client, licenseId, 'reissued', 'admin', { replacementLicenseRef: ref, recipient: customer.email });
     await recordEvent(client, replacement.rows[0].id, 'issued', 'admin', { source: 'admin_reissue', previousLicenseRef: previous.license_ref, recipient: customer.email });
     // Commit the replacement and revoke the old key before attempting SMTP.
