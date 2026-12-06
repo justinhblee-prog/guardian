@@ -2640,44 +2640,20 @@ fi
 echo "Home protection start/stop toggle passed."
 adb_cmd shell input keyevent KEYCODE_BACK || true
 
-# The PRO feature cards are below the membership details on a phone-sized
-# viewport. Return to Premium, scroll the actual page, and verify the feature
-# card only after it enters the visible UI hierarchy.
-open_license_premium_menu
-sleep 1
-premium_features_visible=0
-# Inspect before moving, then advance in short increments. Large full-screen
-# swipes can jump completely over the compact feature-status card on phones.
-# The previous test only inspected after eight long swipes and could therefore
-# miss a card that was present between two sampled positions.
-for attempt in $(seq 1 24); do
-  adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-  premium_features_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
-  if python3 -c 'import sys,xml.etree.ElementTree as ET
+# The current Premium layout exposes URL and APK scanners as separate
+# actionable cards; the former aggregate phishing-status summary is not part
+# of this screen. Their complete scanner workflows and DNS report were already
+# exercised above, so assert the real current controls without repeating tests.
+premium_final_xml="$(dump_ui_hierarchy /sdcard/guardian-premium-final.xml)"
+python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
-visible={node.attrib.get("text","").strip() for node in root.iter("node")
-         if node.attrib.get("visible-to-user","true")=="true"}
-current_card = (
-    "피싱 링크 · APK 위험 신호 검사" in visible
-    and "URL 휴리스틱 및 APK Manifest/DEX 문자열 정적 검사 구현 · 실기기 검증 대기" in visible
-)
-legacy_card = ("피싱 URL 위험 신호 검사" in visible
-               and "오프라인 URL 휴리스틱 검사 연결 완료 · 앱 코드 분석 미지원" in visible)
-if current_card or legacy_card:
-    raise SystemExit(0)
-raise SystemExit(1)' <<<"$premium_features_xml"; then
-    premium_features_visible=1
-    break
-  fi
-  adb_cmd shell input swipe 540 1250 540 900 350
-  sleep 0.4
-done
-if [[ "$premium_features_visible" -ne 1 ]]; then
-  echo "Premium phishing-protection status card did not become visible after scrolling."
-  echo "$premium_features_xml"
-  exit 1
-fi
-echo "Premium menu, entitlement status, activation-field focus, and feature status passed."
+visible={n.attrib.get("text","").strip() for n in root.iter("node")
+         if n.attrib.get("visible-to-user","true")=="true"}
+required={"URL 안전 신호 검사","APK 파일 정적 검사"}
+missing=required-visible
+if missing:
+    raise SystemExit("Current Premium screen is missing actionable scanner controls: "+repr(sorted(missing)))' <<<"$premium_final_xml"
+echo "Premium URL/APK scanner controls remain visible; scanner workflows and DNS report passed above."
 
 echo "Waiting for all enabled filter lists to be downloaded and cached."
 # This CI scenario explicitly enables the optional security filter before
