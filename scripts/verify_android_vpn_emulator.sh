@@ -393,7 +393,11 @@ raise SystemExit(1)' <<<"$xml"; then
     # hierarchy until we deliberately scroll it into the viewport.
     ensure_filter_editor_toggle_visible() {
       local attempt xml coordinates center_x start_y end_y
-      for attempt in $(seq 1 12); do
+      # Twelve swipes can bring the final off-screen control into view.
+      # Keep a thirteenth read-only pass to observe the viewport after the last
+      # swipe; otherwise the test fails on the exact frame where the target
+      # has just become visible.
+      for attempt in $(seq 1 13); do
         xml="$(dump_ui_hierarchy /sdcard/guardian-settings-menu.xml)"
         # After Android 15 IME dismissal the inline editor can remain expanded
         # even though the Settings detail was reselected. In that state the
@@ -431,6 +435,11 @@ raise SystemExit(2)' <<<"$xml"; then
             # again on the next iteration.
             echo "Filter Rules editor and toggle are outside the current viewport; scrolling the detail pane (attempt $attempt/12)."
           fi
+        fi
+        # The final pass verifies the result of the twelfth swipe without
+        # issuing an unobserved thirteenth gesture.
+        if [[ "$attempt" -eq 13 ]]; then
+          break
         fi
         if ! coordinates="$(resolve_scroll_view_swipe "$xml" up)"; then
           echo "Filter Rules detail is open, but no safe visible ScrollView swipe is available."
