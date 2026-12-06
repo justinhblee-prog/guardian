@@ -1712,12 +1712,12 @@ class MainActivity : Activity() {
             false
         }
         val privateChannelsEnabled = adminSessionAvailable
-        val availableChannels = GuardianUpdateChannelPolicy.availableChannels(adminSessionAvailable)
+        val availableChannels = GuardianUpdateChannelPolicy.availableChannels()
         var selectedChannel = if (developmentBuild && privateChannelsEnabled) "dev" else "stable"
         val feedback = text(
             when {
                 privateChannelsEnabled -> "관리자 인증됨 · 공식·베타·개발 업데이트 채널을 선택할 수 있습니다."
-                developmentBuild -> "관리자 인증 전 · 공식(Stable) 업데이트만 사용할 수 있습니다."
+                developmentBuild -> "관리자 인증 전 · 공식(Stable) 선택 가능, 베타·개발 채널은 인증 후 선택할 수 있습니다."
                 stableUpdaterEnabled -> "공식(Stable) 업데이트 확인 전"
                 else -> "이 배포 유형에서는 인앱 업데이트가 비활성화되어 있습니다."
             },
@@ -1745,8 +1745,30 @@ class MainActivity : Activity() {
             background = shape(inputSurface, 12)
             setPadding(dp(10), dp(3), dp(10), dp(3))
             setPopupBackgroundDrawable(shape(panel, 12))
-            adapter = versionAdapter(availableChannels.map { GuardianUpdateChannelPolicy.label(it) })
-            isEnabled = privateChannelsEnabled
+            adapter = object : ArrayAdapter<String>(
+                this@MainActivity,
+                android.R.layout.simple_spinner_item,
+                availableChannels.map { GuardianUpdateChannelPolicy.label(it) }
+            ) {
+                override fun isEnabled(position: Int): Boolean =
+                    GuardianUpdateChannelPolicy.isSelectable(availableChannels.getOrNull(position) ?: "", privateChannelsEnabled)
+
+                override fun areAllItemsEnabled(): Boolean = privateChannelsEnabled
+
+                override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View =
+                    (super.getView(position, convertView, parent) as TextView).apply {
+                        setTextColor(Color.WHITE)
+                        setPadding(dp(10), dp(8), dp(10), dp(8))
+                    }
+
+                override fun getDropDownView(position: Int, convertView: View?, parent: android.view.ViewGroup): View =
+                    (super.getDropDownView(position, convertView, parent) as TextView).apply {
+                        setTextColor(if (isEnabled(position)) Color.WHITE else muted)
+                        setBackgroundColor(panel)
+                        setPadding(dp(14), dp(12), dp(14), dp(12))
+                    }
+            }.apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+            isEnabled = true
         }
         body.addView(text("업데이트 채널", 13f, white, true).withTop(14))
         body.addView(channelSelector, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(6) })
