@@ -28,11 +28,11 @@ test('Neon deployment guard consumes the same build-time key and API URL as Andr
   assert.match(workflow, /migrations\/009_license_applications\.sql/);
   const neonConfig = await readFile(new URL('../neon.ts', import.meta.url), 'utf8');
   assert.match(neonConfig, /auth: true/);
-  // Neon Managed Auth handles administrator sign-in. SMTP secrets are shared
-  // with the filter notification workflow; undefined config values must not
-  // delete the separately patched SMTP settings from the deployed Function.
+  // Guardian's administrator OTP flow uses a dedicated HMAC secret and SMTP.
+  // SMTP credentials may be shared with signed filter distribution; the OTP secret
+  // must also remain in the deployed Function environment.
   assert.match(neonConfig, /GUARDIAN_LICENSE_PUBLIC_KEY: \{ value: process\.env\.GUARDIAN_LICENSE_PUBLIC_KEY, required: false, onUndefined: 'skip' \}/);
-  for (const key of ['GUARDIAN_ADMIN_EMAIL', 'GUARDIAN_ADMIN_SMTP_HOST', 'GUARDIAN_ADMIN_SMTP_PORT', 'GUARDIAN_ADMIN_SMTP_SECURE', 'GUARDIAN_ADMIN_SMTP_USER', 'GUARDIAN_ADMIN_SMTP_PASS', 'GUARDIAN_ADMIN_SMTP_FROM']) {
+  for (const key of ['GUARDIAN_ADMIN_EMAIL', 'GUARDIAN_ADMIN_AUTH_SECRET', 'GUARDIAN_ADMIN_SMTP_HOST', 'GUARDIAN_ADMIN_SMTP_PORT', 'GUARDIAN_ADMIN_SMTP_SECURE', 'GUARDIAN_ADMIN_SMTP_USER', 'GUARDIAN_ADMIN_SMTP_PASS', 'GUARDIAN_ADMIN_SMTP_FROM']) {
     assert.match(neonConfig, new RegExp(key + ': \\{ value: process\\.env\\.' + key + ', required: false, onUndefined: \'skip\' \\}'));
   }
 
@@ -41,9 +41,10 @@ test('Neon deployment guard consumes the same build-time key and API URL as Andr
   assert.match(deployScript, /GUARDIAN_LICENSE_PUBLIC_KEY_SHA256/);
   assert.match(deployScript, /licenseSigningPublicKeySha256/);
   assert.match(workflow, /GUARDIAN_ADMIN_EMAIL: \$\{\{ vars\.GUARDIAN_ADMIN_EMAIL \|\| secrets\.GUARDIAN_ADMIN_EMAIL \}\}/);
+  assert.match(workflow, /secrets\.GUARDIAN_ADMIN_AUTH_SECRET/);
   assert.match(workflow, /GUARDIAN_LICENSE_PUBLIC_KEY: \$\{\{ vars\.GUARDIAN_LICENSE_PUBLIC_KEY \}\}/);
   assert.match(deployScript, /form\.append\('environment', JSON\.stringify\(functionEnvironment\)\)/);
-  assert.match(deployScript, /SMTP settings and the app-pinned public key are patched/);
+  assert.match(deployScript, /OTP HMAC secret, SMTP settings and the app-pinned public key are patched/);
   assert.match(deployScript, /Neon deployment completed without required environment keys/);
   assert.match(deployScript, /beforeReady\.status !== 200/);
   assert.match(deployScript, /expectedReadyStatus = 200/);
