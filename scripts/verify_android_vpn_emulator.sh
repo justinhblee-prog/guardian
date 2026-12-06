@@ -1480,7 +1480,7 @@ if [[ "${#missing_features[@]}" -ne 0 ]]; then
   exit 1
 fi
 echo "Exercising the actual on-device Premium URL risk scanner."
-scroll_to_text "URL 안전 신호 검사"
+scroll_to_text "URL 안전 신호 검사" text down
 sleep 1
 adb_cmd shell uiautomator dump /sdcard/guardian-url-scan-input.xml >/dev/null 2>&1
 url_input_xml="$(adb_cmd shell cat /sdcard/guardian-url-scan-input.xml | tr -d '\r')"
@@ -1596,7 +1596,7 @@ for attempt in $(seq 1 8); do
   premium_apk_entry_xml="$(adb_cmd shell cat /sdcard/guardian-premium-apk-picker-entry.xml | tr -d '\r')"
   if grep -Fq 'text="APK 파일 정적 검사"' <<<"$premium_apk_entry_xml"; then break; fi
 done
-scroll_to_text "APK 파일 정적 검사"
+scroll_to_text "APK 파일 정적 검사" text down
 sleep 1
 adb_cmd shell uiautomator dump /sdcard/guardian-apk-tree-picker.xml >/dev/null 2>&1
 apk_tree_picker_xml="$(adb_cmd shell cat /sdcard/guardian-apk-tree-picker.xml | tr -d '\r')"
