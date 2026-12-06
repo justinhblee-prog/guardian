@@ -1242,6 +1242,28 @@ cat /tmp/guardian-blocked-dns.txt || true
 read_prefs
 
 echo "Verifying automatic VPN protection recovery after an in-place app update."
+# The preceding Premium/UI checks may leave Android Settings in the foreground.
+# Settings can be an explicitly configured auto-pause target, in which case the
+# product correctly keeps VPN paused while that app is foreground. Move focus
+# back to Guardian and wait for the user-requested VPN to resume before testing
+# package-replacement recovery; otherwise the update test measures auto-pause.
+adb_cmd shell monkey -p "$PACKAGE" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
+foreground_ready=0
+for attempt in $(seq 1 30); do
+  prefs="$(read_prefs)"
+  if grep -q 'name="protection_active"[^>]*value="true"' <<<"$prefs" &&
+     ! grep -q 'name="app_foreground_auto_pause_active"[^>]*value="true"' <<<"$prefs"; then
+    foreground_ready=1
+    break
+  fi
+  sleep 1
+done
+if [[ "$foreground_ready" -ne 1 ]]; then
+  echo "Guardian did not resume protection after the UI test returned to the app; refusing to conflate auto-pause with package-update recovery."
+  read_prefs
+  adb_cmd logcat -d -t 3000 | grep -E 'GuardianProtection|GuardianVpn|FATAL EXCEPTION' | tail -120 || true
+  exit 1
+fi
 before_update_queries="$(sed -n 's/.*name="dns_queries"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
 before_update_blocked="$(sed -n 's/.*name="dns_blocked"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
 before_update_queries="${before_update_queries:-0}"
@@ -3310,6 +3332,28 @@ cat /tmp/guardian-blocked-dns.txt || true
 read_prefs
 
 echo "Verifying automatic VPN protection recovery after an in-place app update."
+# The preceding Premium/UI checks may leave Android Settings in the foreground.
+# Settings can be an explicitly configured auto-pause target, in which case the
+# product correctly keeps VPN paused while that app is foreground. Move focus
+# back to Guardian and wait for the user-requested VPN to resume before testing
+# package-replacement recovery; otherwise the update test measures auto-pause.
+adb_cmd shell monkey -p "$PACKAGE" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
+foreground_ready=0
+for attempt in $(seq 1 30); do
+  prefs="$(read_prefs)"
+  if grep -q 'name="protection_active"[^>]*value="true"' <<<"$prefs" &&
+     ! grep -q 'name="app_foreground_auto_pause_active"[^>]*value="true"' <<<"$prefs"; then
+    foreground_ready=1
+    break
+  fi
+  sleep 1
+done
+if [[ "$foreground_ready" -ne 1 ]]; then
+  echo "Guardian did not resume protection after the UI test returned to the app; refusing to conflate auto-pause with package-update recovery."
+  read_prefs
+  adb_cmd logcat -d -t 3000 | grep -E 'GuardianProtection|GuardianVpn|FATAL EXCEPTION' | tail -120 || true
+  exit 1
+fi
 before_update_queries="$(sed -n 's/.*name="dns_queries"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
 before_update_blocked="$(sed -n 's/.*name="dns_blocked"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
 before_update_queries="${before_update_queries:-0}"
