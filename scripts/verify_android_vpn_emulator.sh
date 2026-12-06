@@ -3676,7 +3676,7 @@ adb_cmd shell input keycombination KEYCODE_CTRL_LEFT KEYCODE_A
 adb_cmd shell input keyevent KEYCODE_DEL
 sleep 0.3
 adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-cleared_rule_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\\r')"
+cleared_rule_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 fields=[n for n in root.iter("node") if n.attrib.get("class")=="android.widget.EditText"
