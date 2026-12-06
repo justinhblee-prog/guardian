@@ -2640,20 +2640,33 @@ fi
 echo "Home protection start/stop toggle passed."
 adb_cmd shell input keyevent KEYCODE_BACK || true
 
-# The current Premium layout exposes URL and APK scanners as separate
-# actionable cards; the former aggregate phishing-status summary is not part
-# of this screen. Their complete scanner workflows and DNS report were already
-# exercised above, so assert the real current controls without repeating tests.
-premium_final_xml="$(dump_ui_hierarchy /sdcard/guardian-premium-final.xml)"
-python3 -c 'import sys,xml.etree.ElementTree as ET
+# The compatibility and protection-toggle checks above leave Guardian on
+# Home. Re-enter the Premium destination before asserting its controls; checking
+# the current hierarchy without navigation falsely inspected the Home screen.
+# The complete URL/APK scanner workflows and DNS report already passed above.
+open_license_premium_menu
+sleep 1
+premium_final_controls_seen=0
+for attempt in $(seq 1 12); do
+  premium_final_xml="$(dump_ui_hierarchy /sdcard/guardian-premium-final.xml)"
+  if python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 visible={n.attrib.get("text","").strip() for n in root.iter("node")
          if n.attrib.get("visible-to-user","true")=="true"}
 required={"URL 안전 신호 검사","APK 파일 정적 검사"}
-missing=required-visible
-if missing:
-    raise SystemExit("Current Premium screen is missing actionable scanner controls: "+repr(sorted(missing)))' <<<"$premium_final_xml"
-echo "Premium URL/APK scanner controls remain visible; scanner workflows and DNS report passed above."
+raise SystemExit(0 if required <= visible else 1)' <<<"$premium_final_xml"; then
+    premium_final_controls_seen=1
+    break
+  fi
+  adb_cmd shell input swipe 540 1500 540 650 450
+  sleep 0.5
+done
+if [[ "$premium_final_controls_seen" -ne 1 ]]; then
+  echo "Premium destination did not expose both actionable scanner controls after explicit navigation and bounded scrolling."
+  echo "$premium_final_xml"
+  exit 1
+fi
+echo "Premium destination and URL/APK scanner controls confirmed; scanner workflows and DNS report passed above."
 
 echo "Waiting for all enabled filter lists to be downloaded and cached."
 # This CI scenario explicitly enables the optional security filter before
