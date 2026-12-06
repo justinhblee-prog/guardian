@@ -1620,10 +1620,25 @@ if grep -Fq 'text="Can’t use this folder"' <<<"$apk_tree_folder_xml" ||
   # Download itself is not grantable on Android 16. Select the dedicated
   # GuardianTest child directory created above; its SAF grant is permitted.
   if grep -Fq 'text="GuardianTest"' <<<"$apk_tree_folder_xml"; then
-    tap_text "GuardianTest"
-    sleep 1
-    adb_cmd shell uiautomator dump /sdcard/guardian-apk-tree-folder.xml >/dev/null 2>&1
-    apk_tree_folder_xml="$(adb_cmd shell cat /sdcard/guardian-apk-tree-folder.xml | tr -d '\r')"
+    # DocumentsUI exposes the child-folder label as a non-clickable TextView;
+    # tap its visible row bounds directly, then wait for the breadcrumb to prove
+    # navigation completed. A successful input tap alone is not evidence.
+    tap_visible_text_bounds "GuardianTest"
+    child_folder_opened=0
+    for attempt in $(seq 1 12); do
+      sleep 0.5
+      apk_tree_folder_xml="$(dump_ui_hierarchy /sdcard/guardian-apk-tree-folder.xml)"
+      if grep -Fq 'text="GuardianTest"' <<<"$apk_tree_folder_xml" &&
+         grep -Fq 'text="Files in GuardianTest"' <<<"$apk_tree_folder_xml"; then
+        child_folder_opened=1
+        break
+      fi
+    done
+    if [[ "$child_folder_opened" -ne 1 ]]; then
+      echo "DocumentsUI did not enter the grantable GuardianTest child folder."
+      echo "$apk_tree_folder_xml"
+      exit 1
+    fi
   fi
   for attempt in $(seq 1 8); do
     if grep -Eq 'text="Downloads?"|content-desc="Downloads?"' <<<"$apk_tree_folder_xml"; then
@@ -1649,6 +1664,23 @@ if grep -Fq 'text="Can’t use this folder"' <<<"$apk_tree_folder_xml" ||
 fi
 
 if grep -Fq 'text="USE THIS FOLDER"' <<<"$apk_tree_folder_xml"; then
+  # Never try to grant a protected storage root: the confirmation action must
+  # be enabled after entering the dedicated child folder.
+  if ! grep -Fq 'text="GuardianTest"' <<<"$apk_tree_folder_xml" ||
+     ! grep -Fq 'text="Files in GuardianTest"' <<<"$apk_tree_folder_xml" ||
+     ! grep -Fq 'text="USE THIS FOLDER"' <<<"$apk_tree_folder_xml" ||
+     ! grep -Fq 'text="USE THIS FOLDER"' <<<"$apk_tree_folder_xml" ||
+     ! python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+if not any(n.attrib.get("text","").strip()=="USE THIS FOLDER"
+           and n.attrib.get("enabled")=="true"
+           and n.attrib.get("clickable")=="true"
+           for n in root.iter("node")):
+    raise SystemExit(1)' <<<"$apk_tree_folder_xml"; then
+    echo "SAF child folder is not selected or Android has not enabled its grant action."
+    echo "$apk_tree_folder_xml"
+    exit 1
+  fi
   # Android 16 emulator DocumentsUI renders the confirmation action in all
   # caps. Match the actual accessibility text rather than assuming title case.
   tap_text "USE THIS FOLDER"
