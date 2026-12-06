@@ -169,7 +169,18 @@ jobs:
 
       - name: Run Android unit tests
         timeout-minutes: 15
-        run: gradle -p android --no-daemon clean testDebugUnitTest
+        shell: bash
+        run: |
+          set -euo pipefail
+          started="$SECONDS"
+          echo "=== Android unit tests START (12-minute process cap) ==="
+          if timeout --signal=TERM --kill-after=30s 12m gradle -p android --no-daemon clean testDebugUnitTest; then
+            echo "=== Android unit tests PASS ($((SECONDS - started))s) ==="
+          else
+            status=$?
+            echo "=== Android unit tests FAIL (exit=${status}, elapsed=$((SECONDS - started))s) ==="
+            exit "$status"
+          fi
 
       - name: Run Android lint checks
         timeout-minutes: 15
