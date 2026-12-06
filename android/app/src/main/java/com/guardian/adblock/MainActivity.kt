@@ -787,8 +787,37 @@ class MainActivity : Activity() {
         setContentView(root)
         if (focusLicenseActivationOnBuild && tab == "premium") {
             window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-            // The input schedules its own focus after attachment from
-            // buildLicenseActivationSection; clear the one-shot request here.
+            fun focusPremiumLicenseInput(attempt: Int) {
+                val input = licenseKeyInput
+                if (input == null || !input.isAttachedToWindow || !input.isLaidOut || input.height <= 0) {
+                    if (attempt < 12) {
+                        window.decorView.postDelayed({ focusPremiumLicenseInput(attempt + 1) }, 150L)
+                    } else {
+                        android.util.Log.e("GuardianLicense", "PRO activation input never attached and laid out")
+                    }
+                    return
+                }
+                val bounds = android.graphics.Rect()
+                input.getDrawingRect(bounds)
+                scroll.offsetDescendantRectToMyCoords(input, bounds)
+                val targetY = (bounds.top - dp(28)).coerceAtLeast(0)
+                scroll.scrollTo(0, targetY)
+                input.requestFocus()
+                android.util.Log.e(
+                    "GuardianLicense",
+                    "PRO activation input focus requested after attach; attempt=$attempt targetY=$targetY height=${input.height}"
+                )
+                input.postDelayed({
+                    if (input.isAttachedToWindow) {
+                        input.requestFocus()
+                        val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                        keyboard.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                    }
+                }, 250L)
+            }
+            // The decor view is already attached when this callback is posted;
+            // this avoids queuing focus work on the not-yet-attached content root.
+            window.decorView.postDelayed({ focusPremiumLicenseInput(0) }, 300L)
             focusLicenseActivationOnBuild = false
         }
         root.requestApplyInsets()
@@ -3039,36 +3068,7 @@ class MainActivity : Activity() {
             }
             this@MainActivity.licenseKeyInput = licenseKeyInput
             addView(licenseKeyInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(12) })
-            if (focusLicenseActivationOnBuild) {
-                fun focusActivationInput(attempt: Int) {
-                    if (!licenseKeyInput.isAttachedToWindow || !licenseKeyInput.isLaidOut ||
-                        licenseKeyInput.width <= 0 || licenseKeyInput.height <= 0) {
-                        if (attempt < 12) {
-                            licenseKeyInput.postDelayed({ focusActivationInput(attempt + 1) }, 150L)
-                        } else {
-                            android.util.Log.w("GuardianLicenseFocus", "Activation input did not attach and lay out")
-                        }
-                        return
-                    }
-                    licenseKeyInput.requestFocus()
-                    licenseKeyInput.requestRectangleOnScreen(
-                        android.graphics.Rect(0, 0, licenseKeyInput.width, licenseKeyInput.height),
-                        true
-                    )
-                    android.util.Log.i("GuardianLicenseFocus", "Activation input requested visible focus")
-                    licenseKeyInput.postDelayed({
-                        if (licenseKeyInput.isAttachedToWindow) {
-                            licenseKeyInput.requestFocus()
-                            val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
-                            keyboard.showSoftInput(
-                                licenseKeyInput,
-                                android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT
-                            )
-                        }
-                    }, 250L)
-                }
-                licenseKeyInput.postDelayed({ focusActivationInput(0) }, 500L)
-            }
+
             val licenseFeedback = text(
                 if (LicenseApiClient.configuredBaseUrl(this@MainActivity).isBlank()) "운영 라이선스 서버 주소가 아직 설정되지 않았습니다."
                 else "라이선스 키는 서버에서 확인하며 앱에는 원문을 저장하지 않습니다.",
