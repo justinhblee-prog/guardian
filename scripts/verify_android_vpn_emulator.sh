@@ -3410,6 +3410,28 @@ if grep -q 'name="app_foreground_auto_pause_enabled"[^>]*value="true"' <<<"$pref
 fi
 echo "Foreground-app auto-pause scenario passed independently; disabled its trigger before the second package-replacement test."
 
+# This second update-recovery check follows the auto-pause scenario, which
+# deliberately re-enables the test setting. Isolate this check before installing
+# the APK because Android Settings remains foreground on the emulator.
+prefs="$(read_prefs)"
+if grep -q 'name="app_foreground_auto_pause_active"[^>]*value="true"' <<<"$prefs"; then
+  echo "Foreground-app auto-pause did not resume before the second package-replacement test."
+  read_prefs
+  exit 1
+fi
+update_recovery_prefs="$(sed 's|<boolean name="app_foreground_auto_pause_enabled" value="true" />|<boolean name="app_foreground_auto_pause_enabled" value="false" />|g' <<<"$prefs")"
+if grep -q 'name="app_foreground_auto_pause_enabled"[^>]*value="true"' <<<"$update_recovery_prefs"; then
+  echo "Could not isolate the second package-replacement recovery from foreground-app auto-pause."
+  exit 1
+fi
+printf '%s' "$update_recovery_prefs" | adb_cmd shell run-as "$PACKAGE" tee shared_prefs/guardian_settings.xml >/dev/null
+prefs="$(read_prefs)"
+if grep -q 'name="app_foreground_auto_pause_enabled"[^>]*value="true"' <<<"$prefs"; then
+  echo "Foreground-app auto-pause remained enabled during the second isolated package-replacement test."
+  read_prefs
+  exit 1
+fi
+echo "Second package-replacement test isolated from the previously passed foreground-app auto-pause scenario."
 echo "Verifying automatic VPN protection recovery after an in-place app update."
 before_update_queries="$(sed -n 's/.*name="dns_queries"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
 before_update_blocked="$(sed -n 's/.*name="dns_blocked"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
