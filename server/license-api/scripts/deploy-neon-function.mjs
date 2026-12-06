@@ -10,6 +10,7 @@ const required = [
   'NEON_BRANCH_ID',
   'GUARDIAN_LICENSE_PUBLIC_KEY',
   'GUARDIAN_ADMIN_EMAIL',
+  'GUARDIAN_ADMIN_AUTH_SECRET',
   'GUARDIAN_ADMIN_SMTP_HOST',
   'GUARDIAN_ADMIN_SMTP_USER',
   'GUARDIAN_ADMIN_SMTP_PASS',
@@ -33,6 +34,9 @@ async function validateSecrets() {
   values.GUARDIAN_ADMIN_EMAIL = values.GUARDIAN_ADMIN_EMAIL.trim().toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.GUARDIAN_ADMIN_EMAIL)) {
     throw new Error('GUARDIAN_ADMIN_EMAIL must be a valid administrator email address.');
+  }
+  if (values.GUARDIAN_ADMIN_AUTH_SECRET.length < 32) {
+    throw new Error('GUARDIAN_ADMIN_AUTH_SECRET must be at least 32 characters.');
   }
   const publicKeyBase64 = values.GUARDIAN_LICENSE_PUBLIC_KEY.replace(/\\s+/g, '');
   const publicKeyDer = Buffer.from(publicKeyBase64, 'base64');
@@ -161,10 +165,11 @@ async function main() {
   form.append('zip', new Blob([zipBytes], { type: 'application/zip' }), basename(zipPath));
   form.append('runtime', 'nodejs24');
   // Neon merges this partial environment map into the existing Function
-  // environment. administrator email, SMTP settings and the app-pinned public key are patched;
-  // database, storage, private signing, admin and Neon Auth secrets remain untouched.
+  // environment. administrator email, OTP HMAC secret, SMTP settings and the app-pinned public key are patched;
+  // database, storage, private signing and Neon Auth secrets remain untouched.
   const functionEnvironment = Object.fromEntries([
     'GUARDIAN_ADMIN_EMAIL',
+    'GUARDIAN_ADMIN_AUTH_SECRET',
     'GUARDIAN_ADMIN_SMTP_HOST',
     'GUARDIAN_ADMIN_SMTP_PORT',
     'GUARDIAN_ADMIN_SMTP_SECURE',
@@ -207,6 +212,7 @@ async function main() {
   const deployedEnvironment = new Set(current?.environment ?? []);
   const missingEnvironment = [
     'GUARDIAN_ADMIN_EMAIL',
+    'GUARDIAN_ADMIN_AUTH_SECRET',
     'GUARDIAN_ADMIN_SMTP_HOST',
     'GUARDIAN_ADMIN_SMTP_PORT',
     'GUARDIAN_ADMIN_SMTP_SECURE',
