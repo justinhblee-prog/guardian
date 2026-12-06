@@ -1947,6 +1947,7 @@ if not (any(node.attrib.get("content-desc","").strip()=="전체 필터 규칙 �
   sleep 1
 fi
 custom_block_domain="rotation-preserved-pre-${GITHUB_RUN_ID:-${GITHUB_RUN_ATTEMPT:-local}}.invalid"
+pre_upgrade_custom_block_domain="$custom_block_domain"
 tap_first_edit_text
 adb_cmd shell input text "$custom_block_domain"
 adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
@@ -3542,6 +3543,14 @@ if ! adb_cmd shell dumpsys activity activities |
   exit 1
 fi
 
+# Confirm that the custom rule saved by the predecessor APK survived replacement.
+post_upgrade_prefs="$(read_prefs)"
+if ! grep -Fq "name=\"user_block_domains\">$pre_upgrade_custom_block_domain</string>" <<<"$post_upgrade_prefs"; then
+  echo "Custom user block rule was not preserved in SharedPreferences across the in-place APK upgrade."
+  echo "$post_upgrade_prefs"
+  exit 1
+fi
+echo "Custom user block rule survived the in-place APK upgrade: $pre_upgrade_custom_block_domain"
 # Exercise a real Activity recreation in landscape while unsaved user-rule text
 # is present. The tab and draft must survive rotation without saving to prefs.
 echo "Verifying filter-screen and unsaved rule state survive device rotation."
@@ -3669,9 +3678,14 @@ if not (any(node.attrib.get("content-desc","").strip()=="전체 필터 규칙 �
 fi
 custom_block_domain="rotation-preserved-post-${GITHUB_RUN_ID:-${GITHUB_RUN_ATTEMPT:-local}}.invalid"
 tap_first_edit_text
-# The predecessor-APK rotation test already saved this exact domain before
-# the in-place upgrade. Select and replace the prefilled value in the current
-# APK editor instead of appending a duplicate token to the persisted rule.
+# Verify the upgraded APK editor hydrated the persisted pre-upgrade rule.
+preloaded_rule_xml="$(adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1; adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\\r')"
+if ! grep -Fq "text=\"$pre_upgrade_custom_block_domain\"" <<<"$preloaded_rule_xml"; then
+  echo "Saved pre-upgrade custom rule was not loaded into the upgraded APK editor."
+  echo "$preloaded_rule_xml"
+  exit 1
+fi
+# Replace the verified prefilled value rather than appending a duplicate token.
 adb_cmd shell input keycombination KEYCODE_CTRL_LEFT KEYCODE_A
 adb_cmd shell input keyevent KEYCODE_DEL
 sleep 0.3
