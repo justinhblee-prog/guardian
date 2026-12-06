@@ -428,6 +428,12 @@ raise SystemExit(2)' <<<"$xml"; then
           return 0
         else
           local state_status=$?
+          if [[ "$state_status" -eq 1 ]]; then
+            # Exit 1 means the collapsed expand control is already visible.
+            # Do not swipe past it while searching for the same control.
+            echo "Verified visible, enabled Filter Rules editor toggle."
+            return 0
+          fi
           if [[ "$state_status" -eq 2 ]]; then
             # The detail pane is a ScrollView: the editor card and its toggle
             # may simply be below the current viewport. Do not classify an
