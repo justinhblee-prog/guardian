@@ -753,6 +753,34 @@ if (!databaseUrl) {
     assert.equal(event.rows[0].metadata.planCode, 'monthly_30d');
     assert.equal(event.rows[0].metadata.days, 30);
 
+    const perpetual = await post('/v1/admin/licenses', {
+      planCode: 'perpetual', validDays: 0, maxDevices: 2
+    }, adminHeaders);
+    assert.equal(perpetual.status, 200);
+    const perpetualIssued = await perpetual.json();
+    assert.equal(perpetualIssued.license.expires_at, null);
+    assert.equal(perpetualIssued.licenseExpiresAt, 0);
+    const device = 'f'.repeat(64);
+    const activation = await post('/v1/licenses/activate', {
+      licenseKey: perpetualIssued.licenseKey, deviceBinding: device, appVersion: 'perpetual-integration-test'
+    });
+    assert.equal(activation.status, 200);
+    const activationBody = await activation.json();
+    assert.equal(activationBody.licenseExpiresAt, 0);
+    assertSignedToken(activationBody);
+    const status = await post('/v1/licenses/status', {
+      deviceBinding: device, licenseRef: perpetualIssued.license.license_ref
+    });
+    assert.equal(status.status, 200);
+    assert.equal((await status.json()).licenseExpiresAt, 0);
+    const refreshed = await post('/v1/licenses/refresh', {
+      deviceBinding: device, licenseRef: perpetualIssued.license.license_ref
+    });
+    assert.equal(refreshed.status, 200);
+    const refreshedBody = await refreshed.json();
+    assert.equal(refreshedBody.licenseExpiresAt, 0);
+    assertSignedToken(refreshedBody);
+
     const mismatch = await post('/v1/admin/licenses', {
       planCode: 'monthly_30d', validDays: 31, maxDevices: 2
     }, adminHeaders);
@@ -803,11 +831,12 @@ if (!databaseUrl) {
     assert.equal(Object.hasOwn(item, 'access_token_hash'), false);
 
     const approved = await post(`/v1/admin/licenses/applications/${item.id}/approve`, {
-      planCode: 'annual_365d', maxDevices: 1, adminNote: 'QA 승인'
+      planCode: 'perpetual', maxDevices: 1, adminNote: 'QA 영구 라이선스 승인'
     }, adminHeaders);
     assert.equal(approved.status, 200);
     const approval = await approved.json();
     assert.equal(approval.application.status, 'approved');
+    assert.equal(approval.license.expires_at, null);
     assert.equal(approval.application.deliveryStatus, 'available');
 
     const afterApproval = await post('/v1/licenses/applications/status', {
@@ -828,7 +857,7 @@ if (!databaseUrl) {
     assert.ok(encryptedKey.rows[0].license_key_tag);
 
     const duplicateApproval = await post(`/v1/admin/licenses/applications/${item.id}/approve`, {
-      planCode: 'annual_365d', maxDevices: 1
+      planCode: 'perpetual', maxDevices: 1
     }, adminHeaders);
     assert.equal(duplicateApproval.status, 409);
 

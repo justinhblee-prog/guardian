@@ -2203,9 +2203,15 @@ class MainActivity : Activity() {
                 11f, if (proActive) accent else if (retainedLicense != null) Color.rgb(238, 176, 82) else muted, true
             ).withTop(14))
             if (proActive && entitlement != null) {
-                val expiry = SimpleDateFormat("yyyy.MM.dd HH:mm", Locale.getDefault())
-                    .format(Date(entitlement.expiresAt * 1000L))
-                addView(text("라이선스 유효 기간 · $expiry 까지", 11f, white, false).withTop(6))
+                when (val licenseExpiry = entitlement.licenseExpiresAt) {
+                    0L -> addView(text("라이선스 유효 기간 · 영구 (만료 없음)", 11f, white, false).withTop(6))
+                    null -> addView(text("라이선스 유효 기간 · 서버 확인 중", 11f, muted, false).withTop(6))
+                    else -> {
+                        val expiry = SimpleDateFormat("yyyy.MM.dd HH:mm", Locale.getDefault())
+                            .format(Date(licenseExpiry * 1000L))
+                        addView(text("라이선스 유효 기간 · $expiry 까지", 11f, white, false).withTop(6))
+                    }
+                }
             }
             addView(Button(this@MainActivity).apply {
                 text = if (proActive || retainedLicense != null) "PRO 라이선스 관리" else "PRO 라이선스 활성화"
@@ -2818,14 +2824,23 @@ class MainActivity : Activity() {
             addView(orderRef, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(7) })
 
             val planSpinner = Spinner(this@MainActivity).apply {
-                adapter = ArrayAdapter(
+                adapter = object : ArrayAdapter<String>(
                     this@MainActivity,
-                    android.R.layout.simple_spinner_dropdown_item,
-                    listOf("7일", "30일", "90일", "365일", "직접 입력")
-                )
+                    android.R.layout.simple_spinner_item,
+                    listOf("7일", "30일", "90일", "365일", "영구 · 만료 없음", "직접 입력")
+                ) {
+                    override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View =
+                        (super.getView(position, convertView, parent) as TextView).apply { setTextColor(white) }
+
+                    override fun getDropDownView(position: Int, convertView: View?, parent: android.view.ViewGroup): View =
+                        (super.getDropDownView(position, convertView, parent) as TextView).apply {
+                            setTextColor(white)
+                            setBackgroundColor(panel2)
+                        }
+                }.apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
                 setSelection(3)
             }
-            val daysInput = field("유효 기간 (일)", InputType.TYPE_CLASS_NUMBER).apply { setText("365") }
+            val daysInput = field("유효 기간 (일 · 영구는 0)", InputType.TYPE_CLASS_NUMBER).apply { setText("365") }
             val devicesInput = field("최대 등록 기기 수 (1~20대)", InputType.TYPE_CLASS_NUMBER).apply { setText("3") }
             addView(text("라이선스 기간", 12f, white, true).withTop(12))
             addView(planSpinner, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(5) })
@@ -2835,10 +2850,10 @@ class MainActivity : Activity() {
             planSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                 override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
                 override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
-                    val fixed = listOf(7, 30, 90, 365).getOrNull(position)
+                    val fixed = listOf(7, 30, 90, 365, 0).getOrNull(position)
                     if (fixed != null) daysInput.setText(fixed.toString())
-                    daysInput.isEnabled = position == 4
-                    daysInput.alpha = if (position == 4) 1f else 0.65f
+                    daysInput.isEnabled = position == 5
+                    daysInput.alpha = if (position == 5) 1f else 0.65f
                 }
             }
 
@@ -2874,7 +2889,8 @@ class MainActivity : Activity() {
                 setOnClickListener {
                     val days = daysInput.text.toString().toIntOrNull()
                     val devices = devicesInput.text.toString().toIntOrNull()
-                    if (days == null || days !in 1..36_500 || devices == null || devices !in 1..20) {
+                    val perpetual = planSpinner.selectedItemPosition == 4
+                    if (days == null || (perpetual && days != 0) || (!perpetual && days !in 1..36_500) || devices == null || devices !in 1..20) {
                         feedback.text = "유효 기간은 1~36500일, 기기 수는 1~20대로 입력하세요."
                         return@setOnClickListener
                     }
@@ -2891,6 +2907,7 @@ class MainActivity : Activity() {
                         1 -> "monthly_30d"
                         2 -> "quarterly_90d"
                         3 -> "annual_365d"
+                        4 -> "perpetual"
                         else -> "custom"
                     }
                     isEnabled = false
@@ -2965,7 +2982,7 @@ class MainActivity : Activity() {
                         val state = item.optString("status")
                         val devices = item.optInt("active_devices", 0)
                         val maxDevices = item.optInt("max_devices", 0)
-                        val expires = item.optString("expires_at").ifBlank { "만료 정보 없음" }
+                        val expires = if (item.isNull("expires_at") || item.optString("expires_at").isBlank() || item.optString("expires_at") == "null") "영구 (만료 없음)" else item.optString("expires_at")
                         container.addView(card(panel, 11).apply {
                             orientation = LinearLayout.VERTICAL
                             setPadding(dp(12), dp(11), dp(12), dp(11))

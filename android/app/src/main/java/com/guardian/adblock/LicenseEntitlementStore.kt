@@ -15,6 +15,7 @@ internal object LicenseEntitlementStore {
     private const val KEY_INSTALL_ID = "install_id"
     private const val KEY_PAYLOAD = "signed_payload"
     private const val KEY_SIGNATURE = "signature"
+    private const val KEY_LICENSE_EXPIRY = "license_expiry_epoch_seconds"
 
     fun deviceBinding(context: Context): String {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -33,7 +34,8 @@ internal object LicenseEntitlementStore {
         context: Context,
         payload: ByteArray,
         signatureBase64: String,
-        nowEpochSeconds: Long = System.currentTimeMillis() / 1000L
+        nowEpochSeconds: Long = System.currentTimeMillis() / 1000L,
+        licenseExpiresAtEpochSeconds: Long? = null
     ): LicenseEntitlementVerifier.Entitlement {
         val publicKey = BuildConfig.LICENSE_PUBLIC_KEY
         require(publicKey.isNotBlank()) { "라이선스 검증 공개키가 앱에 설정되지 않았습니다." }
@@ -45,11 +47,18 @@ internal object LicenseEntitlementStore {
             nowEpochSeconds = nowEpochSeconds
         )
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        check(prefs.edit()
+        val editor = prefs.edit()
             .putString(KEY_PAYLOAD, Base64.encodeToString(payload, Base64.NO_WRAP))
             .putString(KEY_SIGNATURE, signatureBase64)
-            .commit()) { "라이선스 정보를 안전하게 저장하지 못했습니다." }
-        return entitlement
+        if (licenseExpiresAtEpochSeconds == null) {
+            editor.remove(KEY_LICENSE_EXPIRY)
+        } else {
+            require(licenseExpiresAtEpochSeconds >= 0L) { "서버 라이선스 만료 정보가 올바르지 않습니다." }
+            editor.putLong(KEY_LICENSE_EXPIRY, licenseExpiresAtEpochSeconds)
+        }
+        check(editor.commit()) { "라이선스 정보를 안전하게 저장하지 못했습니다." }
+        val storedExpiry = if (prefs.contains(KEY_LICENSE_EXPIRY)) prefs.getLong(KEY_LICENSE_EXPIRY, -1L).takeIf { it >= 0L } else null
+        return entitlement.copy(licenseExpiresAt = storedExpiry)
     }
 
     fun current(
@@ -85,7 +94,7 @@ internal object LicenseEntitlementStore {
         val encodedPayload = prefs.getString(KEY_PAYLOAD, null) ?: return null
         val signature = prefs.getString(KEY_SIGNATURE, null) ?: return null
         return try {
-            LicenseEntitlementVerifier.verify(
+            val verified = LicenseEntitlementVerifier.verify(
                 payload = Base64.decode(encodedPayload, Base64.DEFAULT),
                 signatureBase64 = signature,
                 publicKeyX509Base64 = publicKey,
@@ -93,6 +102,8 @@ internal object LicenseEntitlementStore {
                 nowEpochSeconds = nowEpochSeconds,
                 allowExpired = true
             )
+            val expiry = if (prefs.contains(KEY_LICENSE_EXPIRY)) prefs.getLong(KEY_LICENSE_EXPIRY, -1L).takeIf { it >= 0L } else null
+            verified.copy(licenseExpiresAt = expiry)
         } catch (_: Exception) {
             // Invalid signatures, malformed tokens and wrong-device tokens are discarded.
             prefs.edit().remove(KEY_PAYLOAD).remove(KEY_SIGNATURE).commit()
@@ -101,9 +112,17 @@ internal object LicenseEntitlementStore {
     }
 
     @Synchronized
+    fun updateLicenseExpiry(context: Context, licenseExpiresAtEpochSeconds: Long): Boolean {
+        require(licenseExpiresAtEpochSeconds >= 0L) { "서버 라이선스 만료 정보가 올바르지 않습니다." }
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putLong(KEY_LICENSE_EXPIRY, licenseExpiresAtEpochSeconds)
+            .commit()
+    }
+
+    @Synchronized
     fun clear(context: Context): Boolean {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        return prefs.edit().remove(KEY_PAYLOAD).remove(KEY_SIGNATURE).commit()
+        return prefs.edit().remove(KEY_PAYLOAD).remove(KEY_SIGNATURE).remove(KEY_LICENSE_EXPIRY).commit()
     }
 
     private fun sha256(value: String): String = MessageDigest.getInstance("SHA-256")

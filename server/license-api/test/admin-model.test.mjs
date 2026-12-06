@@ -17,6 +17,13 @@ test("fixed license plans preserve their explicit commercial duration", () => {
   });
 });
 
+test("perpetual license duration is represented by zero days", () => {
+  assert.deepEqual(validateIssueInput("0", "3", "perpetual"), {
+    validDays: 0, maxDevices: 3, planCode: "perpetual"
+  });
+  assert.throws(() => validateIssueInput("1", "3", "perpetual"), /0일/);
+});
+
 test("custom license duration remains supported", () => {
   assert.deepEqual(validateIssueInput("45", "3", "custom"), {
     validDays: 45, maxDevices: 3, planCode: "custom"

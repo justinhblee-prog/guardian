@@ -26,8 +26,9 @@ export function filterLicenses(items, query = "", status = "all", now = Date.now
 export function sortLicenses(items, sort = "newest") {
   const copy = [...items];
   const time = value => {
-    const parsed = Date.parse(value || "");
-    return Number.isFinite(parsed) ? parsed : 0;
+    if (value == null || value === "") return Number.POSITIVE_INFINITY;
+    const parsed = Date.parse(value);
+    return Number.isFinite(parsed) ? parsed : Number.POSITIVE_INFINITY;
   };
   if (sort === "expiry") return copy.sort((a, b) => time(a.expires_at) - time(b.expires_at));
   if (sort === "devices") return copy.sort((a, b) =>
@@ -39,13 +40,14 @@ export function sortLicenses(items, sort = "newest") {
 export function validateIssueInput(validDays, maxDevices, planCode = "custom") {
   const days = Number(validDays);
   const devices = Number(maxDevices);
-  if (!Number.isInteger(days) || days < 1 || days > 36500) {
-    throw new RangeError("유효 기간은 1~36500일의 정수여야 합니다.");
+  const perpetual = planCode === "perpetual";
+  if (!Number.isInteger(days) || (perpetual ? days !== 0 : days < 1 || days > 36500)) {
+    throw new RangeError(perpetual ? "영구 라이선스의 유효 기간은 0일이어야 합니다." : "유효 기간은 1~36500일의 정수여야 합니다.");
   }
   if (!Number.isInteger(devices) || devices < 1 || devices > 20) {
     throw new RangeError("최대 기기는 1~20대의 정수여야 합니다.");
   }
-  const planDurations = { monthly_30d: 30, quarterly_90d: 90, annual_365d: 365, short_7d: 7 };
+  const planDurations = { monthly_30d: 30, quarterly_90d: 90, annual_365d: 365, short_7d: 7, perpetual: 0 };
   if (planCode !== "custom" && !Object.hasOwn(planDurations, planCode)) {
     throw new RangeError("라이선스 상품 유형이 올바르지 않습니다.");
   }

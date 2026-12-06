@@ -234,6 +234,10 @@ internal object LicenseApiClient {
         // of entitlement, not as a successful Pro status check.
         if (!isActiveLicenseStatus(response.optString("status"))) {
             LicenseEntitlementStore.clear(context)
+        } else if (response.has("licenseExpiresAt") && !response.isNull("licenseExpiresAt")) {
+            val expiry = response.optLong("licenseExpiresAt", -1L)
+            require(expiry >= 0L) { "서버 라이선스 만료 정보가 올바르지 않습니다." }
+            check(LicenseEntitlementStore.updateLicenseExpiry(context, expiry)) { "라이선스 만료 정보를 저장하지 못했습니다." }
         }
         return response
     }
@@ -275,10 +279,14 @@ internal object LicenseApiClient {
         require(payload.isNotBlank() && signature.isNotBlank()) {
             "서버 응답에 서명된 라이선스 토큰이 없습니다."
         }
+        val licenseExpiry = if (response.has("licenseExpiresAt") && !response.isNull("licenseExpiresAt")) {
+            response.optLong("licenseExpiresAt", -1L).also { require(it >= 0L) { "서버 라이선스 만료 정보가 올바르지 않습니다." } }
+        } else null
         return LicenseEntitlementStore.save(
             context,
             payload.toByteArray(Charsets.UTF_8),
-            signature
+            signature,
+            licenseExpiresAtEpochSeconds = licenseExpiry
         )
     }
 

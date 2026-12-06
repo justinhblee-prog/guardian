@@ -21,6 +21,10 @@ function dateLabel(value) {
   return Number.isFinite(date.getTime()) ? date.toLocaleString() : "정보 없음";
 }
 
+function expiryLabel(value) {
+  return value ? dateLabel(value) : "영구 (만료 없음)";
+}
+
 async function api(path, options = {}) {
   const response = await fetch(path, {
     ...options,
@@ -151,7 +155,7 @@ function renderLicenseApplications() {
       const controls = document.createElement("div"); controls.className = "issue-grid";
       const planLabel = document.createElement("label"); planLabel.className = "field"; planLabel.textContent = "승인 기간";
       const plan = document.createElement("select");
-      for (const [value,label] of [["monthly_30d","월간 · 30일"],["quarterly_90d","분기 · 90일"],["annual_365d","연간 · 365일"],["short_7d","단기 · 7일"]]) {
+      for (const [value,label] of [["monthly_30d","월간 · 30일"],["quarterly_90d","분기 · 90일"],["annual_365d","연간 · 365일"],["short_7d","단기 · 7일"],["perpetual","영구 · 만료 없음"]]) {
         const option = document.createElement("option"); option.value = value; option.textContent = label; plan.append(option);
       }
       plan.value = "annual_365d"; planLabel.append(plan);
@@ -219,7 +223,7 @@ function renderLicenses() {
     const meta = document.createElement("div");
     meta.className = "license-meta";
     const expiry = document.createElement("span");
-    expiry.textContent = `만료: ${dateLabel(item.expires_at)}`;
+    expiry.textContent = `만료: ${expiryLabel(item.expires_at)}`;
     const devices = document.createElement("span");
     devices.textContent = `활성 기기: ${Number(item.active_devices) || 0}/${Number(item.max_devices) || 1}`;
     const created = document.createElement("span");
@@ -488,9 +492,14 @@ async function completeAdminOtpSignIn() {
 }
 $('sendCode').addEventListener('click', sendAdminOtp);
 $('connect').addEventListener('click', completeAdminOtpSignIn);
-$("planPreset").addEventListener("change", () => {
-  if ($("planPreset").value !== "custom") $("days").value = ({ annual_365d: 365, monthly_30d: 30, quarterly_90d: 90, short_7d: 7 })[$("planPreset").value];
-});
+function syncPlanDurationInput() {
+  const preset = $("planPreset").value;
+  const days = { annual_365d: 365, monthly_30d: 30, quarterly_90d: 90, short_7d: 7, perpetual: 0 }[preset];
+  $("days").disabled = days !== undefined;
+  if (days !== undefined) $("days").value = String(days);
+}
+$("planPreset").addEventListener("change", syncPlanDurationInput);
+syncPlanDurationInput();
 
 $("issue").addEventListener("click", async () => {
   if (!adminSession || loading) {

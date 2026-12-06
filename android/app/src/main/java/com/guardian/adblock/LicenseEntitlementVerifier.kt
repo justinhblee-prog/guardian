@@ -28,7 +28,9 @@ internal object LicenseEntitlementVerifier {
         val issuedAt: Long,
         val expiresAt: Long,
         val licenseRef: String,
-        val deviceBinding: String
+        val deviceBinding: String,
+        /** Actual database expiry for display; not part of the signed access token. */
+        val licenseExpiresAt: Long? = null
     )
 
     fun verify(
