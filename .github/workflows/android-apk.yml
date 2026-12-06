@@ -683,10 +683,10 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Fail workflow when Android VPN runtime verification fails
+      - name: Fail workflow when Android emulator E2E verification fails
         if: steps.android_emulator.outcome == 'failure'
         run: |
-          echo "Android emulator VPN/DNS runtime verification failed. APK build artifacts and the failure report were preserved."
+          echo "Android emulator E2E validation failed at the stage reported above. Review the stage-specific result; an independently passed VPN/DNS check remains passed."
           exit 1
 
       - name: Publish development APK update release
