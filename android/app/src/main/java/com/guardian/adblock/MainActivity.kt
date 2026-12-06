@@ -2840,11 +2840,10 @@ class MainActivity : Activity() {
             addView(orderRef, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(7) })
 
             val planSpinner = Spinner(this@MainActivity).apply {
-                adapter = ArrayAdapter(
-                    this@MainActivity,
-                    android.R.layout.simple_spinner_dropdown_item,
-                    listOf("7일", "30일", "90일", "365일", "직접 입력")
-                )
+                background = shape(panel2, 10)
+                setPadding(dp(8), dp(3), dp(8), dp(3))
+                setPopupBackgroundDrawable(shape(panel, 10))
+                adapter = darkSpinnerAdapter(listOf("7일", "30일", "90일", "365일", "직접 입력"))
                 setSelection(3)
             }
             val daysInput = field("유효 기간 (일)", InputType.TYPE_CLASS_NUMBER).apply { setText("365") }
