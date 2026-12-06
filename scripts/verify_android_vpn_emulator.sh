@@ -425,9 +425,11 @@ raise SystemExit(2)' <<<"$xml"; then
         else
           local state_status=$?
           if [[ "$state_status" -eq 2 ]]; then
-            echo "Filter Rules detail has neither expanded editor fields nor a collapsed expand toggle."
-            echo "$xml"
-            return 1
+            # The detail pane is a ScrollView: the editor card and its toggle
+            # may simply be below the current viewport. Do not classify an
+            # off-screen control as missing; scroll the detail pane and inspect
+            # again on the next iteration.
+            echo "Filter Rules editor and toggle are outside the current viewport; scrolling the detail pane (attempt $attempt/12)."
           fi
         fi
         if ! coordinates="$(resolve_scroll_view_swipe "$xml" up)"; then
