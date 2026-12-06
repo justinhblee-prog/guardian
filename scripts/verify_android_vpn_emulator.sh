@@ -1931,7 +1931,7 @@ sleep 0.5
 adb_cmd shell am start -n "$PACKAGE/.MainActivity" >/dev/null 2>&1
 sleep 1
 ensure_visible_rule_editor_element() {
-  local wanted="$1" kind="$2" attempt xml coordinates center_x start_y end_y
+  local wanted="$1" kind="$2" direction="${3:-up}" attempt xml coordinates center_x start_y end_y
   for attempt in $(seq 1 12); do
     xml="$(dump_ui_hierarchy /sdcard/guardian-rule-editor-visibility.xml)"
     if python3 -c 'import sys,xml.etree.ElementTree as ET
@@ -1952,7 +1952,7 @@ for node in root.iter("node"):
 raise SystemExit(1)' "$wanted" "$kind" <<<"$xml"; then
       return 0
     fi
-    if ! coordinates="$(resolve_scroll_view_swipe "$xml" up)"; then
+    if ! coordinates="$(resolve_scroll_view_swipe "$xml" "$direction")"; then
       echo "Could not calculate a safe ScrollView swipe while locating rule-editor element: $wanted ($kind)."
       echo "$xml"
       return 1
@@ -2088,7 +2088,7 @@ else
   ensure_visible_rule_editor_element "허용 도메인" text
   ensure_visible_rule_editor_element "규칙 저장 및 적용" button
   if [[ "$has_current_toggle" -eq 1 ]]; then
-    ensure_visible_rule_editor_element "전체 필터 규칙 편집 접기" description
+    ensure_visible_rule_editor_element "전체 필터 규칙 편집 접기" description down
     rules_expanded_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-expanded.xml)"
     python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
@@ -2098,7 +2098,7 @@ if not any(node.attrib.get("content-desc","").strip()=="전체 필터 규칙 편
     raise SystemExit("Expanded inline editor did not expose its collapse toggle.")' <<<"$rules_expanded_xml"
     tap_content_description "전체 필터 규칙 편집 접기"
   else
-    ensure_visible_rule_editor_element "접기" button
+    ensure_visible_rule_editor_element "접기" button down
     tap_text "접기"
   fi
   sleep 1
@@ -3755,7 +3755,7 @@ fi
 # is present. The tab and draft must survive rotation without saving to prefs.
 echo "Verifying filter-screen and unsaved rule state survive device rotation."
 ensure_visible_rule_editor_element() {
-  local wanted="$1" kind="$2" attempt xml coordinates center_x start_y end_y
+  local wanted="$1" kind="$2" direction="${3:-up}" attempt xml coordinates center_x start_y end_y
   for attempt in $(seq 1 12); do
     xml="$(dump_ui_hierarchy /sdcard/guardian-rule-editor-visibility.xml)"
     if python3 -c 'import sys,xml.etree.ElementTree as ET
@@ -3771,7 +3771,7 @@ for node in root.iter("node"):
 raise SystemExit(1)' "$wanted" "$kind" <<<"$xml"; then
       return 0
     fi
-    if ! coordinates="$(resolve_scroll_view_swipe "$xml" up)"; then
+    if ! coordinates="$(resolve_scroll_view_swipe "$xml" "$direction")"; then
       echo "Could not calculate a safe ScrollView swipe while locating rule-editor element: $wanted ($kind)."
       echo "$xml"
       return 1
@@ -3865,7 +3865,7 @@ else
   ensure_visible_rule_editor_element "허용 도메인" text
   ensure_visible_rule_editor_element "규칙 저장 및 적용" button
   if [[ "$has_current_toggle" -eq 1 ]]; then
-    ensure_visible_rule_editor_element "전체 필터 규칙 편집 접기" description
+    ensure_visible_rule_editor_element "전체 필터 규칙 편집 접기" description down
     rules_expanded_xml="$(dump_ui_hierarchy /sdcard/guardian-rules-expanded.xml)"
     python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
@@ -3875,7 +3875,7 @@ if not any(node.attrib.get("content-desc","").strip()=="전체 필터 규칙 편
     raise SystemExit("Expanded inline editor did not expose its collapse toggle.")' <<<"$rules_expanded_xml"
     tap_content_description "전체 필터 규칙 편집 접기"
   else
-    ensure_visible_rule_editor_element "접기" button
+    ensure_visible_rule_editor_element "접기" button down
     tap_text "접기"
   fi
   sleep 1
