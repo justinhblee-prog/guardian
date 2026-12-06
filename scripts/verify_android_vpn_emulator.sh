@@ -57,6 +57,13 @@ dump_ui_hierarchy() {
     dump_result="$(adb_cmd shell uiautomator dump "$remote_path" 2>&1 || true)"
     if grep -Eq 'UI hier(archy|chary) dumped to:' <<<"$dump_result"; then
       xml="$(adb_cmd shell cat "$remote_path" 2>/dev/null | tr -d '\r' || true)"
+      # UIAutomator's XML declaration is not needed by ElementTree. Strip it
+      # before returning the hierarchy so a transient malformed declaration
+      # cannot abort downstream scroll/visibility parsers even when the
+      # <hierarchy> document itself is complete.
+      if [[ "$xml" == '<?xml'* && "$xml" == *'?>'* ]]; then
+        xml="${xml#*?>}"
+      fi
       if [[ "$xml" == *'<hierarchy'* && "$xml" == *'</hierarchy>'* ]]; then
         # Presence of opening/closing tags alone does not prove UIAutomator
         # finished writing a parseable XML document. A transient partial or
