@@ -1683,6 +1683,7 @@ else
   echo "DocumentsUI did not offer a folder-selection action for Documents/GuardianTest."
   echo "$apk_tree_folder_xml"
   exit 1
+fi
 sleep 1
 adb_cmd shell uiautomator dump /sdcard/guardian-apk-tree-permission.xml >/dev/null 2>&1
 apk_tree_permission_xml="$(adb_cmd shell cat /sdcard/guardian-apk-tree-permission.xml | tr -d '\r')"
