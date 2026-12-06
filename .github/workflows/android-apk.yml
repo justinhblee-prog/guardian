@@ -599,9 +599,26 @@ jobs:
           # Keep the emulator unauthenticated. Validate that version selection and
           # install actions remain locked, and that the separate OTP accordion is
           # visible. CI must never trigger a real update download or installation.
-          bash scripts/verify_android_emulator.sh
-          bash scripts/verify_android_vpn_emulator.sh
-          bash scripts/verify_android_responsive_emulator.sh
+          # Bound each independent E2E suite. A single unresponsive ADB/emulator
+          # call must not hold the whole GitHub runner indefinitely without a
+          # phase marker or a useful failure boundary.
+          run_bounded_e2e() {
+            local label="$1" limit="$2" script="$3" started status elapsed
+            started="$SECONDS"
+            echo "=== E2E START: ${label} (limit ${limit}) ==="
+            if timeout --signal=TERM --kill-after=30s "$limit" bash "$script"; then
+              elapsed=$((SECONDS - started))
+              echo "=== E2E PASS: ${label} (${elapsed}s) ==="
+            else
+              status=$?
+              elapsed=$((SECONDS - started))
+              echo "=== E2E FAIL: ${label} (exit=${status}, elapsed=${elapsed}s, limit=${limit}) ==="
+              return "$status"
+            fi
+          }
+          run_bounded_e2e "APK UI and update controls" 8m scripts/verify_android_emulator.sh
+          run_bounded_e2e "VPN DNS, package upgrade, and custom-rule persistence" 18m scripts/verify_android_vpn_emulator.sh
+          run_bounded_e2e "Responsive UI and navigation" 8m scripts/verify_android_responsive_emulator.sh
 
       - name: Capture emulator diagnostics on failure
         if: steps.android_emulator.outcome == 'failure'
