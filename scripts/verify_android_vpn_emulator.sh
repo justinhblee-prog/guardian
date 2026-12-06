@@ -1834,6 +1834,10 @@ if not (any(node.attrib.get("content-desc","").strip()=="전체 필터 규칙 �
 fi
 custom_block_domain="rotation-preserved-${GITHUB_RUN_ID:-${GITHUB_RUN_ATTEMPT:-local}}.invalid"
 tap_first_edit_text
+# The rule editor is prefilled with the persisted block/allow lists. Replace
+# the focused field rather than appending a second copy of this run's fixture.
+adb_cmd shell input keyevent KEYCODE_MOVE_END
+adb_cmd shell input keyevent --longpress KEYCODE_DEL
 adb_cmd shell input text "$custom_block_domain"
 adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
 before_rotation_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
