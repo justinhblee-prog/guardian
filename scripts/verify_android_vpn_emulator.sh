@@ -1603,6 +1603,39 @@ fi
 sleep 1
 adb_cmd shell uiautomator dump /sdcard/guardian-apk-tree-folder.xml >/dev/null 2>&1
 apk_tree_folder_xml="$(adb_cmd shell cat /sdcard/guardian-apk-tree-folder.xml | tr -d '\r')"
+
+# Android 16's DocumentsUI can route the Downloads root shortcut to the
+# primary-storage root. That root is intentionally not selectable ("Can't use
+# this folder"). Descend into the actual Download directory before granting SAF
+# access. The folder may be below the initial viewport, so scroll the directory
+# list and re-dump the hierarchy instead of treating the disabled root action
+# as an app failure.
+if grep -Fq 'text="Can’t use this folder"' <<<"$apk_tree_folder_xml" ||
+   grep -Fq 'text="USE THIS FOLDER"' <<<"$apk_tree_folder_xml" &&
+   grep -Fq 'enabled="false"' <<<"$apk_tree_folder_xml"; then
+  for attempt in $(seq 1 8); do
+    if grep -Eq 'text="Downloads?"|content-desc="Downloads?"' <<<"$apk_tree_folder_xml"; then
+      break
+    fi
+    adb_cmd shell input swipe 540 1450 540 650 350
+    sleep 0.4
+    adb_cmd shell uiautomator dump /sdcard/guardian-apk-tree-folder.xml >/dev/null 2>&1
+    apk_tree_folder_xml="$(adb_cmd shell cat /sdcard/guardian-apk-tree-folder.xml | tr -d '\r')"
+  done
+  if grep -Fq 'text="Downloads"' <<<"$apk_tree_folder_xml"; then
+    tap_text "Downloads"
+  elif grep -Fq 'text="Download"' <<<"$apk_tree_folder_xml"; then
+    tap_text "Download"
+  else
+    echo "DocumentsUI primary storage root cannot be selected and its Download child was not exposed."
+    echo "$apk_tree_folder_xml"
+    exit 1
+  fi
+  sleep 1
+  adb_cmd shell uiautomator dump /sdcard/guardian-apk-tree-folder.xml >/dev/null 2>&1
+  apk_tree_folder_xml="$(adb_cmd shell cat /sdcard/guardian-apk-tree-folder.xml | tr -d '\r')"
+fi
+
 if grep -Fq 'text="USE THIS FOLDER"' <<<"$apk_tree_folder_xml"; then
   # Android 16 emulator DocumentsUI renders the confirmation action in all
   # caps. Match the actual accessibility text rather than assuming title case.
