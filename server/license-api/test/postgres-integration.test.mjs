@@ -710,7 +710,7 @@ if (!databaseUrl) {
   });
 
 
-  test('existing license databases can apply migrations 002 through 009 repeatedly', async () => {
+  test('existing license databases can apply migrations 002 through 010 repeatedly', async () => {
     await pool.query('DROP TABLE IF EXISTS license_applications; DROP TABLE IF EXISTS guardian_admin_sessions; DROP TABLE IF EXISTS guardian_admin_auth_challenges; DROP TABLE IF EXISTS guardian_update_manifests; DROP TABLE IF EXISTS support_tickets; DROP TABLE IF EXISTS api_rate_limit_buckets;');
     for (const migrationPath of [
       new URL('../migrations/002_shared_rate_limit_buckets.sql', import.meta.url),
@@ -719,14 +719,16 @@ if (!databaseUrl) {
       new URL('../migrations/005_shared_guardian_product.sql', import.meta.url),
       new URL('../migrations/006_private_update_channels.sql', import.meta.url),
       new URL('../migrations/007_admin_email_otp_sessions.sql', import.meta.url),
-      new URL('../migrations/009_license_applications.sql', import.meta.url)
+      new URL('../migrations/008_default_license_device_cap.sql', import.meta.url),
+      new URL('../migrations/009_license_applications.sql', import.meta.url),
+      new URL('../migrations/010_perpetual_license_expiry.sql', import.meta.url)
     ]) {
       const sql = readFileSync(migrationPath, 'utf8');
       await pool.query(sql);
       await pool.query(sql);
     }
     const tables = await pool.query(
-      "SELECT to_regclass('public.api_rate_limit_buckets') AS rate_limits, to_regclass('public.support_tickets') AS support_tickets, to_regclass('public.customers') AS customers, to_regclass('public.guardian_update_manifests') AS update_manifests, to_regclass('public.guardian_admin_auth_challenges') AS admin_challenges, to_regclass('public.guardian_admin_sessions') AS admin_sessions, to_regclass('public.license_applications') AS license_applications, (SELECT code FROM products WHERE code='guardian-pro' AND active=true LIMIT 1) AS shared_product"
+      "SELECT to_regclass('public.api_rate_limit_buckets') AS rate_limits, to_regclass('public.support_tickets') AS support_tickets, to_regclass('public.customers') AS customers, to_regclass('public.guardian_update_manifests') AS update_manifests, to_regclass('public.guardian_admin_auth_challenges') AS admin_challenges, to_regclass('public.guardian_admin_sessions') AS admin_sessions, to_regclass('public.license_applications') AS license_applications, (SELECT code FROM products WHERE code='guardian-pro' AND active=true LIMIT 1) AS shared_product, (SELECT is_nullable FROM information_schema.columns WHERE table_schema='public' AND table_name='licenses' AND column_name='expires_at') AS license_expiry_nullable"
     );
     assert.equal(tables.rows[0].rate_limits, 'api_rate_limit_buckets');
     assert.equal(tables.rows[0].support_tickets, 'support_tickets');
@@ -736,6 +738,7 @@ if (!databaseUrl) {
     assert.equal(tables.rows[0].admin_sessions, 'guardian_admin_sessions');
     assert.equal(tables.rows[0].license_applications, 'license_applications');
     assert.equal(tables.rows[0].shared_product, 'guardian-pro');
+    assert.equal(tables.rows[0].license_expiry_nullable, 'YES');
   });
 
   test('admin license issuance enforces plan duration and records the selected plan', async () => {

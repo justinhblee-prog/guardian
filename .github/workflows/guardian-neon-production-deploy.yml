@@ -72,7 +72,7 @@ jobs:
             sleep 2
           done
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f schema.sql
-          for migration in migrations/002_shared_rate_limit_buckets.sql migrations/003_support_tickets.sql migrations/004_customers.sql migrations/005_shared_guardian_product.sql migrations/006_private_update_channels.sql migrations/007_admin_email_otp_sessions.sql migrations/008_default_license_device_cap.sql migrations/009_license_applications.sql; do
+          for migration in migrations/002_shared_rate_limit_buckets.sql migrations/003_support_tickets.sql migrations/004_customers.sql migrations/005_shared_guardian_product.sql migrations/006_private_update_channels.sql migrations/007_admin_email_otp_sessions.sql migrations/008_default_license_device_cap.sql migrations/009_license_applications.sql migrations/010_perpetual_license_expiry.sql; do
             psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
           done
 
@@ -107,7 +107,7 @@ jobs:
           test "$(unzip -Z1 "$RUNNER_TEMP/guardianapi.zip" | tr -d '\\r')" = 'index.mjs'
           echo "Neon ZIP contains exactly one bundled root entrypoint: index.mjs"
 
-      - name: Verify Neon database URL targets the selected project and branch, then apply migrations 006 through 009
+      - name: Verify Neon database URL targets the selected project and branch, then apply migrations 006 through 010
         env:
           NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
           NEON_PROJECT_ID: wispy-surf-33052072
@@ -115,7 +115,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "${NEON_DATABASE_URL:-}" ]]; then
-            echo "::error::NEON_DATABASE_URL is required to apply and verify production migrations 006 through 009. Refusing to deploy an API that requires the missing license_applications table."
+            echo "::error::NEON_DATABASE_URL is required to apply and verify production migrations 006 through 010. Refusing to deploy an API that requires the missing license_applications table."
             exit 1
           fi
           if [[ -z "${NEON_PROJECT_ID:-}" || -z "${NEON_BRANCH_ID:-}" ]]; then
@@ -132,6 +132,9 @@ jobs:
           psql "$NEON_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/007_admin_email_otp_sessions.sql
           psql "$NEON_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/008_default_license_device_cap.sql
           psql "$NEON_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/009_license_applications.sql
+          psql "$NEON_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/010_perpetual_license_expiry.sql
+          expiry_nullable="$(psql "$NEON_DATABASE_URL" -X -A -t -v ON_ERROR_STOP=1 -c "SELECT is_nullable FROM information_schema.columns WHERE table_schema='public' AND table_name='licenses' AND column_name='expires_at'")"
+          if [[ "$expiry_nullable" != "YES" ]]; then echo "::error::licenses.expires_at must be nullable for perpetual PRO licenses."; exit 1; fi
 
       - name: Deploy to Neon and verify live readiness
         env:
