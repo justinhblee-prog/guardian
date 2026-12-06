@@ -162,6 +162,7 @@ test("web admin exposes lifetime issuance, approval and a perpetual expiry label
   const js = await readFile(new URL("../admin/admin.js", import.meta.url), "utf8");
   assert.match(html, /option value="lifetime">Pro 영구 · 만료 없음/);
   assert.match(js, /\["lifetime","영구 · 만료 없음"\]/);
-  assert.match(js, /value == null \? "영구"/);
+  assert.match(js, /if \(value == null\) return "영구"/);
+  assert.match(js, /item\.expires_at == null \? "영구"/);
   assert.match(js, /preset === "lifetime"/);
 });
