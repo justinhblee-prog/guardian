@@ -2007,8 +2007,24 @@ if not any(node.attrib.get("content-desc","").strip()=="전체 필터 규칙 편
     # also pops the selected Settings detail to Home. Never assume the editor
     # remains foreground: re-resolve the actual Filter Rules destination.
     post_ime_xml="$(dump_ui_hierarchy /sdcard/guardian-after-ime-dismiss.xml)"
+    # Android 15 can preserve the expanded inline editor while removing both
+    # the Filter Rules heading and its collapse accessibility label from the
+    # visible hierarchy. Detect the editor by its actual fields and Save action
+    # before navigating; otherwise the test can leave a valid editor screen.
     if ! grep -Fq 'text="필터 규칙"' <<<"$post_ime_xml" &&
-       ! grep -Fq '전체 필터 규칙 편집 접기' <<<"$post_ime_xml"; then
+       ! grep -Fq '전체 필터 규칙 편집 접기' <<<"$post_ime_xml" &&
+       ! python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+visible={n.attrib.get("text","").strip() for n in root.iter("node")
+         if n.attrib.get("visible-to-user","true")=="true"}
+editors=[n for n in root.iter("node")
+         if n.attrib.get("class")=="android.widget.EditText"
+         and n.attrib.get("visible-to-user","true")=="true"]
+expanded=("허용 도메인" in visible and len(editors)>=2
+          and any(n.attrib.get("text","").strip()=="규칙 저장 및 적용"
+                  and n.attrib.get("visible-to-user","true")=="true"
+                  for n in root.iter("node")))
+raise SystemExit(0 if expanded else 1)' <<<"$post_ime_xml"; then
       echo "IME dismissal left the Filter Rules detail; navigating back to it explicitly."
       open_settings_menu_item "필터 관리"
     fi
@@ -2017,6 +2033,19 @@ if not any(node.attrib.get("content-desc","").strip()=="전체 필터 규칙 편
       echo "Filter Rules detail was restored with the editor collapsed; reopening it."
       tap_content_description "전체 필터 규칙 편집 펼치기"
       sleep 0.5
+    elif python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+visible={n.attrib.get("text","").strip() for n in root.iter("node")
+         if n.attrib.get("visible-to-user","true")=="true"}
+editors=[n for n in root.iter("node")
+         if n.attrib.get("class")=="android.widget.EditText"
+         and n.attrib.get("visible-to-user","true")=="true"]
+expanded=("허용 도메인" in visible and len(editors)>=2
+          and any(n.attrib.get("text","").strip()=="규칙 저장 및 적용"
+                  and n.attrib.get("visible-to-user","true")=="true"
+                  for n in root.iter("node")))
+raise SystemExit(0 if expanded else 1)' <<<"$post_ime_xml"; then
+      echo "Filter Rules inline editor was restored expanded; keeping its live state."
     elif ! grep -Fq '전체 필터 규칙 편집 접기' <<<"$post_ime_xml"; then
       echo "Filter Rules detail was not restored after IME dismissal."
       echo "$post_ime_xml"
