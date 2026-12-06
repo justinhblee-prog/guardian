@@ -720,6 +720,10 @@ if (!databaseUrl) {
 
   test('existing license databases can apply migrations 002 through 010 repeatedly', async () => {
     await pool.query('DROP TABLE IF EXISTS license_applications; DROP TABLE IF EXISTS guardian_admin_sessions; DROP TABLE IF EXISTS guardian_admin_auth_challenges; DROP TABLE IF EXISTS guardian_update_manifests; DROP TABLE IF EXISTS support_tickets; DROP TABLE IF EXISTS api_rate_limit_buckets;');
+    // Recreate the pre-lifetime NOT NULL contract after all lifetime tests have
+    // finished so migration 010 proves an old database can be upgraded in place.
+    await pool.query('UPDATE licenses SET expires_at=now() WHERE expires_at IS NULL');
+    await pool.query('ALTER TABLE licenses ALTER COLUMN expires_at SET NOT NULL');
     for (const migrationPath of [
       new URL('../migrations/002_shared_rate_limit_buckets.sql', import.meta.url),
       new URL('../migrations/003_support_tickets.sql', import.meta.url),
