@@ -1226,9 +1226,8 @@ if grep -Eq 'PING guardian-ci-[^ ]*\.doubleclick\.net \([^)]*\)' /tmp/guardian-b
   exit 1
 fi
 
-echo "VPN E2E passed: tunnel active, allowed DNS resolved, built-in and saved custom block rules returned no address."
-echo "Custom blocked lookup:"
-cat /tmp/guardian-custom-blocked-dns.txt || true
+echo "VPN/DNS base E2E passed: tunnel active, allowed DNS resolved, and the built-in blocked domain returned no address."
+echo "Saved custom-rule lookup is validated in the dedicated user-rule stage below."
 echo "Allowed lookup:"
 cat /tmp/guardian-allowed-dns.txt || true
 echo "Blocked lookup:"
@@ -1687,7 +1686,9 @@ fi
 sleep 1
 adb_cmd shell uiautomator dump /sdcard/guardian-apk-tree-permission.xml >/dev/null 2>&1
 apk_tree_permission_xml="$(adb_cmd shell cat /sdcard/guardian-apk-tree-permission.xml | tr -d '\r')"
-if grep -Fq 'text="Allow"' <<<"$apk_tree_permission_xml"; then
+if grep -Fq 'text="ALLOW"' <<<"$apk_tree_permission_xml"; then
+  tap_text "ALLOW"
+elif grep -Fq 'text="Allow"' <<<"$apk_tree_permission_xml"; then
   tap_text "Allow"
 elif grep -Fq 'text="허용"' <<<"$apk_tree_permission_xml"; then
   tap_text "허용"
@@ -3291,9 +3292,8 @@ if grep -Eq 'PING guardian-ci-[^ ]*\.doubleclick\.net \([^)]*\)' /tmp/guardian-b
   exit 1
 fi
 
-echo "VPN E2E passed: tunnel active, allowed DNS resolved, built-in and saved custom block rules returned no address."
-echo "Custom blocked lookup:"
-cat /tmp/guardian-custom-blocked-dns.txt || true
+echo "VPN/DNS base E2E passed: tunnel active, allowed DNS resolved, and the built-in blocked domain returned no address."
+echo "Saved custom-rule lookup is validated in the dedicated user-rule stage below."
 echo "Allowed lookup:"
 cat /tmp/guardian-allowed-dns.txt || true
 echo "Blocked lookup:"
