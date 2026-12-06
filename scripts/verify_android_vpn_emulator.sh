@@ -1606,6 +1606,42 @@ if grep -Fq 'content-desc="Show roots"' <<<"$apk_tree_picker_xml"; then
     exit 1
   fi
 fi
+
+# ACTION_OPEN_DOCUMENT_TREE may reopen the last-used Download folder directly,
+# without showing the roots drawer. Its device breadcrumb is still present and
+# can be tapped to return to the primary-storage root. Do this explicitly before
+# searching for Documents; otherwise a stale Downloads/GuardianTest folder can
+# be mistaken for the grantable Documents/GuardianTest directory.
+adb_cmd shell uiautomator dump /sdcard/guardian-apk-tree-folder.xml >/dev/null 2>&1
+apk_tree_folder_xml="$(adb_cmd shell cat /sdcard/guardian-apk-tree-folder.xml | tr -d '\r')"
+if python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+crumbs=[n.attrib.get("text","").strip() for n in root.iter("node")
+        if n.attrib.get("resource-id")=="com.android.documentsui:id/breadcrumb_text"]
+if len(crumbs)>=2 and crumbs[-1]=="Download" and crumbs[0]=="sdk_gphone64_x86_64":
+    raise SystemExit(0)
+raise SystemExit(1)' <<<"$apk_tree_folder_xml"; then
+  root_bounds="$(python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+for n in root.iter("node"):
+    if (n.attrib.get("resource-id")=="com.android.documentsui:id/breadcrumb_text"
+        and n.attrib.get("text","").strip()=="sdk_gphone64_x86_64"):
+        parts=n.attrib.get("bounds","").strip("[]").split("][")
+        if len(parts)==2:
+            x1,y1=map(int,parts[0].split(",")); x2,y2=map(int,parts[1].split(","))
+            print((x1+x2)//2,(y1+y2)//2)
+            break' <<<"$apk_tree_folder_xml")"
+  if [[ -z "$root_bounds" ]]; then
+    echo "DocumentsUI reopened Download but its primary-storage breadcrumb had no usable bounds."
+    echo "$apk_tree_folder_xml"
+    exit 1
+  fi
+  read -r root_x root_y <<<"$root_bounds"
+  adb_cmd shell input tap "$root_x" "$root_y"
+  sleep 0.7
+  adb_cmd shell uiautomator dump /sdcard/guardian-apk-tree-folder.xml >/dev/null 2>&1
+  apk_tree_folder_xml="$(adb_cmd shell cat /sdcard/guardian-apk-tree-folder.xml | tr -d '\r')"
+fi
 sleep 0.7
 adb_cmd shell uiautomator dump /sdcard/guardian-apk-tree-folder.xml >/dev/null 2>&1
 apk_tree_folder_xml="$(adb_cmd shell cat /sdcard/guardian-apk-tree-folder.xml | tr -d '\r')"
