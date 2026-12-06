@@ -1895,10 +1895,25 @@ if not (any(node.attrib.get("content-desc","").strip()=="전체 필터 규칙 �
 fi
 custom_block_domain="rotation-preserved-${GITHUB_RUN_ID:-${GITHUB_RUN_ATTEMPT:-local}}.invalid"
 tap_first_edit_text
-# The rule editor is prefilled with the persisted block/allow lists. Replace
-# the focused field rather than appending a second copy of this run's fixture.
-adb_cmd shell input keyevent KEYCODE_MOVE_END
-adb_cmd shell input keyevent --longpress KEYCODE_DEL
+# The editor may reopen with a previously persisted value. A long-press Delete
+# removes only a character on some Android 15 input-method paths, so it is not
+# a reliable "clear field" operation. Select all with a real Ctrl+A chord,
+# delete, and verify the focused editable node is empty before entering the
+# unique fixture. This prevents silently concatenating old and new rules.
+adb_cmd shell input keycombination KEYCODE_CTRL_LEFT KEYCODE_A
+adb_cmd shell input keyevent KEYCODE_DEL
+adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
+empty_editor_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\\r')"
+python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+editors=[node for node in root.iter("node")
+         if node.attrib.get("class","").endswith("EditText")
+         and node.attrib.get("focused")=="true"]
+if not editors:
+    raise SystemExit("Focused rule editor field was not found after clearing its text.")
+if editors[0].attrib.get("text","")!="":
+    raise SystemExit("Rule editor field was not cleared; refusing to append a duplicate fixture.")
+print("Confirmed the focused custom-rule editor is empty before entering the fixture.")' <<<"$empty_editor_xml"
 adb_cmd shell input text "$custom_block_domain"
 adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
 before_rotation_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
