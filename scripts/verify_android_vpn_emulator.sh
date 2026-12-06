@@ -773,8 +773,7 @@ fi
 tap_first_edit_text() {
   local xml bounds
   for attempt in $(seq 1 5); do
-    adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-    xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
+    xml="$(dump_ui_hierarchy /sdcard/guardian-window.xml)"
     bounds="$(python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 for node in root.iter("node"):
@@ -797,6 +796,57 @@ for node in root.iter("node"):
   fi
   read -r x y <<<"$bounds"
   adb_cmd shell input tap "$x" "$y"
+}
+
+# Clear the focused multiline domain field across Android 15 input methods.
+# First try Ctrl+A. If the IME ignores that chord, move the caret to the end
+# and send one Backspace per remaining character, then assert the field is empty.
+clear_focused_rule_editor_field() {
+  local xml remaining_chars delete_count
+  local -a delete_events=()
+  xml="$(dump_ui_hierarchy /sdcard/guardian-window.xml)"
+  remaining_chars="$(python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+editors=[n for n in root.iter("node")
+         if n.attrib.get("class")=="android.widget.EditText"
+         and n.attrib.get("focused")=="true"]
+if len(editors)!=1:
+    raise SystemExit("Expected exactly one focused rule editor before clearing.")
+print(len(editors[0].attrib.get("text","")))' <<<"$xml")" || return 1
+
+  adb_cmd shell input keycombination KEYCODE_CTRL_LEFT KEYCODE_A
+  adb_cmd shell input keyevent KEYCODE_DEL
+  xml="$(dump_ui_hierarchy /sdcard/guardian-window.xml)"
+  remaining_chars="$(python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+editors=[n for n in root.iter("node")
+         if n.attrib.get("class")=="android.widget.EditText"
+         and n.attrib.get("focused")=="true"]
+if len(editors)!=1:
+    raise SystemExit("Focused rule editor disappeared while clearing.")
+print(len(editors[0].attrib.get("text","")))' <<<"$xml")" || return 1
+
+  if (( remaining_chars > 0 )); then
+    echo "Ctrl+A left $remaining_chars characters; using end-of-text Backspace fallback."
+    adb_cmd shell input keyevent KEYCODE_MOVE_END
+    delete_count=$((remaining_chars + 4))
+    for ((i=0; i<delete_count; i++)); do delete_events+=(KEYCODE_DEL); done
+    adb_cmd shell input keyevent "${delete_events[@]}"
+  fi
+
+  sleep 0.3
+  xml="$(dump_ui_hierarchy /sdcard/guardian-window.xml)"
+  python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+editors=[n for n in root.iter("node")
+         if n.attrib.get("class")=="android.widget.EditText"
+         and n.attrib.get("focused")=="true"]
+if len(editors)!=1:
+    raise SystemExit("Focused rule editor was lost after clearing its text.")
+value=editors[0].attrib.get("text","")
+if value:
+    raise SystemExit("Rule editor field still contains %d characters after clearing." % len(value))
+print("Confirmed the focused custom-rule editor is empty before entering the fixture.")' <<<"$xml"
 }
 
 echo "Verifying the app-exclusion search field is automatically revealed and filters installed apps."
@@ -2139,24 +2189,8 @@ if not (any(node.attrib.get("content-desc","").strip()=="전체 필터 규칙 �
 fi
 custom_block_domain="rotation-preserved-${GITHUB_RUN_ID:-${GITHUB_RUN_ATTEMPT:-local}}.invalid"
 tap_first_edit_text
-# The editor may reopen with a previously persisted value. A long-press Delete
-# removes only a character on some Android 15 input-method paths, so it is not
-# a reliable "clear field" operation. Select all with a real Ctrl+A chord,
-# delete, and verify the focused editable node is empty before entering the
-# unique fixture. This prevents silently concatenating old and new rules.
-adb_cmd shell input keycombination KEYCODE_CTRL_LEFT KEYCODE_A
-adb_cmd shell input keyevent KEYCODE_DEL
-empty_editor_xml="$(dump_ui_hierarchy /sdcard/guardian-window.xml)"
-python3 -c 'import sys,xml.etree.ElementTree as ET
-root=ET.fromstring(sys.stdin.read())
-editors=[node for node in root.iter("node")
-         if node.attrib.get("class","").endswith("EditText")
-         and node.attrib.get("focused")=="true"]
-if not editors:
-    raise SystemExit("Focused rule editor field was not found after clearing its text.")
-if editors[0].attrib.get("text","")!="":
-    raise SystemExit("Rule editor field was not cleared; refusing to append a duplicate fixture.")
-print("Confirmed the focused custom-rule editor is empty before entering the fixture.")' <<<"$empty_editor_xml"
+# Clear the selected rule field safely before entering a unique regression fixture.
+clear_focused_rule_editor_field
 adb_cmd shell input text "$custom_block_domain"
 before_rotation_xml="$(dump_ui_hierarchy /sdcard/guardian-window.xml)"
 python3 -c 'import sys,xml.etree.ElementTree as ET
@@ -2995,8 +3029,7 @@ fi
 tap_first_edit_text() {
   local xml bounds
   for attempt in $(seq 1 5); do
-    adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-    xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
+    xml="$(dump_ui_hierarchy /sdcard/guardian-window.xml)"
     bounds="$(python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 for node in root.iter("node"):
