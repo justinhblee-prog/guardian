@@ -29,6 +29,22 @@ class DevUpdateManagerTest {
         assertFalse(DevUpdateManager.isSelectableDevVersion("dev", true, 3988, "0.7.79-dev", 3983, 3984))
     }
 
+    @Test fun selectsBetaAndDevOnlyWithTheirOwnVersionNamingRules() {
+        assertTrue(DevUpdateManager.isSelectablePrivateVersion("beta", true, 3985, "0.8.0-beta", 3983))
+        assertTrue(DevUpdateManager.isSelectablePrivateVersion("beta", true, 3986, "0.8.0-beta.1", 3983))
+        assertTrue(DevUpdateManager.isSelectablePrivateVersion("dev", true, 3987, "0.8.1-dev", 3983))
+        assertFalse(DevUpdateManager.isSelectablePrivateVersion("beta", true, 3988, "0.8.1-dev", 3983))
+        assertFalse(DevUpdateManager.isSelectablePrivateVersion("dev", true, 3989, "0.8.1-beta", 3983))
+        assertFalse(DevUpdateManager.isSelectablePrivateVersion("stable", true, 3990, "1.0.0", 3983))
+        assertFalse(DevUpdateManager.isSelectablePrivateVersion("beta", false, 3991, "0.8.2-beta", 3983))
+    }
+
+    @Test fun exposesPrivateChannelsOnlyToAuthenticatedDevelopmentBuilds() {
+        assertEquals(listOf("stable"), GuardianUpdateChannelPolicy.availableChannels(false, true))
+        assertEquals(listOf("stable"), GuardianUpdateChannelPolicy.availableChannels(true, false))
+        assertEquals(listOf("stable", "beta", "dev"), GuardianUpdateChannelPolicy.availableChannels(true, true))
+    }
+
     @Test fun acceptsOnlyCredentialFreeHttpsDownloadUrls() {
         assertTrue(DevUpdateManager.isSecureDownloadUrl(
             "https://storage.example.com/guardian/dev.apk?signature=short-lived"
