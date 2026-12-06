@@ -3962,6 +3962,9 @@ if not (any(node.attrib.get("content-desc","").strip()=="전체 필터 규칙 �
 fi
 custom_block_domain="rotation-preserved-${GITHUB_RUN_ID:-${GITHUB_RUN_ATTEMPT:-local}}.invalid"
 tap_first_edit_text
+# This second Activity-recreation pass runs after the earlier rotation test has
+# saved a user rule. Clear the persisted field before reusing the same fixture.
+clear_focused_rule_editor_field
 adb_cmd shell input text "$custom_block_domain"
 before_rotation_xml="$(dump_ui_hierarchy /sdcard/guardian-window.xml)"
 python3 -c 'import sys,xml.etree.ElementTree as ET
