@@ -1569,12 +1569,17 @@ tap_text "닫기"
 echo "Premium DNS report interaction passed."
 
 echo "Exercising the on-device APK static scanner with the candidate APK."
-# Android 16 blocks SAF grants on the Download root itself. Place the
-# candidate in a dedicated child directory so the user can grant access to
-# that child without selecting the protected Download root.
-adb_cmd shell mkdir -p /sdcard/Download/GuardianTest
-adb_cmd shell rm -f /sdcard/Download/GuardianTest/guardian-apk-test.apk
-adb_cmd push android/app/build/outputs/apk/debug/app-debug.apk /sdcard/Download/GuardianTest/guardian-apk-test.apk >/dev/null
+# Android 16's Downloads provider hides child folders in its virtual root.
+# Use a real Documents directory under primary shared storage so SAF can grant
+# the dedicated test folder without selecting the protected storage root.
+adb_cmd shell mkdir -p /sdcard/Documents/GuardianTest
+adb_cmd shell rm -f /sdcard/Documents/GuardianTest/guardian-apk-test.apk
+adb_cmd push android/app/build/outputs/apk/debug/app-debug.apk /sdcard/Documents/GuardianTest/guardian-apk-test.apk >/dev/null
+if ! adb_cmd shell test -s /sdcard/Documents/GuardianTest/guardian-apk-test.apk; then
+  echo "Candidate APK was not staged in /sdcard/Documents/GuardianTest."
+  adb_cmd shell ls -la /sdcard/Documents || true
+  exit 1
+fi
 for attempt in $(seq 1 8); do
   adb_cmd shell input swipe 540 650 540 1500 450
   sleep 0.5
@@ -1587,28 +1592,98 @@ sleep 1
 adb_cmd shell uiautomator dump /sdcard/guardian-apk-tree-picker.xml >/dev/null 2>&1
 apk_tree_picker_xml="$(adb_cmd shell cat /sdcard/guardian-apk-tree-picker.xml | tr -d '\r')"
 if grep -Fq 'content-desc="Show roots"' <<<"$apk_tree_picker_xml"; then
-  # Select the Downloads directory itself. DocumentsUI intentionally opens APK
-  # documents through PackageInstaller, so Guardian selects a folder first and
-  # presents the APK list in its own UI instead.
   tap_content_description "Show roots"
   sleep 0.5
   adb_cmd shell uiautomator dump /sdcard/guardian-apk-tree-roots.xml >/dev/null 2>&1
   apk_tree_roots_xml="$(adb_cmd shell cat /sdcard/guardian-apk-tree-roots.xml | tr -d '\r')"
-  if grep -Fq 'text="Downloads"' <<<"$apk_tree_roots_xml" || grep -Fq 'content-desc="Downloads"' <<<"$apk_tree_roots_xml"; then
-    if ! tap_text "Downloads" >/dev/null 2>&1; then tap_visible_text_bounds "Downloads"; fi
-  elif grep -Fq 'text="Download"' <<<"$apk_tree_roots_xml" || grep -Fq 'content-desc="Download"' <<<"$apk_tree_roots_xml"; then
-    if ! tap_text "Download" >/dev/null 2>&1; then tap_visible_text_bounds "Download"; fi
+  # Prefer the real primary-storage root, not the virtual Downloads shortcut.
+  if grep -Fq 'text="sdk_gphone64_x86_64"' <<<"$apk_tree_roots_xml"; then
+    tap_text "sdk_gphone64_x86_64"
+  elif grep -Fq 'text="Internal storage"' <<<"$apk_tree_roots_xml"; then
+    tap_text "Internal storage"
   else
-    echo "DocumentsUI folder picker did not expose a Downloads directory."
+    echo "DocumentsUI did not expose the primary shared-storage root."
     echo "$apk_tree_roots_xml"
     exit 1
   fi
 fi
-sleep 1
+sleep 0.7
 adb_cmd shell uiautomator dump /sdcard/guardian-apk-tree-folder.xml >/dev/null 2>&1
 apk_tree_folder_xml="$(adb_cmd shell cat /sdcard/guardian-apk-tree-folder.xml | tr -d '\r')"
 
-# Android 16's DocumentsUI can route the Downloads root shortcut to the
+# Navigate through the grantable Documents/GuardianTest folder. Do not use the
+# virtual Downloads root: Android 16 exposes its files but hides nested folders.
+documents_visible=0
+for attempt in $(seq 1 10); do
+  if grep -Fq 'text="Documents"' <<<"$apk_tree_folder_xml"; then
+    documents_visible=1
+    break
+  fi
+  adb_cmd shell input swipe 540 1450 540 650 350
+  sleep 0.4
+  adb_cmd shell uiautomator dump /sdcard/guardian-apk-tree-folder.xml >/dev/null 2>&1
+  apk_tree_folder_xml="$(adb_cmd shell cat /sdcard/guardian-apk-tree-folder.xml | tr -d '\r')"
+done
+if [[ "$documents_visible" -ne 1 ]]; then
+  echo "DocumentsUI did not expose the Documents directory under primary storage."
+  echo "$apk_tree_folder_xml"
+  exit 1
+fi
+tap_text "Documents"
+sleep 0.7
+adb_cmd shell uiautomator dump /sdcard/guardian-apk-tree-folder.xml >/dev/null 2>&1
+apk_tree_folder_xml="$(adb_cmd shell cat /sdcard/guardian-apk-tree-folder.xml | tr -d '\r')"
+guardian_folder_visible=0
+for attempt in $(seq 1 10); do
+  if grep -Fq 'text="GuardianTest"' <<<"$apk_tree_folder_xml"; then
+    guardian_folder_visible=1
+    break
+  fi
+  adb_cmd shell input swipe 540 1450 540 650 350
+  sleep 0.4
+  adb_cmd shell uiautomator dump /sdcard/guardian-apk-tree-folder.xml >/dev/null 2>&1
+  apk_tree_folder_xml="$(adb_cmd shell cat /sdcard/guardian-apk-tree-folder.xml | tr -d '\r')"
+done
+if [[ "$guardian_folder_visible" -ne 1 ]]; then
+  echo "DocumentsUI did not expose GuardianTest under Documents."
+  echo "$apk_tree_folder_xml"
+  exit 1
+fi
+tap_text "GuardianTest"
+sleep 0.7
+adb_cmd shell uiautomator dump /sdcard/guardian-apk-tree-folder.xml >/dev/null 2>&1
+apk_tree_folder_xml="$(adb_cmd shell cat /sdcard/guardian-apk-tree-folder.xml | tr -d '\r')"
+if ! grep -Fq 'text="GuardianTest"' <<<"$apk_tree_folder_xml"; then
+  echo "DocumentsUI did not enter Documents/GuardianTest."
+  echo "$apk_tree_folder_xml"
+  exit 1
+fi
+if ! python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+labels={"USE THIS FOLDER","Use this folder","이 폴더 사용","폴더 선택"}
+if not any(n.attrib.get("text","").strip() in labels
+           and n.attrib.get("enabled")=="true"
+           and n.attrib.get("clickable")=="true"
+           for n in root.iter("node")):
+    raise SystemExit(1)' <<<"$apk_tree_folder_xml"; then
+  echo "Documents/GuardianTest is still not grantable in DocumentsUI."
+  echo "$apk_tree_folder_xml"
+  exit 1
+fi
+echo "DocumentsUI entered the grantable Documents/GuardianTest directory."
+if grep -Fq 'text="USE THIS FOLDER"' <<<"$apk_tree_folder_xml"; then
+  tap_text "USE THIS FOLDER"
+elif grep -Fq 'text="Use this folder"' <<<"$apk_tree_folder_xml"; then
+  tap_text "Use this folder"
+elif grep -Fq 'text="이 폴더 사용"' <<<"$apk_tree_folder_xml"; then
+  tap_text "이 폴더 사용"
+elif grep -Fq 'text="폴더 선택"' <<<"$apk_tree_folder_xml"; then
+  tap_text "폴더 선택"
+else
+  echo "DocumentsUI did not offer a folder-selection action for Documents/GuardianTest."
+  echo "$apk_tree_folder_xml"
+  exit 1
+fi to the
 # primary-storage root. That root is intentionally not selectable ("Can't use
 # this folder"). Descend into the actual Download directory before granting SAF
 # access. The folder may be below the initial viewport, so scroll the directory
