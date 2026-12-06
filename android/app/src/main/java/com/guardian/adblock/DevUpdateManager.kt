@@ -35,8 +35,10 @@ internal data class GuardianDevUpdate(
 )
 
 internal object GuardianUpdateChannelPolicy {
-    fun availableChannels(adminSessionAvailable: Boolean): List<String> =
-        if (adminSessionAvailable) listOf("stable", "beta", "dev") else listOf("stable")
+    fun availableChannels(): List<String> = listOf("stable", "beta", "dev")
+
+    fun isSelectable(channel: String, adminSessionAvailable: Boolean): Boolean =
+        channel == "stable" || (adminSessionAvailable && (channel == "beta" || channel == "dev"))
 
     fun label(channel: String): String = when (channel) {
         "stable" -> "공식 (Stable)"
