@@ -72,7 +72,7 @@ jobs:
             sleep 2
           done
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f schema.sql
-          for migration in migrations/002_shared_rate_limit_buckets.sql migrations/003_support_tickets.sql migrations/004_customers.sql migrations/005_shared_guardian_product.sql migrations/006_private_update_channels.sql migrations/007_admin_email_otp_sessions.sql migrations/008_default_license_device_cap.sql migrations/009_license_applications.sql; do
+          for migration in migrations/002_shared_rate_limit_buckets.sql migrations/003_support_tickets.sql migrations/004_customers.sql migrations/005_shared_guardian_product.sql migrations/006_private_update_channels.sql migrations/007_admin_email_otp_sessions.sql migrations/008_default_license_device_cap.sql migrations/009_license_applications.sql migrations/010_lifetime_licenses.sql; do
             psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
           done
 
@@ -107,7 +107,7 @@ jobs:
           test "$(unzip -Z1 "$RUNNER_TEMP/guardianapi.zip" | tr -d '\\r')" = 'index.mjs'
           echo "Neon ZIP contains exactly one bundled root entrypoint: index.mjs"
 
-      - name: Verify Neon database URL targets the selected project and migrations 006 through 009 are applied (read-only)
+      - name: Verify Neon database URL targets the selected project and migrations 006 through 010 are applied (read-only)
         env:
           NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
           NEON_PROJECT_ID: wispy-surf-33052072
@@ -144,13 +144,18 @@ jobs:
               AND to_regclass('public.license_applications') IS NOT NULL
               AND to_regclass('public.license_applications_status_time_idx') IS NOT NULL
               AND to_regclass('public.license_applications_email_time_idx') IS NOT NULL
+              AND EXISTS (
+                SELECT 1 FROM information_schema.columns
+                WHERE table_schema='public' AND table_name='licenses'
+                  AND column_name='expires_at' AND is_nullable='YES'
+              )
             THEN 'ready' ELSE 'missing' END
           ")"
           if [[ "$schema_status" != "ready" ]]; then
-            echo "::error::Production schema migrations 006 through 009 are incomplete on the selected Neon branch."
+            echo "::error::Production schema migrations 006 through 010 are incomplete on the selected Neon branch."
             exit 1
           fi
-          echo "Production schema migrations 006 through 009 verified using read-only database access."
+          echo "Production schema migrations 006 through 010 verified using read-only database access."
       - name: Deploy to Neon and verify live readiness
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
