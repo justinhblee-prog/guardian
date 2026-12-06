@@ -3541,7 +3541,7 @@ class MainActivity : Activity() {
             }
         }
         body.addView(updateSection, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
-        if (BuildConfig.DEBUG) {
+        if (BuildConfig.DEBUG || BuildConfig.GUARDIAN_STABLE_UPDATER_ENABLED) {
             body.addView(buildPrivateChannelAuthSection(), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         }
         body.addView(settingsAccordion("운영 서버 주소", card(panel, 14).apply {
