@@ -3679,7 +3679,7 @@ fi
 custom_block_domain="rotation-preserved-post-${GITHUB_RUN_ID:-${GITHUB_RUN_ATTEMPT:-local}}.invalid"
 tap_first_edit_text
 # Verify the upgraded APK editor hydrated the persisted pre-upgrade rule.
-preloaded_rule_xml="$(adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1; adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\\r')"
+preloaded_rule_xml="$(adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1; adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
 if ! grep -Fq "text=\"$pre_upgrade_custom_block_domain\"" <<<"$preloaded_rule_xml"; then
   echo "Saved pre-upgrade custom rule was not loaded into the upgraded APK editor."
   echo "$preloaded_rule_xml"
