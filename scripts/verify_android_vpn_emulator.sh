@@ -3669,6 +3669,20 @@ if not (any(node.attrib.get("content-desc","").strip()=="전체 필터 규칙 �
 fi
 custom_block_domain="rotation-preserved-${GITHUB_RUN_ID:-${GITHUB_RUN_ATTEMPT:-local}}.invalid"
 tap_first_edit_text
+# The predecessor-APK rotation test already saved this exact domain before
+# the in-place upgrade. Select and replace the prefilled value in the current
+# APK editor instead of appending a duplicate token to the persisted rule.
+adb_cmd shell input keycombination KEYCODE_CTRL_LEFT KEYCODE_A
+adb_cmd shell input keyevent KEYCODE_DEL
+sleep 0.3
+adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
+cleared_rule_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\\r')"
+python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+fields=[n for n in root.iter("node") if n.attrib.get("class")=="android.widget.EditText"
+        and n.attrib.get("visible-to-user","true")=="true"]
+if not fields or fields[0].attrib.get("text","").strip():
+    raise SystemExit("Existing custom rule was not cleared before replacement in the upgraded APK editor.")' <<<"$cleared_rule_xml"
 adb_cmd shell input text "$custom_block_domain"
 adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
 before_rotation_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
