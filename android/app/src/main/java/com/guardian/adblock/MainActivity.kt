@@ -2256,9 +2256,37 @@ class MainActivity : Activity() {
                 11f, if (proActive) accent else if (retainedLicense != null) Color.rgb(238, 176, 82) else muted, true
             ).withTop(14))
             if (proActive && entitlement != null) {
-                val expiry = SimpleDateFormat("yyyy.MM.dd HH:mm", Locale.getDefault())
-                    .format(Date(entitlement.expiresAt * 1000L))
-                addView(text("라이선스 유효 기간 · $expiry 까지", 11f, white, false).withTop(6))
+                val licensePeriod = text(
+                    "서버에서 라이선스 유효 기간을 확인하고 있습니다.",
+                    11f, white, false
+                ).withTop(6) as TextView
+                addView(licensePeriod)
+                thread(name = "guardian-license-period-check") {
+                    try {
+                        val status = LicenseApiClient.status(this@MainActivity)
+                        val active = status.optString("status") == "active"
+                        val expiryLabel = if (status.isNull("expiresAt")) {
+                            "영구 (만료 없음)"
+                        } else {
+                            status.optString("expiresAt").ifBlank { "만료 정보 없음" }
+                        }
+                        runOnUiThread {
+                            if (active) {
+                                licensePeriod.text = "라이선스 유효 기간 · " + expiryLabel
+                            } else {
+                                licensePeriod.text = "서버에서 활성 라이선스를 확인하지 못했습니다. 권한 상태를 갱신합니다."
+                                showTab("premium")
+                            }
+                        }
+                    } catch (error: Exception) {
+                        runOnUiThread {
+                            licensePeriod.text = "라이선스 유효 기간 서버 확인 실패: " +
+                                SafeFailureSummary.describeForOperation(
+                                    error, "라이선스 서버 상태 조회 중 오류가 발생했습니다"
+                                )
+                        }
+                    }
+                }
             }
             addView(Button(this@MainActivity).apply {
                 text = if (proActive || retainedLicense != null) "PRO 라이선스 관리" else "PRO 라이선스 활성화"
@@ -3052,7 +3080,8 @@ class MainActivity : Activity() {
                         val state = item.optString("status")
                         val devices = item.optInt("active_devices", 0)
                         val maxDevices = item.optInt("max_devices", 0)
-                        val expires = item.optString("expires_at").ifBlank { "만료 정보 없음" }
+                        val expires = if (item.isNull("expires_at")) "영구 (만료 없음)" else
+                            item.optString("expires_at").ifBlank { "만료 정보 없음" }
                         container.addView(card(panel, 11).apply {
                             orientation = LinearLayout.VERTICAL
                             setPadding(dp(12), dp(11), dp(12), dp(11))
