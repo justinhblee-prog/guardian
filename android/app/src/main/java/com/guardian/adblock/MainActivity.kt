@@ -2839,11 +2839,30 @@ class MainActivity : Activity() {
             addView(customerEmail, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(7) })
             addView(orderRef, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(7) })
 
+            val planOptions = listOf("7일", "30일", "90일", "365일", "직접 입력")
+            val planAdapter = object : ArrayAdapter<String>(
+                this@MainActivity, android.R.layout.simple_spinner_item, planOptions
+            ) {
+                init { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+                private fun stylePlanText(view: View): View {
+                    (view as? TextView)?.apply {
+                        setTextColor(Color.rgb(241, 246, 255))
+                        textSize = 13f
+                        setPadding(dp(12), dp(10), dp(12), dp(10))
+                        background = shape(panel2, 9)
+                    }
+                    return view
+                }
+                override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
+                    stylePlanText(super.getView(position, convertView, parent))
+                override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View =
+                    stylePlanText(super.getDropDownView(position, convertView, parent))
+            }
             val planSpinner = Spinner(this@MainActivity).apply {
-                background = shape(panel2, 10)
-                setPadding(dp(8), dp(3), dp(8), dp(3))
-                setPopupBackgroundDrawable(shape(panel, 10))
-                adapter = darkSpinnerAdapter(listOf("7일", "30일", "90일", "365일", "직접 입력"))
+                background = shape(panel2, 9)
+                setPadding(dp(8), dp(2), dp(8), dp(2))
+                setPopupBackgroundDrawable(shape(panel, 9))
+                adapter = planAdapter
                 setSelection(3)
             }
             val daysInput = field("유효 기간 (일)", InputType.TYPE_CLASS_NUMBER).apply { setText("365") }
@@ -3446,23 +3465,24 @@ class MainActivity : Activity() {
         updateHeader.addView(text("프로그램 업데이트 확인", 15f, white, true), LinearLayout.LayoutParams(0, dp(44), 1f))
         val updateArrow = TextView(this).apply {
             text = "⌄"
-            textSize = 20f
-            typeface = Typeface.DEFAULT_BOLD
+            textSize = 17f
+            typeface = Typeface.DEFAULT
             gravity = Gravity.CENTER
-            setTextColor(Color.rgb(39, 52, 70))
+            setTextColor(accent)
             contentDescription = "아래로 펼치기"
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.rgb(65, 205, 244), Color.rgb(13, 157, 218))
-            ).apply {
-                cornerRadius = dp(5).toFloat()
-                setStroke(dp(1), Color.rgb(48, 91, 132))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(8).toFloat()
+                setColor(Color.rgb(29, 43, 62))
+                setStroke(dp(1), Color.rgb(62, 91, 112))
             }
-            elevation = dp(3).toFloat()
+            elevation = 0f
             isClickable = false
             isFocusable = false
         }
-        updateHeader.addView(updateArrow, LinearLayout.LayoutParams(dp(34), dp(36)))
+        updateHeader.addView(updateArrow, LinearLayout.LayoutParams(dp(27), dp(27)).apply {
+            marginStart = dp(8)
+        })
         updateSection.addView(updateHeader)
         val updateDetails = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
