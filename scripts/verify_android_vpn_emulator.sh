@@ -1636,7 +1636,10 @@ echo "Verifying the three horizontal Premium security profiles and development-p
 scroll_to_premium_profile_controls() {
   local direction attempt
   for direction in down up; do
-    for attempt in $(seq 1 8); do
+    # The Premium panel is the right-hand scroll pane in the Settings split view.
+    # Use a gesture well inside that pane and allow enough passes for the profile
+    # controls, which follow the membership, scanner and feature-preview cards.
+    for attempt in $(seq 1 24); do
       adb_cmd shell uiautomator dump /sdcard/guardian-premium-profiles.xml >/dev/null 2>&1
       premium_profiles_xml="$(adb_cmd shell cat /sdcard/guardian-premium-profiles.xml | tr -d '\r')"
       if python3 -c 'import sys,xml.etree.ElementTree as ET
@@ -1662,9 +1665,9 @@ if len(auto)!=1 or auto[0].attrib.get("enabled")!="true" or "개발 미리보기
         return 0
       fi
       if [[ "$direction" == "down" ]]; then
-        adb_cmd shell input swipe 540 1500 540 650 450
+        adb_cmd shell input swipe 820 1540 820 650 650
       else
-        adb_cmd shell input swipe 540 650 540 1500 450
+        adb_cmd shell input swipe 820 650 820 1540 650
       fi
       sleep 0.5
     done
