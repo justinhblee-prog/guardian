@@ -2396,7 +2396,9 @@ root=ET.fromstring(sys.stdin.read())
 visible={node.attrib.get("text","").strip() for node in root.iter("node")
          if node.attrib.get("visible-to-user","true")=="true"}
 title="피싱 링크 · APK 위험 신호 검사"
-status="URL 휴리스틱 + APK Manifest/DEX 문자열 정적 분석 연결"
+# Match the actual current UI label. The previous expectation described an
+# older implementation state and made a working Premium preview fail E2E.
+status="URL 휴리스틱 및 APK Manifest/DEX 문자열 정적 검사 구현 · 실기기 검증 대기"
 if title in visible and status in visible:
     raise SystemExit(0)
 if title in visible:
