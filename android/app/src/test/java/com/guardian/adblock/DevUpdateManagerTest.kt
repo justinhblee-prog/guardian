@@ -39,9 +39,14 @@ class DevUpdateManagerTest {
         assertFalse(DevUpdateManager.isSelectablePrivateVersion("beta", false, 3991, "0.8.2-beta", 3983))
     }
 
-    @Test fun exposesPrivateChannelsOnlyToAuthenticatedDevelopmentBuilds() {
-        assertEquals(listOf("stable"), GuardianUpdateChannelPolicy.availableChannels(false))
-        assertEquals(listOf("stable", "beta", "dev"), GuardianUpdateChannelPolicy.availableChannels(true))
+    @Test fun showsAllThreeChannelsButGatesPrivateChoicesUntilAdminAuthentication() {
+        assertEquals(listOf("stable", "beta", "dev"), GuardianUpdateChannelPolicy.availableChannels())
+        assertTrue(GuardianUpdateChannelPolicy.isSelectable("stable", false))
+        assertFalse(GuardianUpdateChannelPolicy.isSelectable("beta", false))
+        assertFalse(GuardianUpdateChannelPolicy.isSelectable("dev", false))
+        assertTrue(GuardianUpdateChannelPolicy.isSelectable("beta", true))
+        assertTrue(GuardianUpdateChannelPolicy.isSelectable("dev", true))
+        assertFalse(GuardianUpdateChannelPolicy.isSelectable("unknown", true))
     }
 
     @Test fun acceptsOnlyCredentialFreeHttpsDownloadUrls() {
