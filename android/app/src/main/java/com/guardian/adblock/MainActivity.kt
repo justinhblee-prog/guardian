@@ -787,57 +787,76 @@ class MainActivity : Activity() {
         setContentView(root)
         if (focusLicenseActivationOnBuild && tab == "premium") {
             window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-            fun focusPremiumLicenseInput(attempt: Int) {
-                val input = licenseKeyInput
-                if (input == null || !input.isAttachedToWindow || !input.isLaidOut ||
-                    input.width <= 0 || input.height <= 0) {
-                    if (attempt < 24) {
-                        root.postDelayed({ focusPremiumLicenseInput(attempt + 1) }, 150L)
-                    } else {
-                        android.util.Log.e(
-                            "GuardianLicense",
-                            "PRO activation input did not attach/layout after retries; inputCreated=${input != null} rootAttached=${root.isAttachedToWindow}"
+            android.util.Log.i("GuardianUI", "PRO activation focus requested; revealing input by descendant bounds")
+            scroll.post {
+                var attempts = 0
+                val revealAndFocus = object : Runnable {
+                    override fun run() {
+                        val input = licenseKeyInput
+                        if (input == null || !input.isAttachedToWindow ||
+                            !input.isShown || scroll.height <= 0 ||
+                            input.width <= 0 || input.height <= 0
+                        ) {
+                            attempts += 1
+                            if (attempts < 40) {
+                                scroll.postDelayed(this, 50L)
+                            } else {
+                                android.util.Log.e(
+                                    "GuardianUI",
+                                    "PRO activation focus failed: input not laid out after $attempts attempts"
+                                )
+                                focusLicenseActivationOnBuild = false
+                            }
+                            return
+                        }
+
+                        val inputBounds = android.graphics.Rect(0, 0, input.width, input.height)
+                        scroll.offsetDescendantRectToMyCoords(input, inputBounds)
+                        val targetY = (inputBounds.top - dp(28)).coerceAtLeast(0)
+                        scroll.scrollTo(0, targetY)
+                        input.requestFocus()
+                        input.requestRectangleOnScreen(
+                            android.graphics.Rect(0, 0, input.width, input.height),
+                            true
                         )
-                    }
-                    return
-                }
-                val bounds = android.graphics.Rect(0, 0, input.width, input.height)
-                scroll.offsetDescendantRectToMyCoords(input, bounds)
-                val targetY = (bounds.top - dp(28)).coerceAtLeast(0)
-                scroll.smoothScrollTo(0, targetY)
-                scroll.post {
-                    if (!input.isAttachedToWindow) return@post
-                    val visibleRect = android.graphics.Rect(0, 0, input.width, input.height)
-                    val requestedReveal = input.requestRectangleOnScreen(visibleRect, true)
-                    input.requestFocus()
-                    android.util.Log.e(
-                        "GuardianLicense",
-                        "PRO activation input focus requested after root attach; attempt=$attempt targetY=$targetY reveal=$requestedReveal scrollY=${scroll.scrollY} inputHeight=${input.height}"
-                    )
-                    input.postDelayed({
-                        if (input.isAttachedToWindow) {
-                            input.requestRectangleOnScreen(
-                                android.graphics.Rect(0, 0, input.width, input.height),
-                                true
-                            )
-                            input.requestFocus()
+                        input.post {
                             val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
                             keyboard.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
                         }
-                    }, 250L)
+                        scroll.postDelayed({
+                            val visibleBounds = android.graphics.Rect(0, 0, input.width, input.height)
+                            scroll.offsetDescendantRectToMyCoords(input, visibleBounds)
+                            val visible = visibleBounds.bottom > scroll.scrollY &&
+                                visibleBounds.top < scroll.scrollY + scroll.height
+                            if (input.hasFocus() && visible) {
+                                android.util.Log.i(
+                                    "GuardianUI",
+                                    "PRO activation input revealed and focused; top=${visibleBounds.top} bottom=${visibleBounds.bottom} scrollY=${scroll.scrollY} viewportHeight=${scroll.height}"
+                                )
+                                focusLicenseActivationOnBuild = false
+                            } else if (attempts < 8) {
+                                attempts += 1
+                                val correction = when {
+                                    visibleBounds.bottom > scroll.scrollY + scroll.height ->
+                                        visibleBounds.bottom - (scroll.scrollY + scroll.height) + dp(32)
+                                    visibleBounds.top < scroll.scrollY ->
+                                        visibleBounds.top - scroll.scrollY - dp(28)
+                                    else -> 0
+                                }
+                                scroll.scrollTo(0, (scroll.scrollY + correction).coerceAtLeast(0))
+                                scroll.postDelayed(this, 100L)
+                            } else {
+                                android.util.Log.e(
+                                    "GuardianUI",
+                                    "PRO activation focus failed: hasFocus=${input.hasFocus()} top=${visibleBounds.top} bottom=${visibleBounds.bottom} scrollY=${scroll.scrollY} viewportHeight=${scroll.height}"
+                                )
+                                focusLicenseActivationOnBuild = false
+                            }
+                        }, 180L)
+                    }
                 }
+                scroll.postDelayed(revealAndFocus, 40L)
             }
-            // View.post runs after the new content root is attached. The earlier
-            // observer registration happened before the first attach and could
-            // be stranded on a ViewTreeObserver that Android replaced.
-            root.post {
-                android.util.Log.e(
-                    "GuardianLicense",
-                    "PRO activation focus task started; rootAttached=${root.isAttachedToWindow} inputCreated=${licenseKeyInput != null}"
-                )
-                focusPremiumLicenseInput(0)
-            }
-            focusLicenseActivationOnBuild = false
         }
         root.requestApplyInsets()
         refreshStatus()
