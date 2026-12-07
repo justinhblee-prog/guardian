@@ -1381,38 +1381,40 @@ if not any(node.attrib.get("class")=="android.widget.EditText"
 adb_cmd shell input keyevent KEYCODE_BACK || true
 
 # The PRO feature cards are below the membership details on a phone-sized
-# viewport. Return to Premium, scroll the actual page, and verify the feature
-# card only after it enters the visible UI hierarchy.
-open_license_premium_menu
-sleep 1
-premium_features_visible=0
-for attempt in $(seq 1 8); do
-  adb_cmd shell input swipe 540 1500 540 650 450
-  sleep 1
-  adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-  premium_features_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
-  if python3 -c 'import sys,xml.etree.ElementTree as ET
+# viewport. The feature title/status are product-owned copy: keep this assertion
+# synchronized with MainActivity.previewFeatures rather than obsolete copy from
+# an earlier Premium screen revision.
+premium_feature_card_visible() {
+  python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 visible={node.attrib.get("text","").strip() for node in root.iter("node")
          if node.attrib.get("visible-to-user","true")=="true"}
-# The current Premium UI renamed the old phishing-only status card to a
-# combined URL/APK risk-check card. Assert the live user-facing title and
-# implementation status; do not keep scrolling for labels removed from the app.
-current_card = (
-    "피싱 링크 · APK 위험 신호 검사" in visible
-    and "URL 휴리스틱 + APK 정적 메타데이터 검사 연결 · 코드/행위 분석은 미구현" in visible
-)
-legacy_card = ("피싱 URL 위험 신호 검사" in visible
-               and "오프라인 URL 휴리스틱 검사 연결 완료 · 앱 코드 분석 미지원" in visible)
-if current_card or legacy_card:
-    raise SystemExit(0)
-raise SystemExit(1)' <<<"$premium_features_xml"; then
+expected_title = "피싱 링크·APK 위험 신호 검사"
+expected_status = "URL 휴리스틱 및 APK Manifest/DEX 문자열 정적 검사 구현 · 실기기 검증 대기"
+raise SystemExit(0 if expected_title in visible and expected_status in visible else 1)' <<<"$premium_features_xml"
+}
+premium_features_visible=0
+# Check the current viewport before moving. A large first swipe could move past
+# the feature card before the old loop ever inspected it.
+adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
+premium_features_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\\r')"
+if premium_feature_card_visible; then
+  premium_features_visible=1
+fi
+# Scroll the actual Premium pane in short increments and inspect every position.
+for attempt in $(seq 1 12); do
+  [[ "$premium_features_visible" -eq 1 ]] && break
+  adb_cmd shell input swipe 600 1450 600 1120 350
+  sleep 0.4
+  adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
+  premium_features_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\\r')"
+  if premium_feature_card_visible; then
     premium_features_visible=1
     break
   fi
 done
 if [[ "$premium_features_visible" -ne 1 ]]; then
-  echo "Premium phishing-protection status card did not become visible after scrolling."
+  echo "Premium phishing/APK feature card did not become visible with the current product title and status."
   echo "$premium_features_xml"
   exit 1
 fi
