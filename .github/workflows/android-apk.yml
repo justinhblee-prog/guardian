@@ -550,22 +550,21 @@ jobs:
           test -s "$ANDROID_AVD_HOME/$AVD_NAME.ini"
           test -s "$ANDROID_AVD_HOME/$AVD_NAME.avd/config.ini"
           timeout --signal=TERM --kill-after=5s 15s "$EMULATOR_BIN" -list-avds | grep -Fx "$AVD_NAME"
-          # The hosted runner resolves names through its local systemd-resolved
-          # stub (usually 127.0.0.53). Public DNS egress is refused from this
-          # runner network, so passing 8.8.8.8/1.1.1.1 to the emulator causes
-          # guest DNS failures even though the host itself can resolve names.
-          # The emulator DNS proxy runs on the host side and can use this stub.
+          # /etc/resolv.conf commonly points to systemd-resolved's loopback
+          # stub (127.0.0.53). That address is valid on the host only and is
+          # not reachable through the Android emulator's virtual network.
+          # Prefer the real upstream DNS server on the runner's active link.
           echo "=== Runner resolver configuration ==="
           cat /etc/resolv.conf
           if command -v resolvectl >/dev/null 2>&1; then
             resolvectl status || true
-          fi
-          HOST_DNS_SERVERS="$(awk '$1 == "nameserver" { print $2 }' /etc/resolv.conf | paste -sd, -)"
-          if [ -z "$HOST_DNS_SERVERS" ]; then
-            HOST_DNS_SERVERS="$(resolvectl dns 2>/dev/null | grep -Eo '[0-9]+([.][0-9]+){3}' | paste -sd, - || true)"
+            HOST_DNS_SERVERS="$(resolvectl dns 2>/dev/null | grep -Eo '[0-9]+([.][0-9]+){3}' | grep -Ev '^127\\.' | paste -sd, - || true)"
           fi
           if [ -z "$HOST_DNS_SERVERS" ]; then
-            echo "No host DNS resolver was discovered for the Android emulator."
+            HOST_DNS_SERVERS="$(awk '$1 == "nameserver" { print $2 }' /etc/resolv.conf | grep -Ev '^127\\.' | paste -sd, -)"
+          fi
+          if [ -z "$HOST_DNS_SERVERS" ]; then
+            echo "No non-loopback upstream DNS resolver was discovered for the Android emulator."
             exit 1
           fi
           echo "Android emulator upstream DNS servers: $HOST_DNS_SERVERS"
