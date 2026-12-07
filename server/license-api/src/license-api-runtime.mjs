@@ -619,7 +619,7 @@ function decryptIssuedLicenseKey(row) {
 }
 async function sendLicenseKeyEmail(customer, licenseKey, licenseRef, expiresAt) {
   const email = String(customer?.email || '').trim().toLowerCase();
-  if (!email || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) throw Object.assign(new Error('라이선스 수신 고객 이메일이 등록되어 있지 않습니다.'), { status: 409 });
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw Object.assign(new Error('라이선스 수신 고객 이메일이 등록되어 있지 않습니다.'), { status: 409 });
   const required = [environment.GUARDIAN_ADMIN_SMTP_HOST, environment.GUARDIAN_ADMIN_SMTP_USER, environment.GUARDIAN_ADMIN_SMTP_PASS, environment.GUARDIAN_ADMIN_SMTP_FROM];
   if (required.some(value => !value)) throw Object.assign(new Error('라이선스 이메일 발송을 위한 SMTP 설정이 서버에 구성되지 않았습니다.'), { status: 503 });
   const port = Number(environment.GUARDIAN_ADMIN_SMTP_PORT || 587);
@@ -642,7 +642,7 @@ async function sendLicenseKeyEmail(customer, licenseKey, licenseRef, expiresAt) 
             '라이선스 참조: ' + licenseRef,
             '만료 일시: ' + (expiresAt === null ? '영구 (만료 없음)' : new Date(expiresAt).toISOString()),
             '', '앱의 설정 > 라이선스 및 프리미엄에서 키를 입력해 활성화해 주세요.'
-          ].join('\\n')
+          ].join('\n')
         });
         if (!Array.isArray(result?.accepted) || result.accepted.length === 0) throw new Error('SMTP recipient was not accepted.');
         return result;
