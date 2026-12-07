@@ -25,7 +25,7 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
         self.assertIn("grep -Ev '^127[.]'", workflow)
         self.assertIn("$2 !~ /^127[.]/", workflow)
         import subprocess
-        sample = "127.0.0.53\\n168.63.129.16\\n10.0.0.2\\n"
+        sample = "127.0.0.53\n168.63.129.16\n10.0.0.2\n"
         result = subprocess.run(
             ["grep", "-Ev", "^127[.]"],
             input=sample,
