@@ -38,7 +38,13 @@ CREATE TABLE IF NOT EXISTS licenses (
   expires_at timestamptz NOT NULL,
   max_devices integer NOT NULL DEFAULT 3 CHECK (max_devices BETWEEN 1 AND 20),
   created_at timestamptz NOT NULL DEFAULT now(),
-  revoked_at timestamptz
+  revoked_at timestamptz,
+  key_ciphertext text,
+  key_iv varchar(32),
+  key_tag varchar(32),
+  email_delivery_status text NOT NULL DEFAULT 'not_sent' CHECK (email_delivery_status IN ('not_sent','sent','failed')),
+  email_last_sent_at timestamptz,
+  email_last_error varchar(64)
 );
 CREATE INDEX IF NOT EXISTS licenses_status_expiry_idx ON licenses(status, expires_at);
 
