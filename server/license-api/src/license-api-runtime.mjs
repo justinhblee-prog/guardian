@@ -1163,7 +1163,7 @@ async function listAdminUpdates(req, channel = null) {
       return json(res, 200, { authenticated: true, channels: ['admin'] });
     }
     if (req.method === 'GET' && url.pathname === '/v1/diagnostics/license-key') {
-      // The RSA public-key fingerprint is safe to expose; never return key material.
+      // The RSA public key is intentionally public; never return the private signing key.
       return json(res, 200, {
         algorithm: 'RSA-SHA256',
         ...licenseSigningPublicKeyInfo(requireSigner())
