@@ -1,0 +1,75 @@
+import { setTimeout as delay } from 'node:timers/promises';
+
+if (!process.env.GUARDIAN_ADMIN_SMTP_PASS?.trim()) {
+  console.log('SMTP secret is not configured in the GitHub production environment; SMTP patch skipped safely.');
+} else {
+  const must = name => {
+    const value = process.env[name];
+    if (!value?.trim()) throw new Error(`Missing required setting: ${name}`);
+    return value.trim();
+  };
+
+  async function api(url, key, init = {}) {
+    const response = await fetch(url, {
+      ...init,
+      headers: { authorization: `Bearer ${key}`, accept: 'application/json', ...init.headers },
+      signal: AbortSignal.timeout(30000)
+    });
+    if (!response.ok) throw new Error(`Neon API returned HTTP ${response.status}`);
+    return response.json();
+  }
+
+  async function main() {
+    const key = must('NEON_API_KEY');
+    const project = must('NEON_PROJECT_ID');
+    const branch = must('NEON_BRANCH_ID');
+    const password = must('GUARDIAN_ADMIN_SMTP_PASS');
+    const endpoint = `https://console.neon.tech/api/v2/projects/${encodeURIComponent(project)}/branches/${encodeURIComponent(branch)}/functions/guardianapi`;
+    const current = await api(endpoint, key);
+    const info = current.data ?? current;
+    const origin = info.invocation_url;
+    if (!origin?.startsWith('https://')) throw new Error('Production function URL is unavailable');
+    const baseUrl = origin.endsWith('/') ? origin : origin + '/';
+    const health = await fetch(new URL('ready', baseUrl), { signal: AbortSignal.timeout(15000) });
+    const ready = await health.json().catch(() => ({}));
+    if (health.status !== 200 || ready.ok !== true) throw new Error('Production API is not ready; refusing SMTP update');
+
+    const settings = {
+      GUARDIAN_ADMIN_SMTP_HOST: 'smtp.gmail.com',
+      GUARDIAN_ADMIN_SMTP_PORT: '587',
+      GUARDIAN_ADMIN_SMTP_SECURE: 'false',
+      GUARDIAN_ADMIN_SMTP_USER: 'justinhb.lee2@gmail.com',
+      GUARDIAN_ADMIN_SMTP_PASS: password,
+      GUARDIAN_ADMIN_SMTP_FROM: 'justinhb.lee2@gmail.com'
+    };
+    const form = new FormData();
+    form.append('environment', JSON.stringify(settings));
+    const accepted = await api(endpoint + '/deployments', key, { method: 'POST', body: form });
+    const id = accepted.id ?? accepted.deployment_id ?? accepted.data?.id;
+    if (id == null) throw new Error('Neon did not return a deployment identifier');
+
+    let deployment;
+    const deadline = Date.now() + 180000;
+    while (Date.now() < deadline) {
+      const result = await api(endpoint, key);
+      deployment = (result.data ?? result).current_deployment;
+      if (String(deployment?.id) === String(id) && deployment.status === 'completed') break;
+      if (String(deployment?.id) === String(id) && deployment.status === 'failed') throw new Error('Neon SMTP settings deployment failed');
+      await delay(5000);
+    }
+    if (String(deployment?.id) !== String(id) || deployment.status !== 'completed') throw new Error('SMTP settings deployment timed out');
+
+    const verified = await api(endpoint, key);
+    const names = new Set((verified.data ?? verified).current_deployment?.environment ?? []);
+    for (const name of Object.keys(settings)) if (!names.has(name)) throw new Error(`Missing deployed setting: ${name}`);
+    const after = await fetch(new URL('ready', baseUrl), { signal: AbortSignal.timeout(15000) });
+    const afterBody = await after.json().catch(() => ({}));
+    if (after.status !== 200 || afterBody.ok !== true) throw new Error('Post-deploy readiness check failed');
+    console.log(`SMTP settings deployed and verified in Neon deployment #${id}; existing secrets were preserved.`);
+  }
+
+  main().catch(error => {
+    console.error(`SMTP environment deployment failed: ${error.message}`);
+    process.exitCode = 1;
+  });
+}
