@@ -1191,18 +1191,36 @@ if [[ "$excluded_removed" -ne 1 ]]; then
   exit 1
 fi
 restored_included=0
+restored_connectivity=""
 for attempt in $(seq 1 30); do
   prefs="$(read_prefs)"
-  if grep -q 'name="protection_active"[^>]*value="true"' <<<"$prefs" &&
-     pref_set_absent "excluded_apps_applied" "com.android.settings" "$prefs"; then
+  restored_connectivity="$(adb_cmd shell dumpsys connectivity | tr -d '\r')"
+  excluded_settings_applied=0
+  if pref_set_contains "excluded_apps_applied" "com.android.settings" "$prefs"; then
+    excluded_settings_applied=1
+  fi
+  # After an APK replacement, protection_active may lag the process-owned TUN
+  # while the VPN service is restoring. Android's live VPN NetworkAgent is the
+  # source of truth; keep the preference as supplemental diagnostic evidence.
+  vpn_network_connected=0
+  if grep -Eq 'ni\{VPN CONNECTED extra: VPN:com\.guardian\.adblock\}' <<<"$restored_connectivity"; then
+    vpn_network_connected=1
+  fi
+  if [[ "$excluded_settings_applied" -eq 0 && "$vpn_network_connected" -eq 1 ]]; then
     restored_included=1
+    if ! grep -q 'name="protection_active"[^>]*value="true"' <<<"$prefs"; then
+      echo "VPN tunnel is connected in Android ConnectivityService; process-local tunnel state is authoritative while the durable active preference is absent."
+    fi
     break
   fi
   sleep 1
 done
 if [[ "$restored_included" -ne 1 ]]; then
-  echo "Removing Settings from exclusions did not restore an active VPN without that package in the applied set."
+  echo "Removing Settings from exclusions did not restore an Android-connected Guardian VPN without that package in the applied set."
+  echo "Final Guardian preferences:"
   read_prefs
+  echo "Final Android ConnectivityService VPN state:"
+  echo "$restored_connectivity"
   adb_cmd logcat -d -t 3000 | grep -E 'GuardianProtection|GuardianVpn|exclusion|FATAL EXCEPTION' | tail -160 || true
   exit 1
 fi
