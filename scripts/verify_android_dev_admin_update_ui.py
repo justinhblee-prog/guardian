@@ -90,6 +90,7 @@ def main() -> int:
             "filter cleanup preserves anti-rollback history": "manifest_timestamps.properties is deliberately preserved" in filter_manager,
             "private update description is manual": "실행 시 비공개 개발 채널을 자동 확인" not in ui,
             "annual license UI shows signed underlying expiry, not 24-hour refresh expiry": "Date(entitlement.licenseExpiresAt * 1000L)" in ui,
+            "legacy entitlement refreshes in background to retrieve actual expiry": "entitlement.licenseExpiresAt == entitlement.expiresAt" in ui and "LicenseApiClient.refresh(applicationContext)" in ui,
             "admin license duration spinner uses high-contrast text": "object : ArrayAdapter<String>" in admin and "setTextColor(white)" in admin,
             "information page links to Guardian GitHub repository": "https://github.com/justinhblee-prog/guardian" in info and "Guardian GitHub 프로젝트 열기" in info,
             "PRO preview separates license entitlement from feature validation state": "PRO 라이선스 권한 확인됨 · 아래 문구는 기능별 구현 및 실기기 검증 현황" in ui,
