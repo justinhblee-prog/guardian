@@ -2855,12 +2855,17 @@ adb_cmd shell input swipe 540 1450 540 1000 350
 sleep 1
 tap_content_description "선택 앱 실행 중 VPN 자동 일시중지"
 sleep 1
-tap_text "활성화"
-sleep 1
 prefs="$(read_prefs)"
-if ! grep -q 'name="app_foreground_auto_pause_enabled"[^>]*value="true"' <<<"$prefs" ||
-   ! grep -A2 -B1 'name="app_foreground_auto_pause_packages"' <<<"$prefs" | grep -Fq '<string>com.android.settings</string>'; then
-  echo "Foreground-app auto-pause settings were not persisted."
+if ! grep -q 'name="app_foreground_auto_pause_enabled"[^>]*value="true"' <<<"$prefs"; then
+  echo "Foreground-app auto-pause switch did not become enabled after tapping its actual Switch control."
+  echo "Current compatibility settings hierarchy:"
+  dump_ui_hierarchy /sdcard/guardian-compatibility-switch-state.xml
+  adb_cmd shell cat /sdcard/guardian-compatibility-switch-state.xml || true
+  read_prefs
+  exit 1
+fi
+if ! grep -A4 -B1 'name="app_foreground_auto_pause_packages"' <<<"$prefs" | grep -Fq '<string>com.android.settings</string>'; then
+  echo "Selected foreground app package was not persisted after saving the app picker."
   read_prefs
   exit 1
 fi
