@@ -154,11 +154,11 @@ test("admin license list supports authenticated key reveal/copy and email delive
   const migration = await readFile(new URL("../migrations/011_issued_license_key_delivery.sql", import.meta.url), "utf8");
   const workflow = await readFile(new URL("../../../.github/workflows/guardian-neon-production-deploy.yml", import.meta.url), "utf8");
   assert.match(html, /암호화 저장/);
-  assert.match(html, /키 조회\\/복사, 이메일 발송\\/재발송/);
+  assert.match(html, /키 조회\/복사, 이메일 발송\/재발송/);
   assert.match(js, /발급 키 보기/);
-  assert.match(js, /\\/v1\\/admin\\/licenses\\/\\$\\{encodeURIComponent\\(item\\.id\\)\\}\\/key/);
+  assert.match(js, /\/v1\/admin\/licenses\/\$\{encodeURIComponent\(item\.id\)\}\/key/);
   assert.match(js, /키 복사/);
-  assert.match(js, /\\/v1\\/admin\\/licenses\\/\\$\\{encodeURIComponent\\(item\\.id\\)\\}\\/email/);
+  assert.match(js, /\/v1\/admin\/licenses\/\$\{encodeURIComponent\(item\.id\)\}\/email/);
   assert.match(js, /이메일 재발송/);
   assert.match(runtime, /function encryptIssuedLicenseKey/);
   assert.match(runtime, /function decryptIssuedLicenseKey/);
@@ -170,7 +170,7 @@ test("admin license list supports authenticated key reveal/copy and email delive
   assert.match(migration, /ADD COLUMN IF NOT EXISTS key_ciphertext/);
   assert.match(migration, /ADD COLUMN IF NOT EXISTS email_delivery_status/);
   assert.doesNotMatch(migration, /DROP TABLE|TRUNCATE|DELETE FROM/i);
-  assert.match(workflow, /migrations\\/011_issued_license_key_delivery\\.sql/);
+  assert.match(workflow, /migrations\/011_issued_license_key_delivery\.sql/);
 });
 
 
@@ -187,8 +187,8 @@ test("legacy issued keys remain unavailable without changing existing license re
 test("license application approvals also retain an encrypted key and attempt email delivery", async () => {
   const runtime = await readFile(new URL("../src/license-api-runtime.mjs", import.meta.url), "utf8");
   const js = await readFile(new URL("../admin/admin.js", import.meta.url), "utf8");
-  assert.match(runtime, /const encryptedIssuedKey = encryptIssuedLicenseKey\\(key\\)/);
+  assert.match(runtime, /const encryptedIssuedKey = encryptIssuedLicenseKey\(key\)/);
   assert.match(runtime, /source: 'license_application'/);
-  assert.match(js, /result\\.emailSent/);
+  assert.match(js, /result\.emailSent/);
   assert.match(js, /emailDeliveryError/);
 });
