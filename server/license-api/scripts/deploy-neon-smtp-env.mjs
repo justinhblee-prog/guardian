@@ -27,6 +27,7 @@ if (!process.env.GUARDIAN_ADMIN_SMTP_PASS?.trim()) {
     const endpoint = `https://console.neon.tech/api/v2/projects/${encodeURIComponent(project)}/branches/${encodeURIComponent(branch)}/functions/guardianapi`;
     const current = await api(endpoint, key);
     const info = current.data ?? current;
+    const previousDeploymentId = info.current_deployment?.id;
     const origin = process.env.GUARDIAN_LICENSE_API_BASE_URL || info.invocation_url;
     if (!origin?.startsWith('https://')) throw new Error('Production function URL is unavailable');
     const baseUrl = origin.endsWith('/') ? origin : origin + '/';
@@ -45,18 +46,21 @@ if (!process.env.GUARDIAN_ADMIN_SMTP_PASS?.trim()) {
     const form = new FormData();
     form.append('environment', JSON.stringify(settings));
     const accepted = await api(endpoint + '/deployments', key, { method: 'POST', body: form });
-    const id = accepted.id ?? accepted.deployment_id ?? accepted.data?.id;
-    if (id == null) throw new Error('Neon did not return a deployment identifier');
+    let id = accepted.id ?? accepted.deployment_id ?? accepted.data?.id ?? accepted.deployment?.id ?? accepted.data?.deployment?.id;
 
     let deployment;
     const deadline = Date.now() + 180000;
     while (Date.now() < deadline) {
       const result = await api(endpoint, key);
       deployment = (result.data ?? result).current_deployment;
-      if (String(deployment?.id) === String(id) && deployment.status === 'completed') break;
-      if (String(deployment?.id) === String(id) && deployment.status === 'failed') throw new Error('Neon SMTP settings deployment failed');
+      // Config-only deployments may finish synchronously without an ID in the POST body.
+      if (id == null && deployment?.id != null &&
+          (previousDeploymentId == null || String(deployment.id) !== String(previousDeploymentId))) id = deployment.id;
+      if (id != null && String(deployment?.id) === String(id) && deployment.status === 'completed') break;
+      if (id != null && String(deployment?.id) === String(id) && deployment.status === 'failed') throw new Error('Neon SMTP settings deployment failed');
       await delay(5000);
     }
+    if (id == null) throw new Error('Neon accepted the SMTP update but no new deployment was observed');
     if (String(deployment?.id) !== String(id) || deployment.status !== 'completed') throw new Error('SMTP settings deployment timed out');
 
     const verified = await api(endpoint, key);
