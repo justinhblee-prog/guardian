@@ -691,7 +691,7 @@ async function deliverIssuedLicenseEmail(id, req) {
     const failure = error?.status === 503 ? 'smtp_not_configured' : error?.status === 409 ? 'recipient_missing' : 'delivery_failed';
     await pool.query("UPDATE licenses SET email_delivery_status='failed',email_last_error=$2 WHERE id=$1", [licenseId, failure]);
     await pool.query("INSERT INTO license_events(license_id,event_type,actor,metadata) VALUES($1,'email_failed','admin',$2::jsonb)", [licenseId, JSON.stringify({ recipient: customer.email || null, reason: failure, actor: req.guardianAdminEmail || 'admin' })]);
-    throw error;
+    return { emailSent: false, recipient: customer.email || null, deliveryStatus: 'failed', emailDeliveryError: failure };
   }
 }
 
@@ -876,14 +876,16 @@ async function reviewLicenseApplication(id, body, req, decision) {
     );
     const key = newLicenseKey();
     const encryptedKey = encryptApplicationLicenseKey(key);
+    const encryptedIssuedKey = encryptIssuedLicenseKey(key);
     const hashed = await hashLicenseKey(key, LOOKUP_SECRET);
     const licenseRef = randomUUID();
     const issued = await client.query(
-      `INSERT INTO licenses(license_ref,product_id,customer_id,order_ref,key_salt,key_hash,key_lookup,expires_at,max_devices)
-       VALUES($1,$2,$3,$4,$5,$6,$7,now()+($8::int * interval '1 day'),$9)
+      `INSERT INTO licenses(license_ref,product_id,customer_id,order_ref,key_salt,key_hash,key_lookup,expires_at,max_devices,key_ciphertext,key_iv,key_tag,email_delivery_status)
+       VALUES($1,$2,$3,$4,$5,$6,$7,now()+($8::int * interval '1 day'),$9,$10,$11,$12,'not_sent')
        RETURNING id,license_ref,status,expires_at,max_devices,created_at`,
       [licenseRef, product.rows[0].id, saved.rows[0].id, application.order_ref,
-       hashed.saltHex, hashed.hashHex, hashed.keyLookup, days, maxDevices]
+       hashed.saltHex, hashed.hashHex, hashed.keyLookup, days, maxDevices,
+       encryptedIssuedKey.ciphertext, encryptedIssuedKey.iv, encryptedIssuedKey.tag]
     );
     await client.query(
       `UPDATE license_applications
@@ -898,9 +900,24 @@ async function reviewLicenseApplication(id, body, req, decision) {
       source: 'license_application', applicationRef: application.request_ref, planCode, maxDevices, days
     });
     await client.query('COMMIT');
+    let emailSent = false;
+    let emailDeliveryError = null;
+    try {
+      await sendLicenseKeyEmail(
+        { name: application.customer_name, email: application.customer_email },
+        key, licenseRef, issued.rows[0].expires_at
+      );
+      emailSent = true;
+      await pool.query("UPDATE licenses SET email_delivery_status='sent',email_last_sent_at=now(),email_last_error=NULL WHERE id=$1", [issued.rows[0].id]);
+      await pool.query("INSERT INTO license_events(license_id,event_type,actor,metadata) VALUES($1,'email_sent','admin',$2::jsonb)", [issued.rows[0].id, JSON.stringify({ recipient: application.customer_email, source: 'license_application' })]);
+    } catch (error) {
+      emailDeliveryError = error?.status === 503 ? 'smtp_not_configured' : 'email_delivery_failed';
+      await pool.query("UPDATE licenses SET email_delivery_status='failed',email_last_error=$2 WHERE id=$1", [issued.rows[0].id, emailDeliveryError]);
+      await pool.query("INSERT INTO license_events(license_id,event_type,actor,metadata) VALUES($1,'email_failed','admin',$2::jsonb)", [issued.rows[0].id, JSON.stringify({ recipient: application.customer_email, reason: emailDeliveryError, source: 'license_application' })]);
+    }
     return {
       application: { requestRef: application.request_ref, status: 'approved', deliveryStatus: 'available' },
-      license: issued.rows[0]
+      license: issued.rows[0], emailSent, ...(emailDeliveryError ? { emailDeliveryError } : {})
     };
   } catch (error) {
     await client.query('ROLLBACK');
