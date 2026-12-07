@@ -36,3 +36,9 @@ test('SMTP deployment patches only the six SMTP keys and verifies readiness', as
   assert.doesNotMatch(source, /form\.append\('zip'/);
   assert.doesNotMatch(source, /console\.log\([^\n]*password/i);
 });
+
+test('SMTP deployment prefers the explicit production API URL and keeps Neon metadata fallback', async () => {
+  const source = await readFile(scriptPath, 'utf8');
+  assert.match(source, /process\.env\.GUARDIAN_LICENSE_API_BASE_URL\s*\|\|\s*info\.invocation_url/);
+  assert.match(source, /GUARDIAN_LICENSE_API_BASE_URL/);
+});
