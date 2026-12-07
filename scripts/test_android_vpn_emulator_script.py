@@ -17,6 +17,24 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
         self.assertNotIn("tr -d '" + backslash * 2 + "r'", SCRIPT)
         self.assertIn("tr -d '" + backslash + "r'", SCRIPT)
 
+    def test_runner_dns_discovery_excludes_loopback_before_emulator_launch(self):
+        workflow = (
+            ROOT / ".github/workflows/android-apk.yml"
+        ).read_text(encoding="utf-8")
+        # A bracketed dot avoids YAML/shell double-escaping of the ERE.
+        self.assertIn("grep -Ev '^127[.]'", workflow)
+        self.assertIn("$2 !~ /^127[.]/", workflow)
+        import subprocess
+        sample = "127.0.0.53\\n168.63.129.16\\n10.0.0.2\\n"
+        result = subprocess.run(
+            ["grep", "-Ev", "^127[.]"],
+            input=sample,
+            text=True,
+            capture_output=True,
+            check=True,
+        )
+        self.assertEqual(result.stdout.splitlines(), ["168.63.129.16", "10.0.0.2"])
+
     def test_ui_dump_helper_parses_xml_before_returning_it(self):
         helper = SCRIPT.split("dump_ui_hierarchy() {", 1)[1].split("tap_checkbox() {", 1)[0]
         self.assertIn("ET.fromstring", helper)
