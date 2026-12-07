@@ -2696,7 +2696,22 @@ adb_cmd shell input swipe 540 1450 540 1000 350
 sleep 1
 tap_content_description "선택 앱 실행 중 VPN 자동 일시중지"
 sleep 1
-tap_text "활성화"
+# The switch toggles directly; do not wait for a separate legacy "활성화" button.
+auto_pause_enabled=0
+for attempt in $(seq 1 10); do
+  prefs="$(read_prefs)"
+  if grep -q 'name="app_foreground_auto_pause_enabled"[^>]*value="true"' <<<"$prefs"; then
+    auto_pause_enabled=1
+    break
+  fi
+  sleep 1
+done
+if [[ "$auto_pause_enabled" -ne 1 ]]; then
+  echo "Foreground-app auto-pause switch did not persist as enabled after tapping its accessible control."
+  read_prefs
+  adb_cmd shell dumpsys vpn || true
+  exit 1
+fi
 sleep 1
 prefs="$(read_prefs)"
 if ! grep -q 'name="app_foreground_auto_pause_enabled"[^>]*value="true"' <<<"$prefs" ||
@@ -4452,7 +4467,22 @@ adb_cmd shell input swipe 540 1450 540 1000 350
 sleep 1
 tap_content_description "선택 앱 실행 중 VPN 자동 일시중지"
 sleep 1
-tap_text "활성화"
+# The switch toggles directly; do not wait for a separate legacy "활성화" button.
+auto_pause_enabled=0
+for attempt in $(seq 1 10); do
+  prefs="$(read_prefs)"
+  if grep -q 'name="app_foreground_auto_pause_enabled"[^>]*value="true"' <<<"$prefs"; then
+    auto_pause_enabled=1
+    break
+  fi
+  sleep 1
+done
+if [[ "$auto_pause_enabled" -ne 1 ]]; then
+  echo "Foreground-app auto-pause switch did not persist as enabled after tapping its accessible control."
+  read_prefs
+  adb_cmd shell dumpsys vpn || true
+  exit 1
+fi
 sleep 1
 prefs="$(read_prefs)"
 if ! grep -q 'name="app_foreground_auto_pause_enabled"[^>]*value="true"' <<<"$prefs" ||
