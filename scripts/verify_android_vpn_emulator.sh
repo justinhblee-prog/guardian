@@ -103,7 +103,13 @@ for node in root.iter("node"):
         parts=node.attrib.get("bounds","").strip("[]").split("][")
         if len(parts)==2:
             x1,y1=map(int,parts[0].split(",")); x2,y2=map(int,parts[1].split(","))
-            print((x1+x2)//2,(y1+y2)//2)
+            # Compound Switch rows can span the full content width; tapping
+            # their center lands on the label, not the thumb on the right.
+            # Aim inside the actual switch control area for reliable toggling.
+            if node.attrib.get("class") == "android.widget.Switch":
+                print(x2-28,(y1+y2)//2)
+            else:
+                print((x1+x2)//2,(y1+y2)//2)
             break' "$wanted" <<<"$xml")"
   if [[ -z "$bounds" ]]; then
     echo "Could not locate visible app-exclusion checkbox: $wanted"
