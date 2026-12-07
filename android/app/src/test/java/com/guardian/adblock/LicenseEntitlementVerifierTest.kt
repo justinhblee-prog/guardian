@@ -18,6 +18,7 @@ class LicenseEntitlementVerifierTest {
     private fun payload(
         issuedAt: Long = now - 60,
         expiresAt: Long = now + 86400,
+        licenseExpiresAt: Long = expiresAt + 364 * 86400,
         deviceBinding: String = device,
         product: String = "guardian-android"
     ): ByteArray = listOf(
@@ -25,6 +26,7 @@ class LicenseEntitlementVerifierTest {
         "product=$product",
         "entitlement=pro",
         "issuedAt=$issuedAt",
+        "licenseExpiresAt=$licenseExpiresAt",
         "expiresAt=$expiresAt",
         "licenseRef=lic_test_0001",
         "deviceBinding=$deviceBinding"
@@ -49,7 +51,26 @@ class LicenseEntitlementVerifierTest {
         assertEquals("guardian-android", entitlement.product)
         assertEquals("pro", entitlement.entitlement)
         assertEquals("lic_test_0001", entitlement.licenseRef)
+        assertEquals(now + 365 * 86400, entitlement.licenseExpiresAt)
         assertEquals(device, entitlement.deviceBinding)
+    }
+
+    @Test fun acceptsLegacyRefreshTokensWithoutSeparateLicenseExpiry() {
+        val pair = keyPair()
+        val legacy = String(payload(), StandardCharsets.UTF_8)
+            .replace(Regex("licenseExpiresAt=.*\\n"), "")
+            .toByteArray(StandardCharsets.UTF_8)
+        val entitlement = verify(legacy, pair)
+        assertEquals(entitlement.expiresAt, entitlement.licenseExpiresAt)
+    }
+
+    @Test fun rejectsLicenseExpiryEarlierThanSignedTokenExpiry() {
+        val pair = keyPair()
+        val invalid = payload(licenseExpiresAt = now + 100)
+        try {
+            verify(invalid, pair)
+            fail("license expiry must not precede token expiry")
+        } catch (_: IllegalArgumentException) { }
     }
 
     @Test fun acceptsSharedCrossPlatformGuardianProEntitlement() {
