@@ -58,6 +58,9 @@ def main() -> int:
         admin_start = ui.index("private fun buildAdmin(body: LinearLayout)")
         admin_end = ui.find("\n    private fun ", admin_start + 1)
         admin = ui[admin_start:admin_end if admin_end >= 0 else len(ui)]
+        info_start = ui.index("private fun buildSettingsInfo")
+        info_end = ui.find("\\n    private fun ", info_start + 1)
+        info = ui[info_start:info_end if info_end >= 0 else len(ui)]
         settings_start = ui.index("private fun buildSettings(body: LinearLayout)")
         settings_end = ui.find("\n    private fun ", settings_start + 1)
         settings = ui[settings_start:settings_end if settings_end >= 0 else len(ui)]
@@ -86,6 +89,10 @@ def main() -> int:
             "app exit is a separate settings menu": 'Triple("exit", "⏻", "앱 종료")' in settings and '"exit" -> buildExitSettings(content)' in settings,
             "filter cleanup preserves anti-rollback history": "manifest_timestamps.properties is deliberately preserved" in filter_manager,
             "private update description is manual": "실행 시 비공개 개발 채널을 자동 확인" not in ui,
+            "annual license UI shows signed underlying expiry, not 24-hour refresh expiry": "Date(entitlement.licenseExpiresAt * 1000L)" in ui,
+            "admin license duration spinner uses high-contrast text": "object : ArrayAdapter<String>" in admin and "setTextColor(white)" in admin,
+            "information page links to Guardian GitHub repository": "https://github.com/justinhblee-prog/guardian" in info and "Guardian GitHub 프로젝트 열기" in info,
+            "PRO preview separates license entitlement from feature validation state": "PRO 라이선스 권한 확인됨 · 아래 문구는 기능별 구현 및 실기기 검증 현황" in ui,
         }
         failed_ui = [name for name, passed in ui_checks.items() if not passed]
         if failed_ui:
