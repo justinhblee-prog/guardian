@@ -49,6 +49,15 @@ test('admin channel verification accepts only the configured bearer token and is
   assert.equal(limited.status, 429);
 });
 
+test('license signer diagnostics never expose key material and fail closed without a signer', async () => {
+  const response = await fetch(`${baseUrl}/v1/diagnostics/license-key`);
+  assert.equal(response.status, 503);
+  const body = await response.json();
+  assert.equal(typeof body.error, 'string');
+  assert.equal('publicKey' in body, false);
+  assert.equal('privateKey' in body, false);
+});
+
 test('health endpoint returns no-store service status', async () => {
   const response = await fetch(`${baseUrl}/health`);
   assert.equal(response.status, 200);
