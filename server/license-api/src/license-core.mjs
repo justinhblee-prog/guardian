@@ -1,5 +1,5 @@
 import {
-  createHmac, randomBytes, scrypt as scryptCallback, timingSafeEqual,
+  createHash, createHmac, createPublicKey, randomBytes, scrypt as scryptCallback, timingSafeEqual,
   sign as rsaSign
 } from 'node:crypto';
 import { promisify } from 'node:util';
@@ -79,4 +79,15 @@ export function adminTokenMatches(provided, expected) {
   const a = Buffer.from(provided);
   const b = Buffer.from(expected);
   return a.length === b.length && timingSafeEqual(a, b);
+}
+
+
+/** Return a non-secret SHA-256 fingerprint of the RSA public key paired with the license signer. */
+export function licenseSigningPublicKeyFingerprint(privateKey) {
+  const publicKey = createPublicKey(privateKey);
+  if (publicKey.asymmetricKeyType !== 'rsa' || (publicKey.asymmetricKeyDetails?.modulusLength || 0) < 2048) {
+    throw new Error('RSA 2048-bit license signing key is required.');
+  }
+  const der = publicKey.export({ type: 'spki', format: 'der' });
+  return createHash('sha256').update(der).digest('hex');
 }
