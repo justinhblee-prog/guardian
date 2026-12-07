@@ -75,7 +75,7 @@ test('health endpoint returns no-store service status', async () => {
   assert.deepEqual(await response.json(), { ok: true, service: 'guardian-license-api' });
 });
 
-test('readiness endpoint fails closed when database and signing configuration are absent', async () => {
+test('readiness endpoint fails closed when database configuration is absent', async () => {
   const response = await fetch(`${baseUrl}/ready`);
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), { ok: false, error: 'not_ready' });
