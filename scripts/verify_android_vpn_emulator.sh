@@ -2275,6 +2275,24 @@ adb_cmd shell input swipe 540 1450 540 1000 350
 sleep 1
 tap_content_description "선택 앱 실행 중 VPN 자동 일시중지"
 sleep 1
+auto_pause_confirmation_xml="$(dump_ui_hierarchy /sdcard/guardian-auto-pause-confirmation.xml)"
+python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+nodes=list(root.iter("node"))
+title=any(node.attrib.get("text")=="기기 전체 VPN 일시중지"
+          for node in nodes)
+activate=any(node.attrib.get("text")=="활성화"
+             and node.attrib.get("class")=="android.widget.Button"
+             and node.attrib.get("visible-to-user","true")=="true"
+             and node.attrib.get("clickable")=="true"
+             and node.attrib.get("enabled")=="true"
+             for node in nodes)
+if not title or not activate:
+    raise SystemExit("VPN auto-pause disclosure confirmation dialog or its enabled activation action was not shown.")' <<<"$auto_pause_confirmation_xml"
+# The setting is deliberately not persisted until the user acknowledges that
+# all-device DNS protection will stop while the selected app is foregrounded.
+tap_text "활성화"
+sleep 1
 prefs="$(read_prefs)"
 if ! grep -q 'name="app_foreground_auto_pause_enabled"[^>]*value="true"' <<<"$prefs" ||
    ! grep -A2 -B1 'name="app_foreground_auto_pause_packages"' <<<"$prefs" | grep -Fq '<string>com.android.settings</string>'; then
