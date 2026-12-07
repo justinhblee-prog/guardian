@@ -56,7 +56,7 @@ test('admin channel verification accepts only the configured bearer token and is
   assert.equal(limited.status, 429);
 });
 
-test('license signer diagnostics returns only the active public key fingerprint', async () => {
+test('license signer diagnostics returns the active public key and its fingerprint', async () => {
   const response = await fetch(`${baseUrl}/v1/diagnostics/license-key`);
   assert.equal(response.status, 200);
   assert.equal(response.headers.get('cache-control'), 'no-store');
@@ -66,7 +66,6 @@ test('license signer diagnostics returns only the active public key fingerprint'
     publicKey: expectedLicensePublicKey,
     publicKeySha256: expectedLicensePublicKeyFingerprint
   });
-  assert.equal('publicKey' in body, false);
   assert.equal('privateKey' in body, false);
 });
 
