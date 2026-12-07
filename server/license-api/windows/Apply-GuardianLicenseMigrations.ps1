@@ -61,6 +61,11 @@ try {
         }
     }
 
+    $keyStorageCheck = & $docker compose --env-file $paths.LicenseEnv exec -T db psql -X -A -t -U guardian -d guardian -c "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='licenses' AND column_name IN ('key_ciphertext','key_iv','key_tag','email_delivery_status','email_last_sent_at','email_last_error');"
+    if ($LASTEXITCODE -ne 0 -or ($keyStorageCheck -join '').Trim() -ne '6') {
+        throw '발급 키 암호화 저장 및 이메일 이력 컬럼 검증 실패'
+    }
+
     Write-Host '4/5 필수 테이블 존재 검증'
     $verificationSql = "SELECT COALESCE(to_regclass('public.api_rate_limit_buckets')::text, ''), COALESCE(to_regclass('public.support_tickets')::text, ''), COALESCE(to_regclass('public.customers')::text, ''), COALESCE(to_regclass('public.guardian_update_manifests')::text, ''), COALESCE(to_regclass('public.guardian_admin_auth_challenges')::text, ''), COALESCE(to_regclass('public.guardian_admin_sessions')::text, ''), (SELECT code FROM products WHERE code='guardian-pro' AND active=true LIMIT 1);"
     $verification = & $docker compose --env-file $paths.LicenseEnv exec -T db psql -X -A -t -U guardian -d guardian -c $verificationSql
