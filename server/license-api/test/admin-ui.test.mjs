@@ -145,3 +145,30 @@ test("administrator email OTP settings are documented without committing credent
   for (const key of ["GUARDIAN_ADMIN_EMAIL=", "GUARDIAN_ADMIN_AUTH_SECRET=", "GUARDIAN_ADMIN_SMTP_HOST=", "GUARDIAN_ADMIN_SMTP_USER=", "GUARDIAN_ADMIN_SMTP_PASS=", "GUARDIAN_ADMIN_SMTP_FROM="]) assert.match(env, new RegExp(key));
   assert.doesNotMatch(env, /smtp\\.gmail\\.com.*real-password/i);
 });
+
+
+test("admin license list supports authenticated key reveal/copy and email delivery retry", async () => {
+  const html = await readFile(new URL("../admin/index.html", import.meta.url), "utf8");
+  const js = await readFile(new URL("../admin/admin.js", import.meta.url), "utf8");
+  const runtime = await readFile(new URL("../src/license-api-runtime.mjs", import.meta.url), "utf8");
+  const migration = await readFile(new URL("../migrations/011_issued_license_key_delivery.sql", import.meta.url), "utf8");
+  const workflow = await readFile(new URL("../../../.github/workflows/guardian-neon-production-deploy.yml", import.meta.url), "utf8");
+  assert.match(html, /암호화 저장/);
+  assert.match(html, /키 조회\\/복사, 이메일 발송\\/재발송/);
+  assert.match(js, /발급 키 보기/);
+  assert.match(js, /\\/v1\\/admin\\/licenses\\/\\$\\{encodeURIComponent\\(item\\.id\\)\\}\\/key/);
+  assert.match(js, /키 복사/);
+  assert.match(js, /\\/v1\\/admin\\/licenses\\/\\$\\{encodeURIComponent\\(item\\.id\\)\\}\\/email/);
+  assert.match(js, /이메일 재발송/);
+  assert.match(runtime, /function encryptIssuedLicenseKey/);
+  assert.match(runtime, /function decryptIssuedLicenseKey/);
+  assert.match(runtime, /key_ciphertext,key_iv,key_tag/);
+  assert.match(runtime, /async function getIssuedLicenseKey/);
+  assert.match(runtime, /async function deliverIssuedLicenseEmail/);
+  assert.match(runtime, /email_delivery_status='sent'/);
+  assert.match(runtime, /email_delivery_status='failed'/);
+  assert.match(migration, /ADD COLUMN IF NOT EXISTS key_ciphertext/);
+  assert.match(migration, /ADD COLUMN IF NOT EXISTS email_delivery_status/);
+  assert.doesNotMatch(migration, /DROP TABLE|TRUNCATE|DELETE FROM/i);
+  assert.match(workflow, /migrations\\/011_issued_license_key_delivery\\.sql/);
+});
