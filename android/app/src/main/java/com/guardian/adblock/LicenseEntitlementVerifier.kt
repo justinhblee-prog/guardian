@@ -94,7 +94,10 @@ internal object LicenseEntitlementVerifier {
             ?: throw IllegalArgumentException("issuedAt 형식이 올바르지 않습니다.")
         val expiresAt = values.getValue("expiresAt").toLongOrNull()
             ?: throw IllegalArgumentException("expiresAt 형식이 올바르지 않습니다.")
-        val licenseExpiresAt = values["licenseExpiresAt"]?.toLongOrNull() ?: expiresAt
+        val licenseExpiresAt = if ("licenseExpiresAt" in values) {
+            values.getValue("licenseExpiresAt").toLongOrNull()
+                ?: throw IllegalArgumentException("licenseExpiresAt 형식이 올바르지 않습니다.")
+        } else expiresAt
         val deviceBinding = values.getValue("deviceBinding")
         val entitlement = Entitlement(
             product = values.getValue("product"),
