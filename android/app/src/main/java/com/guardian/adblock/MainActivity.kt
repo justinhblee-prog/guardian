@@ -2042,6 +2042,35 @@ class MainActivity : Activity() {
         val apiReady = BuildConfig.LICENSE_API_BASE_URL.isNotBlank() &&
             BuildConfig.LICENSE_PUBLIC_KEY.isNotBlank()
 
+        // Older app versions stored only the 24-hour refresh-token expiry.
+        // Refresh once in the background so existing annual licenses immediately
+        // receive the new signed licenseExpiresAt claim after the API is deployed.
+        if (apiReady && entitlement != null &&
+            entitlement.licenseExpiresAt == entitlement.expiresAt
+        ) {
+            val displayPrefs = getSharedPreferences("guardian_license_display_v1", MODE_PRIVATE)
+            val nowMillis = System.currentTimeMillis()
+            val lastAttempt = displayPrefs.getLong("expiry_claim_refresh_attempt_at", 0L)
+            if (nowMillis - lastAttempt >= 15 * 60 * 1000L) {
+                displayPrefs.edit().putLong("expiry_claim_refresh_attempt_at", nowMillis).apply()
+                thread(name = "guardian-license-expiry-claim-refresh") {
+                    try {
+                        LicenseApiClient.refresh(applicationContext)
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed && currentTab == "premium") {
+                                showTab("premium")
+                            }
+                        }
+                    } catch (error: Exception) {
+                        android.util.Log.w(
+                            "GuardianLicense",
+                            "Legacy license expiry refresh failed: ${SafeFailureSummary.codeFor(error)}"
+                        )
+                    }
+                }
+            }
+        }
+
         body.addView(text("Guardian Premium", 26f, white, true))
         body.addView(text(
             "프리미엄 보안 기능과 PRO 라이선스를 한곳에서 관리합니다.",
