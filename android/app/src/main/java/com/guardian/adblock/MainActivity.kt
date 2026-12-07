@@ -2042,6 +2042,35 @@ class MainActivity : Activity() {
         val apiReady = BuildConfig.LICENSE_API_BASE_URL.isNotBlank() &&
             BuildConfig.LICENSE_PUBLIC_KEY.isNotBlank()
 
+        // Older app versions stored only the 24-hour refresh-token expiry.
+        // Refresh once in the background so existing annual licenses immediately
+        // receive the new signed licenseExpiresAt claim after the API is deployed.
+        if (apiReady && entitlement != null &&
+            entitlement.licenseExpiresAt == entitlement.expiresAt
+        ) {
+            val displayPrefs = getSharedPreferences("guardian_license_display_v1", MODE_PRIVATE)
+            val nowMillis = System.currentTimeMillis()
+            val lastAttempt = displayPrefs.getLong("expiry_claim_refresh_attempt_at", 0L)
+            if (nowMillis - lastAttempt >= 15 * 60 * 1000L) {
+                displayPrefs.edit().putLong("expiry_claim_refresh_attempt_at", nowMillis).apply()
+                thread(name = "guardian-license-expiry-claim-refresh") {
+                    try {
+                        LicenseApiClient.refresh(applicationContext)
+                        runOnUiThread {
+                            if (!isFinishing && !isDestroyed && currentTab == "premium") {
+                                showTab("premium")
+                            }
+                        }
+                    } catch (error: Exception) {
+                        android.util.Log.w(
+                            "GuardianLicense",
+                            "Legacy license expiry refresh failed: ${SafeFailureSummary.codeFor(error)}"
+                        )
+                    }
+                }
+            }
+        }
+
         body.addView(text("Guardian Premium", 26f, white, true))
         body.addView(text(
             "프리미엄 보안 기능과 PRO 라이선스를 한곳에서 관리합니다.",
@@ -2079,7 +2108,7 @@ class MainActivity : Activity() {
             ).withTop(14))
             if (proActive && entitlement != null) {
                 val expiry = SimpleDateFormat("yyyy.MM.dd HH:mm", Locale.getDefault())
-                    .format(Date(entitlement.expiresAt * 1000L))
+                    .format(Date(entitlement.licenseExpiresAt * 1000L))
                 addView(text("라이선스 유효 기간 · $expiry 까지", 11f, white, false).withTop(6))
             }
             addView(Button(this@MainActivity).apply {
@@ -2118,8 +2147,11 @@ class MainActivity : Activity() {
 
         body.addView(text("PRO 기능 미리보기", 18f, white, true).withTop(24))
         body.addView(text(
-            if (developmentPreview) "개발 미리보기 모드 · 라이선스 권한을 부여하지 않으며, 실제 엔진 연결 상태를 각 항목에 표시합니다."
-            else "라이선스 활성화 후 이용할 수 있는 프리미엄 기능입니다.",
+            when {
+                proActive -> "PRO 라이선스 권한 확인됨 · 아래 문구는 기능별 구현 및 실기기 검증 현황이며 라이선스 활성화 상태와는 별개입니다."
+                developmentPreview -> "개발 미리보기 모드 · 라이선스 권한을 부여하지 않으며, 실제 엔진 연결 상태를 각 항목에 표시합니다."
+                else -> "라이선스 활성화 후 이용할 수 있는 프리미엄 기능입니다."
+            },
             11f, muted, false
         ).withTop(5))
         body.addView(card(panel, 16).apply {
@@ -2677,11 +2709,28 @@ class MainActivity : Activity() {
             addView(orderRef, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(7) })
 
             val planSpinner = Spinner(this@MainActivity).apply {
-                adapter = ArrayAdapter(
+                adapter = object : ArrayAdapter<String>(
                     this@MainActivity,
-                    android.R.layout.simple_spinner_dropdown_item,
+                    android.R.layout.simple_spinner_item,
                     listOf("7일", "30일", "90일", "365일", "직접 입력")
-                )
+                ) {
+                    override fun getView(position: Int, convertView: View?, parent: ViewGroup): View =
+                        (super.getView(position, convertView, parent) as TextView).apply {
+                            setTextColor(white)
+                            textSize = 13f
+                            setPadding(dp(12), 0, dp(12), 0)
+                        }
+
+                    override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View =
+                        (super.getDropDownView(position, convertView, parent) as TextView).apply {
+                            setTextColor(white)
+                            textSize = 13f
+                            setPadding(dp(14), dp(12), dp(14), dp(12))
+                            background = shape(panel, 0)
+                        }
+                }.apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
+                setPopupBackgroundDrawable(shape(panel, 10))
+                background = shape(panel2, 10)
                 setSelection(3)
             }
             val daysInput = field("유효 기간 (일)", InputType.TYPE_CLASS_NUMBER).apply { setText("365") }
@@ -2893,6 +2942,17 @@ class MainActivity : Activity() {
             addView(text("(주)유진컨설팅", 13f, accent, true).withTop(8))
             addView(text("제작자: 이학범", 12f, white, false).withTop(4))
             addView(text("연락처: 010-5201-3121", 12f, muted, false).withTop(3))
+            addView(TextView(this@MainActivity).apply {
+                text = "GitHub: github.com/justinhblee-prog/guardian"
+                textSize = 12f
+                setTextColor(accent)
+                isClickable = true
+                isFocusable = true
+                contentDescription = "Guardian GitHub 프로젝트 열기"
+                setOnClickListener {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/justinhblee-prog/guardian")))
+                }
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
         }.withTop(12))
     }
 
