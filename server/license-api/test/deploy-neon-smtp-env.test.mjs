@@ -47,6 +47,6 @@ test('SMTP deployment detects a completed config-only deployment when POST omits
   const source = await readFile(scriptPath, 'utf8');
   assert.match(source, /previousDeploymentId\s*=\s*info\.current_deployment\?\.id/);
   assert.match(source, /accepted\.deployment\?\.id/);
-  assert.match(source, /deployment\.id\s*!==\s*String\(previousDeploymentId\)/);
+  assert.match(source, /String\(deployment\.id\)\s*!==\s*String\(previousDeploymentId\)/);
   assert.match(source, /Neon accepted the SMTP update but no new deployment was observed/);
 });
