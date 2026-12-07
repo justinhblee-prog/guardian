@@ -182,3 +182,13 @@ test("legacy issued keys remain unavailable without changing existing license re
   assert.match(runtime, /이전 발급 키는 보안상 저장되지 않아 재발송할 수 없습니다/);
   assert.doesNotMatch(runtime, /UPDATE licenses SET key_ciphertext/);
 });
+
+
+test("license application approvals also retain an encrypted key and attempt email delivery", async () => {
+  const runtime = await readFile(new URL("../src/license-api-runtime.mjs", import.meta.url), "utf8");
+  const js = await readFile(new URL("../admin/admin.js", import.meta.url), "utf8");
+  assert.match(runtime, /const encryptedIssuedKey = encryptIssuedLicenseKey\\(key\\)/);
+  assert.match(runtime, /source: 'license_application'/);
+  assert.match(js, /result\\.emailSent/);
+  assert.match(js, /emailDeliveryError/);
+});
