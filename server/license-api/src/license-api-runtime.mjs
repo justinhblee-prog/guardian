@@ -1332,7 +1332,7 @@ async function listAdminUpdates(req, channel = null) {
     }
     if (req.method === 'GET' && url.pathname === '/v1/admin/licenses/applications') return json(res, 200, await listLicenseApplications(req));
     if (req.method === 'GET' && url.pathname === '/v1/admin/licenses') return json(res, 200, await listLicenses(req));
-    const licenseKeyMatch = /^\\/v1\\/admin\\/licenses\\/([^/]+)\\/key$/.exec(url.pathname);
+    const licenseKeyMatch = /^\/v1\/admin\/licenses\/([^/]+)\/key$/.exec(url.pathname);
     if (req.method === 'GET' && licenseKeyMatch) return json(res, 200, await getIssuedLicenseKey(licenseKeyMatch[1], req));
     if (req.method === 'GET' && url.pathname === '/v1/admin/support/tickets') return json(res, 200, await listSupportTickets(req));
     if (req.method === 'GET' && url.pathname === '/v1/admin/events') return json(res, 200, await listAuditEvents(req));
@@ -1374,7 +1374,7 @@ async function listAdminUpdates(req, channel = null) {
            AND l.status='active' AND l.expires_at>now()
          LIMIT 1`, [device, licenseRef]);
       result = r.rowCount ? { status: r.rows[0].status, expiresAt: r.rows[0].expires_at, licenseRef: r.rows[0].license_ref } : { status: 'free' };
-    } else if (/^\\/v1\\/admin\\/licenses\\/[^/]+\\/email$/.test(url.pathname)) {
+    } else if (/^\/v1\/admin\/licenses\/[^/]+\/email$/.test(url.pathname)) {
       result = await deliverIssuedLicenseEmail(url.pathname.split('/')[4], req);
     } else if (url.pathname === '/v1/admin/licenses' ) result = await createLicense({ ...body, req });
     else if (url.pathname.startsWith('/v1/admin/licenses/') && url.pathname.endsWith('/revoke')) {
