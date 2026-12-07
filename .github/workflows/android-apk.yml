@@ -244,7 +244,7 @@ jobs:
           echo "Previous release APK package and signing certificate independently verified."
 
       - name: Fetch active Neon license verifier public key
-        if: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         shell: bash
         env:
           GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
@@ -253,13 +253,13 @@ jobs:
           set -euo pipefail
           response_file="$RUNNER_TEMP/guardian-license-key-diagnostics.json"
           http_status=""
-          for attempt in $(seq 1 36); do
+          for attempt in $(seq 1 240); do
             http_status="$(curl --silent --output "$response_file" --write-out '%{http_code}' --connect-timeout 10 --max-time 15 "$GUARDIAN_LICENSE_API_BASE_URL/v1/diagnostics/license-key" || true)"
             if [[ "$http_status" == "200" ]]; then break; fi
             sleep 5
           done
           if [[ "$http_status" != "200" ]]; then
-            echo "::error::Production license signer diagnostics did not become ready (HTTP ${http_status:-no-response}). Refusing to build an APK with an unverified license key."
+            echo "::error::Production license signer diagnostics did not become ready after 20 minutes (HTTP ${http_status:-no-response}). Refusing to build an APK with an unverified license key."
             exit 1
           fi
           SERVER_PUBLIC_KEY="$(jq -er '.publicKey' "$response_file")"
