@@ -207,6 +207,51 @@ if (!databaseUrl) {
     })(), 1);
   });
 
+  test('admin can reveal, copy and resend a newly issued encrypted license key', async () => {
+    const email = `key-recovery-${randomUUID()}@example.test`;
+    const response = await post('/v1/admin/licenses', {
+      validDays: 30,
+      maxDevices: 2,
+      customer: { name: 'Key Recovery Customer', email, orderRef: 'ORDER-KEY-RECOVERY' }
+    }, adminHeaders);
+    assert.equal(response.status, 200);
+    const issued = await response.json();
+    assert.match(issued.licenseKey, /^GDN-/);
+    assert.equal(issued.emailSent, true);
+
+    const stored = await pool.query(
+      'SELECT key_ciphertext,key_iv,key_tag,to_jsonb(l)::text AS serialized,email_delivery_status FROM licenses l WHERE id=$1',
+      [issued.license.id]
+    );
+    assert.equal(stored.rowCount, 1);
+    assert.ok(stored.rows[0].key_ciphertext && stored.rows[0].key_iv && stored.rows[0].key_tag);
+    assert.equal(stored.rows[0].serialized.includes(issued.licenseKey), false);
+    assert.equal(stored.rows[0].email_delivery_status, 'sent');
+
+    const revealed = await fetch(`${baseUrl}/v1/admin/licenses/${encodeURIComponent(issued.license.id)}/key`, { headers: adminHeaders });
+    assert.equal(revealed.status, 200);
+    assert.deepEqual(await revealed.json(), { licenseId: issued.license.id, licenseKey: issued.licenseKey });
+
+    const listed = await fetch(`${baseUrl}/v1/admin/licenses`, { headers: adminHeaders });
+    assert.equal(listed.status, 200);
+    const license = (await listed.json()).licenses.find(item => item.id === issued.license.id);
+    assert.equal(license.key_available, true);
+    assert.equal(license.customer_email, email);
+    assert.equal(license.email_delivery_status, 'sent');
+
+    const resent = await post(`/v1/admin/licenses/${encodeURIComponent(issued.license.id)}/email`, {}, adminHeaders);
+    assert.equal(resent.status, 200);
+    const resentBody = await resent.json();
+    assert.equal(resentBody.emailSent, true);
+    assert.equal(resentBody.recipient, email);
+
+    const events = await pool.query(
+      "SELECT event_type FROM license_events WHERE license_id=$1 AND event_type IN ('key_viewed','email_sent') ORDER BY event_type",
+      [issued.license.id]
+    );
+    assert.deepEqual(events.rows.map(row => row.event_type), ['email_sent', 'email_sent', 'key_viewed']);
+  });
+
   test('database pool applies bounded connection, statement and transaction timeouts', () => {
     assert.equal(apiPool.options.max, 10);
     assert.equal(apiPool.options.connectionTimeoutMillis, 5_000);
