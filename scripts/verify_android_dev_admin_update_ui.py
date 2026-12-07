@@ -28,6 +28,10 @@ def main() -> int:
         "version selector uses a high-contrast custom adapter": "versionSelector.adapter = object : ArrayAdapter<Any>" in ui and "setTextColor(Color.WHITE)" in ui,
         "disabled updater buttons retain readable contrast": "Color.rgb(190, 201, 216)" in ui and "setStroke(dp(1), Color.rgb(79, 96, 116))" in ui,
         "disabled updater buttons avoid excessive dimming": "else 0.88f" in ui,
+        "empty version list does not disable manual update check": "setUpdateActionState(checkButton, true)" in ui and "선택 가능한 새 버전 없음" in ui,
+        "manual latest-release check works without selected version": "선택 가능한 버전이 없어 최신 개발 릴리스를 직접 확인합니다" in ui and "if (developmentBuild && selectedVersionCode == null)" not in ui,
+        "version-list API failure keeps manual check available": "버전 목록 조회 실패" in ui and "setUpdateActionState(checkButton, true)" in ui,
+        "general updater chevron is compact": "LinearLayout.LayoutParams(dp(24), dp(24))" in ui and "textSize = 14f" in ui,
     }
     missing = [label for label, marker in checks.items() if (not marker if isinstance(marker, bool) else marker not in ui + manager)]
     if missing:
