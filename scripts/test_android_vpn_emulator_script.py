@@ -35,9 +35,9 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
         )
         self.assertEqual(result.stdout.splitlines(), ["168.63.129.16", "10.0.0.2"])
         resolv_conf = (
-            "nameserver 127.0.0.53\\n"
-            "nameserver 168.63.129.16\\n"
-            "nameserver 10.0.0.2\\n"
+            "nameserver 127.0.0.53\n"
+            "nameserver 168.63.129.16\n"
+            "nameserver 10.0.0.2\n"
         )
         fallback = subprocess.run(
             ["awk", '$1 == "nameserver" && $2 !~ /^127[.]/ { print $2 }'],
