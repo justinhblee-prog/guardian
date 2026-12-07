@@ -751,30 +751,27 @@ class MainActivity : Activity() {
             )
         )
         if (focusLicenseActivationOnBuild && tab == "premium") {
-            // The license editor lives inside an expanded accordion below the
-            // membership card. A plain ScrollView.post can run before the
-            // expanded descendants have completed their first layout, making
-            // the editor bounds resolve to the top of the page. Wait for the
-            // actual layout pass before scrolling and requesting focus.
-            scroll.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
-                override fun onGlobalLayout() {
-                    val input = licenseKeyInput
-                    if (input == null || !input.isLaidOut || input.width <= 0 || input.height <= 0) return
-                    scroll.viewTreeObserver.removeOnGlobalLayoutListener(this)
-                    scroll.post {
-                        val bounds = android.graphics.Rect()
-                        input.getDrawingRect(bounds)
-                        scroll.offsetDescendantRectToMyCoords(input, bounds)
-                        scroll.smoothScrollTo(0, (bounds.top - dp(28)).coerceAtLeast(0))
-                        input.requestFocus()
-                        input.post {
+            window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            scroll.post {
+                val input = licenseKeyInput
+                if (input != null) {
+                    input.post {
+                        if (input.width > 0 && input.height > 0 && input.isShown) {
+                            input.isFocusableInTouchMode = true
+                            input.requestFocus()
+                            // Let the actual nested descendant ask ScrollView to reveal
+                            // its bounds; this avoids stale coordinates during accordion layout.
+                            input.requestRectangleOnScreen(
+                                android.graphics.Rect(0, 0, input.width, input.height),
+                                true
+                            )
                             val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
                             keyboard.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                            focusLicenseActivationOnBuild = false
                         }
-                        focusLicenseActivationOnBuild = false
                     }
                 }
-            })
+            }
         }
 
         if (focusAppExclusionsOnBuild && tab == "settings") {
