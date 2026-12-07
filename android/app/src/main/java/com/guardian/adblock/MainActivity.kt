@@ -757,19 +757,49 @@ class MainActivity : Activity() {
                 if (input != null) {
                     input.post {
                         if (input.width > 0 && input.height > 0 && input.isShown) {
+                            // Premium may be hosted by the Settings detail pane, which
+                            // owns its own ScrollView. Resolve the nearest real scroll
+                            // ancestor instead of assuming the tab's outer ScrollView
+                            // is the input's scrolling container.
+                            var ancestor: android.view.ViewParent? = input.parent
+                            while (ancestor != null && ancestor !is ScrollView) {
+                                ancestor = ancestor.parent
+                            }
+                            val targetScroll = ancestor as? ScrollView ?: scroll
+                            val bounds = android.graphics.Rect(0, 0, input.width, input.height)
+                            targetScroll.offsetDescendantRectToMyCoords(input, bounds)
+                            val targetY = when {
+                                bounds.bottom > targetScroll.scrollY + targetScroll.height ->
+                                    (bounds.bottom - targetScroll.height + dp(32)).coerceAtLeast(0)
+                                bounds.top < targetScroll.scrollY ->
+                                    (bounds.top - dp(24)).coerceAtLeast(0)
+                                else -> targetScroll.scrollY
+                            }
+                            targetScroll.smoothScrollTo(0, targetY)
                             input.isFocusableInTouchMode = true
                             input.requestFocus()
-                            // Let the actual nested descendant ask ScrollView to reveal
-                            // its bounds; this avoids stale coordinates during accordion layout.
-                            input.requestRectangleOnScreen(
-                                android.graphics.Rect(0, 0, input.width, input.height),
-                                true
+                            input.requestRectangleOnScreen(bounds, true)
+                            targetScroll.postDelayed({
+                                if (input.isAttachedToWindow && input.isShown) {
+                                    input.requestFocus()
+                                    val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                                    keyboard.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                                    android.util.Log.i(
+                                        "GuardianUI",
+                                        "Premium license focus requested; scroll=${targetScroll.scrollY} target=${targetY} inputTop=${bounds.top} inputBottom=${bounds.bottom} focused=${input.hasFocus()}"
+                                    )
+                                    focusLicenseActivationOnBuild = false
+                                }
+                            }, 250L)
+                        } else {
+                            android.util.Log.w(
+                                "GuardianUI",
+                                "Premium license input is not laid out; width=${input.width} height=${input.height} shown=${input.isShown}"
                             )
-                            val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
-                            keyboard.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
-                            focusLicenseActivationOnBuild = false
                         }
                     }
+                } else {
+                    android.util.Log.e("GuardianUI", "Premium license focus requested but input was not created")
                 }
             }
         }
