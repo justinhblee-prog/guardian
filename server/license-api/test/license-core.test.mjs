@@ -44,7 +44,7 @@ test('signed entitlement is capped at 24 hours even for a long-lived license', (
   const issuedAt = Number(token.payload.match(/issuedAt=(\d+)/)?.[1]);
   const expires = Number(token.payload.match(/expiresAt=(\d+)/)?.[1]);
   assert.equal(expires - issuedAt, 24 * 60 * 60);
-  const licenseExpires = Number(token.payload.match(/licenseExpiresAt=(\\d+)/)?.[1]);
+  const licenseExpires = Number(token.payload.match(/licenseExpiresAt=(\d+)/)?.[1]);
   assert.equal(licenseExpires - issuedAt, 365 * 24 * 60 * 60);
   assert.equal(verify('RSA-SHA256', Buffer.from(token.payload), publicKey, Buffer.from(token.signature, 'base64')), true);
 });
@@ -63,7 +63,7 @@ test('signed entitlement never outlives an earlier license expiry', () => {
   const issuedAt = Number(token.payload.match(/issuedAt=(\d+)/)?.[1]);
   const expires = Number(token.payload.match(/expiresAt=(\d+)/)?.[1]);
   assert.equal(expires - issuedAt, 15 * 60);
-  const licenseExpires = Number(token.payload.match(/licenseExpiresAt=(\\d+)/)?.[1]);
+  const licenseExpires = Number(token.payload.match(/licenseExpiresAt=(\d+)/)?.[1]);
   assert.equal(licenseExpires, expires);
   assert.equal(verify('RSA-SHA256', Buffer.from(token.payload), publicKey, Buffer.from(token.signature, 'base64')), true);
 });
