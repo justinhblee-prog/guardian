@@ -87,6 +87,27 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
         self.assertNotIn("custom", pass_line.lower())
         self.assertNotIn("Custom blocked lookup:", SCRIPT[:SCRIPT.index(pass_line)])
 
+    def test_foreground_auto_pause_confirms_disclosure_before_persisted_state_check(self):
+        start = SCRIPT.index(
+            'tap_content_description "선택 앱 실행 중 VPN 자동 일시중지"'
+        )
+        end = SCRIPT.index(
+            'echo "Launching the selected app. Guardian must close the VPN tunnel."',
+            start,
+        )
+        enable_flow = SCRIPT[start:end]
+        self.assertIn(
+            'dump_ui_hierarchy /sdcard/guardian-auto-pause-confirmation.xml',
+            enable_flow,
+        )
+        self.assertIn('"기기 전체 VPN 일시중지"', enable_flow)
+        self.assertIn('"활성화"', enable_flow)
+        self.assertIn('tap_text "활성화"', enable_flow)
+        self.assertLess(
+            enable_flow.index('tap_text "활성화"'),
+            enable_flow.index('prefs="$(read_prefs)"'),
+        )
+
     def test_saved_custom_rule_requires_real_dns_block_evidence(self):
         start = SCRIPT.index(
             'echo "Triggering a unique domain blocked only by the saved user rule:'
