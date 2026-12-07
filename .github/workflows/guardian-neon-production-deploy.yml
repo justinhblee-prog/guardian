@@ -162,3 +162,11 @@ jobs:
           openssl pkey -pubin -inform DER -in "$RUNNER_TEMP/guardian-license-public.der" -noout
           echo "Deployed Neon license signer exposes a valid RSA public verifier key."
           rm -f "$RUNNER_TEMP/guardian-license-public.der"
+
+      - name: Patch Gmail SMTP secrets into Neon without replacing existing secrets
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_PROJECT_ID: wispy-surf-33052072
+          NEON_BRANCH_ID: br-shiny-mountain-bi4ia7g2
+          GUARDIAN_ADMIN_SMTP_PASS: ${{ secrets.GUARDIAN_ADMIN_SMTP_PASS }}
+        run: node scripts/deploy-neon-smtp-env.mjs
