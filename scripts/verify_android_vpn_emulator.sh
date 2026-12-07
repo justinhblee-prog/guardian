@@ -102,7 +102,7 @@ tap_checkbox_if_unchecked() {
   xml="$(dump_ui_hierarchy /sdcard/guardian-window.xml)"
   checked="$(python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
-matches=[n for n in root.iter("node") if n.attrib.get("class")=="android.widget.CheckBox" and n.attrib.get("text","").rstrip().rsplit("\\n",1)[-1].strip()==sys.argv[1] and n.attrib.get("visible-to-user","true")=="true"]
+matches=[n for n in root.iter("node") if n.attrib.get("class")=="android.widget.CheckBox" and n.attrib.get("text","").rstrip().rsplit("\n",1)[-1].strip()==sys.argv[1] and n.attrib.get("visible-to-user","true")=="true"]
 if len(matches)!=1:
     raise SystemExit("Expected exactly one visible app checkbox for "+sys.argv[1]+", found "+str(len(matches)))
 node=matches[0]
@@ -117,7 +117,7 @@ print("true" if node.attrib.get("checked")=="true" else "false")' "$wanted" <<<"
   xml="$(dump_ui_hierarchy /sdcard/guardian-window.xml)"
   if ! python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
-if not any(n.attrib.get("class")=="android.widget.CheckBox" and n.attrib.get("text","").rstrip().rsplit("\\n",1)[-1].strip()==sys.argv[1] and n.attrib.get("checked")=="true" and n.attrib.get("visible-to-user","true")=="true" for n in root.iter("node")):
+if not any(n.attrib.get("class")=="android.widget.CheckBox" and n.attrib.get("text","").rstrip().rsplit("\n",1)[-1].strip()==sys.argv[1] and n.attrib.get("checked")=="true" and n.attrib.get("visible-to-user","true")=="true" for n in root.iter("node")):
     raise SystemExit("App checkbox did not become selected: "+sys.argv[1])' "$wanted" <<<"$xml"; then
     echo "$xml"
     return 1
