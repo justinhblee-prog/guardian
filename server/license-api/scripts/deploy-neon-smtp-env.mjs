@@ -27,7 +27,7 @@ if (!process.env.GUARDIAN_ADMIN_SMTP_PASS?.trim()) {
     const endpoint = `https://console.neon.tech/api/v2/projects/${encodeURIComponent(project)}/branches/${encodeURIComponent(branch)}/functions/guardianapi`;
     const current = await api(endpoint, key);
     const info = current.data ?? current;
-    const origin = info.invocation_url;
+    const origin = process.env.GUARDIAN_LICENSE_API_BASE_URL || info.invocation_url;
     if (!origin?.startsWith('https://')) throw new Error('Production function URL is unavailable');
     const baseUrl = origin.endsWith('/') ? origin : origin + '/';
     const health = await fetch(new URL('ready', baseUrl), { signal: AbortSignal.timeout(15000) });
