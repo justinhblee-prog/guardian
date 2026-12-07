@@ -617,6 +617,17 @@ function decryptIssuedLicenseKey(row) {
   decipher.setAuthTag(Buffer.from(row.key_tag, 'base64url'));
   return Buffer.concat([decipher.update(Buffer.from(row.key_ciphertext, 'base64url')), decipher.final()]).toString('utf8');
 }
+function decryptStoredIssuedLicenseKey(row) {
+  if (row.key_ciphertext && row.key_iv && row.key_tag) return decryptIssuedLicenseKey(row);
+  if (row.app_key_ciphertext && row.app_key_iv && row.app_key_tag) {
+    return decryptApplicationLicenseKey({
+      license_key_ciphertext: row.app_key_ciphertext,
+      license_key_iv: row.app_key_iv,
+      license_key_tag: row.app_key_tag
+    });
+  }
+  return null;
+}
 async function sendLicenseKeyEmail(customer, licenseKey, licenseRef, expiresAt) {
   const email = String(customer?.email || '').trim().toLowerCase();
   if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw Object.assign(new Error('라이선스 수신 고객 이메일이 등록되어 있지 않습니다.'), { status: 409 });
@@ -657,12 +668,23 @@ async function sendLicenseKeyEmail(customer, licenseKey, licenseRef, expiresAt) 
 async function getIssuedLicenseKey(id, req) {
   requireEnv(); requireAdmin(req);
   const licenseId = validateUuid(id, '라이선스 ID');
-  const found = await pool.query('SELECT id,key_ciphertext,key_iv,key_tag FROM licenses WHERE id=$1 LIMIT 1', [licenseId]);
+  const found = await pool.query(
+    `SELECT l.id,l.key_ciphertext,l.key_iv,l.key_tag,
+       la.license_key_ciphertext AS app_key_ciphertext,
+       la.license_key_iv AS app_key_iv,
+       la.license_key_tag AS app_key_tag
+     FROM licenses l
+     LEFT JOIN license_applications la ON la.license_id=l.id AND la.delivery_status='available'
+     WHERE l.id=$1 LIMIT 1`,
+    [licenseId]
+  );
   if (!found.rowCount) throw Object.assign(new Error('라이선스를 찾을 수 없습니다.'), { status: 404 });
   const row = found.rows[0];
-  if (!row.key_ciphertext || !row.key_iv || !row.key_tag) throw Object.assign(new Error('이전 발급 키는 보안상 저장되지 않아 조회할 수 없습니다. 해당 라이선스는 별도 재발급 절차가 필요합니다.'), { status: 409 });
   let licenseKey;
-  try { licenseKey = decryptIssuedLicenseKey({ key_ciphertext: row.key_ciphertext, key_iv: row.key_iv, key_tag: row.key_tag }); }
+  try { licenseKey = decryptStoredIssuedLicenseKey(row); }
+  catch { throw Object.assign(new Error('발급 키를 안전하게 복호화하지 못했습니다.'), { status: 503 }); }
+  if (!licenseKey) throw Object.assign(new Error('이전 발급 키는 보안상 저장되지 않아 조회할 수 없습니다. 해당 라이선스는 별도 재발급 절차가 필요합니다.'), { status: 409 });
+  try { /* decryption is complete; keep a single guarded path for legacy application keys */ }
   catch { throw Object.assign(new Error('발급 키를 안전하게 복호화하지 못했습니다.'), { status: 503 }); }
   await pool.query("INSERT INTO license_events(license_id,event_type,actor,metadata) VALUES($1,'key_viewed','admin',$2::jsonb)", [licenseId, JSON.stringify({ source: 'admin_license_manager', actor: req.guardianAdminEmail || 'admin' })]);
   return { licenseId, licenseKey };
@@ -671,16 +693,22 @@ async function deliverIssuedLicenseEmail(id, req) {
   requireEnv(); requireAdmin(req);
   const licenseId = validateUuid(id, '라이선스 ID');
   const found = await pool.query(
-    `SELECT l.id,l.license_ref,l.expires_at,l.key_ciphertext,l.key_iv,l.key_tag,c.name AS customer_name,c.email AS customer_email
-     FROM licenses l LEFT JOIN customers c ON c.id=l.customer_id WHERE l.id=$1 LIMIT 1`,
+    `SELECT l.id,l.license_ref,l.expires_at,l.key_ciphertext,l.key_iv,l.key_tag,
+       la.license_key_ciphertext AS app_key_ciphertext,
+       la.license_key_iv AS app_key_iv,
+       la.license_key_tag AS app_key_tag,
+       c.name AS customer_name,c.email AS customer_email
+     FROM licenses l LEFT JOIN customers c ON c.id=l.customer_id
+     LEFT JOIN license_applications la ON la.license_id=l.id AND la.delivery_status='available'
+     WHERE l.id=$1 LIMIT 1`,
     [licenseId]
   );
   if (!found.rowCount) throw Object.assign(new Error('라이선스를 찾을 수 없습니다.'), { status: 404 });
   const row = found.rows[0];
-  if (!row.key_ciphertext || !row.key_iv || !row.key_tag) throw Object.assign(new Error('이전 발급 키는 보안상 저장되지 않아 재발송할 수 없습니다. 해당 라이선스는 별도 재발급 절차가 필요합니다.'), { status: 409 });
   let licenseKey;
-  try { licenseKey = decryptIssuedLicenseKey({ key_ciphertext: row.key_ciphertext, key_iv: row.key_iv, key_tag: row.key_tag }); }
+  try { licenseKey = decryptStoredIssuedLicenseKey(row); }
   catch { throw Object.assign(new Error('발급 키를 안전하게 복호화하지 못했습니다.'), { status: 503 }); }
+  if (!licenseKey) throw Object.assign(new Error('이전 발급 키는 보안상 저장되지 않아 재발송할 수 없습니다. 해당 라이선스는 별도 재발급 절차가 필요합니다.'), { status: 409 });
   const customer = { name: row.customer_name || '', email: row.customer_email || '' };
   try {
     await sendLicenseKeyEmail(customer, licenseKey, row.license_ref, row.expires_at);
@@ -1003,7 +1031,7 @@ async function listLicenses(req) {
   const result = await pool.query(
     `SELECT l.id,l.license_ref,l.status,l.expires_at,l.max_devices,l.created_at,
       l.email_delivery_status,l.email_last_sent_at,
-      (l.key_ciphertext IS NOT NULL AND l.key_iv IS NOT NULL AND l.key_tag IS NOT NULL) AS key_available,
+      ((l.key_ciphertext IS NOT NULL AND l.key_iv IS NOT NULL AND l.key_tag IS NOT NULL) OR EXISTS (SELECT 1 FROM license_applications la WHERE la.license_id=l.id AND la.delivery_status='available' AND la.license_key_ciphertext IS NOT NULL)) AS key_available,
       c.name AS customer_name,c.email AS customer_email,
       count(a.id) FILTER (WHERE a.deactivated_at IS NULL)::int AS active_devices
      FROM licenses l LEFT JOIN activations a ON a.license_id=l.id
