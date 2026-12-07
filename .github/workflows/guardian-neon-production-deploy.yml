@@ -104,7 +104,7 @@ jobs:
           NODE
           (cd "$bundle/dist" && zip -q "$RUNNER_TEMP/guardianapi.zip" index.mjs)
           unzip -t "$RUNNER_TEMP/guardianapi.zip"
-          test "$(unzip -Z1 "$RUNNER_TEMP/guardianapi.zip" | tr -d '\\r')" = 'index.mjs'
+          test "$(unzip -Z1 "$RUNNER_TEMP/guardianapi.zip" | tr -d '\r')" = 'index.mjs'
           echo "Neon ZIP contains exactly one bundled root entrypoint: index.mjs"
 
       - name: Verify Neon database URL targets the selected project and branch, then apply migrations 006 through 009
