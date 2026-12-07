@@ -1198,9 +1198,7 @@ if grep -Eq 'PING guardian-ci-[^ ]*\.doubleclick\.net \([^)]*\)' /tmp/guardian-b
   exit 1
 fi
 
-echo "VPN E2E passed: tunnel active, allowed DNS resolved, built-in and saved custom block rules returned no address."
-echo "Custom blocked lookup:"
-cat /tmp/guardian-custom-blocked-dns.txt || true
+echo "VPN E2E passed: tunnel active, allowed DNS resolved, and the built-in block rule returned no address."
 echo "Allowed lookup:"
 cat /tmp/guardian-allowed-dns.txt || true
 echo "Blocked lookup:"
@@ -1388,38 +1386,103 @@ adb_cmd shell input keyevent KEYCODE_BACK || true
 premium_feature_card_visible() {
   python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
-visible={node.attrib.get("text","").strip() for node in root.iter("node")
-         if node.attrib.get("visible-to-user","true")=="true"}
-expected_title = "피싱 링크·APK 위험 신호 검사"
-expected_status = "URL 휴리스틱 및 APK Manifest/DEX 문자열 정적 검사 구현 · 실기기 검증 대기"
-raise SystemExit(0 if expected_title in visible and expected_status in visible else 1)' <<<"$premium_features_xml"
+def rect(node):
+    parts=node.attrib.get("bounds","").strip("[]").split("][")
+    if len(parts)!=2:
+        return None
+    try:
+        x1,y1=map(int,parts[0].split(",")); x2,y2=map(int,parts[1].split(","))
+        return x1,y1,x2,y2
+    except ValueError:
+        return None
+scroll_views=[]
+for node in root.iter("node"):
+    if (node.attrib.get("class")=="android.widget.ScrollView"
+        and node.attrib.get("scrollable")=="true"
+        and node.attrib.get("visible-to-user","true")=="true"):
+        bounds=rect(node)
+        if bounds:
+            x1,y1,x2,y2=bounds
+            scroll_views.append(((x2-x1)*(y2-y1),bounds))
+if not scroll_views:
+    raise SystemExit("Premium page has no visible scrollable content viewport.")
+_,(sx1,sy1,sx2,sy2)=max(scroll_views,key=lambda item:item[0])
+expected=(
+    "피싱 링크·APK 위험 신호 검사",
+    "URL 휴리스틱 및 APK Manifest/DEX 문자열 정적 검사 구현 · 실기기 검증 대기",
+)
+for label in expected:
+    found=False
+    for node in root.iter("node"):
+        if node.attrib.get("text","").strip()!=label or node.attrib.get("visible-to-user","true")!="true":
+            continue
+        bounds=rect(node)
+        if bounds and bounds[0]>=sx1-2 and bounds[1]>=sy1-2 and bounds[2]<=sx2+2 and bounds[3]<=sy2+2:
+            found=True
+            break
+    if not found:
+        raise SystemExit("Premium feature text is not fully inside the visible scroll viewport: "+label)' <<<"$premium_features_xml"
 }
-premium_features_visible=0
-# Check the current viewport before moving. A large first swipe could move past
-# the feature card before the old loop ever inspected it.
-
 premium_features_xml="$(dump_ui_hierarchy /sdcard/guardian-window.xml)"
+premium_features_visible=0
 if premium_feature_card_visible; then
   premium_features_visible=1
 fi
-# Scroll the actual Premium pane in short increments and inspect every position.
+# Scroll using measured content bounds; stop if gestures no longer change visible content.
+previous_visible_signature=""
+stagnant_scrolls=0
 for attempt in $(seq 1 12); do
   [[ "$premium_features_visible" -eq 1 ]] && break
-  adb_cmd shell input swipe 600 1450 600 1120 350
-  sleep 0.4
-
-premium_features_xml="$(dump_ui_hierarchy /sdcard/guardian-window.xml)"
+  current_visible_signature="$(python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+print("\n".join(node.attrib.get("text","").strip() for node in root.iter("node")
+               if node.attrib.get("text","").strip()
+               and node.attrib.get("visible-to-user","true")=="true"))' <<<"$premium_features_xml")"
+  if [[ "$current_visible_signature" == "$previous_visible_signature" ]]; then
+    stagnant_scrolls=$((stagnant_scrolls + 1))
+  else
+    stagnant_scrolls=0
+  fi
+  if [[ -n "$previous_visible_signature" && "$stagnant_scrolls" -ge 2 ]]; then
+    echo "Premium ScrollView did not change after two consecutive swipes; stopping repeated no-op gestures."
+    break
+  fi
+  previous_visible_signature="$current_visible_signature"
+  scroll_coordinates="$(resolve_scroll_view_swipe "$premium_features_xml" up)" || {
+    echo "No visible Premium ScrollView bounds are available."
+    break
+  }
+  read -r center_x swipe_start_y swipe_limit_y <<<"$scroll_coordinates"
+  swipe_distance=$((swipe_start_y - swipe_limit_y))
+  swipe_step=$((swipe_distance / 3))
+  if (( swipe_step < 120 )); then swipe_step=120; fi
+  swipe_end_y=$((swipe_start_y - swipe_step))
+  if (( swipe_end_y < swipe_limit_y )); then swipe_end_y=$swipe_limit_y; fi
+  if (( swipe_end_y >= swipe_start_y )); then
+    echo "Premium ScrollView produced invalid swipe bounds: $scroll_coordinates"
+    break
+  fi
+  echo "Premium visibility scan $attempt/12: swipe x=$center_x y=$swipe_start_y->$swipe_end_y."
+  adb_cmd shell input swipe "$center_x" "$swipe_start_y" "$center_x" "$swipe_end_y" 400
+  sleep 0.5
+  premium_features_xml="$(dump_ui_hierarchy /sdcard/guardian-window.xml)"
   if premium_feature_card_visible; then
     premium_features_visible=1
     break
   fi
 done
 if [[ "$premium_features_visible" -ne 1 ]]; then
-  echo "Premium phishing/APK feature card did not become visible with the current product title and status."
-  echo "$premium_features_xml"
+  echo "Premium title/status were not both fully visible inside the Premium scroll viewport."
+  echo "Visible Premium text and bounds at failure:"
+  python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+for node in root.iter("node"):
+    text=node.attrib.get("text","").strip()
+    if text and node.attrib.get("visible-to-user","true")=="true":
+        print(text,node.attrib.get("bounds",""))' <<<"$premium_features_xml"
   exit 1
 fi
-echo "Premium menu, entitlement status, activation-field focus, and feature status passed."
+echo "Premium menu, entitlement status, activation-field focus, and fully visible feature status passed."
 
 # Exercise a real Activity recreation in landscape while unsaved user-rule text
 # is present. The tab and draft must survive rotation without saving to prefs.
@@ -1622,11 +1685,22 @@ tap_content_description "홈"
 echo "Activity rotation state restoration and custom-rule save passed."
 
 echo "Triggering a unique domain blocked only by the saved user rule: $custom_block_domain"
+prefs="$(read_prefs)"
+custom_before_queries="$(sed -n 's/.*name="dns_queries"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
+custom_before_blocked="$(sed -n 's/.*name="dns_blocked"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
+custom_before_queries="${custom_before_queries:-0}"
+custom_before_blocked="${custom_before_blocked:-0}"
 adb_cmd shell ping -c 1 -W 5 "$custom_block_domain" >/tmp/guardian-custom-blocked-dns.txt 2>&1 || true
 custom_rule_seen=0
-for attempt in $(seq 1 10); do
+for attempt in $(seq 1 15); do
   prefs="$(read_prefs)"
-  if grep -Fq "차단 · $custom_block_domain" <<<"$prefs"; then
+  custom_after_queries="$(sed -n 's/.*name="dns_queries"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
+  custom_after_blocked="$(sed -n 's/.*name="dns_blocked"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
+  custom_after_queries="${custom_after_queries:-0}"
+  custom_after_blocked="${custom_after_blocked:-0}"
+  if grep -Fq "차단 · $custom_block_domain" <<<"$prefs" &&
+     (( custom_after_queries > custom_before_queries )) &&
+     (( custom_after_blocked > custom_before_blocked )); then
     custom_rule_seen=1
     break
   fi
@@ -1636,13 +1710,20 @@ for attempt in $(seq 1 10); do
   sleep 1
 done
 if [[ "$custom_rule_seen" -ne 1 ]]; then
-  echo "Saved custom block rule was not recorded as blocked by the DNS engine."
+  echo "Saved custom rule did not produce a blocked event with DNS query and block counters advancing."
   cat /tmp/guardian-custom-blocked-dns.txt || true
   read_prefs
   adb_cmd shell logcat -d -s Guardian:I | tail -100
   exit 1
 fi
-
+if grep -Fq "PING $custom_block_domain (" /tmp/guardian-custom-blocked-dns.txt; then
+  echo "Saved custom-block domain unexpectedly resolved to an address."
+  cat /tmp/guardian-custom-blocked-dns.txt || true
+  read_prefs
+  exit 1
+fi
+echo "Saved custom DNS rule passed: blocked event and counters advanced; no address was returned."
+cat /tmp/guardian-custom-blocked-dns.txt || true
 
 echo "Verifying the newly installed APK's inline full filter-rule editor."
 # The package replacement broadcast can leave the launcher on top after the
