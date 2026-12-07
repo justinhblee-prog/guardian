@@ -751,20 +751,30 @@ class MainActivity : Activity() {
             )
         )
         if (focusLicenseActivationOnBuild && tab == "premium") {
-            scroll.post {
-                licenseKeyInput?.let { input ->
-                    val bounds = android.graphics.Rect()
-                    input.getDrawingRect(bounds)
-                    scroll.offsetDescendantRectToMyCoords(input, bounds)
-                    scroll.smoothScrollTo(0, (bounds.top - dp(28)).coerceAtLeast(0))
-                    input.requestFocus()
-                    input.post {
-                        val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
-                        keyboard.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+            // The license editor lives inside an expanded accordion below the
+            // membership card. A plain ScrollView.post can run before the
+            // expanded descendants have completed their first layout, making
+            // the editor bounds resolve to the top of the page. Wait for the
+            // actual layout pass before scrolling and requesting focus.
+            scroll.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
+                override fun onGlobalLayout() {
+                    val input = licenseKeyInput
+                    if (input == null || !input.isLaidOut || input.width <= 0 || input.height <= 0) return
+                    scroll.viewTreeObserver.removeOnGlobalLayoutListener(this)
+                    scroll.post {
+                        val bounds = android.graphics.Rect()
+                        input.getDrawingRect(bounds)
+                        scroll.offsetDescendantRectToMyCoords(input, bounds)
+                        scroll.smoothScrollTo(0, (bounds.top - dp(28)).coerceAtLeast(0))
+                        input.requestFocus()
+                        input.post {
+                            val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                            keyboard.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                        }
+                        focusLicenseActivationOnBuild = false
                     }
                 }
-                focusLicenseActivationOnBuild = false
-            }
+            })
         }
 
         if (focusAppExclusionsOnBuild && tab == "settings") {
