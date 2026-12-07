@@ -267,6 +267,12 @@ function renderLicenses() {
     });
     keyButton.disabled = !item.key_available;
     actions.append(keyButton);
+    if (!item.key_available) {
+      const legacyNote = document.createElement("div");
+      legacyNote.className = "notice";
+      legacyNote.textContent = "이전 발급 건은 당시 키 원문을 보관하지 않아 조회·재발송할 수 없습니다. 기존 라이선스와 활성화 상태는 그대로 유지됩니다.";
+      card.append(legacyNote);
+    }
 
     const emailButton = createButton(
       item.email_delivery_status === "sent" ? "이메일 재발송" : "이메일 발송",
