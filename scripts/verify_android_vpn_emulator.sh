@@ -2231,17 +2231,27 @@ if "허용 도메인" not in visible or not any(
   echo "$rotated_editor_xml"
   exit 1
 fi
-ensure_editor_element_visible "차단 도메인" text down
-ensure_editor_element_visible "허용 도메인" text up
-ensure_editor_element_visible "규칙 저장 및 적용" button up
-ensure_editor_element_visible "전체 필터 규칙 편집 접기" description down
-
+# The restored editor's allow field and EditText above establish that the
+# expanded draft survived Activity recreation. Avoid repeatedly scrolling for
+# every child: the nested Settings pane can report stale accessibility bounds
+# after rotation, causing the same ScrollView swipe to repeat until the whole
+# VPN/DNS E2E time budget expires. Return to portrait and verify the real
+# collapse action once from a fresh hierarchy instead.
 adb_cmd shell settings put system user_rotation 0
 sleep 2
-ensure_editor_element_visible "전체 필터 규칙 편집 접기" description down
+restored_editor_xml="$(dump_ui_hierarchy /sdcard/guardian-current-rules-restored.xml)"
+if ! python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+if not any(n.attrib.get("content-desc","")=="전체 필터 규칙 편집 접기"
+           and n.attrib.get("clickable")=="true"
+           and n.attrib.get("enabled")=="true"
+           for n in root.iter("node")):
+    raise SystemExit("The restored expanded editor did not expose its collapse action.")' <<<"$restored_editor_xml"; then
+  echo "$restored_editor_xml"
+  exit 1
+fi
 tap_content_description "전체 필터 규칙 편집 접기"
 sleep 1
-ensure_editor_element_visible "전체 필터 규칙 편집 펼치기" description down
 rules_current_collapsed_again_xml="$(dump_ui_hierarchy /sdcard/guardian-current-rules-collapsed-again.xml)"
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
