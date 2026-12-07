@@ -10,6 +10,12 @@ class GuardianNavigationTest {
         assertEquals("라이선스 및 프리미엄", GuardianNavigation.LICENSE_PREMIUM_LABEL)
     }
 
+    @Test fun mainActivityUsesTheSharedLicensePremiumNavigationLabel() {
+        val source = java.io.File("src/main/java/com/guardian/adblock/MainActivity.kt").readText()
+        assertTrue(source.contains('Triple("premium", "◇", GuardianNavigation.LICENSE_PREMIUM_LABEL)'))
+        assertFalse(source.contains('Triple("premium", "◇", "라이선스 및 프리미엄")'))
+    }
+
     @Test fun primaryNavigationMatchesApprovedFiveDestinations() {
         assertEquals(
             listOf("home", "protection", "app-exclusions", "activity", "settings"),
