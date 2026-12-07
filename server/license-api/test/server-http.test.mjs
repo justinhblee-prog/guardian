@@ -7,6 +7,7 @@ process.env.GUARDIAN_RATE_LIMIT_MAX = '2';
 process.env.GUARDIAN_ADMIN_TOKEN = 'guardian-test-admin-token-'.padEnd(64, 'x');
 const testLicenseKeys = generateKeyPairSync('rsa', { modulusLength: 2048 });
 process.env.GUARDIAN_LICENSE_PRIVATE_KEY = testLicenseKeys.privateKey.export({ type: 'pkcs8', format: 'pem' });
+const expectedLicensePublicKey = testLicenseKeys.publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
 const expectedLicensePublicKeyFingerprint = createHash('sha256')
   .update(testLicenseKeys.publicKey.export({ type: 'spki', format: 'der' }))
   .digest('hex');
@@ -62,6 +63,7 @@ test('license signer diagnostics returns only the active public key fingerprint'
   const body = await response.json();
   assert.deepEqual(body, {
     algorithm: 'RSA-SHA256',
+    publicKey: expectedLicensePublicKey,
     publicKeySha256: expectedLicensePublicKeyFingerprint
   });
   assert.equal('publicKey' in body, false);
