@@ -34,6 +34,19 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
             check=True,
         )
         self.assertEqual(result.stdout.splitlines(), ["168.63.129.16", "10.0.0.2"])
+        resolv_conf = (
+            "nameserver 127.0.0.53\\n"
+            "nameserver 168.63.129.16\\n"
+            "nameserver 10.0.0.2\\n"
+        )
+        fallback = subprocess.run(
+            ["awk", '$1 == "nameserver" && $2 !~ /^127[.]/ { print $2 }'],
+            input=resolv_conf,
+            text=True,
+            capture_output=True,
+            check=True,
+        )
+        self.assertEqual(fallback.stdout.splitlines(), ["168.63.129.16", "10.0.0.2"])
 
     def test_ui_dump_helper_parses_xml_before_returning_it(self):
         helper = SCRIPT.split("dump_ui_hierarchy() {", 1)[1].split("tap_checkbox() {", 1)[0]
