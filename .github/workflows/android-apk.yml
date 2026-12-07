@@ -544,12 +544,18 @@ jobs:
           if command -v resolvectl >/dev/null 2>&1; then
             resolvectl status || true
           fi
-          HOST_DNS_SERVERS="$(awk '$1 == "nameserver" { print $2 }' /etc/resolv.conf | paste -sd, -)"
-          if [ -z "$HOST_DNS_SERVERS" ]; then
-            HOST_DNS_SERVERS="$(resolvectl dns 2>/dev/null | grep -Eo '[0-9]+([.][0-9]+){3}' | paste -sd, - || true)"
+          # Prefer the real upstream DNS servers reported by systemd-resolved.
+          # /etc/resolv.conf commonly points at 127.0.0.53, a host-only stub that
+          # the Android guest cannot reach through the emulator DNS proxy.
+          HOST_DNS_SERVERS=""
+          if command -v resolvectl >/dev/null 2>&1; then
+            HOST_DNS_SERVERS="$(resolvectl dns 2>/dev/null | grep -Eo '[0-9]+([.][0-9]+){3}' | grep -Ev '^127\\.' | awk '!seen[$0]++' | paste -sd, - || true)"
           fi
           if [ -z "$HOST_DNS_SERVERS" ]; then
-            echo "No host DNS resolver was discovered for the Android emulator."
+            HOST_DNS_SERVERS="$(awk '$1 == "nameserver" && $2 !~ /^127\\./ { print $2 }' /etc/resolv.conf | awk '!seen[$0]++' | paste -sd, -)"
+          fi
+          if [ -z "$HOST_DNS_SERVERS" ]; then
+            echo "No reachable upstream host DNS resolver was discovered for the Android emulator."
             exit 1
           fi
           echo "Android emulator upstream DNS servers: $HOST_DNS_SERVERS"
