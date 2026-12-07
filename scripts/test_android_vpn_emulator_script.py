@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+"""Regression guards for Android emulator XML capture and VPN/DNS E2E claims."""
+
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = (ROOT / "scripts/verify_android_vpn_emulator.sh").read_text(encoding="utf-8")
+MAIN_ACTIVITY = (
+    ROOT / "android/app/src/main/java/com/guardian/adblock/MainActivity.kt"
+).read_text(encoding="utf-8")
+
+
+class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
+    def test_cr_filter_does_not_delete_lowercase_r(self):
+        backslash = chr(92)
+        self.assertNotIn("tr -d '" + backslash * 2 + "r'", SCRIPT)
+        self.assertIn("tr -d '" + backslash + "r'", SCRIPT)
+
+    def test_ui_dump_helper_parses_xml_before_returning_it(self):
+        helper = SCRIPT.split("dump_ui_hierarchy() {", 1)[1].split("\ntap_checkbox()", 1)[0]
+        self.assertIn("ET.fromstring", helper)
+        self.assertIn("'</hierarchy>'", helper)
+
+    def test_premium_reads_use_the_validated_capture_helper(self):
+        start = SCRIPT.index('echo "Verifying the dedicated Guardian Premium menu')
+        end = SCRIPT.index("# Exercise a real Activity recreation", start)
+        premium = SCRIPT[start:end]
+        self.assertNotIn("tr -d", premium)
+        self.assertNotIn("adb_cmd shell cat /sdcard/guardian-window.xml", premium)
+        for name in ("premium_xml", "premium_license_xml", "premium_features_xml"):
+            self.assertIn(
+                name + '="$(dump_ui_hierarchy /sdcard/guardian-window.xml)"',
+                premium,
+            )
+
+    def test_premium_scroll_assertion_checks_real_viewport_and_source_copy(self):
+        self.assertIn('resolve_scroll_view_swipe "$premium_features_xml" up', SCRIPT)
+        self.assertIn("Premium ScrollView did not change", SCRIPT)
+        self.assertIn("Premium feature text is not fully inside the visible scroll viewport", SCRIPT)
+        title = "피싱 링크·APK 위험 신호 검사"
+        status = "URL 휴리스틱 및 APK Manifest/DEX 문자열 정적 검사 구현 · 실기기 검증 대기"
+        self.assertIn('expected=(', SCRIPT)
+        self.assertIn('"' + title + '"', SCRIPT)
+        self.assertIn('"' + status + '"', SCRIPT)
+        self.assertIn(
+            'Triple("' + title + '", "오프라인 URL 휴리스틱과 APK Manifest·서명·DEX API 문자열 분석", "' + status + '")',
+            MAIN_ACTIVITY,
+        )
+
+    def test_dns_pass_summary_does_not_claim_custom_rule_before_its_test(self):
+        pass_line = next(
+            line for line in SCRIPT.splitlines()
+            if line.startswith('echo "VPN E2E passed:')
+        )
+        self.assertNotIn("custom", pass_line.lower())
+        self.assertNotIn("Custom blocked lookup:", SCRIPT[:SCRIPT.index(pass_line)])
+
+    def test_saved_custom_rule_requires_real_dns_block_evidence(self):
+        start = SCRIPT.index(
+            'echo "Triggering a unique domain blocked only by the saved user rule:'
+        )
+        end = SCRIPT.index('echo "Verifying the newly installed APK', start)
+        custom_test = SCRIPT[start:end]
+        self.assertIn('grep -Fq "차단 · $custom_block_domain"', custom_test)
+        self.assertIn("custom_after_queries > custom_before_queries", custom_test)
+        self.assertIn("custom_after_blocked > custom_before_blocked", custom_test)
+        self.assertIn('PING $custom_block_domain (', custom_test)
+        self.assertIn("Saved custom DNS rule passed:", custom_test)
+
+
+if __name__ == "__main__":
+    unittest.main()
