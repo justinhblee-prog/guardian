@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const scriptPath = resolve(here, '../scripts/deploy-neon-smtp-env.mjs');
+
+test('SMTP deployment skips without a GitHub app-password secret', () => {
+  const result = spawnSync(process.execPath, [scriptPath], {
+    cwd: dirname(scriptPath),
+    encoding: 'utf8',
+    env: { PATH: process.env.PATH || '' }
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /SMTP secret is not configured.*skipped safely/);
+  assert.doesNotMatch(result.stdout + result.stderr, /NEON_API_KEY|GUARDIAN_ADMIN_SMTP_PASS/);
+});
+
+test('SMTP deployment patches only the six SMTP keys and verifies readiness', async () => {
+  const source = await readFile(scriptPath, 'utf8');
+  for (const name of [
+    'GUARDIAN_ADMIN_SMTP_HOST',
+    'GUARDIAN_ADMIN_SMTP_PORT',
+    'GUARDIAN_ADMIN_SMTP_SECURE',
+    'GUARDIAN_ADMIN_SMTP_USER',
+    'GUARDIAN_ADMIN_SMTP_PASS',
+    'GUARDIAN_ADMIN_SMTP_FROM'
+  ]) assert.ok(source.includes(name), `missing SMTP setting ${name}`);
+
+  assert.match(source, /form\.append\('environment', JSON\.stringify\(settings\)\)/);
+  assert.match(source, /new URL\('ready', baseUrl\)/);
+  assert.match(source, /current_deployment\?\.environment/);
+  assert.doesNotMatch(source, /form\.append\('zip'/);
+  assert.doesNotMatch(source, /console\.log\([^\n]*password/i);
+});
