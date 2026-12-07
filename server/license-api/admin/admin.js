@@ -290,8 +290,13 @@ function renderLicenses() {
         emailButton.disabled = true;
         try {
           const result = await api(`/v1/admin/licenses/${encodeURIComponent(item.id)}/email`, { method: "POST", body: "{}" });
-          setStatus(`라이선스 키 이메일 발송 완료: ${result.recipient}`, "ok");
           await load();
+          setStatus(
+            result.emailSent
+              ? `라이선스 키 이메일 발송 완료: ${result.recipient}`
+              : `이메일 발송 실패 (${result.emailDeliveryError || "delivery_failed"}). SMTP 설정을 확인한 뒤 다시 시도하세요.`,
+            result.emailSent ? "ok" : "error"
+          );
         } catch (error) { setStatus(error.message, "error"); emailButton.disabled = false; }
       }
     );
