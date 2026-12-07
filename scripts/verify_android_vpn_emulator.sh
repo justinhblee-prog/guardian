@@ -57,7 +57,8 @@ dump_ui_hierarchy() {
     dump_result="$(adb_cmd shell uiautomator dump "$remote_path" 2>&1 || true)"
     if grep -Eq 'UI hier(archy|chary) dumped to:' <<<"$dump_result"; then
       xml="$(adb_cmd shell cat "$remote_path" 2>/dev/null | tr -d '\r' || true)"
-      if [[ "$xml" == *'<hierarchy'* && "$xml" == *'</hierarchy>'* ]]; then
+      if [[ "$xml" == *'<hierarchy'* && "$xml" == *'</hierarchy>'* ]] &&
+         python3 -c 'import sys, xml.etree.ElementTree as ET; ET.fromstring(sys.stdin.read())' <<<"$xml" >/dev/null 2>&1; then
         printf '%s' "$xml"
         return 0
       fi
@@ -1323,8 +1324,8 @@ echo "Verifying the dedicated Guardian Premium menu and license activation focus
 dismiss_dev_update_prompt
 open_license_premium_menu
 sleep 1
-adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-premium_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
+
+premium_xml="$(dump_ui_hierarchy /sdcard/guardian-window.xml)"
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 text=" ".join(node.attrib.get("text","") for node in root.iter("node"))
@@ -1358,8 +1359,8 @@ raise SystemExit(1)' <<<"$premium_xml")" || {
 read -r cta_x cta_y <<<"$cta_bounds"
 adb_cmd shell input tap "$cta_x" "$cta_y"
 sleep 1
-adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-premium_license_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
+
+premium_license_xml="$(dump_ui_hierarchy /sdcard/guardian-window.xml)"
 # A prior UI flow can leave the first-run installed-app privacy disclosure on
 # top of the settings screen. Do not accept it implicitly during the Premium
 # focus check; dismiss it with the explicit cancel action, then inspect the
@@ -1367,8 +1368,8 @@ premium_license_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r
 if grep -Fq 'text="설치 앱 목록 접근 안내"' <<<"$premium_license_xml"; then
   tap_text "취소"
   sleep 1
-  adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-  premium_license_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
+
+premium_license_xml="$(dump_ui_hierarchy /sdcard/guardian-window.xml)"
 fi
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
@@ -1396,8 +1397,8 @@ raise SystemExit(0 if expected_title in visible and expected_status in visible e
 premium_features_visible=0
 # Check the current viewport before moving. A large first swipe could move past
 # the feature card before the old loop ever inspected it.
-adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-premium_features_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\\r')"
+
+premium_features_xml="$(dump_ui_hierarchy /sdcard/guardian-window.xml)"
 if premium_feature_card_visible; then
   premium_features_visible=1
 fi
@@ -1406,8 +1407,8 @@ for attempt in $(seq 1 12); do
   [[ "$premium_features_visible" -eq 1 ]] && break
   adb_cmd shell input swipe 600 1450 600 1120 350
   sleep 0.4
-  adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-  premium_features_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\\r')"
+
+premium_features_xml="$(dump_ui_hierarchy /sdcard/guardian-window.xml)"
   if premium_feature_card_visible; then
     premium_features_visible=1
     break
