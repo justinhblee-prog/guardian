@@ -287,7 +287,6 @@ jobs:
       GUARDIAN_RELEASE_KEY_PASSWORD: ${{ secrets.GUARDIAN_RELEASE_KEY_PASSWORD }}
       GUARDIAN_MANIFEST_BASE_URL: ${{ vars.GUARDIAN_MANIFEST_BASE_URL }}
       GUARDIAN_MANIFEST_PUBLIC_KEY: ${{ vars.GUARDIAN_MANIFEST_PUBLIC_KEY }}
-      GUARDIAN_LICENSE_PUBLIC_KEY: ${{ vars.GUARDIAN_LICENSE_PUBLIC_KEY }}
       GUARDIAN_LICENSE_API_BASE_URL: ${{ vars.GUARDIAN_LICENSE_API_BASE_URL }}
       GUARDIAN_VERSION_NAME: ${{ vars.GUARDIAN_VERSION_NAME }}
       GUARDIAN_VERSION_CODE: ${{ vars.GUARDIAN_VERSION_CODE }}
@@ -327,6 +326,28 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+
+      - name: Fetch active Neon license verifier public key
+        shell: bash
+        run: |
+          set -euo pipefail
+          response_file="$RUNNER_TEMP/guardian-license-key-diagnostics.json"
+          for attempt in $(seq 1 12); do
+            http_status="$(curl --silent --output "$response_file" --write-out '%{http_code}' --connect-timeout 10 --max-time 15 "$GUARDIAN_LICENSE_API_BASE_URL/v1/diagnostics/license-key" || true)"
+            if [[ "$http_status" == "200" ]]; then break; fi
+            sleep 5
+          done
+          [[ "${http_status:-}" == "200" ]] || { echo "::error::Production license signer diagnostics are unavailable (HTTP ${http_status:-no-response})."; exit 1; }
+          SERVER_PUBLIC_KEY="$(jq -er '.publicKey' "$response_file")"
+          SERVER_PUBLIC_KEY_SHA256="$(jq -er '.publicKeySha256' "$response_file")"
+          printf '%s' "$SERVER_PUBLIC_KEY" | base64 --decode > "$RUNNER_TEMP/guardian-license-public.der"
+          ACTUAL_PUBLIC_KEY_SHA256="$(sha256sum "$RUNNER_TEMP/guardian-license-public.der" | awk '{print $1}')"
+          [[ "$SERVER_PUBLIC_KEY_SHA256" =~ ^[a-f0-9]{64}$ && "$ACTUAL_PUBLIC_KEY_SHA256" == "$SERVER_PUBLIC_KEY_SHA256" ]] || { echo "::error::Production Neon signer returned an invalid public key/fingerprint pair."; exit 1; }
+          openssl pkey -pubin -inform DER -in "$RUNNER_TEMP/guardian-license-public.der" -noout
+          openssl pkey -pubin -inform DER -in "$RUNNER_TEMP/guardian-license-public.der" -text -noout | grep -Eq 'Public-Key: \((2048|3072|4096) bit\)'
+          printf 'GUARDIAN_LICENSE_PUBLIC_KEY=%s\n' "$SERVER_PUBLIC_KEY" >> "$GITHUB_ENV"
+          rm -f "$RUNNER_TEMP/guardian-license-public.der"
+          echo "The active Neon verifier public key is validated and supplied to the production build."
 
       - name: Validate release secrets and install keystore
         shell: bash
