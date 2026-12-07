@@ -18,7 +18,7 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
         self.assertIn("tr -d '" + backslash + "r'", SCRIPT)
 
     def test_ui_dump_helper_parses_xml_before_returning_it(self):
-        helper = SCRIPT.split("dump_ui_hierarchy() {", 1)[1].split("\ntap_checkbox()", 1)[0]
+        helper = SCRIPT.split("dump_ui_hierarchy() {", 1)[1].split("tap_checkbox() {", 1)[0]
         self.assertIn("ET.fromstring", helper)
         self.assertIn("'</hierarchy>'", helper)
 
