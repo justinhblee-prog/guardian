@@ -1602,10 +1602,10 @@ class MainActivity : Activity() {
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 intArrayOf(Color.rgb(65, 205, 244), Color.rgb(13, 157, 218))
             ).apply {
-                cornerRadius = dp(5).toFloat()
+                cornerRadius = dp(4).toFloat()
                 setStroke(dp(1), Color.rgb(48, 91, 132))
             }
-            elevation = dp(3).toFloat()
+            elevation = 0f
             setOnClickListener {
                 ruleEditorExpandedOnBuild = editorPanel.visibility != View.VISIBLE
                 editorPanel.visibility = if (ruleEditorExpandedOnBuild) View.VISIBLE else View.GONE
@@ -1718,12 +1718,9 @@ class MainActivity : Activity() {
                 setUpdateActionState(installButton, false)
                 downloaded = null
                 val selectedVersionCode = if (developmentBuild) (versionSelector.selectedItem as? GuardianDevUpdateVersion)?.versionCode else null
-                if (developmentBuild && selectedVersionCode == null) {
-                    feedback.text = "설치 가능한 개발 버전이 없습니다."
-                    setUpdateActionState(actionButton, true)
-                    return@setOnClickListener
-                }
-                feedback.text = if (developmentBuild) "선택한 개발 릴리스 확인 중…" else "공식 정식 릴리스 확인 중…"
+                feedback.text = if (developmentBuild) {
+                    if (selectedVersionCode == null) "선택 가능한 버전이 없어 최신 개발 릴리스를 직접 확인합니다…" else "선택한 개발 릴리스 확인 중…"
+                } else "공식 정식 릴리스 확인 중…"
                 thread(name = "guardian-app-update-menu") {
                     try {
                         if (developmentBuild) {
@@ -1817,15 +1814,20 @@ class MainActivity : Activity() {
                             }
                         }
                         versionSelector.isEnabled = versions.isNotEmpty()
-                        setUpdateActionState(checkButton, versions.isNotEmpty())
-                        feedback.text = if (versions.isEmpty()) "현재 설치 버전보다 높은 개발 버전이 없습니다." else "관리자 인증됨 · 설치할 개발 버전을 선택하세요."
+                        // Keep manual check available even when the selectable list is empty:
+                        // the latest endpoint can still answer whether a newer release appeared.
+                        setUpdateActionState(checkButton, true)
+                        feedback.text = if (versions.isEmpty()) {
+                            "선택 가능한 새 버전 없음 · ‘개발 업데이트 확인’으로 최신 릴리스를 직접 조회할 수 있습니다."
+                        } else "관리자 인증됨 · 설치할 개발 버전을 선택하거나 최신 버전을 확인하세요."
                     }
                 } catch (error: Exception) {
                     runOnUiThread {
                         versionSelector.adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, listOf("버전 목록 조회 실패"))
                         versionSelector.isEnabled = false
-                        feedback.text = "개발 버전 목록 조회 실패: " + SafeFailureSummary.describeForOperation(error, "개발 버전 목록 조회 중 예기치 않은 오류가 발생했습니다")
-                        setUpdateActionState(checkButton, false)
+                        feedback.text = "버전 목록 조회 실패: " + SafeFailureSummary.describeForOperation(error, "개발 버전 목록 조회 중 예기치 않은 오류가 발생했습니다") +
+                            " · ‘개발 업데이트 확인’으로 최신 버전을 직접 조회할 수 있습니다."
+                        setUpdateActionState(checkButton, true)
                     }
                 }
             }
@@ -1848,6 +1850,10 @@ class MainActivity : Activity() {
             }
         }
         body.addView(installButton, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+        body.addView(
+            text("업데이트 설치는 새 APK 다운로드와 서명 검증이 완료된 경우에만 활성화됩니다.", 11f, muted, false)
+                .withTop(5)
+        )
 
 
     }
@@ -3207,7 +3213,7 @@ class MainActivity : Activity() {
         updateHeader.addView(text("프로그램 업데이트 확인", 15f, white, true), LinearLayout.LayoutParams(0, dp(44), 1f))
         val updateArrow = TextView(this).apply {
             text = "⌄"
-            textSize = 20f
+            textSize = 14f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setTextColor(Color.rgb(39, 52, 70))
@@ -3223,7 +3229,9 @@ class MainActivity : Activity() {
             isClickable = false
             isFocusable = false
         }
-        updateHeader.addView(updateArrow, LinearLayout.LayoutParams(dp(34), dp(36)))
+        updateHeader.addView(updateArrow, LinearLayout.LayoutParams(dp(24), dp(24)).apply {
+            marginStart = dp(8)
+        })
         updateSection.addView(updateHeader)
         val updateDetails = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
