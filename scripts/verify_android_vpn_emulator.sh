@@ -156,6 +156,50 @@ raise SystemExit(1)' "$wanted" <<<"$xml")" || {
 # DocumentsUI exposes some storage-root rows as non-clickable TextViews even
 # though tapping their row is supported. Use this only for that native picker
 # fallback; ordinary app controls must still be genuinely clickable.
+tap_dialog_button() {
+  local expected_title="$1"
+  local expected_button_id="$2"
+  local expected_label="$3"
+  local xml bounds attempt
+  bounds=""
+  for attempt in $(seq 1 10); do
+    xml="$(dump_ui_hierarchy /sdcard/guardian-confirmation.xml)"
+    bounds="$(python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+title=sys.argv[1]
+button_id=sys.argv[2]
+label=sys.argv[3]
+has_title=any(node.attrib.get("text","").strip()==title
+              and node.attrib.get("resource-id")=="android:id/alertTitle"
+              for node in root.iter("node"))
+if has_title:
+    for node in root.iter("node"):
+        if (node.attrib.get("resource-id")==button_id
+            and node.attrib.get("class")=="android.widget.Button"
+            and node.attrib.get("text","").strip()==label
+            and node.attrib.get("clickable")=="true"
+            and node.attrib.get("enabled")=="true"
+            and node.attrib.get("visible-to-user","true")=="true"):
+            parts=node.attrib.get("bounds","").strip("[]").split("][")
+            if len(parts)==2:
+                x1,y1=map(int,parts[0].split(",")); x2,y2=map(int,parts[1].split(","))
+                print((x1+x2)//2,(y1+y2)//2)
+                raise SystemExit(0)
+raise SystemExit(1)' "$expected_title" "$expected_button_id" "$expected_label" <<<"$xml" 2>/dev/null || true)"
+    if [[ -n "$bounds" ]]; then
+      break
+    fi
+    sleep 1
+  done
+  if [[ -z "$bounds" ]]; then
+    echo "Expected confirmation dialog button did not appear: $expected_title / $expected_label"
+    echo "$xml"
+    return 1
+  fi
+  read -r x y <<<"$bounds"
+  adb_cmd shell input tap "$x" "$y"
+}
+
 tap_visible_text_bounds() {
   local wanted="$1"
   local xml bounds
@@ -2696,7 +2740,10 @@ adb_cmd shell input swipe 540 1450 540 1000 350
 sleep 1
 tap_content_description "선택 앱 실행 중 VPN 자동 일시중지"
 sleep 1
-# The switch toggles directly; do not wait for a separate legacy "활성화" button.
+# This control opens a system confirmation dialog; the preference is
+# persisted only after the explicit confirmation button is activated.
+tap_dialog_button "기기 전체 VPN 일시중지" "android:id/button1" "활성화"
+sleep 1
 auto_pause_enabled=0
 for attempt in $(seq 1 10); do
   prefs="$(read_prefs)"
@@ -2707,7 +2754,7 @@ for attempt in $(seq 1 10); do
   sleep 1
 done
 if [[ "$auto_pause_enabled" -ne 1 ]]; then
-  echo "Foreground-app auto-pause switch did not persist as enabled after tapping its accessible control."
+  echo "Foreground-app auto-pause did not persist after the system confirmation was accepted."
   read_prefs
   adb_cmd shell dumpsys vpn || true
   exit 1
@@ -4467,7 +4514,10 @@ adb_cmd shell input swipe 540 1450 540 1000 350
 sleep 1
 tap_content_description "선택 앱 실행 중 VPN 자동 일시중지"
 sleep 1
-# The switch toggles directly; do not wait for a separate legacy "활성화" button.
+# This control opens a system confirmation dialog; the preference is
+# persisted only after the explicit confirmation button is activated.
+tap_dialog_button "기기 전체 VPN 일시중지" "android:id/button1" "활성화"
+sleep 1
 auto_pause_enabled=0
 for attempt in $(seq 1 10); do
   prefs="$(read_prefs)"
@@ -4478,7 +4528,7 @@ for attempt in $(seq 1 10); do
   sleep 1
 done
 if [[ "$auto_pause_enabled" -ne 1 ]]; then
-  echo "Foreground-app auto-pause switch did not persist as enabled after tapping its accessible control."
+  echo "Foreground-app auto-pause did not persist after the system confirmation was accepted."
   read_prefs
   adb_cmd shell dumpsys vpn || true
   exit 1
