@@ -140,3 +140,24 @@ jobs:
           NEON_BRANCH_ID: br-shiny-mountain-bi4ia7g2
           GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
         run: node scripts/deploy-neon-function.mjs "$RUNNER_TEMP/guardianapi.zip"
+
+      - name: Verify deployed license signer public key diagnostics
+        env:
+          GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
+        run: |
+          set -euo pipefail
+          response_file="$RUNNER_TEMP/guardian-license-key-diagnostics.json"
+          for attempt in $(seq 1 12); do
+            http_status="$(curl --silent --output "$response_file" --write-out '%{http_code}' --connect-timeout 10 --max-time 15 "$GUARDIAN_LICENSE_API_BASE_URL/v1/diagnostics/license-key" || true)"
+            if [[ "$http_status" == "200" ]]; then break; fi
+            sleep 5
+          done
+          [[ "${http_status:-}" == "200" ]] || { echo "::error::Deployed license signer diagnostics are unavailable (HTTP ${http_status:-no-response})."; exit 1; }
+          SERVER_PUBLIC_KEY="$(jq -er '.publicKey' "$response_file")"
+          SERVER_PUBLIC_KEY_SHA256="$(jq -er '.publicKeySha256' "$response_file")"
+          printf '%s' "$SERVER_PUBLIC_KEY" | base64 --decode > "$RUNNER_TEMP/guardian-license-public.der"
+          ACTUAL_PUBLIC_KEY_SHA256="$(sha256sum "$RUNNER_TEMP/guardian-license-public.der" | awk '{print $1}')"
+          [[ "$SERVER_PUBLIC_KEY_SHA256" =~ ^[a-f0-9]{64}$ && "$ACTUAL_PUBLIC_KEY_SHA256" == "$SERVER_PUBLIC_KEY_SHA256" ]] || { echo "::error::Deployed Neon signer returned an invalid public key/fingerprint pair."; exit 1; }
+          openssl pkey -pubin -inform DER -in "$RUNNER_TEMP/guardian-license-public.der" -noout
+          echo "Deployed Neon license signer exposes a valid RSA public verifier key."
+          rm -f "$RUNNER_TEMP/guardian-license-public.der"

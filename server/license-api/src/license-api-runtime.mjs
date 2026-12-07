@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises';
 import pg from 'pg';
 import { createPostgresRateLimiter, createRateLimiter } from './rate-limit.mjs';
 import {
-  adminTokenMatches, hashLicenseKey, issueEntitlementToken, newLicenseKey,
+  adminTokenMatches, hashLicenseKey, issueEntitlementToken, licenseSigningPublicKeyInfo, newLicenseKey,
   validateDeviceBinding, verifyLicenseKey
 } from './license-core.mjs';
 
@@ -1161,6 +1161,13 @@ async function listAdminUpdates(req, channel = null) {
       // Credential verification is independent from database/signing readiness.
       if (req.guardianAdminAuthenticated !== true) requireAdmin(req);
       return json(res, 200, { authenticated: true, channels: ['admin'] });
+    }
+    if (req.method === 'GET' && url.pathname === '/v1/diagnostics/license-key') {
+      // The RSA public key is intentionally public; never return the private signing key.
+      return json(res, 200, {
+        algorithm: 'RSA-SHA256',
+        ...licenseSigningPublicKeyInfo(requireSigner())
+      });
     }
     if (req.method === 'GET' && url.pathname === '/health') return json(res, 200, { ok: true, service: 'guardian-license-api' });
     if (req.method === 'GET' && url.pathname === '/ready') {

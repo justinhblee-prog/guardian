@@ -1,9 +1,16 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash, generateKeyPairSync } from 'node:crypto';
 
 process.env.NODE_ENV = 'test';
 process.env.GUARDIAN_RATE_LIMIT_MAX = '2';
 process.env.GUARDIAN_ADMIN_TOKEN = 'guardian-test-admin-token-'.padEnd(64, 'x');
+const testLicenseKeys = generateKeyPairSync('rsa', { modulusLength: 2048 });
+process.env.GUARDIAN_LICENSE_PRIVATE_KEY = testLicenseKeys.privateKey.export({ type: 'pkcs8', format: 'pem' });
+const expectedLicensePublicKey = testLicenseKeys.publicKey.export({ type: 'spki', format: 'der' }).toString('base64');
+const expectedLicensePublicKeyFingerprint = createHash('sha256')
+  .update(testLicenseKeys.publicKey.export({ type: 'spki', format: 'der' }))
+  .digest('hex');
 // Keep this isolated HTTP suite on its in-memory limiter so it cannot race
 // the PostgreSQL integration suite's shared client/path buckets.
 delete process.env.DATABASE_URL;
@@ -49,6 +56,19 @@ test('admin channel verification accepts only the configured bearer token and is
   assert.equal(limited.status, 429);
 });
 
+test('license signer diagnostics returns the active public key and its fingerprint', async () => {
+  const response = await fetch(`${baseUrl}/v1/diagnostics/license-key`);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  const body = await response.json();
+  assert.deepEqual(body, {
+    algorithm: 'RSA-SHA256',
+    publicKey: expectedLicensePublicKey,
+    publicKeySha256: expectedLicensePublicKeyFingerprint
+  });
+  assert.equal('privateKey' in body, false);
+});
+
 test('health endpoint returns no-store service status', async () => {
   const response = await fetch(`${baseUrl}/health`);
   assert.equal(response.status, 200);
@@ -56,7 +76,7 @@ test('health endpoint returns no-store service status', async () => {
   assert.deepEqual(await response.json(), { ok: true, service: 'guardian-license-api' });
 });
 
-test('readiness endpoint fails closed when database and signing configuration are absent', async () => {
+test('readiness endpoint fails closed when database configuration is absent', async () => {
   const response = await fetch(`${baseUrl}/ready`);
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), { ok: false, error: 'not_ready' });

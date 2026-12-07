@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generateKeyPairSync, randomBytes, verify } from 'node:crypto';
-import { adminTokenMatches, hashLicenseKey, issueEntitlementToken, newLicenseKey, validateDeviceBinding, verifyLicenseKey } from '../src/license-core.mjs';
+import { createHash, generateKeyPairSync, randomBytes, verify } from 'node:crypto';
+import { adminTokenMatches, hashLicenseKey, issueEntitlementToken, licenseSigningPublicKeyInfo, newLicenseKey, validateDeviceBinding, verifyLicenseKey } from '../src/license-core.mjs';
 
 const device = randomBytes(32).toString('hex');
 const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -91,4 +91,14 @@ test('license key hashing rejects malformed persisted salt values', async () => 
   const key = newLicenseKey();
   await assert.rejects(hashLicenseKey(key, pepper, 'not-a-hex-salt'), /salt 형식이 올바르지 않습니다/);
   await assert.rejects(hashLicenseKey(key, pepper, 'a'.repeat(30)), /salt 형식이 올바르지 않습니다/);
+});
+
+
+test('license signer exposes the DER-encoded RSA public key and its matching fingerprint', () => {
+  const der = publicKey.export({ type: 'spki', format: 'der' });
+  const expected = createHash('sha256').update(der).digest('hex');
+  const info = licenseSigningPublicKeyInfo(privateKey);
+  assert.equal(info.publicKey, der.toString('base64'));
+  assert.equal(info.publicKeySha256, expected);
+  assert.match(info.publicKeySha256, /^[a-f0-9]{64}$/);
 });
