@@ -42,7 +42,10 @@ try {
         'migrations/004_customers.sql',
         'migrations/005_shared_guardian_product.sql',
         'migrations/006_private_update_channels.sql',
-        'migrations/007_admin_email_otp_sessions.sql'
+        'migrations/007_admin_email_otp_sessions.sql',
+        'migrations/008_default_license_device_cap.sql',
+        'migrations/009_license_applications.sql',
+        'migrations/011_issued_license_key_delivery.sql'
     )
     $OutputEncoding = [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
     foreach ($relativePath in $migrationFiles) {
@@ -56,6 +59,11 @@ try {
         if ($LASTEXITCODE -ne 0) {
             throw "Migration 적용 실패: $relativePath. 백업 파일을 보존하고 오류를 확인하세요."
         }
+    }
+
+    $keyStorageCheck = & $docker compose --env-file $paths.LicenseEnv exec -T db psql -X -A -t -U guardian -d guardian -c "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='licenses' AND column_name IN ('key_ciphertext','key_iv','key_tag','email_delivery_status','email_last_sent_at','email_last_error');"
+    if ($LASTEXITCODE -ne 0 -or ($keyStorageCheck -join '').Trim() -ne '6') {
+        throw '발급 키 암호화 저장 및 이메일 이력 컬럼 검증 실패'
     }
 
     Write-Host '4/5 필수 테이블 존재 검증'

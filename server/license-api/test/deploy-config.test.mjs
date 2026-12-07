@@ -12,11 +12,12 @@ test('Neon deployment guard consumes the same build-time key and API URL as Andr
   const workflow = await readFile(new URL('../../../.github/workflows/guardian-neon-production-deploy.yml', import.meta.url), 'utf8');
   assert.match(workflow, /current_setting\('neon\.project_id', true\)/);
   assert.match(workflow, /current_setting\('neon\.branch_id', true\)/);
-  assert.match(workflow, /NEON_DATABASE_URL is required to apply and verify production migrations 006 through 009/);
+  assert.match(workflow, /NEON_DATABASE_URL is required to apply and verify production migrations 006 through 011/);
   assert.match(workflow, /NEON_DATABASE_URL does not point to the configured Neon project\/branch/);
   assert.match(workflow, /migrations\/007_admin_email_otp_sessions\.sql/);
   assert.match(workflow, /migrations\/008_default_license_device_cap\.sql/);
   assert.match(workflow, /migrations\/009_license_applications\.sql/);
+  assert.match(workflow, /migrations\/011_issued_license_key_delivery\.sql/);
   const neonConfig = await readFile(new URL('../neon.ts', import.meta.url), 'utf8');
   assert.match(neonConfig, /auth: true/);
   // The Android/admin UI signs in through Neon Managed Auth. The legacy
