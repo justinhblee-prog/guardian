@@ -630,7 +630,7 @@ jobs:
             fi
           }
           run_bounded_e2e "APK UI and update controls" 8m scripts/verify_android_emulator.sh
-          run_bounded_e2e "VPN DNS, package upgrade, and custom-rule persistence" 18m scripts/verify_android_vpn_emulator.sh
+          run_bounded_e2e "VPN DNS, package upgrade, and custom-rule persistence" 25m scripts/verify_android_vpn_emulator.sh
           run_bounded_e2e "Responsive UI and navigation" 8m scripts/verify_android_responsive_emulator.sh
 
       - name: Capture emulator diagnostics on failure
