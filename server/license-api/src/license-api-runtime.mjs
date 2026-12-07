@@ -684,8 +684,6 @@ async function getIssuedLicenseKey(id, req) {
   try { licenseKey = decryptStoredIssuedLicenseKey(row); }
   catch { throw Object.assign(new Error('발급 키를 안전하게 복호화하지 못했습니다.'), { status: 503 }); }
   if (!licenseKey) throw Object.assign(new Error('이전 발급 키는 보안상 저장되지 않아 조회할 수 없습니다. 해당 라이선스는 별도 재발급 절차가 필요합니다.'), { status: 409 });
-  try { /* decryption is complete; keep a single guarded path for legacy application keys */ }
-  catch { throw Object.assign(new Error('발급 키를 안전하게 복호화하지 못했습니다.'), { status: 503 }); }
   await pool.query("INSERT INTO license_events(license_id,event_type,actor,metadata) VALUES($1,'key_viewed','admin',$2::jsonb)", [licenseId, JSON.stringify({ source: 'admin_license_manager', actor: req.guardianAdminEmail || 'admin' })]);
   return { licenseId, licenseKey };
 }
