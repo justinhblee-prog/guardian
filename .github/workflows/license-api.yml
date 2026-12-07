@@ -127,7 +127,7 @@ jobs:
           NODE
           (cd "$bundle/dist" && zip -q "$RUNNER_TEMP/guardianapi.zip" index.mjs)
           unzip -t "$RUNNER_TEMP/guardianapi.zip"
-          test "$(unzip -Z1 "$RUNNER_TEMP/guardianapi.zip" | tr -d '\\r')" = 'index.mjs'
+          test "$(unzip -Z1 "$RUNNER_TEMP/guardianapi.zip" | tr -d '\r')" = 'index.mjs'
           unzip -l "$RUNNER_TEMP/guardianapi.zip"
       - uses: actions/upload-artifact@v4
         with:
