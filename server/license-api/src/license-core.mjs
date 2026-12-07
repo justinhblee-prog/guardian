@@ -61,6 +61,7 @@ export function issueEntitlementToken({
     'product=guardian',
     'entitlement=pro',
     `issuedAt=${issued}`,
+    `licenseExpiresAt=${licenseExpiry}`,
     `expiresAt=${expiry}`,
     `licenseRef=${licenseRef}`,
     `deviceBinding=${device}`
