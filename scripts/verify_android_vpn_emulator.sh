@@ -57,7 +57,8 @@ dump_ui_hierarchy() {
     dump_result="$(adb_cmd shell uiautomator dump "$remote_path" 2>&1 || true)"
     if grep -Eq 'UI hier(archy|chary) dumped to:' <<<"$dump_result"; then
       xml="$(adb_cmd shell cat "$remote_path" 2>/dev/null | tr -d '\r' || true)"
-      if [[ "$xml" == *'<hierarchy'* && "$xml" == *'</hierarchy>'* ]]; then
+      if [[ "$xml" == *'<hierarchy'* && "$xml" == *'</hierarchy>'* ]] &&
+         python3 -c 'import sys, xml.etree.ElementTree as ET; ET.fromstring(sys.stdin.read())' <<<"$xml" >/dev/null 2>&1; then
         printf '%s' "$xml"
         return 0
       fi
@@ -84,7 +85,12 @@ for node in root.iter("node"):
         parts=node.attrib.get("bounds","").strip("[]").split("][")
         if len(parts)==2:
             x1,y1=map(int,parts[0].split(",")); x2,y2=map(int,parts[1].split(","))
-            print((x1+x2)//2,(y1+y2)//2)
+            # Switch rows span the content width, but the actual thumb is
+            # aligned to the right edge. Tap the switch itself, not its label.
+            if node.attrib.get("class") == "android.widget.Switch":
+                print(x2-28,(y1+y2)//2)
+            else:
+                print((x1+x2)//2,(y1+y2)//2)
             break' "$wanted" <<<"$xml")"
   if [[ -z "$bounds" ]]; then
     echo "Could not locate visible app-exclusion checkbox: $wanted"
@@ -109,7 +115,12 @@ for node in root.iter("node"):
         parts=node.attrib.get("bounds","").strip("[]").split("][")
         if len(parts)==2:
             x1,y1=map(int,parts[0].split(",")); x2,y2=map(int,parts[1].split(","))
-            print((x1+x2)//2,(y1+y2)//2)
+            # Switch accessibility bounds span the full row. Tap the right-side
+            # thumb, not the label at the row center.
+            if node.attrib.get("class") == "android.widget.Switch":
+                print(x2-28,(y1+y2)//2)
+            else:
+                print((x1+x2)//2,(y1+y2)//2)
             break' "$wanted" <<<"$xml")"
   if [[ -z "$bounds" ]]; then
     echo "Could not locate visible control by content description: $wanted"
@@ -525,104 +536,7 @@ cache_ready() {
   return 0
 }
 
-echo "Verifying the dedicated Guardian Premium menu and license activation focus."
-dismiss_dev_update_prompt
-open_license_premium_menu
-sleep 1
-adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-premium_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
-python3 -c 'import sys,xml.etree.ElementTree as ET
-root=ET.fromstring(sys.stdin.read())
-text=" ".join(node.attrib.get("text","") for node in root.iter("node"))
-for expected in ("Guardian Premium", "GUARDIAN  /  PRO MEMBERSHIP"):
-    if expected not in text:
-        raise SystemExit("Premium screen is missing expected content: "+expected)' <<<"$premium_xml"
-# Select the actual visible, clickable CTA button from the live hierarchy.
-# A lower membership label can coexist with the CTA; plain grep can select
-# an off-screen label and tap_text then fails to find a visible clickable parent.
-cta_bounds="$(python3 -c 'import sys,xml.etree.ElementTree as ET
-root=ET.fromstring(sys.stdin.read())
-for node in root.iter("node"):
-    label=node.attrib.get("text","")+" "+node.attrib.get("content-desc","")
-    if not any(key in label for key in ("PRO 라이선스 활성화","PRO 라이선스 관리")):
-        continue
-    if (node.attrib.get("class")!="android.widget.Button"
-        or node.attrib.get("visible-to-user","true")!="true"
-        or node.attrib.get("clickable")!="true"
-        or node.attrib.get("enabled")!="true"):
-        continue
-    parts=node.attrib.get("bounds","").strip("[]").split("][")
-    if len(parts)==2:
-        x1,y1=map(int,parts[0].split(",")); x2,y2=map(int,parts[1].split(","))
-        print((x1+x2)//2,(y1+y2)//2)
-        raise SystemExit(0)
-raise SystemExit(1)' <<<"$premium_xml")" || {
-  echo "Premium screen did not expose a visible, enabled activation or management CTA button."
-  echo "$premium_xml"
-  exit 1
-}
-read -r cta_x cta_y <<<"$cta_bounds"
-adb_cmd shell input tap "$cta_x" "$cta_y"
-sleep 1
-adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-premium_license_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
-# A prior UI flow can leave the first-run installed-app privacy disclosure on
-# top of the settings screen. Do not accept it implicitly during the Premium
-# focus check; dismiss it with the explicit cancel action, then inspect the
-# underlying license field in a fresh hierarchy dump.
-if grep -Fq 'text="설치 앱 목록 접근 안내"' <<<"$premium_license_xml"; then
-  tap_text "취소"
-  sleep 1
-  adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-  premium_license_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
-fi
-python3 -c 'import sys,xml.etree.ElementTree as ET
-root=ET.fromstring(sys.stdin.read())
-if not any(node.attrib.get("class")=="android.widget.EditText"
-    and node.attrib.get("content-desc")=="PRO 라이선스 활성화 코드 입력"
-    and node.attrib.get("visible-to-user","true")=="true"
-    and node.attrib.get("focused")=="true"
-    for node in root.iter("node")):
-    raise SystemExit("Premium CTA did not focus the PRO license activation input.")' <<<"$premium_license_xml"
-adb_cmd shell input keyevent KEYCODE_BACK || true
 
-# The PRO feature cards are below the membership details on a phone-sized
-# viewport. Return to Premium, scroll the actual page, and verify the feature
-# card only after it enters the visible UI hierarchy.
-open_license_premium_menu
-sleep 1
-premium_features_visible=0
-for attempt in $(seq 1 8); do
-  adb_cmd shell input swipe 540 1500 540 650 450
-  sleep 1
-  adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-  premium_features_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
-  if python3 -c 'import sys,xml.etree.ElementTree as ET
-root=ET.fromstring(sys.stdin.read())
-visible={node.attrib.get("text","").strip() for node in root.iter("node")
-         if node.attrib.get("visible-to-user","true")=="true"}
-# The current Premium UI renamed the old phishing-only status card to a
-# combined URL/APK risk-check card. Assert the live user-facing title and
-# implementation status; do not keep scrolling for labels removed from the app.
-current_card = (
-    "피싱 링크 · APK 위험 신호 검사" in visible
-    and "URL 휴리스틱 + APK 정적 메타데이터 검사 연결 · 코드/행위 분석은 미구현" in visible
-)
-legacy_card = ("피싱 URL 위험 신호 검사" in visible
-               and "오프라인 URL 휴리스틱 검사 연결 완료 · 앱 코드 분석 미지원" in visible)
-if current_card or legacy_card:
-    raise SystemExit(0)
-raise SystemExit(1)' <<<"$premium_features_xml"; then
-    premium_features_visible=1
-    break
-  fi
-done
-if [[ "$premium_features_visible" -ne 1 ]]; then
-  echo "Premium phishing-protection status card did not become visible after scrolling."
-  echo "$premium_features_xml"
-  exit 1
-fi
-echo "Premium menu, entitlement status, activation-field focus, and feature status passed."
 
 echo "Waiting for all enabled filter lists to be downloaded and cached."
 # This CI scenario explicitly enables the optional security filter before
@@ -1284,9 +1198,7 @@ if grep -Eq 'PING guardian-ci-[^ ]*\.doubleclick\.net \([^)]*\)' /tmp/guardian-b
   exit 1
 fi
 
-echo "VPN E2E passed: tunnel active, allowed DNS resolved, built-in and saved custom block rules returned no address."
-echo "Custom blocked lookup:"
-cat /tmp/guardian-custom-blocked-dns.txt || true
+echo "VPN E2E passed: tunnel active, allowed DNS resolved, and the built-in block rule returned no address."
 echo "Allowed lookup:"
 cat /tmp/guardian-allowed-dns.txt || true
 echo "Blocked lookup:"
@@ -1402,6 +1314,175 @@ if ! adb_cmd shell dumpsys activity activities |
   adb_cmd shell dumpsys activity activities | grep -E 'mResumedActivity|topResumedActivity' || true
   exit 1
 fi
+
+# Run Premium activation-focus checks only after the new APK has replaced the predecessor.
+# The earlier phase intentionally runs on the previous published APK to verify VPN survival;
+# it cannot be expected to contain UI behavior introduced by this current source revision.
+echo "Verifying the dedicated Guardian Premium menu and license activation focus."
+dismiss_dev_update_prompt
+open_license_premium_menu
+sleep 1
+
+premium_xml="$(dump_ui_hierarchy /sdcard/guardian-window.xml)"
+python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+text=" ".join(node.attrib.get("text","") for node in root.iter("node"))
+for expected in ("Guardian Premium", "GUARDIAN  /  PRO MEMBERSHIP"):
+    if expected not in text:
+        raise SystemExit("Premium screen is missing expected content: "+expected)' <<<"$premium_xml"
+# Select the actual visible, clickable CTA button from the live hierarchy.
+# A lower membership label can coexist with the CTA; plain grep can select
+# an off-screen label and tap_text then fails to find a visible clickable parent.
+cta_bounds="$(python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+for node in root.iter("node"):
+    label=node.attrib.get("text","")+" "+node.attrib.get("content-desc","")
+    if not any(key in label for key in ("PRO 라이선스 활성화","PRO 라이선스 관리")):
+        continue
+    if (node.attrib.get("class")!="android.widget.Button"
+        or node.attrib.get("visible-to-user","true")!="true"
+        or node.attrib.get("clickable")!="true"
+        or node.attrib.get("enabled")!="true"):
+        continue
+    parts=node.attrib.get("bounds","").strip("[]").split("][")
+    if len(parts)==2:
+        x1,y1=map(int,parts[0].split(",")); x2,y2=map(int,parts[1].split(","))
+        print((x1+x2)//2,(y1+y2)//2)
+        raise SystemExit(0)
+raise SystemExit(1)' <<<"$premium_xml")" || {
+  echo "Premium screen did not expose a visible, enabled activation or management CTA button."
+  echo "$premium_xml"
+  exit 1
+}
+read -r cta_x cta_y <<<"$cta_bounds"
+adb_cmd shell input tap "$cta_x" "$cta_y"
+sleep 1
+
+premium_license_xml="$(dump_ui_hierarchy /sdcard/guardian-window.xml)"
+# A prior UI flow can leave the first-run installed-app privacy disclosure on
+# top of the settings screen. Do not accept it implicitly during the Premium
+# focus check; dismiss it with the explicit cancel action, then inspect the
+# underlying license field in a fresh hierarchy dump.
+if grep -Fq 'text="설치 앱 목록 접근 안내"' <<<"$premium_license_xml"; then
+  tap_text "취소"
+  sleep 1
+
+premium_license_xml="$(dump_ui_hierarchy /sdcard/guardian-window.xml)"
+fi
+python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+if not any(node.attrib.get("class")=="android.widget.EditText"
+    and node.attrib.get("content-desc")=="PRO 라이선스 활성화 코드 입력"
+    and node.attrib.get("visible-to-user","true")=="true"
+    and node.attrib.get("focused")=="true"
+    for node in root.iter("node")):
+    raise SystemExit("Premium CTA did not focus the PRO license activation input.")' <<<"$premium_license_xml"
+adb_cmd shell input keyevent KEYCODE_BACK || true
+
+# The PRO feature cards are below the membership details on a phone-sized
+# viewport. The feature title/status are product-owned copy: keep this assertion
+# synchronized with MainActivity.previewFeatures rather than obsolete copy from
+# an earlier Premium screen revision.
+premium_feature_card_visible() {
+  python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+def rect(node):
+    parts=node.attrib.get("bounds","").strip("[]").split("][")
+    if len(parts)!=2:
+        return None
+    try:
+        x1,y1=map(int,parts[0].split(",")); x2,y2=map(int,parts[1].split(","))
+        return x1,y1,x2,y2
+    except ValueError:
+        return None
+scroll_views=[]
+for node in root.iter("node"):
+    if (node.attrib.get("class")=="android.widget.ScrollView"
+        and node.attrib.get("scrollable")=="true"
+        and node.attrib.get("visible-to-user","true")=="true"):
+        bounds=rect(node)
+        if bounds:
+            x1,y1,x2,y2=bounds
+            scroll_views.append(((x2-x1)*(y2-y1),bounds))
+if not scroll_views:
+    raise SystemExit("Premium page has no visible scrollable content viewport.")
+_,(sx1,sy1,sx2,sy2)=max(scroll_views,key=lambda item:item[0])
+expected=(
+    "피싱 링크·APK 위험 신호 검사",
+    "URL 휴리스틱 및 APK Manifest/DEX 문자열 정적 검사 구현 · 실기기 검증 대기",
+)
+for label in expected:
+    found=False
+    for node in root.iter("node"):
+        if node.attrib.get("text","").strip()!=label or node.attrib.get("visible-to-user","true")!="true":
+            continue
+        bounds=rect(node)
+        if bounds and bounds[0]>=sx1-2 and bounds[1]>=sy1-2 and bounds[2]<=sx2+2 and bounds[3]<=sy2+2:
+            found=True
+            break
+    if not found:
+        raise SystemExit("Premium feature text is not fully inside the visible scroll viewport: "+label)' <<<"$premium_features_xml"
+}
+premium_features_xml="$(dump_ui_hierarchy /sdcard/guardian-window.xml)"
+premium_features_visible=0
+if premium_feature_card_visible; then
+  premium_features_visible=1
+fi
+# Scroll using measured content bounds; stop if gestures no longer change visible content.
+previous_visible_signature=""
+stagnant_scrolls=0
+for attempt in $(seq 1 12); do
+  [[ "$premium_features_visible" -eq 1 ]] && break
+  current_visible_signature="$(python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+print("\n".join(node.attrib.get("text","").strip() for node in root.iter("node")
+               if node.attrib.get("text","").strip()
+               and node.attrib.get("visible-to-user","true")=="true"))' <<<"$premium_features_xml")"
+  if [[ "$current_visible_signature" == "$previous_visible_signature" ]]; then
+    stagnant_scrolls=$((stagnant_scrolls + 1))
+  else
+    stagnant_scrolls=0
+  fi
+  if [[ -n "$previous_visible_signature" && "$stagnant_scrolls" -ge 2 ]]; then
+    echo "Premium ScrollView did not change after two consecutive swipes; stopping repeated no-op gestures."
+    break
+  fi
+  previous_visible_signature="$current_visible_signature"
+  scroll_coordinates="$(resolve_scroll_view_swipe "$premium_features_xml" up)" || {
+    echo "No visible Premium ScrollView bounds are available."
+    break
+  }
+  read -r center_x swipe_start_y swipe_limit_y <<<"$scroll_coordinates"
+  swipe_distance=$((swipe_start_y - swipe_limit_y))
+  swipe_step=$((swipe_distance / 3))
+  if (( swipe_step < 120 )); then swipe_step=120; fi
+  swipe_end_y=$((swipe_start_y - swipe_step))
+  if (( swipe_end_y < swipe_limit_y )); then swipe_end_y=$swipe_limit_y; fi
+  if (( swipe_end_y >= swipe_start_y )); then
+    echo "Premium ScrollView produced invalid swipe bounds: $scroll_coordinates"
+    break
+  fi
+  echo "Premium visibility scan $attempt/12: swipe x=$center_x y=$swipe_start_y->$swipe_end_y."
+  adb_cmd shell input swipe "$center_x" "$swipe_start_y" "$center_x" "$swipe_end_y" 400
+  sleep 0.5
+  premium_features_xml="$(dump_ui_hierarchy /sdcard/guardian-window.xml)"
+  if premium_feature_card_visible; then
+    premium_features_visible=1
+    break
+  fi
+done
+if [[ "$premium_features_visible" -ne 1 ]]; then
+  echo "Premium title/status were not both fully visible inside the Premium scroll viewport."
+  echo "Visible Premium text and bounds at failure:"
+  python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+for node in root.iter("node"):
+    text=node.attrib.get("text","").strip()
+    if text and node.attrib.get("visible-to-user","true")=="true":
+        print(text,node.attrib.get("bounds",""))' <<<"$premium_features_xml"
+  exit 1
+fi
+echo "Premium menu, entitlement status, activation-field focus, and fully visible feature status passed."
 
 # Exercise a real Activity recreation in landscape while unsaved user-rule text
 # is present. The tab and draft must survive rotation without saving to prefs.
@@ -1604,11 +1685,22 @@ tap_content_description "홈"
 echo "Activity rotation state restoration and custom-rule save passed."
 
 echo "Triggering a unique domain blocked only by the saved user rule: $custom_block_domain"
+prefs="$(read_prefs)"
+custom_before_queries="$(sed -n 's/.*name="dns_queries"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
+custom_before_blocked="$(sed -n 's/.*name="dns_blocked"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
+custom_before_queries="${custom_before_queries:-0}"
+custom_before_blocked="${custom_before_blocked:-0}"
 adb_cmd shell ping -c 1 -W 5 "$custom_block_domain" >/tmp/guardian-custom-blocked-dns.txt 2>&1 || true
 custom_rule_seen=0
-for attempt in $(seq 1 10); do
+for attempt in $(seq 1 15); do
   prefs="$(read_prefs)"
-  if grep -Fq "차단 · $custom_block_domain" <<<"$prefs"; then
+  custom_after_queries="$(sed -n 's/.*name="dns_queries"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
+  custom_after_blocked="$(sed -n 's/.*name="dns_blocked"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
+  custom_after_queries="${custom_after_queries:-0}"
+  custom_after_blocked="${custom_after_blocked:-0}"
+  if grep -Fq "차단 · $custom_block_domain" <<<"$prefs" &&
+     (( custom_after_queries > custom_before_queries )) &&
+     (( custom_after_blocked > custom_before_blocked )); then
     custom_rule_seen=1
     break
   fi
@@ -1618,13 +1710,20 @@ for attempt in $(seq 1 10); do
   sleep 1
 done
 if [[ "$custom_rule_seen" -ne 1 ]]; then
-  echo "Saved custom block rule was not recorded as blocked by the DNS engine."
+  echo "Saved custom rule did not produce a blocked event with DNS query and block counters advancing."
   cat /tmp/guardian-custom-blocked-dns.txt || true
   read_prefs
   adb_cmd shell logcat -d -s Guardian:I | tail -100
   exit 1
 fi
-
+if grep -Fq "PING $custom_block_domain (" /tmp/guardian-custom-blocked-dns.txt; then
+  echo "Saved custom-block domain unexpectedly resolved to an address."
+  cat /tmp/guardian-custom-blocked-dns.txt || true
+  read_prefs
+  exit 1
+fi
+echo "Saved custom DNS rule passed: blocked event and counters advanced; no address was returned."
+cat /tmp/guardian-custom-blocked-dns.txt || true
 
 echo "Verifying the newly installed APK's inline full filter-rule editor."
 # The package replacement broadcast can leave the launcher on top after the
@@ -2176,6 +2275,22 @@ adb_cmd shell input swipe 540 1450 540 1000 350
 sleep 1
 tap_content_description "선택 앱 실행 중 VPN 자동 일시중지"
 sleep 1
+auto_pause_confirmation_xml="$(dump_ui_hierarchy /sdcard/guardian-auto-pause-confirmation.xml)"
+python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+nodes=list(root.iter("node"))
+title=any(node.attrib.get("text")=="기기 전체 VPN 일시중지"
+          for node in nodes)
+activate=any(node.attrib.get("text")=="활성화"
+             and node.attrib.get("class")=="android.widget.Button"
+             and node.attrib.get("visible-to-user","true")=="true"
+             and node.attrib.get("clickable")=="true"
+             and node.attrib.get("enabled")=="true"
+             for node in nodes)
+if not title or not activate:
+    raise SystemExit("VPN auto-pause disclosure confirmation dialog or its enabled activation action was not shown.")' <<<"$auto_pause_confirmation_xml"
+# The setting is deliberately not persisted until the user acknowledges that
+# all-device DNS protection will stop while the selected app is foregrounded.
 tap_text "활성화"
 sleep 1
 prefs="$(read_prefs)"
