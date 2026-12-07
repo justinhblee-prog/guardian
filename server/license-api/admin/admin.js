@@ -224,7 +224,13 @@ function renderLicenses() {
     devices.textContent = `활성 기기: ${Number(item.active_devices) || 0}/${Number(item.max_devices) || 1}`;
     const created = document.createElement("span");
     created.textContent = `발급: ${dateLabel(item.created_at)}`;
-    meta.append(expiry, devices, created);
+    const customer = document.createElement("span");
+    customer.textContent = item.customer_email
+      ? `고객: ${item.customer_name || "이름 없음"} · ${item.customer_email}`
+      : "고객 정보 없음";
+    const emailState = document.createElement("span");
+    emailState.textContent = `이메일: ${item.email_delivery_status === "sent" ? "발송 완료" : item.email_delivery_status === "failed" ? "발송 실패" : "미발송"}`;
+    meta.append(expiry, devices, created, customer, emailState);
 
     const actions = document.createElement("div");
     actions.className = "actions";
@@ -236,6 +242,50 @@ function renderLicenses() {
       if (!devicePanel.hidden) await loadActivations(item, devicePanel);
     });
     actions.append(deviceButton);
+
+    const keyPanel = document.createElement("div");
+    keyPanel.className = "key";
+    keyPanel.hidden = true;
+    const keyButton = createButton(item.key_available ? "발급 키 보기" : "기존 발급 키 조회 불가", "secondary", async () => {
+      if (!item.key_available) return;
+      keyButton.disabled = true;
+      try {
+        const result = await api(`/v1/admin/licenses/${encodeURIComponent(item.id)}/key`);
+        keyPanel.textContent = result.licenseKey;
+        keyPanel.hidden = false;
+        const copyButton = createButton("키 복사", "secondary", async () => {
+          try { await navigator.clipboard.writeText(result.licenseKey); setStatus("라이선스 키를 복사했습니다.", "ok"); }
+          catch { setStatus("복사할 수 없습니다. 표시된 키를 직접 선택해 복사하세요.", "error"); }
+        });
+        if (!keyPanel.nextSibling || keyPanel.nextSibling.id !== `copy-key-${item.id}`) {
+          copyButton.id = `copy-key-${item.id}`;
+          keyPanel.after(copyButton);
+        }
+        setStatus("관리자 인증으로 발급 키를 조회했습니다.", "ok");
+      } catch (error) { setStatus(error.message, "error"); }
+      finally { keyButton.disabled = false; }
+    });
+    keyButton.disabled = !item.key_available;
+    actions.append(keyButton);
+
+    const emailButton = createButton(
+      item.email_delivery_status === "sent" ? "이메일 재발송" : "이메일 발송",
+      "secondary",
+      async () => {
+        if (!item.key_available) return;
+        if (!item.customer_email) { setStatus("고객 이메일이 등록되어 있지 않습니다.", "error"); return; }
+        if (!confirm(`${item.customer_email} 주소로 라이선스 키를 ${item.email_delivery_status === "sent" ? "재발송" : "발송"}하시겠습니까?`)) return;
+        emailButton.disabled = true;
+        try {
+          const result = await api(`/v1/admin/licenses/${encodeURIComponent(item.id)}/email`, { method: "POST", body: "{}" });
+          setStatus(`라이선스 키 이메일 발송 완료: ${result.recipient}`, "ok");
+          await load();
+        } catch (error) { setStatus(error.message, "error"); emailButton.disabled = false; }
+      }
+    );
+    emailButton.disabled = !item.key_available || !item.customer_email;
+    actions.append(emailButton);
+
     if (status === "active") {
       const revokeButton = createButton("라이선스 정지", "danger", async () => {
         if (!confirm("이 라이선스를 정지하고 활성 기기를 모두 해제할까요?")) return;
@@ -248,7 +298,7 @@ function renderLicenses() {
       });
       actions.append(revokeButton);
     }
-    card.append(top, meta, actions, devicePanel);
+    card.append(top, meta, actions, keyPanel, devicePanel);
     root.append(card);
   }
 }
@@ -528,7 +578,7 @@ $("issue").addEventListener("click", async () => {
   $("issued").hidden = false;
   try {
     await load();
-    setStatus("발급 완료. 키는 지금 한 번만 표시됩니다.", "ok");
+    setStatus(data.emailSent ? "라이선스 발급 및 고객 이메일 발송 완료. 발급 키는 암호화 저장되어 목록에서 다시 확인할 수 있습니다." : data.emailDeliveryError ? "라이선스 발급 완료. 이메일 발송에 실패했습니다. 목록에서 키를 확인하고 재발송할 수 있습니다." : "라이선스 발급 완료. 키는 암호화 저장되어 목록에서 다시 확인할 수 있습니다.", data.emailDeliveryError ? "error" : "ok");
   } catch {
     setStatus("라이선스는 발급됐지만 목록 새로고침에 실패했습니다. 발급 키를 안전하게 보관하세요.", "error");
   }
