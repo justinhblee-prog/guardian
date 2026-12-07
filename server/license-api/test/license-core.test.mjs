@@ -94,10 +94,11 @@ test('license key hashing rejects malformed persisted salt values', async () => 
 });
 
 
-test('license signer fingerprint matches the DER-encoded RSA public key embedded in the app', () => {
-  const expected = createHash('sha256')
-    .update(publicKey.export({ type: 'spki', format: 'der' }))
-    .digest('hex');
-  assert.equal(licenseSigningPublicKeyFingerprint(privateKey), expected);
-  assert.match(licenseSigningPublicKeyFingerprint(privateKey), /^[a-f0-9]{64}$/);
+test('license signer exposes the DER-encoded RSA public key and its matching fingerprint', () => {
+  const der = publicKey.export({ type: 'spki', format: 'der' });
+  const expected = createHash('sha256').update(der).digest('hex');
+  const info = licenseSigningPublicKeyInfo(privateKey);
+  assert.equal(info.publicKey, der.toString('base64'));
+  assert.equal(info.publicKeySha256, expected);
+  assert.match(info.publicKeySha256, /^[a-f0-9]{64}$/);
 });
