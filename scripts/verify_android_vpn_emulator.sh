@@ -3695,8 +3695,16 @@ python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 fields=[n for n in root.iter("node") if n.attrib.get("class")=="android.widget.EditText"
         and n.attrib.get("visible-to-user","true")=="true"]
-if not fields or fields[0].attrib.get("text","").strip():
-    raise SystemExit("Existing custom rule was not cleared before replacement in the upgraded APK editor.")' <<<"$cleared_rule_xml"
+if not fields:
+    raise SystemExit("No visible rule editor remained after clearing the pre-upgrade value.")
+# UIAutomator reports an EditText hint as its text when the field is empty.
+# The block-domain editor hint is the two-line example below; accept it as
+# empty only after the exact persisted pre-upgrade rule was verified above.
+value=fields[0].attrib.get("text","").strip()
+hint=fields[0].attrib.get("hint","").strip()
+empty_values={"", hint, "ads.example.com\\ntracker.example.net"}
+if value not in empty_values:
+    raise SystemExit("Existing custom rule was not cleared before replacement in the upgraded APK editor: "+repr(value))' <<<"$cleared_rule_xml"
 adb_cmd shell input text "$custom_block_domain"
 adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
 before_rotation_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
