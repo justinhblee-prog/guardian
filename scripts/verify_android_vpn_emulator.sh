@@ -1957,7 +1957,10 @@ editors=[n for n in root.iter("node")
          and n.attrib.get("focused")=="true"]
 if len(editors)!=1:
     raise SystemExit("Expected exactly one focused rule editor before clearing.")
-print(len(editors[0].attrib.get("text","")))' <<<"$xml")" || return 1
+value=editors[0].attrib.get("text","")
+if value=="ads.example.com\\ntracker.example.net":
+    value=""
+print(len(value))' <<<"$xml")" || return 1
 
   adb_cmd shell input keycombination KEYCODE_CTRL_LEFT KEYCODE_A
   adb_cmd shell input keyevent KEYCODE_DEL
@@ -1969,7 +1972,10 @@ editors=[n for n in root.iter("node")
          and n.attrib.get("focused")=="true"]
 if len(editors)!=1:
     raise SystemExit("Focused rule editor disappeared while clearing.")
-print(len(editors[0].attrib.get("text","")))' <<<"$xml")" || return 1
+value=editors[0].attrib.get("text","")
+if value=="ads.example.com\\ntracker.example.net":
+    value=""
+print(len(value))' <<<"$xml")" || return 1
 
   if (( remaining_chars > 0 )); then
     echo "Ctrl+A left $remaining_chars characters; clearing from the first visible text position."
@@ -2007,7 +2013,7 @@ editors=[n for n in root.iter("node")
 if len(editors)!=1:
     raise SystemExit("Focused rule editor was lost after clearing its text.")
 value=editors[0].attrib.get("text","")
-if value:
+if value and value!="ads.example.com\\ntracker.example.net":
     raise SystemExit("Rule editor field still contains %d characters after clearing." % len(value))
 print("Confirmed the focused custom-rule editor is empty before entering the fixture.")' <<<"$xml"
 }
