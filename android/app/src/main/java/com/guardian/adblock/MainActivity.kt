@@ -751,55 +751,56 @@ class MainActivity : Activity() {
             )
         )
         if (focusLicenseActivationOnBuild && tab == "premium") {
+            android.util.Log.i("GuardianUI", "Premium license focus flow entered; inputCreated=${licenseKeyInput != null}")
             window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
             scroll.post {
                 val input = licenseKeyInput
-                if (input != null) {
-                    input.post {
-                        if (input.width > 0 && input.height > 0 && input.isShown) {
-                            // Premium may be hosted by the Settings detail pane, which
-                            // owns its own ScrollView. Resolve the nearest real scroll
-                            // ancestor instead of assuming the tab's outer ScrollView
-                            // is the input's scrolling container.
-                            var ancestor: android.view.ViewParent? = input.parent
-                            while (ancestor != null && ancestor !is ScrollView) {
-                                ancestor = ancestor.parent
-                            }
-                            val targetScroll = ancestor as? ScrollView ?: scroll
-                            val bounds = android.graphics.Rect(0, 0, input.width, input.height)
-                            targetScroll.offsetDescendantRectToMyCoords(input, bounds)
-                            val targetY = when {
-                                bounds.bottom > targetScroll.scrollY + targetScroll.height ->
-                                    (bounds.bottom - targetScroll.height + dp(32)).coerceAtLeast(0)
-                                bounds.top < targetScroll.scrollY ->
-                                    (bounds.top - dp(24)).coerceAtLeast(0)
-                                else -> targetScroll.scrollY
-                            }
-                            targetScroll.smoothScrollTo(0, targetY)
-                            input.isFocusableInTouchMode = true
-                            input.requestFocus()
-                            input.requestRectangleOnScreen(bounds, true)
-                            targetScroll.postDelayed({
-                                if (input.isAttachedToWindow && input.isShown) {
-                                    input.requestFocus()
-                                    val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
-                                    keyboard.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
-                                    android.util.Log.i(
-                                        "GuardianUI",
-                                        "Premium license focus requested; scroll=${targetScroll.scrollY} target=${targetY} inputTop=${bounds.top} inputBottom=${bounds.bottom} focused=${input.hasFocus()}"
-                                    )
-                                    focusLicenseActivationOnBuild = false
-                                }
-                            }, 250L)
-                        } else {
-                            android.util.Log.w(
-                                "GuardianUI",
-                                "Premium license input is not laid out; width=${input.width} height=${input.height} shown=${input.isShown}"
-                            )
-                        }
-                    }
+                if (input == null) {
+                    android.util.Log.e("GuardianUI", "Premium license focus aborted: input was not created")
                 } else {
-                    android.util.Log.e("GuardianUI", "Premium license focus requested but input was not created")
+                    input.post {
+                        android.util.Log.i(
+                            "GuardianUI",
+                            "Premium license input layout; width=${input.width} height=${input.height} shown=${input.isShown} attached=${input.isAttachedToWindow}"
+                        )
+                        if (input.width <= 0 || input.height <= 0 || !input.isShown || !input.isAttachedToWindow) {
+                            android.util.Log.w("GuardianUI", "Premium license focus deferred: input is not laid out")
+                            return@post
+                        }
+                        var ancestor: android.view.ViewParent? = input.parent
+                        while (ancestor != null && ancestor !is ScrollView) {
+                            ancestor = ancestor.parent
+                        }
+                        val targetScroll = ancestor as? ScrollView ?: scroll
+                        val bounds = android.graphics.Rect(0, 0, input.width, input.height)
+                        targetScroll.offsetDescendantRectToMyCoords(input, bounds)
+                        val targetY = (bounds.bottom - targetScroll.height + dp(32)).coerceAtLeast(0)
+                        android.util.Log.i(
+                            "GuardianUI",
+                            "Premium license scroll target; scrollHeight=${targetScroll.height} contentHeight=${targetScroll.getChildAt(0)?.height} inputTop=${bounds.top} inputBottom=${bounds.bottom} targetY=${targetY}"
+                        )
+                        // Use an immediate scroll here: the activation CTA promises to
+                        // open the code field, and an animation can be interrupted by
+                        // the keyboard/window-resize traversal on compact screens.
+                        targetScroll.scrollTo(0, targetY)
+                        input.isFocusableInTouchMode = true
+                        input.requestFocus()
+                        input.requestRectangleOnScreen(android.graphics.Rect(0, 0, input.width, input.height), true)
+                        targetScroll.postDelayed({
+                            if (input.isAttachedToWindow && input.isShown) {
+                                input.requestFocus()
+                                val keyboard = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+                                keyboard.showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+                                android.util.Log.i(
+                                    "GuardianUI",
+                                    "Premium license focus completed; scroll=${targetScroll.scrollY} target=${targetY} focused=${input.hasFocus()}"
+                                )
+                                focusLicenseActivationOnBuild = false
+                            } else {
+                                android.util.Log.w("GuardianUI", "Premium license input detached before keyboard display")
+                            }
+                        }, 300L)
+                    }
                 }
             }
         }
