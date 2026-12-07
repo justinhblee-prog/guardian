@@ -165,6 +165,9 @@ test("admin license list supports authenticated key reveal/copy and email delive
   assert.match(runtime, /key_ciphertext,key_iv,key_tag/);
   assert.match(runtime, /async function getIssuedLicenseKey/);
   assert.match(runtime, /async function deliverIssuedLicenseEmail/);
+  assert.match(runtime, /function decryptStoredIssuedLicenseKey/);
+  assert.match(runtime, /LEFT JOIN license_applications la ON la.license_id=l.id AND la.delivery_status='available'/);
+
   assert.match(runtime, /email_delivery_status='sent'/);
   assert.match(runtime, /email_delivery_status='failed'/);
   assert.match(migration, /ADD COLUMN IF NOT EXISTS key_ciphertext/);
