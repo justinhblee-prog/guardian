@@ -1958,7 +1958,7 @@ editors=[n for n in root.iter("node")
 if len(editors)!=1:
     raise SystemExit("Expected exactly one focused rule editor before clearing.")
 value=editors[0].attrib.get("text","")
-if value=="ads.example.com\\ntracker.example.net":
+if value=="ads.example.com\ntracker.example.net":
     value=""
 print(len(value))' <<<"$xml")" || return 1
 
@@ -1973,7 +1973,7 @@ editors=[n for n in root.iter("node")
 if len(editors)!=1:
     raise SystemExit("Focused rule editor disappeared while clearing.")
 value=editors[0].attrib.get("text","")
-if value=="ads.example.com\\ntracker.example.net":
+if value=="ads.example.com\ntracker.example.net":
     value=""
 print(len(value))' <<<"$xml")" || return 1
 
@@ -2013,7 +2013,7 @@ editors=[n for n in root.iter("node")
 if len(editors)!=1:
     raise SystemExit("Focused rule editor was lost after clearing its text.")
 value=editors[0].attrib.get("text","")
-if value and value!="ads.example.com\\ntracker.example.net":
+if value and value!="ads.example.com\ntracker.example.net":
     raise SystemExit("Rule editor field still contains %d characters after clearing." % len(value))
 print("Confirmed the focused custom-rule editor is empty before entering the fixture.")' <<<"$xml"
 }
@@ -3775,7 +3775,7 @@ if not fields:
 # empty only after the exact persisted pre-upgrade rule was verified above.
 value=fields[0].attrib.get("text","").strip()
 hint=fields[0].attrib.get("hint","").strip()
-empty_values={"", hint, "ads.example.com\\ntracker.example.net"}
+empty_values={"", hint, "ads.example.com\ntracker.example.net"}
 if value not in empty_values:
     raise SystemExit("Existing custom rule was not cleared before replacement in the upgraded APK editor: "+repr(value))' <<<"$cleared_rule_xml"
 adb_cmd shell input text "$custom_block_domain"
