@@ -95,6 +95,34 @@ for node in root.iter("node"):
   adb_cmd shell input tap "$x" "$y"
 }
 
+
+tap_checkbox_if_unchecked() {
+  local wanted="$1"
+  local xml checked
+  xml="$(dump_ui_hierarchy /sdcard/guardian-window.xml)"
+  checked="$(python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+matches=[n for n in root.iter("node") if n.attrib.get("class")=="android.widget.CheckBox" and n.attrib.get("text","").rstrip().rsplit("\n",1)[-1].strip()==sys.argv[1] and n.attrib.get("visible-to-user","true")=="true"]
+if len(matches)!=1:
+    raise SystemExit("Expected exactly one visible app checkbox for "+sys.argv[1]+", found "+str(len(matches)))
+node=matches[0]
+if node.attrib.get("enabled")!="true" or node.attrib.get("clickable")!="true":
+    raise SystemExit("App checkbox is not enabled/clickable: "+sys.argv[1])
+print("true" if node.attrib.get("checked")=="true" else "false")' "$wanted" <<<"$xml")"
+  if [[ "$checked" == "true" ]]; then
+    echo "App already selected; preserving checkbox state: $wanted"
+    return 0
+  fi
+  tap_checkbox "$wanted"
+  xml="$(dump_ui_hierarchy /sdcard/guardian-window.xml)"
+  if ! python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+if not any(n.attrib.get("class")=="android.widget.CheckBox" and n.attrib.get("text","").rstrip().rsplit("\n",1)[-1].strip()==sys.argv[1] and n.attrib.get("checked")=="true" and n.attrib.get("visible-to-user","true")=="true" for n in root.iter("node")):
+    raise SystemExit("App checkbox did not become selected: "+sys.argv[1])' "$wanted" <<<"$xml"; then
+    echo "$xml"
+    return 1
+  fi
+}
 tap_content_description() {
   local wanted="$1"
   local xml bounds
@@ -2733,9 +2761,16 @@ if [[ "$compatibility_row_ready" -ne 1 ]]; then
   echo "$auto_pause_picker_xml"
   exit 1
 fi
-tap_checkbox "com.android.settings"
+tap_checkbox_if_unchecked "com.android.settings"
 tap_text "저장"
 sleep 1
+prefs="$(read_prefs)"
+if ! grep -A3 -B1 'name="app_foreground_auto_pause_packages"' <<<"$prefs" | grep -Fq '<string>com.android.settings</string>'; then
+  echo "Selected foreground-app package was not persisted after saving; refusing to continue to VPN auto-pause toggle."
+  read_prefs
+  dump_ui_hierarchy /sdcard/guardian-window.xml
+  exit 1
+fi
 adb_cmd shell input swipe 540 1450 540 1000 350
 sleep 1
 tap_content_description "선택 앱 실행 중 VPN 자동 일시중지"
@@ -4507,9 +4542,16 @@ if [[ "$compatibility_row_ready" -ne 1 ]]; then
   echo "$auto_pause_picker_xml"
   exit 1
 fi
-tap_checkbox "com.android.settings"
+tap_checkbox_if_unchecked "com.android.settings"
 tap_text "저장"
 sleep 1
+prefs="$(read_prefs)"
+if ! grep -A3 -B1 'name="app_foreground_auto_pause_packages"' <<<"$prefs" | grep -Fq '<string>com.android.settings</string>'; then
+  echo "Selected foreground-app package was not persisted after saving; refusing to continue to VPN auto-pause toggle."
+  read_prefs
+  dump_ui_hierarchy /sdcard/guardian-window.xml
+  exit 1
+fi
 adb_cmd shell input swipe 540 1450 540 1000 350
 sleep 1
 tap_content_description "선택 앱 실행 중 VPN 자동 일시중지"
