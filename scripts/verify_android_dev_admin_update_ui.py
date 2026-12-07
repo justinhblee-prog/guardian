@@ -59,7 +59,7 @@ def main() -> int:
         admin_end = ui.find("\n    private fun ", admin_start + 1)
         admin = ui[admin_start:admin_end if admin_end >= 0 else len(ui)]
         info_start = ui.index("private fun buildSettingsInfo")
-        info_end = ui.find("\\n    private fun ", info_start + 1)
+        info_end = ui.find("\n    private fun ", info_start + 1)
         info = ui[info_start:info_end if info_end >= 0 else len(ui)]
         settings_start = ui.index("private fun buildSettings(body: LinearLayout)")
         settings_end = ui.find("\n    private fun ", settings_start + 1)
