@@ -172,3 +172,13 @@ test("admin license list supports authenticated key reveal/copy and email delive
   assert.doesNotMatch(migration, /DROP TABLE|TRUNCATE|DELETE FROM/i);
   assert.match(workflow, /migrations\\/011_issued_license_key_delivery\\.sql/);
 });
+
+
+test("legacy issued keys remain unavailable without changing existing license records", async () => {
+  const js = await readFile(new URL("../admin/admin.js", import.meta.url), "utf8");
+  const runtime = await readFile(new URL("../src/license-api-runtime.mjs", import.meta.url), "utf8");
+  assert.match(js, /이전 발급 건은 당시 키 원문을 보관하지 않아 조회·재발송할 수 없습니다/);
+  assert.match(runtime, /이전 발급 키는 보안상 저장되지 않아 조회할 수 없습니다/);
+  assert.match(runtime, /이전 발급 키는 보안상 저장되지 않아 재발송할 수 없습니다/);
+  assert.doesNotMatch(runtime, /UPDATE licenses SET key_ciphertext/);
+});
