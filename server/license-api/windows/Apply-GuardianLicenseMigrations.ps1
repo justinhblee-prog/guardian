@@ -45,7 +45,7 @@ try {
         'migrations/007_admin_email_otp_sessions.sql',
         'migrations/008_default_license_device_cap.sql',
         'migrations/009_license_applications.sql',
-        'migrations/010_issued_license_key_delivery.sql'
+        'migrations/011_issued_license_key_delivery.sql'
     )
     $OutputEncoding = [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
     foreach ($relativePath in $migrationFiles) {
