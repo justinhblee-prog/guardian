@@ -558,10 +558,10 @@ jobs:
           cat /etc/resolv.conf
           if command -v resolvectl >/dev/null 2>&1; then
             resolvectl status || true
-            HOST_DNS_SERVERS="$(resolvectl dns 2>/dev/null | grep -Eo '[0-9]+([.][0-9]+){3}' | grep -Ev '^127\\.' | paste -sd, - || true)"
+            HOST_DNS_SERVERS="$(resolvectl dns 2>/dev/null | grep -Eo '[0-9]+([.][0-9]+){3}' | grep -Ev '^127[.]' | paste -sd, - || true)"
           fi
           if [ -z "$HOST_DNS_SERVERS" ]; then
-            HOST_DNS_SERVERS="$(awk '$1 == "nameserver" { print $2 }' /etc/resolv.conf | grep -Ev '^127\\.' | paste -sd, -)"
+            HOST_DNS_SERVERS="$(awk '$1 == "nameserver" { print $2 }' /etc/resolv.conf | grep -Ev '^127[.]' | paste -sd, -)"
           fi
           if [ -z "$HOST_DNS_SERVERS" ]; then
             echo "No non-loopback upstream DNS resolver was discovered for the Android emulator."
