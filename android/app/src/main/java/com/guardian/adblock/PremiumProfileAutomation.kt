@@ -66,7 +66,7 @@ internal object PremiumProfileAutomationManager {
     fun applyForNetwork(context: Context, isMetered: Boolean?): Boolean {
         val appContext = context.applicationContext
         val prefs = appContext.getSharedPreferences(GuardianVpnService.PREFS, Context.MODE_PRIVATE)
-        if (!isEntitled(appContext)) return false
+        if (!isEntitled(appContext) || prefs.getBoolean(GuardianVpnService.KEY_AUTO_CONTEXT_PROFILE, false)) return false
         val decision = PremiumProfileAutomationPolicy.decisionForNetwork(
             prefs.getBoolean(KEY_ENABLED, false),
             isMetered
