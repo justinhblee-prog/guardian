@@ -120,6 +120,9 @@ def select_regression_scope(
         platform: any(path.startswith(f"{platform}/") for path in changed)
         for platform in ("android", "server", "scripts")
     }
+    if any(path.startswith("shared/") for path in changed):
+        changed_platforms["android"] = True
+        changed_platforms["server"] = True
     fallback_platforms: list[str] = []
     for platform, touched in changed_platforms.items():
         if touched and not any(path.startswith(f"{platform}/") for path in selected):
