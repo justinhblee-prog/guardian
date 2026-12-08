@@ -1299,7 +1299,7 @@ async function listAdminUpdates(req, channel = null) {
       return json(res, 200, {
         enabled,
         authBaseUrl: enabled ? NEON_AUTH_BASE_URL : null,
-        adminEmail: /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(ADMIN_EMAIL) ? ADMIN_EMAIL : null
+        adminEmail: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ADMIN_EMAIL) ? ADMIN_EMAIL : null
       });
     }
     if (req.method === 'POST' && url.pathname === '/v1/admin/auth/neon-session') {
