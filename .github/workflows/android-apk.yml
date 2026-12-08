@@ -643,6 +643,7 @@ jobs:
         continue-on-error: true
         env:
           ANDROID_SERIAL: emulator-5554
+          GUARDIAN_CURRENT_VERSION_NAME: ${{ env.GUARDIAN_VERSION_NAME }}
         shell: bash
         run: bash scripts/verify_android_vpn_emulator.sh
 
