@@ -163,7 +163,7 @@ jobs:
           echo "Deployed Neon license signer exposes a valid RSA public verifier key."
           rm -f "$RUNNER_TEMP/guardian-license-public.der"
 
-      - name: Patch Gmail SMTP secrets into Neon without replacing existing secrets
+      - name: Synchronize Gmail SMTP production credentials to Neon while preserving unrelated secrets
         timeout-minutes: 5
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
