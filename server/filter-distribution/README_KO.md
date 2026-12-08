@@ -45,6 +45,21 @@ Linux cron 예시는 다음과 같습니다.
 
 이 자동 수집 방식은 필터 파일을 가져오고 서명하는 단계까지 자동화합니다. 실제 인터넷 배포 서버 반영은 별도의 안전한 배포 절차로 `dist/` 산출물을 복사해야 합니다. 개인키를 운영 웹 서버나 Android 앱에 복사하지 마세요.
 
+## 2-B. Guardian 자체 필터 독립 배포
+
+제3자 필터의 재배포 승인 절차와 분리해 Guardian이 직접 작성·관리하는 기본 DNS 규칙을 별도로 서명 배포합니다.
+
+- 원본: 저장소의 `shared/filter_rules.txt`
+- 형식: Guardian이 직접 작성한 `block=도메인` 또는 `allow=도메인` 규칙만 허용합니다. 외부 목록 URL, include 지시자, wildcard 및 중복 규칙은 거부합니다.
+- sourceId: `guardian_base`
+- 최소 차단 규칙: 10개
+- 자동화: `.github/workflows/guardian-first-party-filter-publish.yml`
+- 공개 manifest: `https://raw.githubusercontent.com/justinhblee-prog/guardian/guardian-filter-data/guardian_base.manifest`
+
+이 workflow는 `GUARDIAN_FILTER_SOURCES_JSON`이나 제3자 재배포 승인 플래그를 사용하지 않습니다. 대신 기존 필터 서명 개인키 `GUARDIAN_FILTER_SIGNING_PRIVATE_KEY`와 Android 앱에 고정된 공개키 `GUARDIAN_MANIFEST_PUBLIC_KEY`만 사용하며, 공개키 일치·RSA-SHA256 manifest 서명·필터 SHA-256을 게시 전 다시 확인합니다. 기존 `guardian-filter-data` 브랜치의 다른 산출물은 유지하고 Guardian 자체 파일만 추가/갱신합니다.
+
+Android 앱은 이 feed를 독립적인 선택형 확장 규칙으로 내려받아 서명과 해시를 검증한 뒤 적용합니다. 앱에 포함된 기본 규칙은 계속 오프라인 시작용으로 유지됩니다. 이 독립 배포는 AdGuard, 1Hosts, OISD, HaGeZi, AWAvenue 등 제3자 source의 재배포 권한을 승인하거나 그 source manifest가 게시되었다는 의미가 아닙니다. 해당 source들은 기존 법무/출처 증빙 gate를 각각 통과해야 합니다.
+
 ## 2. 필터 파일 준비 및 manifest 서명
 
 필터 파일은 HTTPS upstream에서 별도 검토·다운로드한 UTF-8 원본이어야 합니다. 예:
