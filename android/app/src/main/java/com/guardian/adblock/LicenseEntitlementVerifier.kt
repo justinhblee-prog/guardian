@@ -77,7 +77,7 @@ internal object LicenseEntitlementVerifier {
         val signatureBytes = try {
             Base64.getDecoder().decode(signatureBase64)
         } catch (e: IllegalArgumentException) {
-            throw IllegalArgumentException("라이선스 서명 인코딩이 올바르지 않습니다.", e)
+            throw LicenseTokenSignatureException(e)
         }
         val publicKey = KeyFactory.getInstance("RSA")
             .generatePublic(X509EncodedKeySpec(keyBytes)) as? RSAPublicKey
@@ -86,7 +86,7 @@ internal object LicenseEntitlementVerifier {
         val verifier = Signature.getInstance("SHA256withRSA")
         verifier.initVerify(publicKey)
         verifier.update(payload)
-        require(verifier.verify(signatureBytes)) { "라이선스 토큰 서명이 유효하지 않습니다." }
+        if (!verifier.verify(signatureBytes)) throw LicenseTokenSignatureException()
 
         val tokenVersion = values.getValue("tokenVersion").toIntOrNull()
             ?: throw IllegalArgumentException("tokenVersion 형식이 올바르지 않습니다.")
