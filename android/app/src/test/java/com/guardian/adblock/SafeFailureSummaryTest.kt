@@ -118,6 +118,30 @@ class SafeFailureSummaryTest {
         )
     }
 
+    @Test fun licenseApiHttpFailuresHaveActionableSafeDescriptions() {
+        assertEquals("NETWORK_TIMEOUT", SafeFailureSummary.codeFor(LicenseApiException(408, "private")))
+        assertEquals("LICENSE_REJECTED", SafeFailureSummary.codeFor(LicenseApiException(403, "private")))
+        assertEquals("LICENSE_CONFLICT", SafeFailureSummary.codeFor(LicenseApiException(409, "private")))
+        assertEquals("LICENSE_RATE_LIMITED", SafeFailureSummary.codeFor(LicenseApiException(429, "private")))
+        assertEquals("LICENSE_SERVER_ERROR", SafeFailureSummary.codeFor(LicenseApiException(503, "private")))
+        assertEquals("LICENSE_REQUEST_FAILED", SafeFailureSummary.codeFor(LicenseApiException(400, "private")))
+        assertEquals(
+            "라이선스 서버 내부 오류 · 서버 로그 확인 필요",
+            SafeFailureSummary.describe(LicenseApiException(503, "private response body"))
+        )
+        assertFalse(SafeFailureSummary.describe(LicenseApiException(503, "private response body")).contains("private"))
+    }
+
+    @Test fun invalidServerTokenSignatureIsDistinguishedFromGenericConfigurationFailures() {
+        val error = LicenseTokenSignatureException(IllegalArgumentException("private signature data"))
+        assertEquals("LICENSE_SIGNATURE_INVALID", SafeFailureSummary.codeFor(error))
+        assertEquals(
+            "라이선스 서버 서명 검증 실패 · 앱/서버 공개키 또는 토큰 서명 확인 필요",
+            SafeFailureSummary.describe(error)
+        )
+        assertFalse(SafeFailureSummary.describe(error).contains("private"))
+    }
+
     @Test fun unknownLegacyOrArbitraryCodeIsGeneric() {
         assertEquals("원인을 안전하게 분류할 수 없는 오류", SafeFailureSummary.describeCode("https://token.invalid/key"))
     }
