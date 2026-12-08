@@ -2410,6 +2410,8 @@ class MainActivity : Activity() {
                     isAllCaps = false
                     textSize = 12f
                     maxLines = 1
+                    isEnabled = !networkAutomationEnabled
+                    alpha = if (networkAutomationEnabled) 0.55f else 1f
                     setTextColor(if (currentSecurityProfile?.key == profile.key) bg else white)
                     background = shape(
                         if (currentSecurityProfile?.key == profile.key) accent else panel,
