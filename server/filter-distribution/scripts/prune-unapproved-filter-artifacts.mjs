@@ -21,10 +21,11 @@ export async function pruneUnapprovedFilterArtifacts({ config, outputDir }) {
     if (!source || typeof source.id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(source.id)) {
       throw new Error('Approved source config contains an invalid source id.');
     }
-    if (source.id === 'guardian_core') {
+    const canonicalId = source.id.toLowerCase();
+    if (canonicalId === 'guardian_core') {
       throw new Error('guardian_core is reserved for Guardian-owned first-party rules.');
     }
-    approved.add(source.id);
+    approved.add(canonicalId);
   }
 
   const root = path.resolve(outputDir);
