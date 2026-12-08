@@ -1533,8 +1533,11 @@ class MainActivity : Activity() {
 
         body.addView(text("현재 보호 범위", 18f, white, true).withTop(24))
         body.addView(infoRow("DNS 프로토콜", "시스템 가상 DNS의 IPv4 / IPv6 요청", "UDP/53 · TCP/53", accent))
-        body.addView(infoRow("앱 자체 암호화 DNS", "앱 내부 DoH / DoT 요청 가로채기", "미지원", red))
-        body.addView(text("참고: Guardian이 필터링한 DNS 질의를 업스트림 서버로 전달할 때 사용하는 DoH / DoT 전송은 설정에서 지원합니다. 앱이 자체적으로 직접 연결하는 암호화 DNS를 가로채는 기능과는 다릅니다.", 11f, muted, false).withTop(6))
+        body.addView(infoRow("앱 자체 암호화 DNS", "다른 앱이 HTTPS/TLS 안에 직접 보내는 DoH·DoT 도메인 검사", "미지원", red))
+        body.addView(text(
+            "이유: DoH는 일반 HTTPS(443), DoT는 TLS(853) 안에서 DNS 내용이 암호화됩니다. Guardian VPN은 TLS를 중간에서 복호화하거나 가짜 인증서를 설치하지 않으므로 해당 앱의 도메인 질의를 읽을 수 없습니다. 인증서 가로채기는 앱 보안과 개인정보 보호를 훼손할 수 있어 사용하지 않습니다. 대신 Guardian 자체 업스트림을 DoH/DoT로 설정하면 Guardian이 처리한 DNS 질의의 외부 전송은 암호화됩니다.",
+            11f, muted, false
+        ).withTop(6))
         body.addView(text(
             "DNS 이외의 네트워크 트래픽은 중계하지 않습니다. IPv6 확장 헤더와 IP 조각화, HTTPS 내부 광고 요소, 앱에 직접 내장된 광고 콘텐츠는 필터링하지 못할 수 있습니다.",
             11f, muted, false
@@ -3858,6 +3861,7 @@ class MainActivity : Activity() {
         val questions = arrayOf(
             "광고 차단이 되지 않아요",
             "VPN 보호가 연결되지 않아요",
+            "앱 자체 암호화 DNS(DoH/DoT)도 차단되나요?",
             "특정 앱을 보호에서 제외하고 싶어요",
             "Samsung Wallet에서 VPN 경고가 나와요",
             "필터 업데이트는 어떻게 하나요?",
@@ -3867,6 +3871,7 @@ class MainActivity : Activity() {
         val answers = arrayOf(
             "Guardian은 DNS 기반 광고·추적 도메인을 차단합니다. 앱 내부 광고, 자체 DNS 암호화(DoH/DoT), 이미 내려받은 콘텐츠 광고는 차단되지 않을 수 있습니다. 먼저 홈에서 보호 상태가 '보호 중'인지 확인하고, 필터링에서 선택한 목록의 다운로드 완료 여부와 마지막 업데이트 시각을 확인하세요. 특정 도메인이 계속 표시되면 사용자 차단 규칙에 도메인을 추가한 뒤 보호 규칙을 다시 적용하세요.",
             "Android VPN 권한을 허용하고 다른 VPN 앱이 동시에 실행 중인지 확인하세요. 설정의 필터링에서 필터 다운로드가 진행 중인지 확인하고, 문제가 계속되면 보호 화면의 최근 오류 내용을 복사해 문의에 첨부하세요.",
+            "현재 Guardian은 UDP/53·TCP/53 DNS 요청을 필터링하며, Guardian 업스트림 연결은 설정에서 DoH/DoT로 암호화할 수 있습니다. 다른 앱이 HTTPS/TLS 안에 직접 보내는 DoH/DoT는 TLS 복호화 없이는 도메인을 읽을 수 없습니다. Guardian은 가짜 인증서를 설치하거나 TLS 통신을 중간에서 복호화하지 않기 때문에 해당 요청을 직접 필터링하지 않습니다.",
             "하단 앱 제외 메뉴에서 앱 이름 또는 패키지명을 검색하고 제외할 앱을 선택한 뒤 저장하세요. 저장 후 적용된 앱 수와 실패 수를 확인하세요.",
             "앱별 트래픽 제외와 기기 전체 VPN 연결 해제는 다릅니다. 금융 앱이 VPN 연결 자체를 감지하면 호환성 설정의 자동 일시중지를 사용할 수 있습니다. 이 기능이 동작하는 동안에는 다른 앱도 DNS 보호를 받지 못합니다.",
             "설정의 필터링에서 필터 업데이트를 실행할 수 있습니다. 자동 업데이트를 켜면 선택한 주기에 따라 네트워크 연결 시 갱신합니다. 업데이트 실패 시에는 마지막으로 정상 적용된 캐시가 유지됩니다.",
