@@ -48,14 +48,15 @@ if (!process.env.GUARDIAN_ADMIN_SMTP_PASS?.trim()) {
       GUARDIAN_ADMIN_SMTP_SECURE: 'false',
       GUARDIAN_ADMIN_SMTP_USER: 'justinhb.lee2@gmail.com',
       GUARDIAN_ADMIN_SMTP_PASS: password,
-      GUARDIAN_ADMIN_SMTP_FROM: 'justinhb.lee2@gmail.com'
+      GUARDIAN_ADMIN_SMTP_FROM: 'justinhb.lee2@gmail.com',
+      GUARDIAN_ADMIN_SMTP_NORMALIZATION_VERSION: '1'
     };
     // A prior accepted config-only deployment may already have installed all six keys.
     // Avoid creating a redundant deployment when Neon reports the complete environment.
     const existingNames = new Set([info.current_deployment, info.active_deployment].filter(Boolean).flatMap(deployment => deployment.environment ?? []));
     const alreadyConfigured = Object.keys(settings).every(name => existingNames.has(name));
     if (alreadyConfigured) {
-      console.log('All six SMTP settings are already present in the active Neon deployment; no redundant deployment is needed.');
+      console.log('All SMTP settings and the password-normalization marker are already present in the active Neon deployment; no redundant deployment is needed.');
       return;
     }
 
