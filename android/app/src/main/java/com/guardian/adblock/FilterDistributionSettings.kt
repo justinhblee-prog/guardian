@@ -57,6 +57,19 @@ internal object FilterDistributionSettings {
     internal fun requiresSignedDelivery(baseUrl: String, publicKey: String): Boolean =
         baseUrl.isNotBlank() || publicKey.isNotBlank()
 
+    /** Keep the first-party feed's signed state independent from community-list delivery. */
+    internal fun requiresSignedDeliveryForSource(
+        guardianOwnedSource: Boolean,
+        communityBaseUrl: String,
+        communityPublicKey: String,
+        guardianBaseUrl: String,
+        guardianPublicKey: String
+    ): Boolean = if (guardianOwnedSource) {
+        requiresSignedDelivery(guardianBaseUrl, guardianPublicKey)
+    } else {
+        requiresSignedDelivery(communityBaseUrl, communityPublicKey)
+    }
+
     internal fun parseBaseUrl(value: String): String {
         val raw = value.trim().trimEnd('/')
         require(raw.isNotBlank()) { "필터 배포 서버 주소를 입력하세요." }
