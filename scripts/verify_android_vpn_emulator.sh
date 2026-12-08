@@ -18,7 +18,7 @@ adb_cmd() {
 # Polling must be bounded tightly so a wedged ADB daemon cannot multiply
 # the cache-wait loop into a job-long hang. Normal commands keep the longer cap.
 adb_poll() {
-  timeout --signal=TERM --kill-after=2s 8s adb "$@"
+  timeout --signal=TERM --kill-after=1s 3s adb "$@"
 }
 
 adb_cmd shell settings put global private_dns_mode off
@@ -550,7 +550,12 @@ grep -q 'name="security_filter_enabled"[^>]*value="true"' <<<"$prefs" || {
 }
 
 ready=0
+cache_wait_started=$SECONDS
 for attempt in $(seq 1 120); do
+  if (( SECONDS - cache_wait_started >= 300 )); then
+    echo "Filter cache readiness reached its 300-second wall-clock limit; collecting diagnostics."
+    break
+  fi
   if (( attempt % 10 == 1 )); then
     echo "Filter cache wait: $(( (attempt - 1) * 2 ))s elapsed; checking enabled filter lists (bounded ADB poll)."
   fi
