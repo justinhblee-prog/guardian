@@ -884,7 +884,7 @@ async function reviewLicenseApplication(id, body, req, decision) {
       await client.query('COMMIT');
       return { application: updated.rows[0] };
     }
-    const planDurations = { monthly_30d: 30, quarterly_90d: 90, annual_365d: 365, short_7d: 7 };
+    const planDurations = { monthly_30d: 30, quarterly_90d: 90, annual_365d: 365, short_7d: 7, lifetime: 36500 };
     const planCode = typeof body.planCode === 'string' ? body.planCode : 'annual_365d';
     const days = Number.isInteger(body.validDays) ? body.validDays : planDurations[planCode];
     const maxDevices = Number.isInteger(body.maxDevices) ? body.maxDevices : 1;
@@ -907,7 +907,9 @@ async function reviewLicenseApplication(id, body, req, decision) {
     const licenseRef = randomUUID();
     const issued = await client.query(
       `INSERT INTO licenses(license_ref,product_id,customer_id,order_ref,key_salt,key_hash,key_lookup,expires_at,max_devices,key_ciphertext,key_iv,key_tag,email_delivery_status)
-       VALUES($1,$2,$3,$4,$5,$6,$7,now()+($8::int * interval '1 day'),$9,$10,$11,$12,'not_sent')
+       VALUES($1,$2,$3,$4,$5,$6,$7,
+         CASE WHEN $8::text='lifetime' THEN TIMESTAMPTZ '9999-12-31 23:59:59.999+00'
+              ELSE now()+($9::int * interval '1 day') END,$10,$11,$12,$13,'not_sent')
        RETURNING id,license_ref,status,expires_at,max_devices,created_at`,
       [licenseRef, product.rows[0].id, saved.rows[0].id, application.order_ref,
        hashed.saltHex, hashed.hashHex, hashed.keyLookup, days, maxDevices,
