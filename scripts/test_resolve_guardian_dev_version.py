@@ -72,6 +72,12 @@ class GuardianDevVersionTests(unittest.TestCase):
         result = resolve_next_version([], "b" * 40, "0.7.62-dev", 75, 55)
         self.assertEqual(result["version_code"], 76)
         self.assertEqual(result["min_supported_version_code"], 55)
+        same_commit = resolve_next_version([{
+            "tag_name": "guardian-dev-v55", "name": "Guardian AdBlock 0.7.42-dev",
+            "draft": False, "prerelease": True,
+            "body": "Guardian-Source-Commit: " + "c" * 40
+        }], "c" * 40, "0.7.42-dev", 55, 55)
+        self.assertEqual(same_commit["min_supported_version_code"], 55)
 
     def test_workflow_refreshes_and_reads_back_public_manifest_for_legacy_clients(self):
         workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/android-apk.yml").read_text(encoding="utf-8")
