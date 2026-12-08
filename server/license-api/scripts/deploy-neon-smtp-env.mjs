@@ -56,7 +56,7 @@ if (!process.env.GUARDIAN_ADMIN_SMTP_PASS?.trim()) {
     const existingNames = new Set([info.current_deployment, info.active_deployment].filter(Boolean).flatMap(deployment => deployment.environment ?? []));
     const alreadyConfigured = Object.keys(settings).every(name => existingNames.has(name));
     if (alreadyConfigured) {
-      console.log('All SMTP settings and the password-normalization marker are already present in the active Neon deployment; no redundant deployment is needed.');
+      console.log('All SMTP settings and the credential-format marker are already present in the active Neon deployment; no redundant deployment is needed.');
       return;
     }
 
