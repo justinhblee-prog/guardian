@@ -51,6 +51,7 @@ async function main() {
     throw new Error('Neon did not expose existing environment names; refusing to generate or rotate the admin auth secret');
   }
   const existing = new Set(environmentMetadata);
+  const requiredNames = ['GUARDIAN_ADMIN_EMAIL', 'GUARDIAN_ADMIN_AUTH_SECRET'];
   // Always reconcile the admin email with the configured SMTP mailbox. Neon
   // exposes environment variable names but not their values, so presence alone
   // cannot prove that an old, incorrect email is not still active.
@@ -118,7 +119,7 @@ async function main() {
   const after = await fetch(new URL('ready', baseUrl), { signal: AbortSignal.timeout(15000) });
   const afterBody = await after.json().catch(() => ({}));
   if (after.status !== 200 || afterBody.ok !== true) throw new Error('Post-deploy readiness check failed');
-  console.log(`Production admin email OTP settings deployed and verified in Neon deployment #${deploymentId}; existing auth secret was preserved.`);
+  console.log(`Production admin email OTP settings deployed and verified in Neon deployment #${deploymentId}; existing auth secret was preserved; secret value was not logged.`);
 }
 
 main().catch(error => {
