@@ -33,6 +33,12 @@ internal object PremiumProfileAutomationPolicy {
     ): PremiumProfileAutomationDecision? =
         if (automationEnabled) decisionForNetwork(isMetered) else null
 
+    fun shouldMonitorNetworkAutomation(
+        networkAutomationEnabled: Boolean,
+        batteryAutomationEnabled: Boolean,
+        entitled: Boolean
+    ): Boolean = networkAutomationEnabled && !batteryAutomationEnabled && entitled
+
     /** A physical network without NOT_METERED is metered; invalid/unknown networks do not switch profiles. */
     fun meteredFromNetworkCapabilities(
         hasInternet: Boolean,
