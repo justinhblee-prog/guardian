@@ -44,6 +44,8 @@ jobs:
       backend: ${{ steps.scope.outputs.backend }}
       python: ${{ steps.scope.outputs.python }}
       selected_test_count: ${{ steps.scope.outputs.selected_test_count }}
+      graphify_outcome: ${{ steps.graphify_extract.outcome }}
+      scope_outcome: ${{ steps.scope.outcome }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -59,6 +61,7 @@ jobs:
       - name: Install pinned local Graphify CLI
         run: uv tool install 'graphifyy[sql]==0.9.123'
       - name: Build code-only dependency graph
+        id: graphify_extract
         env:
           GRAPHIFY_BACKEND: none
           GRAPHIFY_QUERY_LOG_DISABLE: "1"
@@ -138,6 +141,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     continue-on-error: true
+    outputs:
+      selected_tests_outcome: ${{ steps.run_selected_tests.outcome }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -168,6 +173,8 @@ jobs:
         with:
           gradle-version: "8.9"
       - name: Run Graphify-selected tests
+        id: run_selected_tests
+        continue-on-error: true
         shell: bash
         run: |
           set -euo pipefail
@@ -254,11 +261,17 @@ jobs:
           IMPACT_RESULT: ${{ needs.impact.result }}
           REGRESSION_RESULT: ${{ needs.regression.result }}
           SELECTED_COUNT: ${{ needs.impact.outputs.selected_test_count }}
+          GRAPHIFY_OUTCOME: ${{ needs.impact.outputs.graphify_outcome }}
+          SCOPE_OUTCOME: ${{ needs.impact.outputs.scope_outcome }}
+          SELECTED_TESTS_OUTCOME: ${{ needs.regression.outputs.selected_tests_outcome }}
         run: |
           {
             echo "## Graphify advisory (non-blocking)"
             echo "- Impact analysis job: $IMPACT_RESULT"
             echo "- Selected regression job: $REGRESSION_RESULT"
             echo "- Selected tests: ${SELECTED_COUNT:-unavailable}"
+            echo "- Graph extraction step: ${GRAPHIFY_OUTCOME:-not-run}"
+            echo "- Scope selection step: ${SCOPE_OUTCOME:-not-run}"
+            echo "- Selected test step: ${SELECTED_TESTS_OUTCOME:-not-run}"
             echo "- Existing full CI and deployment gates are independent of Graphify."
           } >> "$GITHUB_STEP_SUMMARY"
