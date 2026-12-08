@@ -93,6 +93,11 @@ class MainActivity : Activity() {
     private var queryCountValue: TextView? = null
     private var adBlockedValue: TextView? = null
     private var trackerBlockedValue: TextView? = null
+    private var analyticsBlockedValue: TextView? = null
+    private var telemetryBlockedValue: TextView? = null
+    private var fingerprintingBlockedValue: TextView? = null
+    private var socialBlockedValue: TextView? = null
+    private var otherBlockedValue: TextView? = null
     private var savedDataValue: TextView? = null
     private var activityChart: ActivityStatsChart? = null
     private var receiverRegistered = false
@@ -1078,23 +1083,49 @@ class MainActivity : Activity() {
 
         val adCount = prefs.getLong(GuardianVpnService.KEY_DNS_AD_BLOCKED, 0L)
         val trackerCount = prefs.getLong(GuardianVpnService.KEY_DNS_TRACKER_BLOCKED, 0L)
+        val analyticsCount = prefs.getLong(GuardianVpnService.KEY_DNS_ANALYTICS_BLOCKED, 0L)
+        val telemetryCount = prefs.getLong(GuardianVpnService.KEY_DNS_TELEMETRY_BLOCKED, 0L)
+        val fingerprintingCount = prefs.getLong(GuardianVpnService.KEY_DNS_FINGERPRINTING_BLOCKED, 0L)
+        val socialCount = prefs.getLong(GuardianVpnService.KEY_DNS_SOCIAL_BLOCKED, 0L)
         val otherCount = prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_BLOCKED, 0L)
         val chartCard = card(panel, 16).apply {
             setPadding(dp(15), dp(15), dp(15), dp(15))
             addView(text("차단 활동 그래프", 14f, white, true))
             activityChart = ActivityStatsChart()
             addView(activityChart, LinearLayout.LayoutParams(-1, dp(178)).apply { topMargin = dp(12) })
-            val categories = LinearLayout(this@MainActivity).apply { orientation = LinearLayout.HORIZONTAL }
-            adBlockedValue = text(String.format(Locale.getDefault(), "%,d", adCount), 17f, Color.rgb(255, 166, 94), true)
-            trackerBlockedValue = text(String.format(Locale.getDefault(), "%,d", trackerCount), 17f, Color.rgb(116, 167, 255), true)
-            categories.addView(metricCard("광고 차단 건수", adBlockedValue!!, Color.rgb(255, 166, 94)), LinearLayout.LayoutParams(0, dp(76), 1f))
-            categories.addView(space(8), LinearLayout.LayoutParams(dp(8), 1))
-            categories.addView(metricCard("추적 차단 건수", trackerBlockedValue!!, Color.rgb(116, 167, 255)), LinearLayout.LayoutParams(0, dp(76), 1f))
-            addView(categories.withTop(10))
+            fun categoryRow(left: View, right: View): LinearLayout = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(left, LinearLayout.LayoutParams(0, dp(68), 1f))
+                addView(space(8), LinearLayout.LayoutParams(dp(8), 1))
+                addView(right, LinearLayout.LayoutParams(0, dp(68), 1f))
+            }
+            adBlockedValue = text(String.format(Locale.getDefault(), "%,d", adCount), 16f, Color.rgb(255, 166, 94), true)
+            trackerBlockedValue = text(String.format(Locale.getDefault(), "%,d", trackerCount), 16f, Color.rgb(116, 167, 255), true)
+            analyticsBlockedValue = text(String.format(Locale.getDefault(), "%,d", analyticsCount), 16f, Color.rgb(132, 204, 22), true)
+            telemetryBlockedValue = text(String.format(Locale.getDefault(), "%,d", telemetryCount), 16f, Color.rgb(45, 212, 191), true)
+            fingerprintingBlockedValue = text(String.format(Locale.getDefault(), "%,d", fingerprintingCount), 16f, Color.rgb(192, 132, 252), true)
+            socialBlockedValue = text(String.format(Locale.getDefault(), "%,d", socialCount), 16f, Color.rgb(244, 114, 182), true)
+            otherBlockedValue = text(String.format(Locale.getDefault(), "%,d", otherCount), 16f, muted, true)
+            addView(categoryRow(
+                metricCard("광고", adBlockedValue!!, Color.rgb(255, 166, 94)),
+                metricCard("추적", trackerBlockedValue!!, Color.rgb(116, 167, 255))
+            ).withTop(10))
+            addView(categoryRow(
+                metricCard("분석", analyticsBlockedValue!!, Color.rgb(132, 204, 22)),
+                metricCard("원격 측정", telemetryBlockedValue!!, Color.rgb(45, 212, 191))
+            ).withTop(8))
+            addView(categoryRow(
+                metricCard("지문 추적", fingerprintingBlockedValue!!, Color.rgb(192, 132, 252)),
+                metricCard("소셜 추적", socialBlockedValue!!, Color.rgb(244, 114, 182))
+            ).withTop(8))
+            addView(categoryRow(
+                metricCard("기타", otherBlockedValue!!, muted),
+                text("", 12f, muted, false)
+            ).withTop(8))
+            addView(text("분류는 도메인 이름 기반 추정이며 실제 규칙의 원본 분류가 아닙니다. 절약 데이터는 차단 1건당 24KB를 가정한 추정치입니다.", 10f, muted, false).withTop(10))
             addView(text("예상 절약 데이터", 11f, muted, false).withTop(14))
             savedDataValue = text(estimatedSavedDataLabel(prefs.getLong(GuardianVpnService.KEY_DNS_BLOCKED, 0L)), 18f, accent, true).withTop(4) as TextView
             addView(savedDataValue!!)
-            addView(text("광고/추적 구분은 도메인 이름 기반 추정 분류입니다. 절약 데이터는 차단 1건당 24KB를 가정한 추정치이며 실제 전송량 측정값이 아닙니다.", 10f, muted, false).withTop(8))
         }
         body.addView(chartCard.withTop(12))
         body.addView(Button(this).apply {
@@ -1148,6 +1179,10 @@ class MainActivity : Activity() {
                             .putLong(GuardianVpnService.KEY_DNS_AD_BLOCKED, 0L)
                             .putLong(GuardianVpnService.KEY_DNS_TRACKER_BLOCKED, 0L)
                             .putLong(GuardianVpnService.KEY_DNS_OTHER_BLOCKED, 0L)
+                            .putLong(GuardianVpnService.KEY_DNS_ANALYTICS_BLOCKED, 0L)
+                            .putLong(GuardianVpnService.KEY_DNS_TELEMETRY_BLOCKED, 0L)
+                            .putLong(GuardianVpnService.KEY_DNS_FINGERPRINTING_BLOCKED, 0L)
+                            .putLong(GuardianVpnService.KEY_DNS_SOCIAL_BLOCKED, 0L)
                             .putString(GuardianVpnService.KEY_DNS_RECENT, "")
                             .putString(GuardianVpnService.KEY_DNS_DIAGNOSTIC, "")
                             .apply()
@@ -5303,9 +5338,18 @@ class MainActivity : Activity() {
         queryCountValue?.text = String.format(Locale.getDefault(), "%,d", totalQueries)
         val adCount = prefs.getLong(GuardianVpnService.KEY_DNS_AD_BLOCKED, 0L)
         val trackerCount = prefs.getLong(GuardianVpnService.KEY_DNS_TRACKER_BLOCKED, 0L)
+        val analyticsCount = prefs.getLong(GuardianVpnService.KEY_DNS_ANALYTICS_BLOCKED, 0L)
+        val telemetryCount = prefs.getLong(GuardianVpnService.KEY_DNS_TELEMETRY_BLOCKED, 0L)
+        val fingerprintingCount = prefs.getLong(GuardianVpnService.KEY_DNS_FINGERPRINTING_BLOCKED, 0L)
+        val socialCount = prefs.getLong(GuardianVpnService.KEY_DNS_SOCIAL_BLOCKED, 0L)
         val otherCount = prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_BLOCKED, 0L)
         adBlockedValue?.text = String.format(Locale.getDefault(), "%,d", adCount)
         trackerBlockedValue?.text = String.format(Locale.getDefault(), "%,d", trackerCount)
+        analyticsBlockedValue?.text = String.format(Locale.getDefault(), "%,d", analyticsCount)
+        telemetryBlockedValue?.text = String.format(Locale.getDefault(), "%,d", telemetryCount)
+        fingerprintingBlockedValue?.text = String.format(Locale.getDefault(), "%,d", fingerprintingCount)
+        socialBlockedValue?.text = String.format(Locale.getDefault(), "%,d", socialCount)
+        otherBlockedValue?.text = String.format(Locale.getDefault(), "%,d", otherCount)
         savedDataValue?.text = estimatedSavedDataLabel(blockedQueries)
         activityChart?.update(adCount, trackerCount, otherCount, prefs.getLong(GuardianVpnService.KEY_DNS_FORWARDED, 0L))
         recentText?.text = prefs.getString(GuardianVpnService.KEY_DNS_RECENT, null) ?: "아직 기록된 DNS 활동이 없습니다."
