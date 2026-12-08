@@ -13,7 +13,10 @@ NODE_TEST_SUFFIXES = {".test.mjs", ".test.js", ".spec.mjs", ".spec.js"}
 
 
 def normalize_path(value: str) -> str:
-    return value.strip().replace("\\", "/")
+    normalized = value.strip().replace("\\", "/")
+    while normalized.startswith("./"):
+        normalized = normalized[2:]
+    return normalized
 
 
 def is_test(path: str) -> bool:
