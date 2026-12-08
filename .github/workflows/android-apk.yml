@@ -287,28 +287,36 @@ jobs:
           rm -f "$RUNNER_TEMP/guardian-license-public.der"
           echo "The active Neon verifier public key is validated and supplied to the Android build."
       
-      - name: Verify signed filter distribution is published for mainline APKs
-        if: github.event_name == 'push'
+      - name: Check signed filter distribution readiness for mainline APKs
+        id: filter_distribution
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         shell: bash
         env:
           GUARDIAN_MANIFEST_BASE_URL: ${{ vars.GUARDIAN_MANIFEST_BASE_URL || 'https://raw.githubusercontent.com/justinhblee-prog/guardian/guardian-filter-data' }}
           GUARDIAN_MANIFEST_PUBLIC_KEY: ${{ vars.GUARDIAN_MANIFEST_PUBLIC_KEY || secrets.GUARDIAN_MANIFEST_PUBLIC_KEY }}
         run: |
           set -euo pipefail
-          test -n "$GUARDIAN_MANIFEST_BASE_URL" || { echo "::error::GUARDIAN_MANIFEST_BASE_URL is missing."; exit 1; }
-          test -n "$GUARDIAN_MANIFEST_PUBLIC_KEY" || { echo "::error::GUARDIAN_MANIFEST_PUBLIC_KEY is missing; signed filter delivery cannot be verified."; exit 1; }
+          if [[ -z "$GUARDIAN_MANIFEST_BASE_URL" || -z "$GUARDIAN_MANIFEST_PUBLIC_KEY" ]]; then
+            echo "::warning::Signed filter origin is not configured. APK build and emulator checks will continue with bundled DNS filters; development update publishing will remain blocked."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           BASE="${GUARDIAN_MANIFEST_BASE_URL%/}"
           printf '%s' "$GUARDIAN_MANIFEST_PUBLIC_KEY" | base64 --decode > "$RUNNER_TEMP/guardian-filter-public.der"
           openssl pkey -pubin -inform DER -in "$RUNNER_TEMP/guardian-filter-public.der" -out "$RUNNER_TEMP/guardian-filter-public.pem"
           openssl pkey -pubin -in "$RUNNER_TEMP/guardian-filter-public.pem" -text -noout | grep -Eq 'Public-Key: \((2048|3072|4096) bit\)'
           MANIFEST="$RUNNER_TEMP/adguard.manifest"
           HTTP_STATUS=""
-          for attempt in $(seq 1 60); do
+          for attempt in $(seq 1 30); do
             HTTP_STATUS="$(curl --silent --output "$MANIFEST" --write-out '%{http_code}' --connect-timeout 10 --max-time 15 "$BASE/adguard.manifest?guardian_probe=$(date +%s)-$attempt" || true)"
             if [[ "$HTTP_STATUS" == "200" ]]; then break; fi
             sleep 10
           done
-          [[ "$HTTP_STATUS" == "200" ]] || { echo "::error::Signed filter server did not publish adguard.manifest (HTTP ${HTTP_STATUS:-no-response}). Check filter publisher workflow and public branch."; exit 1; }
+          if [[ "$HTTP_STATUS" != "200" ]]; then
+            echo "::warning::Signed filter origin is not published (HTTP ${HTTP_STATUS:-no-response}). APK build and emulator checks will continue with bundled filters; development update publishing is blocked."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           SOURCE_ID="$(awk -F= '$1=="sourceId"{print $2}' "$MANIFEST")"
           VERSION="$(awk -F= '$1=="sourceVersion"{print $2}' "$MANIFEST")"
           GENERATED_AT="$(awk -F= '$1=="generatedAt"{print $2}' "$MANIFEST")"
@@ -321,6 +329,7 @@ jobs:
           curl --fail --location --silent --show-error "$FILTER_URL" -o "$RUNNER_TEMP/adguard-filter.txt"
           printf '%s  %s\n' "$EXPECTED_SHA" "$RUNNER_TEMP/adguard-filter.txt" | sha256sum --check --status
           echo "Published filter manifest, RSA signature, and SHA-256 content digest are valid."
+          echo "ready=true" >> "$GITHUB_OUTPUT"
 
       - name: Assemble current debug APK for build verification
         shell: bash
@@ -331,8 +340,8 @@ jobs:
           # Use the same public signed-filter origin as production. The publishing
           # workflow creates/refreshes this immutable-data branch before the emulator
           # reaches its VPN/DNS acceptance checks.
-          GUARDIAN_MANIFEST_BASE_URL: ${{ github.event_name == 'push' && (vars.GUARDIAN_MANIFEST_BASE_URL || 'https://raw.githubusercontent.com/justinhblee-prog/guardian/guardian-filter-data') || '' }}
-          GUARDIAN_MANIFEST_PUBLIC_KEY: ${{ github.event_name == 'push' && (vars.GUARDIAN_MANIFEST_PUBLIC_KEY || secrets.GUARDIAN_MANIFEST_PUBLIC_KEY) || '' }}
+          GUARDIAN_MANIFEST_BASE_URL: ${{ steps.filter_distribution.outputs.ready == 'true' && (vars.GUARDIAN_MANIFEST_BASE_URL || 'https://raw.githubusercontent.com/justinhblee-prog/guardian/guardian-filter-data') || '' }}
+          GUARDIAN_MANIFEST_PUBLIC_KEY: ${{ steps.filter_distribution.outputs.ready == 'true' && (vars.GUARDIAN_MANIFEST_PUBLIC_KEY || secrets.GUARDIAN_MANIFEST_PUBLIC_KEY) || '' }}
         run: |
           set -euo pipefail
           echo "License API URL configured: $([[ -n "$GUARDIAN_LICENSE_API_BASE_URL" ]] && echo yes || echo no)"
@@ -770,6 +779,8 @@ jobs:
           - 이전 APK 설치 및 앱 실행: ${{ steps.android_emulator_install.outcome }}
           - VPN/DNS E2E: ${{ steps.android_vpn_e2e.outcome }}
           - 반응형 UI 검증: ${{ steps.android_responsive.outcome }}
+          - 서명 필터 배포 원본 확인: ${{ steps.filter_distribution.outputs.ready || 'PR 검증에서 미실행' }}
+          - 서명 필터 원본 미준비 시 개발 업데이트 게시를 차단하고 APK 빌드/에뮬레이터 검증만 수행합니다.
           - VPN E2E가 실패한 경우 APK는 빌드 검증 산출물일 뿐, 차단 기능 검증 완료로 간주하지 않습니다.
           - 실기기 검증은 별도입니다.
           EOF
@@ -790,7 +801,7 @@ jobs:
           exit 1
 
       - name: Publish development APK update release
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.filter_distribution.outputs.ready == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
