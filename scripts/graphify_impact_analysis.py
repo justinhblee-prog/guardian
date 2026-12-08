@@ -22,7 +22,7 @@ def analyze_impact(graph: dict[str, Any], changed_files: list[str], depth: int =
         source = node.get("source_file")
         if source:
             file_nodes[str(source).replace("\\", "/")].append(node_id)
-    changed = sorted({item.strip().replace("\\", "/") for item in changed_files if item.strip()})
+    changed = sorted({item.strip().replace("\\", "/").removeprefix("./") for item in changed_files if item.strip()})
     adjacency: dict[str, set[str]] = defaultdict(set)
     relation_counts: dict[str, int] = defaultdict(int)
     for edge in links:
