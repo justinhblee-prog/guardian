@@ -139,6 +139,9 @@ class MainActivity : Activity() {
     private val bg = Color.rgb(10, 16, 30)
     private val panel = Color.rgb(20, 29, 48)
     private val panel2 = Color.rgb(27, 39, 61)
+    // Inputs and selectors sit one visual step above their cards so editable values are obvious.
+    private val inputSurface = Color.rgb(39, 56, 81)
+    private val inputStroke = Color.rgb(75, 96, 126)
     private val accent = Color.rgb(72, 220, 174)
     private val muted = Color.rgb(151, 166, 190)
     private val white = Color.rgb(241, 246, 255)
@@ -2090,7 +2093,7 @@ class MainActivity : Activity() {
         // Development builds expose the complete Premium preview independently
         // from real signed-license entitlement. Never use this flag to authorize
         // production features or alter LicenseEntitlementStore.
-        val developmentPreview = BuildConfig.DEBUG
+        val developmentPreview = BuildConfig.DEBUG && !proActive
         val apiReady = BuildConfig.LICENSE_API_BASE_URL.isNotBlank() &&
             BuildConfig.LICENSE_PUBLIC_KEY.isNotBlank()
 
@@ -2168,13 +2171,17 @@ class MainActivity : Activity() {
                 addView(text(if (expiry == "영구") "라이선스 유효 기간 · 영구" else "라이선스 유효 기간 · $expiry 까지", 11f, white, false).withTop(6))
             }
             addView(Button(this@MainActivity).apply {
-                text = if (proActive || retainedLicense != null) "PRO 라이선스 관리" else "PRO 라이선스 활성화"
+                text = when {
+                    proActive -> "PRO 라이선스 관리"
+                    retainedLicense != null -> "PRO 라이선스 갱신"
+                    else -> "PRO 라이선스 활성화"
+                }
                 isAllCaps = false
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(bg)
                 background = shape(accent, 12)
                 setOnClickListener {
-                    showTab("premium", focusLicenseActivation = true)
+                    showTab("premium", focusLicenseActivation = !proActive)
                 }
             }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(16) })
         }.withTop(16))
@@ -2201,10 +2208,13 @@ class MainActivity : Activity() {
             if (proActive) accent else muted
         ))
 
-        body.addView(text("PRO 기능 미리보기", 18f, white, true).withTop(24))
+        body.addView(text(
+            if (proActive) "PRO 기능" else "PRO 기능 미리보기",
+            18f, white, true
+        ).withTop(24))
         body.addView(text(
             when {
-                proActive -> "PRO 라이선스 권한 확인됨 · 아래 문구는 기능별 구현 및 실기기 검증 현황이며 라이선스 활성화 상태와는 별개입니다."
+                proActive -> "유효한 PRO 라이선스가 등록되어 실제 PRO 기능을 사용할 수 있습니다."
                 developmentPreview -> "개발 미리보기 모드 · 라이선스 권한을 부여하지 않으며, 실제 엔진 연결 상태를 각 항목에 표시합니다."
                 else -> "라이선스 활성화 후 이용할 수 있는 프리미엄 기능입니다."
             },
@@ -2862,7 +2872,7 @@ class MainActivity : Activity() {
                     isSingleLine = true
                     inputType = inputTypeValue
                     setPadding(dp(11), dp(10), dp(11), dp(10))
-                    background = shape(panel2, 10)
+                    background = shape(inputSurface, 10).apply { setStroke(dp(1), inputStroke) }
                 }
 
             val customerName = field("고객 이름")
@@ -2894,7 +2904,7 @@ class MainActivity : Activity() {
                         }
                 }.apply { setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item) }
                 setPopupBackgroundDrawable(shape(panel, 10))
-                background = shape(panel2, 10)
+                background = shape(inputSurface, 10).apply { setStroke(dp(1), inputStroke) }
                 setSelection(3)
             }
             val daysInput = field("유효 기간 (일 · 영구 선택 시 자동 설정)", InputType.TYPE_CLASS_NUMBER).apply {
@@ -3126,6 +3136,25 @@ class MainActivity : Activity() {
         }.withTop(12))
     }
 
+    private fun accordionArrow(expanded: Boolean): TextView = TextView(this).apply {
+        text = if (expanded) "⌃" else "⌄"
+        textSize = 20f
+        typeface = Typeface.DEFAULT_BOLD
+        gravity = Gravity.CENTER
+        setTextColor(Color.rgb(39, 52, 70))
+        contentDescription = if (expanded) "위로 접기" else "아래로 펼치기"
+        background = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(Color.rgb(65, 205, 244), Color.rgb(13, 157, 218))
+        ).apply {
+            cornerRadius = dp(5).toFloat()
+            setStroke(dp(1), Color.rgb(48, 91, 132))
+        }
+        elevation = dp(3).toFloat()
+        isClickable = false
+        isFocusable = false
+    }
+
     private fun settingsAccordion(title: String, content: View, initiallyExpanded: Boolean = false): LinearLayout {
         val section = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -3140,24 +3169,7 @@ class MainActivity : Activity() {
             contentDescription = if (initiallyExpanded) "$title 접기" else "$title 펼치기"
         }
         header.addView(text(title, 14f, white, true), LinearLayout.LayoutParams(0, dp(44), 1f))
-        val arrow = TextView(this).apply {
-            text = if (initiallyExpanded) "⌃" else "⌄"
-            textSize = 20f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setTextColor(Color.rgb(39, 52, 70))
-            contentDescription = "아래로 펼치기"
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.rgb(65, 205, 244), Color.rgb(13, 157, 218))
-            ).apply {
-                cornerRadius = dp(5).toFloat()
-                setStroke(dp(1), Color.rgb(48, 91, 132))
-            }
-            elevation = dp(3).toFloat()
-            isClickable = false
-            isFocusable = false
-        }
+        val arrow = accordionArrow(initiallyExpanded)
         header.addView(arrow, LinearLayout.LayoutParams(dp(34), dp(36)))
         val details = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -3186,6 +3198,81 @@ class MainActivity : Activity() {
         // Keep an expired-but-valid signed token available for device-slot release.
         // It must never be presented as an active Pro entitlement.
         val releasableLicense = LicenseEntitlementStore.currentForRefresh(this)
+        if (verifiedLicense != null) {
+            val expiry = if (verifiedLicense.licenseExpiresAt >= 253402300799L) {
+                "영구"
+            } else {
+                SimpleDateFormat("yyyy.MM.dd HH:mm", Locale.getDefault())
+                    .format(Date(verifiedLicense.licenseExpiresAt * 1000L))
+            }
+            licenseContent.addView(infoRow(
+                "PRO 라이선스",
+                "서버 서명 및 이 기기 등록을 확인했습니다",
+                "활성화됨",
+                accent
+            ))
+            val managementFeedback = text(
+                if (expiry == "영구") "영구 라이선스가 이 기기에 등록되어 있습니다."
+                else "라이선스 유효 기간 · $expiry 까지",
+                11f, muted, false
+            ).withTop(8) as TextView
+            licenseContent.addView(card(panel, 14).apply {
+                setPadding(dp(15), dp(14), dp(15), dp(14))
+                addView(text("라이선스 관리", 14f, white, true))
+                addView(managementFeedback)
+                addView(Button(this@MainActivity).apply {
+                    text = "라이선스 상태 갱신"
+                    isAllCaps = false
+                    setTextColor(bg)
+                    background = shape(accent, 11)
+                    setOnClickListener {
+                        isEnabled = false
+                        managementFeedback.text = "서버에서 라이선스 상태를 확인하고 있습니다."
+                        thread(name = "guardian-license-active-refresh") {
+                            try {
+                                LicenseApiClient.refresh(this@MainActivity)
+                                runOnUiThread { showTab("premium") }
+                            } catch (error: Exception) {
+                                runOnUiThread {
+                                    managementFeedback.text = "라이선스 갱신 실패: ${SafeFailureSummary.describeForOperation(error, "라이선스 갱신 중 예기치 않은 오류가 발생했습니다")}"
+                                    isEnabled = true
+                                }
+                            }
+                        }
+                    }
+                }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(10) })
+                addView(Button(this@MainActivity).apply {
+                    text = "이 기기 라이선스 해제"
+                    isAllCaps = false
+                    setTextColor(white)
+                    background = shape(panel2, 11)
+                    setOnClickListener {
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle("이 기기 라이선스 해제")
+                            .setMessage("이 기기의 PRO 등록을 해제하시겠습니까? 해제 후에는 FREE 상태로 전환됩니다.")
+                            .setNegativeButton("취소", null)
+                            .setPositiveButton("해제") { _, _ ->
+                                isEnabled = false
+                                thread(name = "guardian-license-active-deactivate") {
+                                    try {
+                                        LicenseApiClient.deactivate(this@MainActivity)
+                                        runOnUiThread { showTab("premium") }
+                                    } catch (error: Exception) {
+                                        runOnUiThread {
+                                            managementFeedback.text = "기기 등록 해제 실패: ${SafeFailureSummary.describeForOperation(error, "기기 등록 해제 중 예기치 않은 오류가 발생했습니다")}"
+                                            isEnabled = true
+                                        }
+                                    }
+                                }
+                            }
+                            .show()
+                    }
+                }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+            }.withTop(12))
+            body.addView(settingsAccordion("PRO 라이선스 관리", licenseContent).withTop(10))
+            return
+        }
+
         licenseContent.addView(infoRow(
             "라이선스",
             when {
@@ -3213,7 +3300,7 @@ class MainActivity : Activity() {
                 isSaveEnabled = false
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
                 setPadding(dp(12), dp(12), dp(12), dp(12))
-                background = shape(panel2, 11)
+                background = shape(inputSurface, 11).apply { setStroke(dp(1), inputStroke) }
             }
             this@MainActivity.licenseKeyInput = licenseKeyInput
             addView(licenseKeyInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(12) })
@@ -3318,7 +3405,7 @@ class MainActivity : Activity() {
                     textSize = 13f
                     inputType = type
                     setPadding(dp(12), dp(12), dp(12), dp(12))
-                    background = shape(panel2, 11)
+                    background = shape(inputSurface, 11).apply { setStroke(dp(1), inputStroke) }
                 }
             val applicantName = applicationInput("이름", "PRO 라이선스 신청자 이름")
             val applicantEmail = applicationInput(
@@ -3441,25 +3528,8 @@ class MainActivity : Activity() {
             contentDescription = "프로그램 업데이트 확인 펼치기"
         }
         updateHeader.addView(text("프로그램 업데이트 확인", 15f, white, true), LinearLayout.LayoutParams(0, dp(44), 1f))
-        val updateArrow = TextView(this).apply {
-            text = "⌄"
-            textSize = 14f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setTextColor(Color.rgb(39, 52, 70))
-            contentDescription = "아래로 펼치기"
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.rgb(65, 205, 244), Color.rgb(13, 157, 218))
-            ).apply {
-                cornerRadius = dp(5).toFloat()
-                setStroke(dp(1), Color.rgb(48, 91, 132))
-            }
-            elevation = dp(3).toFloat()
-            isClickable = false
-            isFocusable = false
-        }
-        updateHeader.addView(updateArrow, LinearLayout.LayoutParams(dp(24), dp(24)).apply {
+        val updateArrow = accordionArrow(false)
+        updateHeader.addView(updateArrow, LinearLayout.LayoutParams(dp(34), dp(36)).apply {
             marginStart = dp(8)
         })
         updateSection.addView(updateHeader)
@@ -3501,7 +3571,7 @@ class MainActivity : Activity() {
                 setSingleLine(true)
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
                 setPadding(dp(12), dp(12), dp(12), dp(12))
-                background = shape(panel2, 11)
+                background = shape(inputSurface, 11).apply { setStroke(dp(1), inputStroke) }
                 setText(LicenseApiClient.configuredBaseUrl(this@MainActivity))
             }
             addView(serverUrlInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
@@ -3553,7 +3623,7 @@ class MainActivity : Activity() {
                 setSingleLine(true)
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
                 setPadding(dp(12), dp(12), dp(12), dp(12))
-                background = shape(panel2, 11)
+                background = shape(inputSurface, 11).apply { setStroke(dp(1), inputStroke) }
                 setText(FilterDistributionSettings.configuredBaseUrl(this@MainActivity))
             }
             addView(filterServerInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
