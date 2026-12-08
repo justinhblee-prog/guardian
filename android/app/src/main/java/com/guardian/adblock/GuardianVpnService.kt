@@ -1147,6 +1147,23 @@ class GuardianVpnService : VpnService() {
             minimumRuleCounts.add(0)
         }
 
+        // Guardian-authored rules are an independently published signed feed.
+        // They supplement, never replace, the bundled baseline and do not depend
+        // on redistribution approval for any third-party list.
+        val signedFilterBaseUrl = FilterDistributionSettings.configuredBaseUrl(this)
+        val signedFilterPublicKey = BuildConfig.FILTER_MANIFEST_PUBLIC_KEY
+        if (signedFilterBaseUrl.isNotBlank() && signedFilterPublicKey.isNotBlank()) {
+            val guardianBaseReady = runCatching {
+                FilterListManager.hasCachedGuardianBaseList(this)
+            }.getOrDefault(false)
+            addOptionalCache(
+                "Guardian 자체 규칙",
+                "guardian_base_filter.txt",
+                FilterListManager.MIN_GUARDIAN_BASE_BLOCKS,
+                guardianBaseReady
+            )
+        }
+
         val mainCacheReady = runCatching {
             FilterListManager.isCacheValid(
                 FilterListManager.hasCachedFile(this),
