@@ -27,6 +27,13 @@ test("fixed plan cannot be issued with a mismatched duration", () => {
   assert.throws(() => validateIssueInput("31", "2", "monthly_30d"), /상품과 유효 기간/);
 });
 
+test("lifetime plan uses the non-expiring sentinel duration", () => {
+  assert.deepEqual(validateIssueInput("36500", "2", "lifetime"), {
+    validDays: 36500, maxDevices: 2, planCode: "lifetime"
+  });
+  assert.throws(() => validateIssueInput("365", "2", "lifetime"), /상품과 유효 기간/);
+});
+
 test("unknown plan codes are rejected", () => {
   assert.throws(() => validateIssueInput("30", "2", "lifetime"), /상품 유형/);
 });
