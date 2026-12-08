@@ -74,6 +74,24 @@ class GraphifyRegressionScopeTests(unittest.TestCase):
             self.assertIn("server/license-api/test/smoke.test.mjs", result["selected_regression_tests"])
             self.assertEqual(result["fallback_platforms"], ["server"])
 
+    def test_shared_code_change_falls_back_to_android_and_server_suites(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            android_test = root / "android/app/src/test/java/SharedTest.kt"
+            server_test = root / "server/license-api/test/shared.test.mjs"
+            android_test.parent.mkdir(parents=True)
+            server_test.parent.mkdir(parents=True)
+            android_test.write_text("class SharedTest", encoding="utf-8")
+            server_test.write_text("import test from 'node:test'", encoding="utf-8")
+            result = select_regression_scope(
+                {"nodes": [], "links": []},
+                ["shared/filter-contract.json"],
+                repo_root=root,
+            )
+            self.assertIn("android/app/src/test/java/SharedTest.kt", result["selected_regression_tests"])
+            self.assertIn("server/license-api/test/shared.test.mjs", result["selected_regression_tests"])
+            self.assertEqual(set(result["fallback_platforms"]), {"android", "server"})
+
     def test_rejects_depth_above_three(self):
         with self.assertRaises(ValueError):
             select_regression_scope({"nodes": [], "links": []}, [], depth=4)
