@@ -27,7 +27,8 @@ test('SMTP deployment patches only the six SMTP keys and verifies readiness', as
     'GUARDIAN_ADMIN_SMTP_SECURE',
     'GUARDIAN_ADMIN_SMTP_USER',
     'GUARDIAN_ADMIN_SMTP_PASS',
-    'GUARDIAN_ADMIN_SMTP_FROM'
+    'GUARDIAN_ADMIN_SMTP_FROM',
+    'GUARDIAN_ADMIN_SMTP_NORMALIZATION_VERSION'
   ]) assert.ok(source.includes(name), `missing SMTP setting ${name}`);
 
   assert.match(source, /const password = must\('GUARDIAN_ADMIN_SMTP_PASS'\)\.replace\(\/\\s\+\/g, ''\)/);
@@ -51,7 +52,7 @@ test('SMTP deployment skips a redundant patch when all six keys are already acti
   const source = await readFile(scriptPath, 'utf8');
   assert.match(source, /const existingNames = new Set\(\[info\.current_deployment, info\.active_deployment\]/);
   assert.match(source, /Object\.keys\(settings\)\.every\(name => existingNames\.has\(name\)\)/);
-  assert.match(source, /All six SMTP settings are already present in the active Neon deployment/);
+  assert.match(source, /All SMTP settings and the password-normalization marker are already present in the active Neon deployment/);
 });
 
 test('SMTP deployment detects a completed config-only deployment when POST omits its ID', async () => {
