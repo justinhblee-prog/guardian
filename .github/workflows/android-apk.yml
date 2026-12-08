@@ -322,13 +322,16 @@ jobs:
           GENERATED_AT="$(awk -F= '$1=="generatedAt"{print $2}' "$MANIFEST")"
           FILTER_URL="$(awk -F= '$1=="url"{sub(/^[^=]*=/,"");print}' "$MANIFEST")"
           EXPECTED_SHA="$(awk -F= '$1=="sha256"{print $2}' "$MANIFEST")"
-          [[ "$SOURCE_ID" == "adguard" && -n "$VERSION" && "$GENERATED_AT" =~ ^[1-9][0-9]{0,15}$ && "$FILTER_URL" == https://* && "$EXPECTED_SHA" =~ ^[a-fA-F0-9]{64}$ ]]
-          SIGNATURE="$RUNNER_TEMP/adguard.sig"
+          MINIMUM_RULES="$(awk -F= '$1=="minimumRules"{print $2}' "$MANIFEST")"
+          [[ "$SOURCE_ID" == "guardian_base" && "$VERSION" =~ ^guardian-[a-f0-9]{12}$ && "$GENERATED_AT" =~ ^[1-9][0-9]{0,15}$ && "$MINIMUM_RULES" =~ ^[0-9]+$ && "$MINIMUM_RULES" -ge 10 && "$FILTER_URL" == https://* && "$EXPECTED_SHA" =~ ^[a-fA-F0-9]{64} ]]
+          SIGNATURE="$RUNNER_TEMP/guardian_base.sig"
           curl --fail --silent --show-error "$BASE/$SOURCE_ID.$VERSION.$GENERATED_AT.sig" -o "$SIGNATURE"
           openssl dgst -sha256 -verify "$RUNNER_TEMP/guardian-filter-public.pem" -signature "$SIGNATURE" "$MANIFEST"
-          curl --fail --location --silent --show-error "$FILTER_URL" -o "$RUNNER_TEMP/adguard-filter.txt"
-          printf '%s  %s\n' "$EXPECTED_SHA" "$RUNNER_TEMP/adguard-filter.txt" | sha256sum --check --status
-          echo "Published filter manifest, RSA signature, and SHA-256 content digest are valid."
+          curl --fail --location --silent --show-error "$FILTER_URL" -o "$RUNNER_TEMP/guardian-base-filter.txt"
+          printf '%s  %s\n' "$EXPECTED_SHA" "$RUNNER_TEMP/guardian-base-filter.txt" | sha256sum --check --status
+          RULE_COUNT="$(grep -Eic '^[[:space:]]*block=' "$RUNNER_TEMP/guardian-base-filter.txt" || true)"
+          [[ "$RULE_COUNT" =~ ^[0-9]+$ && "$RULE_COUNT" -ge "$MINIMUM_RULES" ]]
+
           echo "ready=true" >> "$GITHUB_OUTPUT"
 
       - name: Assemble current debug APK for build verification
