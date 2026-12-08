@@ -215,7 +215,7 @@ jobs:
             if (!verify('RSA-SHA256', bytes, publicKey, signature)) throw new Error('RSA signature failed: ' + id);
             const filter = await readFile(filterName);
             if (createHash('sha256').update(filter).digest('hex') !== fields.sha256) throw new Error('SHA-256 failed: ' + id);
-            const ruleCount = filter.toString('utf8').split(/\\r?\\n/).filter(line => {
+            const ruleCount = filter.toString('utf8').split(/\r?\n/).filter(line => {
               const value = line.trim();
               return value.startsWith('block=') || value.startsWith('||') ||
                 value.startsWith('0.0.0.0 ') || value.startsWith('127.0.0.1 ');
