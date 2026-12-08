@@ -873,7 +873,7 @@ visible={node.attrib.get("text","") for node in root.iter("node")
          if node.attrib.get("visible-to-user","true")=="true"}
 if all(item in visible for item in (
     "피싱 URL 위험 신호 검사",
-    "오프라인 URL 휴리스틱 검사 연결 완료 · 앱 코드 분석 미지원"
+    "오프라인 URL 휴리스틱·설치 앱 DEX 정적 코드 분석 연결 완료 · 실기기 검증 대기"
 )):
     raise SystemExit(0)
 raise SystemExit(1)' <<<"$premium_features_xml"; then
