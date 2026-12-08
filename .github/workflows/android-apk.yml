@@ -490,7 +490,7 @@ jobs:
       # with -no-audio. Refresh Ubuntu package indexes first: hosted runner
       # images may have no usable apt package lists when this job starts.
       - name: Install Android emulator audio runtime dependency
-        timeout-minutes: 12
+        timeout-minutes: 20
         shell: bash
         run: |
           set -euo pipefail
@@ -507,7 +507,7 @@ jobs:
             updated=0
             for attempt in 1 2 3; do
               echo "apt index refresh attempt ${attempt}/3"
-              if sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update; then
+              if sudo apt-get -o Acquire::Languages=none -o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 update; then
                 updated=1
                 break
               fi
@@ -529,7 +529,7 @@ jobs:
             installed=0
             for attempt in 1 2 3; do
               echo "${PULSE_PACKAGE} install attempt ${attempt}/3"
-              if sudo apt-get --no-install-recommends -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y "$PULSE_PACKAGE"; then
+              if sudo apt-get --no-install-recommends -o Acquire::Languages=none -o Acquire::Retries=1 -o Acquire::http::Timeout=20 -o Acquire::https::Timeout=20 install -y "$PULSE_PACKAGE"; then
                 installed=1
                 break
               fi
