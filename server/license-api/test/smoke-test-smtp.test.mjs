@@ -12,11 +12,11 @@ async function source() {
 
 test('live SMTP smoke test only sends to the configured sender mailbox', async () => {
   const script = await source();
-  assert.match(script, /from\\.toLowerCase\\(\\) !== user\\.toLowerCase\\(\\)/);
-  assert.match(script, /to:\\s*from/);
-  assert.match(script, /await transport\\.verify\\(\\)/);
-  assert.match(script, /result\\.accepted/);
-  assert.doesNotMatch(script, /process\\.env\\.GUARDIAN_ADMIN_SMTP_TO/);
+  assert.match(script, /from\.toLowerCase\(\) !== user\.toLowerCase\(\)/);
+  assert.match(script, /to:\s*from/);
+  assert.match(script, /await transport\.verify\(\)/);
+  assert.match(script, /result\.accepted/);
+  assert.doesNotMatch(script, /process\.env\.GUARDIAN_ADMIN_SMTP_TO/);
   assert.doesNotMatch(script, /licenseKey|INSERT INTO licenses|INSERT INTO customers/i);
 });
 
@@ -36,8 +36,8 @@ test('live SMTP smoke test requires all six configured Gmail settings', async ()
 
 test('live SMTP smoke test bounds network waits and always closes the transport', async () => {
   const script = await source();
-  assert.match(script, /connectionTimeout:\\s*15000/);
-  assert.match(script, /greetingTimeout:\\s*15000/);
-  assert.match(script, /socketTimeout:\\s*30000/);
-  assert.match(script, /finally\\s*\\{\\s*transport\\.close\\(\\)/);
+  assert.match(script, /connectionTimeout:\s*15000/);
+  assert.match(script, /greetingTimeout:\s*15000/);
+  assert.match(script, /socketTimeout:\s*30000/);
+  assert.match(script, /finally\s*\{\s*transport\.close\(\)/);
 });
