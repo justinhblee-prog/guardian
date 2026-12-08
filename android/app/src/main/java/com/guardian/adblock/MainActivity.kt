@@ -5176,12 +5176,21 @@ class MainActivity : Activity() {
                     )
                 }
             }
+            var baseFailureCode: String? = null
             try {
-                android.util.Log.i("Guardian", "Base filter update request entered")
-                val result = FilterListManager.update(this)
-                android.util.Log.i("Guardian", "Base filter downloaded: ${result.blocked} rules, ${result.bytes} bytes")
                 val prefs = getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE)
-                prefs.edit().remove(FilterListManager.KEY_LAST_ERROR).apply()
+                android.util.Log.i("Guardian", "Base filter update request entered")
+                val result = try {
+                    FilterListManager.update(this).also {
+                        prefs.edit().remove(FilterListManager.KEY_LAST_ERROR).apply()
+                        android.util.Log.i("Guardian", "Base filter downloaded: ${it.blocked} rules, ${it.bytes} bytes")
+                    }
+                } catch (error: Exception) {
+                    baseFailureCode = SafeFailureSummary.codeFor(error)
+                    prefs.edit().putString(FilterListManager.KEY_LAST_ERROR, baseFailureCode).apply()
+                    android.util.Log.w("Guardian", "Selected community filter unavailable: $baseFailureCode")
+                    null
+                }
                 val securityWasEnabled = prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false)
                 val androidAdsWasEnabled = prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, true)
                 val securityWasCached = FilterListManager.hasCachedSecurityList(this)
@@ -5256,8 +5265,15 @@ class MainActivity : Activity() {
                         guardianBaseFailureCode != null -> " · Guardian 자체 규칙 갱신 실패(${SafeFailureSummary.describeCode(guardianBaseFailureCode!!)})"
                         else -> ""
                     }
+                    val selectedLabel = FilterListManager.selectedProfile(this).label
+                    val mainMessage = if (result != null) {
+                        "$selectedLabel · 광고·추적 ${result.blocked}개 · 미지원 ${result.ignored}개 제외 · ${result.bytes / 1024}KB"
+                    } else {
+                        val cacheMessage = if (hadPreviousMainCache) "이전 정상 목록 유지" else "앱 내 기본 규칙 유지"
+                        "$selectedLabel 업데이트 실패(${SafeFailureSummary.describeCode(baseFailureCode ?: "UNKNOWN")}) · $cacheMessage"
+                    }
                     val signedStatus = FilterListManager.signedManifestStatus(this)?.let { " · $it" } ?: ""
-                    setFilterUpdateStatus("${FilterListManager.selectedProfile(this).label} · 광고·추적 ${result.blocked}개 · 미지원 ${result.ignored}개 제외${securityMessage}${androidAdsMessage}${guardianBaseMessage} · ${result.bytes / 1024}KB$signedStatus")
+                    setFilterUpdateStatus("$mainMessage${securityMessage}${androidAdsMessage}${guardianBaseMessage}$signedStatus")
                     filterUpdateButton?.text = "필터 목록 업데이트"
                     filterUpdateButton?.isEnabled = true
                     homeFilterUpdateButton?.text = "필터 목록 업데이트"
