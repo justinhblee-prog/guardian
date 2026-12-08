@@ -3830,7 +3830,7 @@ class MainActivity : Activity() {
                 11f, muted, false
             ).withTop(5))
             addView(text(
-                "접수 번호와 조회 정보는 이 기기에 암호화해 저장합니다. 이메일은 관리자 연락용 선택 항목이며, 앱에서 답변을 확인하는 데 필요하지 않습니다.",
+                "접수 번호와 조회 정보는 이 기기에 암호화해 저장합니다. 이메일은 선택 연락처이며, 자동 이메일 알림 없이도 앱에서 답변을 확인할 수 있습니다.",
                 11f, muted, false
             ).withTop(6))
             addView(Button(this@MainActivity).apply {
@@ -4011,7 +4011,7 @@ class MainActivity : Activity() {
         form.addView(category, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(5) })
         form.addView(subject, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(9) })
         form.addView(email, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
-        form.addView(text("이메일 없이도 접수 및 앱 내 답변 확인이 가능합니다.", 10f, muted, false).withTop(4))
+        form.addView(text("이메일은 관리자 연락처 참고용입니다. 자동 이메일 알림은 아직 지원하지 않으며, 앱 내 답변 확인에는 이메일이 필요하지 않습니다.", 10f, muted, false).withTop(4))
         form.addView(message, LinearLayout.LayoutParams(-1, dp(140)).apply { topMargin = dp(8) })
         val dialog = AlertDialog.Builder(this)
             .setTitle("문의 및 의견 보내기")
