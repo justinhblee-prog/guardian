@@ -51,14 +51,10 @@ if (!process.env.GUARDIAN_ADMIN_SMTP_PASS?.trim()) {
       GUARDIAN_ADMIN_SMTP_FROM: 'justinhb.lee2@gmail.com',
       GUARDIAN_ADMIN_SMTP_NORMALIZATION_VERSION: '1'
     };
-    // A prior accepted config-only deployment may already have installed all six keys.
-    // Avoid creating a redundant deployment when Neon reports the complete environment.
-    const existingNames = new Set([info.current_deployment, info.active_deployment].filter(Boolean).flatMap(deployment => deployment.environment ?? []));
-    const alreadyConfigured = Object.keys(settings).every(name => existingNames.has(name));
-    if (alreadyConfigured) {
-      console.log('All SMTP settings and the credential-format marker are already present in the active Neon deployment; no redundant deployment is needed.');
-      return;
-    }
+    // Neon metadata exposes environment variable names, not their values.
+    // Existing key names therefore cannot prove that the stored Gmail app password
+    // matches the authoritative GitHub production secret. Always synchronize it.
+    console.log('Synchronizing SMTP settings from the GitHub production environment to Neon.');
 
     const health = await fetch(new URL('ready', baseUrl), { signal: AbortSignal.timeout(15000) });
     const ready = await health.json().catch(() => ({}));
@@ -123,7 +119,7 @@ if (!process.env.GUARDIAN_ADMIN_SMTP_PASS?.trim()) {
     const after = await fetch(new URL('ready', baseUrl), { signal: AbortSignal.timeout(15000) });
     const afterBody = await after.json().catch(() => ({}));
     if (after.status !== 200 || afterBody.ok !== true) throw new Error('Post-deploy readiness check failed');
-    console.log(`SMTP settings deployed and verified in Neon deployment #${deploymentId}; existing secrets were preserved.`);
+    console.log(`SMTP settings synchronized and verified in Neon deployment #${deploymentId}; unrelated Neon secrets were preserved.`);
   }
 
   main().catch(error => {
