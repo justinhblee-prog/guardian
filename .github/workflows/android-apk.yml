@@ -287,6 +287,41 @@ jobs:
           rm -f "$RUNNER_TEMP/guardian-license-public.der"
           echo "The active Neon verifier public key is validated and supplied to the Android build."
       
+      - name: Verify signed filter distribution is published for mainline APKs
+        if: github.event_name == 'push'
+        shell: bash
+        env:
+          GUARDIAN_MANIFEST_BASE_URL: ${{ vars.GUARDIAN_MANIFEST_BASE_URL || 'https://raw.githubusercontent.com/justinhblee-prog/guardian/guardian-filter-data' }}
+          GUARDIAN_MANIFEST_PUBLIC_KEY: ${{ vars.GUARDIAN_MANIFEST_PUBLIC_KEY || secrets.GUARDIAN_MANIFEST_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          test -n "$GUARDIAN_MANIFEST_BASE_URL" || { echo "::error::GUARDIAN_MANIFEST_BASE_URL is missing."; exit 1; }
+          test -n "$GUARDIAN_MANIFEST_PUBLIC_KEY" || { echo "::error::GUARDIAN_MANIFEST_PUBLIC_KEY is missing; signed filter delivery cannot be verified."; exit 1; }
+          BASE="${GUARDIAN_MANIFEST_BASE_URL%/}"
+          printf '%s' "$GUARDIAN_MANIFEST_PUBLIC_KEY" | base64 --decode > "$RUNNER_TEMP/guardian-filter-public.der"
+          openssl pkey -pubin -inform DER -in "$RUNNER_TEMP/guardian-filter-public.der" -out "$RUNNER_TEMP/guardian-filter-public.pem"
+          openssl pkey -pubin -in "$RUNNER_TEMP/guardian-filter-public.pem" -text -noout | grep -Eq 'Public-Key: \((2048|3072|4096) bit\)'
+          MANIFEST="$RUNNER_TEMP/adguard.manifest"
+          HTTP_STATUS=""
+          for attempt in $(seq 1 60); do
+            HTTP_STATUS="$(curl --silent --output "$MANIFEST" --write-out '%{http_code}' --connect-timeout 10 --max-time 15 "$BASE/adguard.manifest?guardian_probe=$(date +%s)-$attempt" || true)"
+            if [[ "$HTTP_STATUS" == "200" ]]; then break; fi
+            sleep 10
+          done
+          [[ "$HTTP_STATUS" == "200" ]] || { echo "::error::Signed filter server did not publish adguard.manifest (HTTP ${HTTP_STATUS:-no-response}). Check filter publisher workflow and public branch."; exit 1; }
+          SOURCE_ID="$(awk -F= '$1=="sourceId"{print $2}' "$MANIFEST")"
+          VERSION="$(awk -F= '$1=="sourceVersion"{print $2}' "$MANIFEST")"
+          GENERATED_AT="$(awk -F= '$1=="generatedAt"{print $2}' "$MANIFEST")"
+          FILTER_URL="$(awk -F= '$1=="url"{sub(/^[^=]*=/,"");print}' "$MANIFEST")"
+          EXPECTED_SHA="$(awk -F= '$1=="sha256"{print $2}' "$MANIFEST")"
+          [[ "$SOURCE_ID" == "adguard" && -n "$VERSION" && "$GENERATED_AT" =~ ^[1-9][0-9]{0,15}$ && "$FILTER_URL" == https://* && "$EXPECTED_SHA" =~ ^[a-fA-F0-9]{64}$ ]]
+          SIGNATURE="$RUNNER_TEMP/adguard.sig"
+          curl --fail --silent --show-error "$BASE/$SOURCE_ID.$VERSION.$GENERATED_AT.sig" -o "$SIGNATURE"
+          openssl dgst -sha256 -verify "$RUNNER_TEMP/guardian-filter-public.pem" -signature "$SIGNATURE" "$MANIFEST"
+          curl --fail --location --silent --show-error "$FILTER_URL" -o "$RUNNER_TEMP/adguard-filter.txt"
+          printf '%s  %s\n' "$EXPECTED_SHA" "$RUNNER_TEMP/adguard-filter.txt" | sha256sum --check --status
+          echo "Published filter manifest, RSA signature, and SHA-256 content digest are valid."
+
       - name: Assemble current debug APK for build verification
         shell: bash
         env:
@@ -296,8 +331,8 @@ jobs:
           # Use the same public signed-filter origin as production. The publishing
           # workflow creates/refreshes this immutable-data branch before the emulator
           # reaches its VPN/DNS acceptance checks.
-          GUARDIAN_MANIFEST_BASE_URL: ${{ vars.GUARDIAN_MANIFEST_BASE_URL || 'https://raw.githubusercontent.com/justinhblee-prog/guardian/guardian-filter-data' }}
-          GUARDIAN_MANIFEST_PUBLIC_KEY: ${{ vars.GUARDIAN_MANIFEST_PUBLIC_KEY || secrets.GUARDIAN_MANIFEST_PUBLIC_KEY }}
+          GUARDIAN_MANIFEST_BASE_URL: ${{ github.event_name == 'push' && (vars.GUARDIAN_MANIFEST_BASE_URL || 'https://raw.githubusercontent.com/justinhblee-prog/guardian/guardian-filter-data') || '' }}
+          GUARDIAN_MANIFEST_PUBLIC_KEY: ${{ github.event_name == 'push' && (vars.GUARDIAN_MANIFEST_PUBLIC_KEY || secrets.GUARDIAN_MANIFEST_PUBLIC_KEY) || '' }}
         run: |
           set -euo pipefail
           echo "License API URL configured: $([[ -n "$GUARDIAN_LICENSE_API_BASE_URL" ]] && echo yes || echo no)"
