@@ -214,7 +214,10 @@ class GuardianVpnService : VpnService() {
                 syncPremiumProfileAutomationCallback()
                 thread(name = "guardian-vpn-rule-reload") { reloadUserRules() }
             }
-            ACTION_CONTEXT_PROFILE_REFRESH -> evaluateAutomaticContextProfile(null)
+            ACTION_CONTEXT_PROFILE_REFRESH -> {
+                syncPremiumProfileAutomationCallback()
+                evaluateAutomaticContextProfile(null)
+            }
             ACTION_RECONFIGURE_EXCLUDED_APPS -> thread(name = "guardian-vpn-exclusion-reconfigure") {
                 reconfigureExcludedApplications(startId)
             }
@@ -945,10 +948,11 @@ class GuardianVpnService : VpnService() {
     private fun syncPremiumProfileAutomationCallback() {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         val enabled = prefs.getBoolean(PremiumProfileAutomationManager.KEY_ENABLED, false)
+        val batteryAutomationEnabled = prefs.getBoolean(KEY_AUTO_CONTEXT_PROFILE, false)
         val entitled = PremiumProfileAutomationManager.isEntitled(this)
         val connectivity = getSystemService(ConnectivityManager::class.java) ?: return
-        if (!enabled || !entitled) {
-            android.util.Log.i("Guardian", "Premium profile automation monitor disabled: enabled=$enabled entitled=$entitled")
+        if (!enabled || !entitled || batteryAutomationEnabled) {
+            android.util.Log.i("Guardian", "Premium profile automation monitor disabled: enabled=$enabled entitled=$entitled batteryAutomation=$batteryAutomationEnabled")
             stopPremiumProfileAutomationCallback()
             return
         }
