@@ -69,7 +69,7 @@ def resolve_next_version(
         "version_code": next_code,
         "tag": f"guardian-dev-v{next_code}",
         "reused": False,
-        "min_supported_version_code": baseline_code,
+        "min_supported_version_code": minimum_supported_version_code,
     }
 
 
