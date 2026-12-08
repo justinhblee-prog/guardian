@@ -21,6 +21,33 @@ class FilterUpdateWorker(
             val interval = FilterUpdateScheduler.normalizeInterval(
                 prefs.getLong(FilterListManager.KEY_UPDATE_INTERVAL_MS, FilterUpdateScheduler.DEFAULT_INTERVAL_MS)
             )
+            val manifestBaseUrl = FilterDistributionSettings.configuredBaseUrl(applicationContext)
+            val manifestPublicKey = BuildConfig.FILTER_MANIFEST_PUBLIC_KEY
+            if (manifestBaseUrl.isNotBlank() && manifestPublicKey.isNotBlank()) {
+                val guardianBaseCacheReady = FilterListManager.hasCachedGuardianBaseList(applicationContext)
+                if (forceRefresh || FilterUpdatePolicy.isDue(
+                    guardianBaseCacheReady,
+                    FilterListManager.lastGuardianBaseUpdatedAt(applicationContext),
+                    interval,
+                    now
+                )) {
+                    try {
+                        FilterListManager.updateGuardianBase(applicationContext)
+                        prefs.edit().remove(FilterListManager.KEY_GUARDIAN_BASE_LAST_ERROR).apply()
+                    } catch (error: Exception) {
+                        prefs.edit().putString(
+                            FilterListManager.KEY_GUARDIAN_BASE_LAST_ERROR,
+                            SafeFailureSummary.codeFor(error)
+                        ).apply()
+                        optionalFailure = optionalFailure || guardianBaseCacheReady
+                        android.util.Log.w(
+                            "Guardian",
+                            "Guardian-owned signed filter refresh failed: ${SafeFailureSummary.codeFor(error)}"
+                        )
+                    }
+                }
+            }
+
             val selectedProfile = FilterListManager.selectedProfile(applicationContext)
             val cachedProfile = FilterListManager.cachedProfile(applicationContext)
             val baseCacheReady = FilterListManager.hasCachedList(applicationContext) &&
@@ -83,33 +110,6 @@ class FilterUpdateWorker(
                         editor.putBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false)
                     }
                     editor.apply()
-                }
-            }
-
-            val manifestBaseUrl = FilterDistributionSettings.configuredBaseUrl(applicationContext)
-            val manifestPublicKey = BuildConfig.FILTER_MANIFEST_PUBLIC_KEY
-            if (manifestBaseUrl.isNotBlank() && manifestPublicKey.isNotBlank()) {
-                val guardianBaseCacheReady = FilterListManager.hasCachedGuardianBaseList(applicationContext)
-                if (forceRefresh || FilterUpdatePolicy.isDue(
-                    guardianBaseCacheReady,
-                    FilterListManager.lastGuardianBaseUpdatedAt(applicationContext),
-                    interval,
-                    now
-                )) {
-                    try {
-                        FilterListManager.updateGuardianBase(applicationContext)
-                        prefs.edit().remove(FilterListManager.KEY_GUARDIAN_BASE_LAST_ERROR).apply()
-                    } catch (error: Exception) {
-                        prefs.edit().putString(
-                            FilterListManager.KEY_GUARDIAN_BASE_LAST_ERROR,
-                            SafeFailureSummary.codeFor(error)
-                        ).apply()
-                        optionalFailure = optionalFailure || guardianBaseCacheReady
-                        android.util.Log.w(
-                            "Guardian",
-                            "Guardian-owned signed filter refresh failed: ${SafeFailureSummary.codeFor(error)}"
-                        )
-                    }
                 }
             }
 
