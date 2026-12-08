@@ -42,10 +42,13 @@ async function main() {
 
   // Keep a stable, server-only OTP HMAC key after the first bootstrap.
   // It is generated only when the required settings are absent and is never logged.
-  const settings = {
-    GUARDIAN_ADMIN_EMAIL: email,
-    GUARDIAN_ADMIN_AUTH_SECRET: randomBytes(32).toString('hex')
-  };
+  const settings = {};
+  if (!existing.has('GUARDIAN_ADMIN_EMAIL')) {
+    settings.GUARDIAN_ADMIN_EMAIL = email;
+  }
+  if (!existing.has('GUARDIAN_ADMIN_AUTH_SECRET')) {
+    settings.GUARDIAN_ADMIN_AUTH_SECRET = randomBytes(32).toString('hex');
+  }
   const form = new FormData();
   form.append('environment', JSON.stringify(settings));
   const accepted = await api(endpoint + '/deployments', key, { method: 'POST', body: form });
