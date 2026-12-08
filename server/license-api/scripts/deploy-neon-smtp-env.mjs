@@ -46,9 +46,9 @@ if (!process.env.GUARDIAN_ADMIN_SMTP_PASS?.trim()) {
       GUARDIAN_ADMIN_SMTP_HOST: 'smtp.gmail.com',
       GUARDIAN_ADMIN_SMTP_PORT: '587',
       GUARDIAN_ADMIN_SMTP_SECURE: 'false',
-      GUARDIAN_ADMIN_SMTP_USER: 'justinhb.lee2@gmail.com',
+      GUARDIAN_ADMIN_SMTP_USER: 'justinhb.lee@gmail.com',
       GUARDIAN_ADMIN_SMTP_PASS: password,
-      GUARDIAN_ADMIN_SMTP_FROM: 'justinhb.lee2@gmail.com',
+      GUARDIAN_ADMIN_SMTP_FROM: 'justinhb.lee@gmail.com',
       GUARDIAN_ADMIN_SMTP_NORMALIZATION_VERSION: '1'
     };
     // Neon metadata exposes environment variable names, not their values.

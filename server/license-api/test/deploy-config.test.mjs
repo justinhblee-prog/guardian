@@ -18,8 +18,9 @@ test('Neon deployment guard consumes the same build-time key and API URL as Andr
   assert.match(workflow, /migrations\/008_default_license_device_cap\.sql/);
   assert.match(workflow, /migrations\/009_license_applications\.sql/);
   assert.match(workflow, /migrations\/011_issued_license_key_delivery\.sql/);
-  assert.ok(workflow.includes("GUARDIAN_ADMIN_SMTP_FROM: ${{ secrets.GUARDIAN_ADMIN_SMTP_FROM || secrets.GUARDIAN_ADMIN_SMTP_USER || 'justinhb.lee2@gmail.com' }}"));
-  assert.ok(workflow.includes("GUARDIAN_ADMIN_SMTP_USER: ${{ secrets.GUARDIAN_ADMIN_SMTP_USER || 'justinhb.lee2@gmail.com' }}"));
+  assert.ok(workflow.includes("GUARDIAN_ADMIN_SMTP_FROM: 'justinhb.lee@gmail.com'"));
+  assert.ok(workflow.includes("GUARDIAN_ADMIN_SMTP_USER: 'justinhb.lee@gmail.com'"));
+  assert.ok(!workflow.includes('justinhb.lee2@gmail.com'));
   const neonConfig = await readFile(new URL('../neon.ts', import.meta.url), 'utf8');
   assert.match(neonConfig, /auth: true/);
   // The Android/admin UI signs in through Neon Managed Auth. The legacy

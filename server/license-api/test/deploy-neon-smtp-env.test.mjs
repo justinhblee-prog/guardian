@@ -47,10 +47,13 @@ test('SMTP deployment prefers the explicit production API URL and keeps Neon met
   assert.match(source, /GUARDIAN_LICENSE_API_BASE_URL/);
 });
 
-test('SMTP deployment always synchronizes GitHub credentials because Neon metadata exposes names only', async () => {
+test('SMTP deployment always synchronizes GitHub credentials for the configured production mailbox', async () => {
   const source = await readFile(scriptPath, 'utf8');
   assert.match(source, /Neon metadata exposes environment variable names, not their values/);
   assert.match(source, /Synchronizing SMTP settings from the GitHub production environment to Neon/);
+  assert.ok(source.includes("GUARDIAN_ADMIN_SMTP_USER: 'justinhb.lee@gmail.com'"));
+  assert.ok(source.includes("GUARDIAN_ADMIN_SMTP_FROM: 'justinhb.lee@gmail.com'"));
+  assert.ok(!source.includes('justinhb.lee2@gmail.com'));
   assert.doesNotMatch(source, /const alreadyConfigured/);
   assert.doesNotMatch(source, /All SMTP settings and the credential-format marker are already present/);
 });

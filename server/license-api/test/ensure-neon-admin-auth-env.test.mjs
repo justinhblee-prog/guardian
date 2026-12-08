@@ -11,7 +11,7 @@ test('admin OTP bootstrap derives the admin email through the shared SMTP identi
   assert.match(script, /resolveAdminEmail\(process\.env\)/);
   const resolver = await readFile(resolve(here, '../scripts/smtp-sender.mjs'), 'utf8');
   assert.match(resolver, /GUARDIAN_ADMIN_SMTP_FROM\?\.trim\(\) \|\| env\.GUARDIAN_ADMIN_SMTP_USER\?\.trim\(\)/);
-  assert.match(script, /settings\.GUARDIAN_ADMIN_EMAIL\s*=\s*email/);
+  assert.match(script, /const settings = \{ GUARDIAN_ADMIN_EMAIL: email \}/);
   assert.match(script, /GUARDIAN_ADMIN_AUTH_SECRET/);
   assert.match(script, /randomBytes\(32\)\.toString\('hex'\)/);
   assert.ok(resolver.includes(String.raw`if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))`), 'email validation must use whitespace and dot escapes correctly');
@@ -19,10 +19,12 @@ test('admin OTP bootstrap derives the admin email through the shared SMTP identi
 
 test('admin OTP bootstrap preserves every existing setting while adding only missing keys', async () => {
   const script = await readFile(resolve(here, '../scripts/ensure-neon-admin-auth-env.mjs'), 'utf8');
-  assert.match(script, /requiredNames\.every\(name => existing\.has\(name\)\)/);
-  assert.match(script, /if \(!existing\.has\('GUARDIAN_ADMIN_EMAIL'\)\)/);
+  assert.match(script, /const requiredNames = \['GUARDIAN_ADMIN_EMAIL', 'GUARDIAN_ADMIN_AUTH_SECRET'\]/);
+  assert.match(script, /const settings = \{ GUARDIAN_ADMIN_EMAIL: email \}/);
   assert.match(script, /if \(!existing\.has\('GUARDIAN_ADMIN_AUTH_SECRET'\)\)/);
-  assert.match(script, /no secret rotation was performed/);
+  assert.match(script, /const settings = \{ GUARDIAN_ADMIN_EMAIL: email \}/);
+  assert.match(script, /existing auth secret was preserved/);
+  assert.match(script, /Generate it only when absent; never rotate an existing secret here/);
   assert.match(script, /refusing to generate or rotate the admin auth secret/);
   assert.match(script, /initialDeployments\.some\(deployment => Array\.isArray\(deployment\.environment\)\)/);
   assert.match(script, /secret value was not logged/);
@@ -40,5 +42,5 @@ test('admin OTP bootstrap uses normalized Neon metadata and verifies completed e
   assert.match(script, /deployment\.status !== 'completed'/);
   assert.match(script, /Missing deployed admin auth setting/);
   assert.match(script, /deployment metadata omits environment names/);
-  assert.match(script, /no secret rotation was performed/);
+  assert.match(script, /existing auth secret was preserved/);
 });

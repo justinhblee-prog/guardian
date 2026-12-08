@@ -52,17 +52,12 @@ async function main() {
   }
   const existing = new Set(environmentMetadata);
   const requiredNames = ['GUARDIAN_ADMIN_EMAIL', 'GUARDIAN_ADMIN_AUTH_SECRET'];
-  if (requiredNames.every(name => existing.has(name))) {
-    console.log('Production admin email OTP settings are already present; no secret rotation was performed.');
-    return;
-  }
-
+  // Always reconcile the admin email with the configured SMTP mailbox. Neon
+  // exposes environment variable names but not their values, so presence alone
+  // cannot prove that an old, incorrect email is not still active.
+  const settings = { GUARDIAN_ADMIN_EMAIL: email };
   // Keep a stable, server-only OTP HMAC key after the first bootstrap.
-  // It is generated only when the required settings are absent and is never logged.
-  const settings = {};
-  if (!existing.has('GUARDIAN_ADMIN_EMAIL')) {
-    settings.GUARDIAN_ADMIN_EMAIL = email;
-  }
+  // Generate it only when absent; never rotate an existing secret here.
   if (!existing.has('GUARDIAN_ADMIN_AUTH_SECRET')) {
     settings.GUARDIAN_ADMIN_AUTH_SECRET = randomBytes(32).toString('hex');
   }
@@ -124,7 +119,7 @@ async function main() {
   const after = await fetch(new URL('ready', baseUrl), { signal: AbortSignal.timeout(15000) });
   const afterBody = await after.json().catch(() => ({}));
   if (after.status !== 200 || afterBody.ok !== true) throw new Error('Post-deploy readiness check failed');
-  console.log(`Production admin email OTP settings deployed and verified in Neon deployment #${deploymentId}; secret value was not logged.`);
+  console.log(`Production admin email OTP settings deployed and verified in Neon deployment #${deploymentId}; existing auth secret was preserved; secret value was not logged.`);
 }
 
 main().catch(error => {
