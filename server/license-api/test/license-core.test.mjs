@@ -59,9 +59,9 @@ test('perpetual license sentinel stays signed while device tokens remain short-l
     privateKey,
     now
   });
-  const issuedAt = Number(token.payload.match(/issuedAt=(\\d+)/)?.[1]);
-  const expires = Number(token.payload.match(/expiresAt=(\\d+)/)?.[1]);
-  const licenseExpires = Number(token.payload.match(/licenseExpiresAt=(\\d+)/)?.[1]);
+  const issuedAt = Number(token.payload.match(/issuedAt=(\d+)/)?.[1]);
+  const expires = Number(token.payload.match(/expiresAt=(\d+)/)?.[1]);
+  const licenseExpires = Number(token.payload.match(/licenseExpiresAt=(\d+)/)?.[1]);
   assert.equal(expires - issuedAt, 24 * 60 * 60);
   assert.equal(licenseExpires, 253402300799);
   assert.ok(licenseExpires > expires);
