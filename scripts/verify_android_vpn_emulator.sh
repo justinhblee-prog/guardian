@@ -2135,7 +2135,8 @@ if fields:
     raise SystemExit("Support ticket lookup must not ask users to manually enter receipt or access codes.")
 if not any("이 기기에 저장된 문의가 없습니다" in text for text in texts):
     raise SystemExit("Support ticket lookup must explain that receipts are stored automatically on this device.")' <<<"$support_lookup_xml"
-tap_text "취소"
+# The app-managed inbox is an informational AlertDialog with a single OK button.
+tap_text "확인"
 echo "Customer support center FAQ, inquiry submission form, and private lookup UI passed."
 
 
