@@ -68,6 +68,11 @@ class GuardianDevVersionTests(unittest.TestCase):
         self.assertEqual(result["version_code"], 3997)
         self.assertEqual(result["min_supported_version_code"], 55)
 
+    def test_minimum_supported_code_is_independent_from_release_version_floor(self):
+        result = resolve_next_version([], "b" * 40, "0.7.62-dev", 75, 55)
+        self.assertEqual(result["version_code"], 76)
+        self.assertEqual(result["min_supported_version_code"], 55)
+
     def test_workflow_does_not_use_previous_release_as_minimum_supported_code(self):
         workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/android-apk.yml").read_text(encoding="utf-8")
         self.assertIn('"$GUARDIAN_MIN_SUPPORTED_VERSION_CODE"', workflow)
