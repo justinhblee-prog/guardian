@@ -4,44 +4,73 @@ import android.content.Context
 import android.os.SystemClock
 
 /**
- * Keeps premium DNS threat analysis behind the same signed entitlement used by
- * the Premium UI. Signature verification is cached briefly, never performed for
- * every DNS request. License save/clear operations invalidate this cache.
+ * A short-lived entitlement decision cache. The verifier callback runs outside
+ * the cache lock so license save/clear cannot deadlock while invalidating it.
  */
-internal object PremiumDnsThreatAccessGate {
-    private const val CACHE_TTL_MS = 5_000L
+internal class PremiumEntitlementAccessCache(
+    private val ttlMs: Long = 5_000L
+) {
     private val lock = Any()
-    @Volatile private var cachedAccess: Boolean? = null
-    @Volatile private var checkedAtElapsedMs: Long = 0L
+    private var generation = 0L
+    private var cachedAccess: Boolean? = null
+    private var checkedAtElapsedMs = 0L
 
-    fun hasAccess(context: Context): Boolean {
-        if (BuildConfig.DEBUG) return true
-        val now = SystemClock.elapsedRealtime()
-        val cached = cachedAccess
-        if (cached != null && now - checkedAtElapsedMs in 0 until CACHE_TTL_MS) {
-            return cached
-        }
-        return synchronized(lock) {
-            val checkedNow = SystemClock.elapsedRealtime()
-            val current = cachedAccess
-            if (current != null && checkedNow - checkedAtElapsedMs in 0 until CACHE_TTL_MS) {
-                current
-            } else {
-                val entitled = PremiumFeatureAccessPolicy.canAccess(
-                    verifiedEntitlement = LicenseEntitlementStore.current(context) != null,
-                    developmentPreview = false
-                )
-                checkedAtElapsedMs = checkedNow
-                cachedAccess = entitled
-                entitled
+    init {
+        require(ttlMs > 0L)
+    }
+
+    fun getOrCompute(nowElapsedMs: Long, compute: () -> Boolean): Boolean {
+        while (true) {
+            val expectedGeneration = synchronized(lock) {
+                val cached = cachedAccess
+                if (cached != null &&
+                    nowElapsedMs >= checkedAtElapsedMs &&
+                    nowElapsedMs - checkedAtElapsedMs < ttlMs
+                ) {
+                    return cached
+                }
+                generation
             }
+
+            val decision = compute()
+            val stored = synchronized(lock) {
+                if (generation != expectedGeneration) {
+                    false
+                } else {
+                    cachedAccess = decision
+                    checkedAtElapsedMs = nowElapsedMs
+                    true
+                }
+            }
+            if (stored) return decision
         }
     }
 
     fun invalidate() {
         synchronized(lock) {
+            generation += 1L
             cachedAccess = null
             checkedAtElapsedMs = 0L
         }
     }
+}
+
+/**
+ * Gates Premium DNS threat analysis with the same signed, device-bound
+ * entitlement used by the Premium UI. Release builds fail closed.
+ */
+internal object PremiumDnsThreatAccessGate {
+    private val cache = PremiumEntitlementAccessCache()
+
+    fun hasAccess(context: Context): Boolean {
+        if (BuildConfig.DEBUG) return true
+        return cache.getOrCompute(SystemClock.elapsedRealtime()) {
+            PremiumFeatureAccessPolicy.canAccess(
+                verifiedEntitlement = LicenseEntitlementStore.current(context) != null,
+                developmentPreview = false
+            )
+        }
+    }
+
+    fun invalidate() = cache.invalidate()
 }
