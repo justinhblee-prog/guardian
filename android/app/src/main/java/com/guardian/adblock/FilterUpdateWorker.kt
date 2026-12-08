@@ -32,15 +32,44 @@ class FilterUpdateWorker(
                 baseCacheReady, FilterListManager.lastUpdatedAt(applicationContext), interval, now
             )
             var baseUpdateSucceeded = false
+            var baseRetryNeeded = false
             if (baseUpdateDue) {
-                FilterListManager.update(applicationContext)
-                baseUpdateSucceeded = true
+                try {
+                    FilterListManager.update(applicationContext)
+                    baseUpdateSucceeded = true
+                } catch (e: Exception) {
+                    // A signed first-party Guardian core feed can still refresh while
+                    // an unapproved/unavailable community feed is absent. Preserve any
+                    // trusted base cache and retry only when one already exists.
+                    prefs.edit().putString(
+                        FilterListManager.KEY_LAST_ERROR,
+                        SafeFailureSummary.codeFor(e)
+                    ).apply()
+                    baseRetryNeeded = baseCacheReady
+                }
             }
             if (FilterUpdatePolicy.shouldClearBaseError(baseUpdateDue, baseUpdateSucceeded)) {
                 prefs.edit().remove(FilterListManager.KEY_LAST_ERROR).apply()
             }
 
-            var optionalFailure = false
+            var optionalFailure = baseRetryNeeded
+            val guardianCoreCacheReady = FilterListManager.hasCachedGuardianCoreList(applicationContext)
+            if (FilterListManager.isSignedDistributionConfigured(applicationContext) &&
+                (forceRefresh || FilterUpdatePolicy.isDue(
+                    guardianCoreCacheReady,
+                    FilterListManager.lastGuardianCoreUpdatedAt(applicationContext), interval, now
+                ))) {
+                try {
+                    FilterListManager.updateGuardianCore(applicationContext)
+                    prefs.edit().remove(FilterListManager.KEY_GUARDIAN_CORE_LAST_ERROR).apply()
+                } catch (e: Exception) {
+                    optionalFailure = optionalFailure || guardianCoreCacheReady
+                    prefs.edit().putString(
+                        FilterListManager.KEY_GUARDIAN_CORE_LAST_ERROR,
+                        SafeFailureSummary.codeFor(e)
+                    ).apply()
+                }
+            }
             val securityEnabled = prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false)
             val securityCacheReady = FilterListManager.hasCachedSecurityList(applicationContext)
             if (securityEnabled &&
