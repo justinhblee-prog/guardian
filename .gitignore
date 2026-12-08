@@ -230,3 +230,6 @@ server/license-api/.env
 server/license-api/secrets/
 server/license-api/backups/
 server/license-api/outputs/
+
+# Graphify local code graph artifacts
+graphify-out/
