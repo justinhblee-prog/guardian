@@ -52,7 +52,7 @@ test('SMTP deployment skips a redundant patch when all six keys are already acti
   const source = await readFile(scriptPath, 'utf8');
   assert.match(source, /const existingNames = new Set\(\[info\.current_deployment, info\.active_deployment\]/);
   assert.match(source, /Object\.keys\(settings\)\.every\(name => existingNames\.has\(name\)\)/);
-  assert.match(source, /All SMTP settings and the password-normalization marker are already present in the active Neon deployment/);
+  assert.match(source, /All SMTP settings and the credential-format marker are already present in the active Neon deployment/);
 });
 
 test('SMTP deployment detects a completed config-only deployment when POST omits its ID', async () => {
