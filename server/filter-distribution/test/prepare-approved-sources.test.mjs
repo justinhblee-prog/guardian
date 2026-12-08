@@ -76,7 +76,12 @@ test('malformed third-party config cannot become an empty approved list implicit
 
 test('Guardian core source id is reserved for the first-party publisher', () => {
   assert.throws(
-    () => prepareApprovedSources({ sources: [approvedSource({ id: 'guardian_core' })] }),
+    () => prepareApprovedSources({ sources: [approvedSource({ id: 'GUARDIAN_CORE' })] }),
     /reserved/
   );
+});
+
+test('approved source identifiers are canonicalized to the Android and publisher form', () => {
+  const result = prepareApprovedSources({ sources: [approvedSource({ id: 'Guardian_Partner' })] });
+  assert.deepEqual(result.config.sources.map(source => source.id), ['guardian_partner']);
 });
