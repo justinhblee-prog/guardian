@@ -21,7 +21,7 @@ def analyze_impact(graph: dict[str, Any], changed_files: list[str], depth: int =
     for node_id, node in nodes_by_id.items():
         source = node.get("source_file")
         if source:
-            file_nodes[str(source).replace("\\", "/")].append(node_id)
+            file_nodes[str(source).replace("\\", "/").removeprefix("./")].append(node_id)
     changed = sorted({item.strip().replace("\\", "/").removeprefix("./") for item in changed_files if item.strip()})
     adjacency: dict[str, set[str]] = defaultdict(set)
     relation_counts: dict[str, int] = defaultdict(int)
@@ -32,7 +32,7 @@ def analyze_impact(graph: dict[str, Any], changed_files: list[str], depth: int =
         right = nodes_by_id.get(edge.get("target"), {}).get("source_file")
         if not left or not right:
             continue
-        left, right = str(left).replace("\\", "/"), str(right).replace("\\", "/")
+        left, right = str(left).replace("\\", "/").removeprefix("./"), str(right).replace("\\", "/").removeprefix("./")
         if left != right:
             adjacency[left].add(right)
             adjacency[right].add(left)
