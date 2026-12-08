@@ -43,7 +43,14 @@ async function main() {
   const health = await fetch(new URL('ready', baseUrl), { signal: AbortSignal.timeout(15000) });
   const ready = await health.json().catch(() => ({}));
   if (health.status !== 200 || ready.ok !== true) throw new Error('Production API is not ready; refusing admin auth update');
-  const existing = new Set(deploymentCandidates(info).flatMap(deployment => deployment.environment ?? []));
+  const initialDeployments = deploymentCandidates(info);
+  const environmentMetadata = initialDeployments
+    .filter(deployment => Array.isArray(deployment.environment))
+    .flatMap(deployment => deployment.environment);
+  if (initialDeployments.length === 0 || !initialDeployments.some(deployment => Array.isArray(deployment.environment))) {
+    throw new Error('Neon did not expose existing environment names; refusing to generate or rotate the admin auth secret');
+  }
+  const existing = new Set(environmentMetadata);
   const requiredNames = ['GUARDIAN_ADMIN_EMAIL', 'GUARDIAN_ADMIN_AUTH_SECRET'];
   if (requiredNames.every(name => existing.has(name))) {
     console.log('Production admin email OTP settings are already present; no secret rotation was performed.');
