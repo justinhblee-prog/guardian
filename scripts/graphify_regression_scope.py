@@ -40,8 +40,9 @@ def scan_platform_tests(repo_root: Path, platform: str) -> set[str]:
     elif platform == "server":
         candidates = []
         for suffix in NODE_TEST_SUFFIXES:
-            candidates.extend(root.glob(f"server/**/test/**/{suffix}"))
-            candidates.extend(root.glob(f"server/**/{suffix}"))
+            pattern = f"*{suffix}"
+            candidates.extend(root.glob(f"server/**/test/**/{pattern}"))
+            candidates.extend(root.glob(f"server/**/{pattern}"))
     elif platform == "scripts":
         candidates = list(root.glob("scripts/test_*.py"))
         candidates += list(root.glob("scripts/**/*_test.py"))
