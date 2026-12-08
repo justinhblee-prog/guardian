@@ -33,7 +33,8 @@ if (!process.env.GUARDIAN_ADMIN_SMTP_PASS?.trim()) {
     const key = must('NEON_API_KEY');
     const project = must('NEON_PROJECT_ID');
     const branch = must('NEON_BRANCH_ID');
-    const password = must('GUARDIAN_ADMIN_SMTP_PASS');
+    const password = must('GUARDIAN_ADMIN_SMTP_PASS').replace(/\s+/g, '');
+    if (password.length !== 16) throw new Error('Gmail App Password must contain 16 characters after whitespace removal');
     const endpoint = `https://console.neon.tech/api/v2/projects/${encodeURIComponent(project)}/branches/${encodeURIComponent(branch)}/functions/guardianapi`;
     const current = await api(endpoint, key);
     const info = unwrapFunction(current);
