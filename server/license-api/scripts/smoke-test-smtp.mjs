@@ -11,7 +11,7 @@ const port = Number(required('GUARDIAN_ADMIN_SMTP_PORT'));
 const secure = required('GUARDIAN_ADMIN_SMTP_SECURE').toLowerCase() === 'true';
 const user = required('GUARDIAN_ADMIN_SMTP_USER');
 const pass = required('GUARDIAN_ADMIN_SMTP_PASS');
-const from = required('GUARDIAN_ADMIN_SMTP_FROM');
+const from = process.env.GUARDIAN_ADMIN_SMTP_FROM?.trim() || user;
 
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid SMTP port');
 if (from.toLowerCase() !== user.toLowerCase()) {
