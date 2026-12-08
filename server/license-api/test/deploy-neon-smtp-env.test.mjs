@@ -19,7 +19,7 @@ test('SMTP deployment skips without a GitHub app-password secret', () => {
   assert.doesNotMatch(result.stdout + result.stderr, /NEON_API_KEY|GUARDIAN_ADMIN_SMTP_PASS/);
 });
 
-test('SMTP deployment patches only the six SMTP keys and verifies readiness', async () => {
+test('SMTP deployment normalizes the Gmail credential, patches six SMTP keys plus a format marker, and verifies readiness', async () => {
   const source = await readFile(scriptPath, 'utf8');
   for (const name of [
     'GUARDIAN_ADMIN_SMTP_HOST',
@@ -48,7 +48,7 @@ test('SMTP deployment prefers the explicit production API URL and keeps Neon met
   assert.match(source, /GUARDIAN_LICENSE_API_BASE_URL/);
 });
 
-test('SMTP deployment skips a redundant patch when all six keys are already active', async () => {
+test('SMTP deployment skips a redundant patch only when the format marker is already active', async () => {
   const source = await readFile(scriptPath, 'utf8');
   assert.match(source, /const existingNames = new Set\(\[info\.current_deployment, info\.active_deployment\]/);
   assert.match(source, /Object\.keys\(settings\)\.every\(name => existingNames\.has\(name\)\)/);
