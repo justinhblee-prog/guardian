@@ -3197,7 +3197,7 @@ class MainActivity : Activity() {
         // Keep an expired-but-valid signed token available for device-slot release.
         // It must never be presented as an active Pro entitlement.
         val releasableLicense = LicenseEntitlementStore.currentForRefresh(this)
-        if (!PremiumFeatureAccessPolicy.showActivationForm(verifiedLicense != null)) {
+        if (verifiedLicense != null) {
             val expiry = if (verifiedLicense.licenseExpiresAt >= 253402300799L) {
                 "영구"
             } else {
@@ -3234,11 +3234,11 @@ class MainActivity : Activity() {
                             } catch (error: Exception) {
                                 runOnUiThread {
                                     if (error is LicenseApiException && error.invalidatesEntitlement) {
-                                    showTab("premium")
-                                } else {
-                                    managementFeedback.text = "라이선스 갱신 실패: ${SafeFailureSummary.describeForOperation(error, "라이선스 갱신 중 예기치 않은 오류가 발생했습니다")}"
-                                    isEnabled = true
-                                }
+                                        showTab("premium")
+                                    } else {
+                                        managementFeedback.text = "라이선스 갱신 실패: ${SafeFailureSummary.describeForOperation(error, "라이선스 갱신 중 예기치 않은 오류가 발생했습니다")}"
+                                        isEnabled = true
+                                    }
                                 }
                             }
                         }
