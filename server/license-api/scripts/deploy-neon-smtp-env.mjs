@@ -95,7 +95,7 @@ if (!process.env.GUARDIAN_ADMIN_SMTP_PASS?.trim()) {
       const matchesAcceptedId = acceptedId != null && String(currentId) === String(acceptedId);
 
       // Neon config-only deployments may expose the live deployment through active_deployment.
-      // Prefer deployment metadata that proves the requested environment is live.
+      // A completed newly accepted deployment is authoritative even when Neon omits environment metadata.
       if (isNewDeployment || matchesAcceptedId || hasAllSettings) {
         deploymentId = currentId;
         if (deployment?.status === 'completed' && (hasAllSettings || isNewDeployment || matchesAcceptedId)) break;
