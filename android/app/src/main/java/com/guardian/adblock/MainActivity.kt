@@ -99,6 +99,8 @@ class MainActivity : Activity() {
     private var socialBlockedValue: TextView? = null
     private var otherBlockedValue: TextView? = null
     private var savedDataValue: TextView? = null
+    private var premiumProfileStatusValue: TextView? = null
+    private var premiumProfileButtons: LinearLayout? = null
     private var activityChart: ActivityStatsChart? = null
     private var receiverRegistered = false
     private var currentTab = "home"
@@ -126,6 +128,9 @@ class MainActivity : Activity() {
                     upstreamTestText?.text = upstreamTestDescription()
                     upstreamTestButton?.isEnabled = true
                     upstreamTestButton?.text = "업스트림 연결 테스트"
+                }
+                PremiumProfileAutomationManager.ACTION_PROFILE_AUTOMATION_CHANGED -> {
+                    refreshPremiumProfileStatus()
                 }
             }
         }
@@ -392,6 +397,7 @@ class MainActivity : Activity() {
         val filter = IntentFilter(GuardianVpnService.ACTION_STATUS_CHANGED).apply {
             addAction(FilterUpdateWorker.ACTION_FILTERS_CHANGED)
             addAction(GuardianVpnService.ACTION_UPSTREAM_TEST_RESULT)
+            addAction(PremiumProfileAutomationManager.ACTION_PROFILE_AUTOMATION_CHANGED)
         }
         ContextCompat.registerReceiver(this, stateReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         receiverRegistered = true
@@ -2309,10 +2315,11 @@ class MainActivity : Activity() {
                 "프로필을 선택하면 DNS 필터 소스와 보안·앱 광고 필터 설정을 함께 변경하고 필터 갱신을 시작합니다. 적용은 사용자가 직접 선택합니다.",
                 11f, muted, false
             ).withTop(6))
-            addView(text(
+            premiumProfileStatusValue = text(
                 "현재 설정: ${currentSecurityProfile?.label ?: "직접 설정"}",
                 11f, accent, true
-            ).withTop(9))
+            ).withTop(9) as TextView
+            addView(premiumProfileStatusValue!!)
             val autoContextEnabled = profilePrefs.getBoolean(
                 GuardianVpnService.KEY_AUTO_CONTEXT_PROFILE, false
             )
@@ -2396,6 +2403,7 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
             }
+            premiumProfileButtons = profileRow
             PremiumSecurityProfilePolicy.profiles.forEach { profile ->
                 profileRow.addView(Button(this@MainActivity).apply {
                     text = profile.label
@@ -2670,6 +2678,24 @@ class MainActivity : Activity() {
         body.addView(workspace, LinearLayout.LayoutParams(-1, 0, 1f).apply {
             topMargin = dp(12)
         })
+    }
+
+    private fun refreshPremiumProfileStatus() {
+        val prefs = getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE)
+        val selected = PremiumSecurityProfilePolicy.profileForFilterSettings(
+            FilterListManager.selectedProfile(this).key,
+            prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false),
+            prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, true)
+        )
+        premiumProfileStatusValue?.text = "현재 설정: ${selected?.label ?: "직접 설정"}"
+        val row = premiumProfileButtons ?: return
+        PremiumSecurityProfilePolicy.profiles.forEachIndexed { index, profile ->
+            val button = row.getChildAt(index) as? Button ?: return@forEachIndexed
+            val active = selected?.key == profile.key
+            button.setTextColor(if (active) bg else white)
+            button.background = shape(if (active) accent else panel, 10)
+            button.isSelected = active
+        }
     }
 
     private fun buildFilterSourceMaintenance(body: LinearLayout) {
