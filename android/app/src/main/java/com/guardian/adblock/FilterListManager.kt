@@ -291,9 +291,9 @@ object FilterListManager {
         val actualRules = parsed.blocked.size + parsed.importantBlocked.size
         val minimumRules = maxOf(1000, download.manifest.minimumRules)
         require(actualRules >= minimumRules) {
-            "서명 서버의 광고 필터 규칙이 부족합니다. 최소 $minimumRules개, 현재 $actualRules개입니다."
+            "서명 서버의 광고 필터 규칙이 부족합니다. 최소 ${minimumRules}개, 현재 ${actualRules}개입니다."
         }
-        return "연결 및 서명 검증 성공 · 규칙 $actualRules개 · 버전 ${download.manifest.sourceVersion}"
+        return "연결 및 서명 검증 성공 · 규칙 ${actualRules}개 · 버전 ${download.manifest.sourceVersion}"
     }
 
     fun updateSecurity(context: Context): UpdateResult =
