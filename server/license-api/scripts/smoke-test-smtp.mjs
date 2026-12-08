@@ -1,4 +1,5 @@
 import nodemailer from 'nodemailer';
+import { resolveSmtpFrom } from './smtp-sender.mjs';
 
 const required = name => {
   const value = process.env[name];
@@ -12,7 +13,7 @@ const secure = required('GUARDIAN_ADMIN_SMTP_SECURE').toLowerCase() === 'true';
 const user = required('GUARDIAN_ADMIN_SMTP_USER');
 const pass = required('GUARDIAN_ADMIN_SMTP_PASS').replace(/\s+/g, '');
 if (pass.length !== 16) throw new Error('Gmail App Password must contain 16 characters after whitespace removal');
-const from = process.env.GUARDIAN_ADMIN_SMTP_FROM?.trim() || user;
+const from = resolveSmtpFrom(process.env);
 
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid SMTP port');
 if (from.toLowerCase() !== user.toLowerCase()) {
