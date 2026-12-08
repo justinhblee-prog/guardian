@@ -31,7 +31,8 @@ async function main() {
   const key = must('NEON_API_KEY');
   const project = must('NEON_PROJECT_ID');
   const branch = must('NEON_BRANCH_ID');
-  const email = must('GUARDIAN_ADMIN_SMTP_FROM').toLowerCase();
+  const sender = process.env.GUARDIAN_ADMIN_SMTP_FROM?.trim() || must('GUARDIAN_ADMIN_SMTP_USER');
+  const email = sender.toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Configured SMTP sender is not a valid admin email');
   const endpoint = `https://console.neon.tech/api/v2/projects/${encodeURIComponent(project)}/branches/${encodeURIComponent(branch)}/functions/guardianapi`;
   const current = await api(endpoint, key);
