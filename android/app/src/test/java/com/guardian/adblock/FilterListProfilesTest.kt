@@ -67,4 +67,19 @@ class FilterListProfilesTest {
         assertEquals("manifest_security_source_version", security.first)
     }
 
+    @Test fun GuardianOwnedSignedFilterHasAnIndependentSourceAndCacheNamespace() {
+        val guardian = FilterListManager.manifestPreferenceKeys(
+            "guardian_base_filter.txt",
+            FilterListManager.GUARDIAN_BASE_SOURCE_ID
+        )
+        val adguard = FilterListManager.manifestPreferenceKeys("adguard_dns_filter.txt", "adguard")
+        val security = FilterListManager.manifestPreferenceKeys("hagezi_threat_intelligence.txt", "security")
+
+        assertEquals("guardian_base", FilterListManager.GUARDIAN_BASE_SOURCE_ID)
+        assertEquals(10, FilterListManager.MIN_GUARDIAN_BASE_BLOCKS)
+        assertEquals("manifest_guardian_base_source_version", guardian.first)
+        assertNotEquals(guardian, adguard)
+        assertNotEquals(guardian, security)
+    }
+
 }
