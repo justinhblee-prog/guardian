@@ -14,7 +14,8 @@ class FilterSourceCacheCleanupTest {
         val cacheNames = listOf(
             "adguard_dns_filter.txt",
             "hagezi_threat_intelligence.txt",
-            "awavenue_android_ads.txt"
+            "awavenue_android_ads.txt",
+            "guardian_core_filter.txt"
         )
         cacheNames.forEach { name ->
             File(directory, name).writeText("cache")
@@ -28,7 +29,7 @@ class FilterSourceCacheCleanupTest {
 
         val deleted = FilterListManager.deleteCacheArtifacts(directory, cacheNames)
 
-        assertEquals(9, deleted)
+        assertEquals(12, deleted)
         cacheNames.forEach { name ->
             assertFalse(File(directory, name).exists())
             assertFalse(File(directory, "$name.bak").exists())
