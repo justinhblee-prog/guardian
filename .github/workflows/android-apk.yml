@@ -72,7 +72,7 @@ jobs:
           # Every build, including PR validation, must be newer than the latest
           # published APK so the emulator can perform a real in-place upgrade.
           # Main reruns reuse the release version for the same source commit.
-          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" > release/guardian-releases.json
+          timeout 90s gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" > release/guardian-releases.json
           python3 scripts/resolve_guardian_dev_version.py \
             --releases-json release/guardian-releases.json \
             --commit "$GITHUB_SHA" \
@@ -259,13 +259,13 @@ jobs:
           set -euo pipefail
           response_file="$RUNNER_TEMP/guardian-license-key-diagnostics.json"
           http_status=""
-          for attempt in $(seq 1 240); do
-            http_status="$(curl --silent --output "$response_file" --write-out '%{http_code}' --connect-timeout 10 --max-time 15 "$GUARDIAN_LICENSE_API_BASE_URL/v1/diagnostics/license-key" || true)"
+          for attempt in $(seq 1 30); do
+            http_status="$(curl --silent --output "$response_file" --write-out '%{http_code}' --connect-timeout 5 --max-time 10 "$GUARDIAN_LICENSE_API_BASE_URL/v1/diagnostics/license-key" || true)"
             if [[ "$http_status" == "200" ]]; then break; fi
             sleep 5
           done
           if [[ "$http_status" != "200" ]]; then
-            echo "::error::Production license signer diagnostics did not become ready after 20 minutes (HTTP ${http_status:-no-response}). Refusing to build an APK with an unverified license key."
+            echo "::error::Production license signer diagnostics did not become ready after the bounded 7.5-minute retry window (HTTP ${http_status:-no-response}). Refusing to build an APK with an unverified license key."
             exit 1
           fi
           SERVER_PUBLIC_KEY="$(jq -er '.publicKey' "$response_file")"
