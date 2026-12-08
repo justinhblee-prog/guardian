@@ -2249,13 +2249,15 @@ class MainActivity : Activity() {
             Triple("피싱 링크·APK 위험 신호 검사", "오프라인 URL 휴리스틱과 APK Manifest·서명·DEX API 문자열 분석", "URL 휴리스틱 및 APK Manifest/DEX 문자열 정적 검사 구현 · 실기기 검증 대기"),
             Triple("프리미엄 리포트 및 통계", "기기 누적 DNS 통계와 최근 7일 DNS 추이를 요약하는 기능", "누적 리포트 · 일별 통계 연결 완료")
         )
-        previewFeatures.forEach { (name, description, status) ->
-            body.addView(card(panel, 14).apply {
-                setPadding(dp(15), dp(14), dp(15), dp(14))
-                addView(text(name, 14f, white, true))
-                addView(text(description, 11f, muted, false).withTop(5))
-                addView(text(status, 10f, Color.rgb(238, 176, 82), true).withTop(8))
-            }.withTop(8))
+        if (!proActive) {
+            previewFeatures.forEach { (name, description, status) ->
+                body.addView(card(panel, 14).apply {
+                    setPadding(dp(15), dp(14), dp(15), dp(14))
+                    addView(text(name, 14f, white, true))
+                    addView(text(description, 11f, muted, false).withTop(5))
+                    addView(text(status, 10f, Color.rgb(238, 176, 82), true).withTop(8))
+                }.withTop(8))
+            }
         }
 
         // Production access is granted only by a currently verified signed
