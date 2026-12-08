@@ -62,18 +62,28 @@ if (!process.env.GUARDIAN_ADMIN_SMTP_PASS?.trim()) {
     const deadline = Date.now() + 180000;
     while (Date.now() < deadline) {
       const result = await api(endpoint, key);
-      deployment = (result.data ?? result).current_deployment;
+      const details = result.data ?? result;
+      const candidates = [details.current_deployment, details.active_deployment].filter(Boolean);
+      deployment = candidates.find(candidate => {
+        const candidateId = candidate.id;
+        const hasAllSettings = Object.keys(settings).every(name => (candidate.environment ?? []).includes(name));
+        const isNewDeployment = candidateId != null &&
+          (previousDeploymentId == null || String(candidateId) !== String(previousDeploymentId));
+        const matchesAcceptedId = acceptedId != null && String(candidateId) === String(acceptedId);
+        return isNewDeployment || matchesAcceptedId || hasAllSettings;
+      }) ?? candidates[0];
       const currentId = deployment?.id;
+      const hasAllSettings = Object.keys(settings).every(name => (deployment?.environment ?? []).includes(name));
       const isNewDeployment = currentId != null &&
         (previousDeploymentId == null || String(currentId) !== String(previousDeploymentId));
       const matchesAcceptedId = acceptedId != null && String(currentId) === String(acceptedId);
 
-      // Neon may return an acceptance/request ID that differs from the actual deployment ID.
-      // Trust the current deployment metadata when it changes from the pre-request snapshot.
-      if (isNewDeployment || matchesAcceptedId) {
+      // Neon config-only deployments may expose the live deployment through active_deployment.
+      // Prefer deployment metadata that proves the requested environment is live.
+      if (isNewDeployment || matchesAcceptedId || hasAllSettings) {
         deploymentId = currentId;
-        if (deployment.status === 'completed') break;
-        if (deployment.status === 'failed') throw new Error('Neon SMTP settings deployment failed');
+        if (deployment?.status === 'completed' && hasAllSettings) break;
+        if (deployment?.status === 'failed') throw new Error('Neon SMTP settings deployment failed');
       }
       await delay(5000);
     }
@@ -81,7 +91,11 @@ if (!process.env.GUARDIAN_ADMIN_SMTP_PASS?.trim()) {
     if (String(deployment?.id) !== String(deploymentId) || deployment.status !== 'completed') throw new Error('SMTP settings deployment timed out');
 
     const verified = await api(endpoint, key);
-    const names = new Set((verified.data ?? verified).current_deployment?.environment ?? []);
+    const verifiedInfo = verified.data ?? verified;
+    const verifiedDeployment = [verifiedInfo.current_deployment, verifiedInfo.active_deployment]
+      .filter(Boolean)
+      .find(candidate => String(candidate.id) === String(deploymentId));
+    const names = new Set(verifiedDeployment?.environment ?? []);
     for (const name of Object.keys(settings)) if (!names.has(name)) throw new Error(`Missing deployed setting: ${name}`);
     const after = await fetch(new URL('ready', baseUrl), { signal: AbortSignal.timeout(15000) });
     const afterBody = await after.json().catch(() => ({}));
