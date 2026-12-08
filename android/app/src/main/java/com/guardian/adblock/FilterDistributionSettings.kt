@@ -16,8 +16,32 @@ internal object FilterDistributionSettings {
 
     fun saveBaseUrl(context: Context, value: String) {
         val normalized = parseBaseUrl(value)
+        validateSignedDeliveryConfiguration(normalized, BuildConfig.FILTER_MANIFEST_PUBLIC_KEY)
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putString(KEY_FILTER_MANIFEST_BASE_URL, normalized).apply()
+    }
+
+    internal fun validateSignedDeliveryConfiguration(baseUrl: String, publicKey: String) {
+        require(baseUrl.isNotBlank()) {
+            "서명 필터 배포 서버 주소가 비어 있습니다."
+        }
+        require(publicKey.isNotBlank()) {
+            "현재 앱 빌드에 필터 서명 공개키가 포함되지 않았습니다. 운영 서명 공개키를 포함한 APK가 필요합니다."
+        }
+        val decoded = try {
+            java.util.Base64.getDecoder().decode(publicKey)
+        } catch (error: IllegalArgumentException) {
+            throw IllegalArgumentException("앱의 필터 서명 공개키 인코딩이 올바르지 않습니다.", error)
+        }
+        val key = try {
+            java.security.KeyFactory.getInstance("RSA")
+                .generatePublic(java.security.spec.X509EncodedKeySpec(decoded)) as? java.security.interfaces.RSAPublicKey
+        } catch (error: Exception) {
+            throw IllegalArgumentException("앱의 필터 서명 공개키 형식이 올바르지 않습니다.", error)
+        } ?: throw IllegalArgumentException("앱의 필터 서명 공개키는 RSA 키여야 합니다.")
+        require(key.modulus.bitLength() >= 2048) {
+            "필터 서명 공개키는 RSA 2048비트 이상이어야 합니다."
+        }
     }
 
     fun resetBaseUrl(context: Context) {
