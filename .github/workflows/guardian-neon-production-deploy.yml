@@ -172,6 +172,16 @@ jobs:
           GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
         run: node scripts/deploy-neon-smtp-env.mjs
 
+      - name: Ensure production admin email OTP authentication is configured
+        timeout-minutes: 5
+        env:
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          NEON_PROJECT_ID: wispy-surf-33052072
+          NEON_BRANCH_ID: br-shiny-mountain-bi4ia7g2
+          GUARDIAN_ADMIN_SMTP_FROM: ${{ secrets.GUARDIAN_ADMIN_SMTP_FROM }}
+          GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
+        run: node scripts/ensure-neon-admin-auth-env.mjs
+
       - name: Verify Gmail SMTP authentication and send one safe test email to the sender mailbox
         timeout-minutes: 2
         env:
