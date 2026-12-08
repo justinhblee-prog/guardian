@@ -1271,7 +1271,10 @@ for attempt in $(seq 1 45); do
     current_blocked="$(sed -n 's/.*name="dns_blocked"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
     current_queries="${current_queries:-0}"
     current_blocked="${current_blocked:-0}"
-    if (( current_queries > before_update_queries && current_blocked > before_update_blocked )); then
+    # Recent DNS history proves this exact domain was blocked. The aggregate
+    # blocked counter can remain unchanged when a cached block result is reused.
+    if (( current_queries > before_update_queries )) &&
+       grep -Fq "차단 · guardian-after-update-${GITHUB_RUN_ID:-test}.doubleclick.net" <<<"$prefs"; then
       after_update_dns=1
       break
     fi
