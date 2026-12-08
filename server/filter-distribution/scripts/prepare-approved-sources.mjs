@@ -21,6 +21,9 @@ export function prepareApprovedSources(config) {
 
   for (const source of config.sources) {
     const id = typeof source?.id === 'string' ? source.id : '(invalid source id)';
+    if (id === 'guardian_core') {
+      throw new Error('guardian_core is reserved for Guardian-owned first-party rules.');
+    }
     if (id === '(invalid source id)') {
       rejected.push({ id, reason: 'source id is missing or malformed' });
       continue;
