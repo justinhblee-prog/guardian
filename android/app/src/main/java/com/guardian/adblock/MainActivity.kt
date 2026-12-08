@@ -284,8 +284,8 @@ class MainActivity : Activity() {
                 val initialMainMissing = !FilterListManager.hasCachedList(this)
                 val initialSecurityMissing = securityEnabled && !FilterListManager.hasCachedSecurityList(this)
                 val initialAndroidAdsMissing = androidAdsEnabled && !FilterListManager.hasCachedAndroidAdsList(this)
-                val signedFilterConfigured = FilterDistributionSettings.configuredBaseUrl(this).isNotBlank() &&
-                    BuildConfig.FILTER_MANIFEST_PUBLIC_KEY.isNotBlank()
+                val signedFilterConfigured = FilterDistributionSettings.configuredGuardianOwnedBaseUrl(this).isNotBlank() &&
+                    BuildConfig.FIRST_PARTY_FILTER_PUBLIC_KEY.isNotBlank()
                 val initialGuardianBaseMissing = signedFilterConfigured &&
                     !FilterListManager.hasCachedGuardianBaseList(this)
                 val guardianBaseStale = signedFilterConfigured &&
@@ -5153,8 +5153,8 @@ class MainActivity : Activity() {
         android.util.Log.i("Guardian", "Starting filter update for ${FilterListManager.selectedProfile(this).key}")
         thread(name = "guardian-filter-update") {
             val hadPreviousMainCache = try { FilterListManager.hasCachedList(this) } catch (_: Exception) { false }
-            val guardianBaseConfigured = FilterDistributionSettings.configuredBaseUrl(this).isNotBlank() &&
-                BuildConfig.FILTER_MANIFEST_PUBLIC_KEY.isNotBlank()
+            val guardianBaseConfigured = FilterDistributionSettings.configuredGuardianOwnedBaseUrl(this).isNotBlank() &&
+                BuildConfig.FIRST_PARTY_FILTER_PUBLIC_KEY.isNotBlank()
             var guardianBaseResult: FilterListManager.UpdateResult? = null
             var guardianBaseFailureCode: String? = null
             if (guardianBaseConfigured) {
