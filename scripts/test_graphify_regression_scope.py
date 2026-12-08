@@ -59,6 +59,21 @@ class GraphifyRegressionScopeTests(unittest.TestCase):
             self.assertIn("scripts/test_guardian.py", result["selected_regression_tests"])
             self.assertEqual(set(result["fallback_platforms"]), {"android", "scripts"})
 
+    def test_server_fallback_scans_nested_node_test_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            server_test = root / "server/license-api/test/smoke.test.mjs"
+            server_test.parent.mkdir(parents=True)
+            server_test.write_text("import test from 'node:test'", encoding="utf-8")
+            graph = {"nodes": [{"id": "source", "source_file": "server/license-api/src/index.mjs"}], "links": []}
+            result = select_regression_scope(
+                graph,
+                ["server/license-api/src/index.mjs"],
+                repo_root=root,
+            )
+            self.assertIn("server/license-api/test/smoke.test.mjs", result["selected_regression_tests"])
+            self.assertEqual(result["fallback_platforms"], ["server"])
+
     def test_rejects_depth_above_three(self):
         with self.assertRaises(ValueError):
             select_regression_scope({"nodes": [], "links": []}, [], depth=4)
