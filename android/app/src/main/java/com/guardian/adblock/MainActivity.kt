@@ -582,6 +582,7 @@ class MainActivity : Activity() {
                         appendLine("HTTP 평문 통신 허용: ${if (metadata.usesCleartextTraffic) "예" else "아니요"}")
                         appendLine("외부 노출·무보호 구성요소: ${metadata.exportedUnprotectedComponentCount}개")
                         appendLine("DEX 검사 크기: ${dexScan.scannedBytes / 1024}KB${if (dexScan.truncated) " (용량 제한으로 일부 검사)" else ""}")
+                        appendLine("DEX 메서드 참조: ${dexScan.methodReferenceCount}개")
                         appendLine()
                         if (result.indicators.isEmpty()) appendLine("탐지된 정적 위험 신호가 없습니다.")
                         else result.indicators.forEach { appendLine("• $it") }
@@ -590,7 +591,7 @@ class MainActivity : Activity() {
                         if (result.signerSha256.isEmpty()) appendLine("확인 불가")
                         else result.signerSha256.forEach { appendLine(it) }
                         appendLine()
-                        append("주의: Manifest·서명 및 제한된 DEX 문자열의 API 참조를 검사했습니다. 메서드 디컴파일, 호출 경로·실행 행위 분석, 온라인 평판 조회는 하지 않으며 API 참조만으로 악성 여부를 확정하지 않습니다.")
+                        append("주의: Manifest·서명, 제한된 DEX 문자열과 민감 API 메서드 참조를 검사했습니다. 전체 메서드 디컴파일, 호출 경로·실행 행위 분석, 온라인 평판 조회는 하지 않으며 메서드 참조만으로 실제 호출·악성 여부를 확정하지 않습니다.")
                     }
                     AlertDialog.Builder(this@MainActivity)
                         .setTitle("Guardian APK 정적 검사")
