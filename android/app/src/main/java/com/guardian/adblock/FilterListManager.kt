@@ -247,8 +247,8 @@ object FilterListManager {
     }
 
     fun hasCachedGuardianBaseList(context: Context): Boolean {
-        val baseUrl = FilterDistributionSettings.configuredBaseUrl(context)
-        val publicKey = BuildConfig.FILTER_MANIFEST_PUBLIC_KEY
+        val baseUrl = FilterDistributionSettings.configuredGuardianOwnedBaseUrl(context)
+        val publicKey = BuildConfig.FIRST_PARTY_FILTER_PUBLIC_KEY
         if (baseUrl.isBlank() || publicKey.isBlank()) return false
         val fileExists = recoverCache(context, GUARDIAN_BASE_CACHE_FILE).let { it.isFile && it.length() > 0L }
         return isCacheValid(fileExists, cachedGuardianBaseBlockCount(context), MIN_GUARDIAN_BASE_BLOCKS)
@@ -309,18 +309,18 @@ object FilterListManager {
         val normalizedBaseUrl = FilterDistributionSettings.parseBaseUrl(baseUrl)
         FilterDistributionSettings.validateSignedDeliveryConfiguration(normalizedBaseUrl, publicKey)
         val download = SignedManifestHttpClient().download(
-            "${normalizedBaseUrl.trimEnd('/')}/${GUARDIAN_BASE_SOURCE_ID}.manifest",
-            GUARDIAN_BASE_SOURCE_ID,
+            "${normalizedBaseUrl.trimEnd('/')}/adguard.manifest",
+            "adguard",
             publicKey,
             0L
         )
         val parsed = FilterRuleParser.parse(FilterManifestVerifier.decodeUtf8Lenient(download.content))
         val actualRules = parsed.blocked.size + parsed.importantBlocked.size
-        val minimumRules = maxOf(MIN_GUARDIAN_BASE_BLOCKS, download.manifest.minimumRules)
+        val minimumRules = maxOf(1000, download.manifest.minimumRules)
         require(actualRules >= minimumRules) {
-            "Guardian 자체 필터 규칙이 부족합니다. 최소 ${minimumRules}개, 현재 ${actualRules}개입니다."
+            "서명 서버의 광고 필터 규칙이 부족합니다. 최소 ${minimumRules}개, 현재 ${actualRules}개입니다."
         }
-        return "Guardian 자체 필터 서명 검증 성공 · 규칙 ${actualRules}개 · 버전 ${download.manifest.sourceVersion}"
+        return "연결 및 서명 검증 성공 · 규칙 ${actualRules}개 · 버전 ${download.manifest.sourceVersion}"
     }
 
     fun updateSecurity(context: Context): UpdateResult =
@@ -333,8 +333,8 @@ object FilterListManager {
     /** Fetch only the Guardian-authored feed from the signed origin; never fall back to third-party or unsigned sources. */
     @Synchronized
     fun updateGuardianBase(context: Context): UpdateResult {
-        val manifestBaseUrl = FilterDistributionSettings.configuredBaseUrl(context).trimEnd('/')
-        val manifestPublicKey = BuildConfig.FILTER_MANIFEST_PUBLIC_KEY
+        val manifestBaseUrl = FilterDistributionSettings.configuredGuardianOwnedBaseUrl(context).trimEnd('/')
+        val manifestPublicKey = BuildConfig.FIRST_PARTY_FILTER_PUBLIC_KEY
         require(manifestBaseUrl.isNotBlank() && manifestPublicKey.isNotBlank()) {
             "Guardian 자체 필터의 서명 배포 주소와 공개키가 모두 필요합니다."
         }
