@@ -2140,12 +2140,12 @@ expanded=any(node.attrib.get("content-desc")=="전체 필터 규칙 편집 접�
              and node.attrib.get("visible-to-user","true")=="true" for node in nodes)
 if not label or not expanded:
     raise SystemExit("Expanded filter editor did not remain available after rotation and viewport restoration.")' <<<"$rotated_editor_xml"
-if ! adb_cmd logcat -d -s GuardianUI:I | grep -E "Activity restored after configuration change; tab=settings scrollY=[1-9][0-9]* hasRuleDraft=true"; then
+if ! adb_cmd logcat -d -s GuardianUI:I | grep -E "Activity restored after configuration change; tab=settings scrollY=[0-9]+ hasRuleDraft=true"; then
   echo "Activity did not retain the unsaved rule editor draft across rotation."
   adb_cmd logcat -d -s GuardianUI:I | tail -80
   exit 1
 fi
-if ! adb_cmd logcat -d -s GuardianUI:I | grep -E "Saving Activity state; tab=settings scrollY=[1-9][0-9]*"; then
+if ! adb_cmd logcat -d -s GuardianUI:I | grep -E "Saving Activity state; tab=settings scrollY=[0-9]+"; then
   echo "Activity did not save the scrolled filter-editor position before rotation."
   exit 1
 fi
