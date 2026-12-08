@@ -5270,8 +5270,20 @@ class MainActivity : Activity() {
             } catch (e: Exception) {
                 android.util.Log.e("Guardian", "Base filter update failed: ${SafeFailureSummary.codeFor(e)}; causeTypes=${SafeFailureSummary.diagnosticTypeChain(e)}")
                 filterUpdateRunning.set(false)
-                getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE).edit()
+                val failurePrefs = getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE)
+                failurePrefs.edit()
                     .putString(FilterListManager.KEY_LAST_ERROR, SafeFailureSummary.codeFor(e)).apply()
+                val protectionActive = ProtectionState.isActive(
+                    failurePrefs.getBoolean(GuardianVpnService.KEY_ACTIVE, false),
+                    GuardianVpnService.isTunnelActive()
+                )
+                if (guardianBaseResult != null && protectionActive) {
+                    failurePrefs.edit().remove(GuardianVpnService.KEY_FILTER_READINESS).apply()
+                    startService(
+                        Intent(this, GuardianVpnService::class.java)
+                            .setAction(GuardianVpnService.ACTION_RELOAD_RULES)
+                    )
+                }
                 runOnUiThread {
                     val cacheMessage = if (hadPreviousMainCache) {
                         "이전 정상 필터를 계속 사용합니다."
