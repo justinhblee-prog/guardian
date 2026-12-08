@@ -42,7 +42,7 @@ jobs:
 
   build-and-publish:
     name: Collect, validate, sign and publish daily filters
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push')
     needs: validate-workflow
     permissions:
       contents: write
