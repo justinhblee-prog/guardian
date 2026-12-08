@@ -9,6 +9,7 @@ on:
     paths:
       - '.github/workflows/guardian-daily-filter-publish.yml'
       - 'server/filter-distribution/**'
+      - 'shared/filter_rules.txt'
   push:
     branches: [main]
     paths:
@@ -81,8 +82,8 @@ jobs:
               console.log('::warning::Third-party source JSON is malformed; it will be skipped. Guardian first-party rules can still be signed and published.');
             }
           }
-          if (!Array.isArray(config.sources)) {
-            console.log('::warning::Third-party source JSON has no sources array; it will be skipped.');
+          if (!config || typeof config !== 'object' || !Array.isArray(config.sources)) {
+            console.log('::warning::Third-party source JSON has no valid sources array; it will be skipped.');
             config = { sources: [] };
           }
           console.log('Cloud signing configuration present; configured third-party sources:', config.sources.length);
@@ -127,7 +128,10 @@ jobs:
               console.log('::warning::Invalid third-party source JSON; publishing only Guardian-owned core rules.');
             }
           }
-          if (!Array.isArray(supplied.sources)) supplied = { sources: [] };
+          if (!supplied || typeof supplied !== 'object' || !Array.isArray(supplied.sources)) {
+            console.log('::warning::Invalid third-party source config shape; publishing only Guardian-owned core rules.');
+            supplied = { sources: [] };
+          }
           const config = {
             baseUrl: 'https://raw.githubusercontent.com/justinhblee-prog/guardian/guardian-filter-data/',
             outputDir: 'dist',
