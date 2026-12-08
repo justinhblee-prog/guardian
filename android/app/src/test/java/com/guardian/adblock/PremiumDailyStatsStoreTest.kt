@@ -6,8 +6,27 @@ import org.junit.Test
 
 class PremiumDailyStatsStoreTest {
     @Test fun encodesAndParsesCountersWithoutLosingValues() {
-        val expected = PremiumDailyDnsStats(100, 20, 75, 5, 10, 6, 4)
+        val expected = PremiumDailyDnsStats(100, 20, 75, 5, 10, 6, 4, 3, 2, 1, 7)
         assertEquals(expected, PremiumDailyStatsStore.parse(PremiumDailyStatsStore.encode(expected)))
+    }
+
+    @Test fun migratesLegacyDailyCountersWithoutDiscardingExistingValues() {
+        assertEquals(
+            PremiumDailyDnsStats(100, 20, 75, 5, 10, 6, 4),
+            PremiumDailyStatsStore.parse("v1|100|20|75|5|10|6|4")
+        )
+    }
+
+    @Test fun recordsAllExpandedCategoriesOnlyForBlockedQueries() {
+        var stats = PremiumDailyDnsStats()
+        for (category in listOf("ANALYTICS", "TELEMETRY", "FINGERPRINTING", "SOCIAL")) {
+            stats = PremiumDailyStatsStore.record(stats, true, false, category)
+        }
+        val forwarded = PremiumDailyStatsStore.record(stats, false, true, "SOCIAL")
+        assertEquals(1L, forwarded.analytics)
+        assertEquals(1L, forwarded.telemetry)
+        assertEquals(1L, forwarded.fingerprinting)
+        assertEquals(1L, forwarded.social)
     }
 
     @Test fun malformedAndNegativeStoredValuesAreHandledSafely() {
@@ -44,7 +63,7 @@ class PremiumDailyStatsStoreTest {
 
     @Test fun countersSaturateInsteadOfOverflowing() {
         val max = Long.MAX_VALUE
-        val current = PremiumDailyDnsStats(max, max, max, max, max, max, max)
+        val current = PremiumDailyDnsStats(max, max, max, max, max, max, max, max, max, max, max)
         assertEquals(current, PremiumDailyStatsStore.record(current, true, false, "AD"))
     }
 
