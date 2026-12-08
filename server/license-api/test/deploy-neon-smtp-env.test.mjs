@@ -51,9 +51,9 @@ test('SMTP deployment always synchronizes GitHub credentials for the configured 
   const source = await readFile(scriptPath, 'utf8');
   assert.match(source, /Neon metadata exposes environment variable names, not their values/);
   assert.match(source, /Synchronizing SMTP settings from the GitHub production environment to Neon/);
-  assert.match(source, /GUARDIAN_ADMIN_SMTP_USER: 'justinhb\\.lee@gmail\\.com'/);
-  assert.match(source, /GUARDIAN_ADMIN_SMTP_FROM: 'justinhb\\.lee@gmail\\.com'/);
-  assert.doesNotMatch(source, /justinhb\\.lee2@gmail\\.com/);
+  assert.ok(source.includes("GUARDIAN_ADMIN_SMTP_USER: 'justinhb.lee@gmail.com'"));
+  assert.ok(source.includes("GUARDIAN_ADMIN_SMTP_FROM: 'justinhb.lee@gmail.com'"));
+  assert.ok(!source.includes('justinhb.lee2@gmail.com'));
   assert.doesNotMatch(source, /const alreadyConfigured/);
   assert.doesNotMatch(source, /All SMTP settings and the credential-format marker are already present/);
 });
