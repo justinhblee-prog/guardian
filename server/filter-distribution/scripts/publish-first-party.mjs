@@ -106,7 +106,7 @@ export async function publishGuardianOwnedFilter({
 }
 
 async function main() {
-  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
+  const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
   const sourcePath = path.join(repoRoot, 'shared', 'filter_rules.txt');
   const outputDir = path.resolve(process.env.GUARDIAN_FILTER_OUTPUT_DIR || path.join(
     repoRoot, 'server', 'filter-distribution', 'dist'
