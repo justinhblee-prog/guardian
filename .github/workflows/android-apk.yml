@@ -780,7 +780,7 @@ jobs:
 
           case "$GUARDIAN_LICENSE_API_BASE_URL" in https://*) ;; *) echo "GUARDIAN_LICENSE_API_BASE_URL must use HTTPS"; exit 1 ;; esac
           API_BASE="${GUARDIAN_LICENSE_API_BASE_URL%/}"
-          python3 - "$MANIFEST" "$APK" "$GUARDIAN_VERSION_CODE" "$GUARDIAN_PREVIOUS_VERSION_CODE" > /tmp/guardian-dev-update-metadata.json <<'PY'
+          python3 - "$MANIFEST" "$APK" "$GUARDIAN_VERSION_CODE" "$GUARDIAN_MIN_SUPPORTED_VERSION_CODE" > /tmp/guardian-dev-update-metadata.json <<'PY'
           import hashlib, json, pathlib, sys
           manifest_path, apk_path, version_code, min_supported = sys.argv[1:]
           manifest = json.loads(pathlib.Path(manifest_path).read_text(encoding="utf-8"))
