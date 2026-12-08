@@ -495,7 +495,7 @@ async function authConfiguration() {
     $('adminEmail').readOnly = true;
     $('adminEmail').setAttribute('aria-readonly', 'true');
   }
-  return config.authBaseUrl.replace(/\\/+$/, '');
+  return config.authBaseUrl.replace(/\/+$/, '');
 }
 async function neonAuthRequest(authBaseUrl, path, method, body = null) {
   const response = await fetch(authBaseUrl + path, {
@@ -515,7 +515,7 @@ async function sendAdminOtp() {
   try {
     const authBaseUrl = await authConfiguration();
     const email = $('adminEmail').value.trim();
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 254) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
       throw new Error('등록된 관리자 이메일 주소를 확인할 수 없습니다.');
     }
     // A resent OTP replaces the previous code; never leave an old code ready to submit.
@@ -539,7 +539,7 @@ async function completeAdminOtpSignIn() {
     const authBaseUrl = await authConfiguration();
     const email = $('adminEmail').value.trim();
     const otp = $('adminOtp').value.trim();
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || email.length > 254) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
       throw new Error('등록된 관리자 이메일 주소를 확인할 수 없습니다.');
     }
     if (!/^\\d{4,8}$/.test(otp)) {
