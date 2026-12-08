@@ -145,10 +145,17 @@ object FilterListManager {
 
     private fun recoverCache(context: Context, cacheName: String): File {
         val target = File(context.filesDir, cacheName)
-        val signedConfigured = FilterDistributionSettings.requiresSignedDelivery(
-            FilterDistributionSettings.configuredBaseUrl(context),
-            BuildConfig.FILTER_MANIFEST_PUBLIC_KEY
-        )
+        val signedConfigured = if (cacheName == GUARDIAN_BASE_CACHE_FILE) {
+            FilterDistributionSettings.requiresSignedDelivery(
+                FilterDistributionSettings.configuredGuardianOwnedBaseUrl(context),
+                BuildConfig.FIRST_PARTY_FILTER_PUBLIC_KEY
+            )
+        } else {
+            FilterDistributionSettings.requiresSignedDelivery(
+                FilterDistributionSettings.configuredBaseUrl(context),
+                BuildConfig.FILTER_MANIFEST_PUBLIC_KEY
+            )
+        }
         if (!signedConfigured) {
             // Unsigned legacy caches still need a hard local size boundary. A
             // corrupted/oversized cache must never be loaded into memory without
