@@ -14,6 +14,10 @@ internal object FilterDistributionSettings {
             ?.takeIf { it.isNotBlank() }
             ?: BuildConfig.FILTER_MANIFEST_BASE_URL
 
+    /** Separate signed origin for Guardian-authored rules; it must not enable third-party signed mode. */
+    fun configuredGuardianOwnedBaseUrl(context: Context): String =
+        BuildConfig.FIRST_PARTY_FILTER_BASE_URL.trimEnd('/')
+
     fun saveBaseUrl(context: Context, value: String) {
         val normalized = parseBaseUrl(value)
         validateSignedDeliveryConfiguration(normalized, BuildConfig.FILTER_MANIFEST_PUBLIC_KEY)
