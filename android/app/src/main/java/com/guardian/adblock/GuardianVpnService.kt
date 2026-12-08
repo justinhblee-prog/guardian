@@ -1150,8 +1150,8 @@ class GuardianVpnService : VpnService() {
         // Guardian-authored rules are an independently published signed feed.
         // They supplement, never replace, the bundled baseline and do not depend
         // on redistribution approval for any third-party list.
-        val signedFilterBaseUrl = FilterDistributionSettings.configuredBaseUrl(this)
-        val signedFilterPublicKey = BuildConfig.FILTER_MANIFEST_PUBLIC_KEY
+        val signedFilterBaseUrl = FilterDistributionSettings.configuredGuardianOwnedBaseUrl(this)
+        val signedFilterPublicKey = BuildConfig.FIRST_PARTY_FILTER_PUBLIC_KEY
         if (signedFilterBaseUrl.isNotBlank() && signedFilterPublicKey.isNotBlank()) {
             val guardianBaseReady = runCatching {
                 FilterListManager.hasCachedGuardianBaseList(this)
