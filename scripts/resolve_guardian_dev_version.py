@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 TAG_PATTERN = re.compile(r"^guardian-dev-v([0-9]+)$")
+MIN_SUPPORTED_VERSION_CODE = 55
 VERSION_PATTERN = re.compile(r"([0-9]+)\.([0-9]+)\.([0-9]+)-dev")
 
 
@@ -22,10 +23,12 @@ def bump_patch(version: str) -> str:
 
 
 def resolve_next_version(
-    releases: list[dict[str, Any]], commit: str, baseline_version: str, baseline_code: int
+    releases: list[dict[str, Any]], commit: str, baseline_version: str, baseline_code: int,
+    minimum_supported_version_code: int = MIN_SUPPORTED_VERSION_CODE
 ) -> dict[str, Any]:
-    if not VERSION_PATTERN.fullmatch(baseline_version) or baseline_code < 1:
-        raise ValueError("Invalid Guardian baseline version.")
+    if (not VERSION_PATTERN.fullmatch(baseline_version) or baseline_code < 1
+            or minimum_supported_version_code < 1 or minimum_supported_version_code > baseline_code):
+        raise ValueError("Invalid Guardian baseline version or minimum supported version.")
     latest_code, latest_name = baseline_code, baseline_version
     same_commit: list[tuple[int, str, str]] = []
 
@@ -56,7 +59,7 @@ def resolve_next_version(
         code, name, tag = max(same_commit)
         if code != latest_code:
             raise ValueError("This source commit was already published as an older release; refusing a version rollback.")
-        return {"version_name": name, "version_code": code, "tag": tag, "reused": True}
+        return {"version_name": name, "version_code": code, "tag": tag, "reused": True, "min_supported_version_code": minimum_supported_version_code}
 
     next_code = latest_code + 1
     if next_code >= 2000000:
@@ -66,6 +69,7 @@ def resolve_next_version(
         "version_code": next_code,
         "tag": f"guardian-dev-v{next_code}",
         "reused": False,
+        "min_supported_version_code": minimum_supported_version_code,
     }
 
 
@@ -75,17 +79,19 @@ def main() -> int:
     parser.add_argument("--commit", required=True)
     parser.add_argument("--baseline-version", default="0.7.42-dev")
     parser.add_argument("--baseline-code", type=int, default=55)
+    parser.add_argument("--minimum-supported-version-code", type=int, default=MIN_SUPPORTED_VERSION_CODE)
     parser.add_argument("--github-env", required=True)
     parser.add_argument("--github-output", required=True)
     args = parser.parse_args()
     releases = json.loads(Path(args.releases_json).read_text(encoding="utf-8"))
     if not isinstance(releases, list):
         raise ValueError("GitHub releases response must be a JSON array.")
-    resolved = resolve_next_version(releases, args.commit, args.baseline_version, args.baseline_code)
+    resolved = resolve_next_version(releases, args.commit, args.baseline_version, args.baseline_code, args.minimum_supported_version_code)
     values = {
         "GUARDIAN_VERSION_NAME": resolved["version_name"],
         "GUARDIAN_VERSION_CODE": str(resolved["version_code"]),
         "GUARDIAN_RELEASE_TAG": resolved["tag"],
+        "GUARDIAN_MIN_SUPPORTED_VERSION_CODE": str(resolved["min_supported_version_code"]),
     }
     with Path(args.github_env).open("a", encoding="utf-8") as stream:
         for key, value in values.items():
@@ -94,6 +100,7 @@ def main() -> int:
         stream.write(f"version_name={resolved['version_name']}\n")
         stream.write(f"version_code={resolved['version_code']}\n")
         stream.write(f"release_tag={resolved['tag']}\n")
+        stream.write(f"min_supported_version_code={resolved['min_supported_version_code']}\n")
         stream.write(f"reused={'true' if resolved['reused'] else 'false'}\n")
     print(json.dumps(resolved, ensure_ascii=False, sort_keys=True))
     return 0

@@ -29,6 +29,11 @@ class DevUpdateManagerTest {
         assertFalse(DevUpdateManager.isSelectableDevVersion("dev", true, 3988, "0.7.79-dev", 3983, 3984))
     }
 
+    @Test fun olderSupportedInstallsCanSelectTheLatestDevelopmentUpdate() {
+        assertTrue(DevUpdateManager.isSelectableDevVersion("dev", true, 3997, "0.7.88-dev", 62, 55))
+        assertFalse(DevUpdateManager.isSelectableDevVersion("dev", true, 3997, "0.7.88-dev", 54, 55))
+    }
+
     @Test fun acceptsOnlyCredentialFreeHttpsDownloadUrls() {
         assertTrue(DevUpdateManager.isSecureDownloadUrl(
             "https://storage.example.com/guardian/dev.apk?signature=short-lived"

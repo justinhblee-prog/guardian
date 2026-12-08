@@ -78,6 +78,7 @@ jobs:
             --commit "$GITHUB_SHA" \
             --baseline-version "0.7.42-dev" \
             --baseline-code 55 \
+            --minimum-supported-version-code 55 \
             --github-env "$GITHUB_ENV" \
             --github-output "$GITHUB_OUTPUT"
           echo "Version resolution completed."
@@ -780,7 +781,7 @@ jobs:
 
           case "$GUARDIAN_LICENSE_API_BASE_URL" in https://*) ;; *) echo "GUARDIAN_LICENSE_API_BASE_URL must use HTTPS"; exit 1 ;; esac
           API_BASE="${GUARDIAN_LICENSE_API_BASE_URL%/}"
-          python3 - "$MANIFEST" "$APK" "$GUARDIAN_VERSION_CODE" "$GUARDIAN_PREVIOUS_VERSION_CODE" > /tmp/guardian-dev-update-metadata.json <<'PY'
+          python3 - "$MANIFEST" "$APK" "$GUARDIAN_VERSION_CODE" "$GUARDIAN_MIN_SUPPORTED_VERSION_CODE" > /tmp/guardian-dev-update-metadata.json <<'PY'
           import hashlib, json, pathlib, sys
           manifest_path, apk_path, version_code, min_supported = sys.argv[1:]
           manifest = json.loads(pathlib.Path(manifest_path).read_text(encoding="utf-8"))
@@ -887,3 +888,18 @@ jobs:
               --title "Guardian Android development update manifest" \
               --notes "Stable manifest endpoint. APK binaries are published in versioned guardian-dev-vN releases."
           fi
+
+          # The legacy updater in already-installed development builds reads this
+          # public alias directly. Verify it now points at the exact APK manifest
+          # that was just published, not a stale version from a previous run.
+          curl --location --fail --silent --show-error --retry 2 \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$MANIFEST_TAG/guardian-android-dev.json" \
+            --output /tmp/guardian-dev-latest-readback.json
+          python3 - "$MANIFEST" /tmp/guardian-dev-latest-readback.json <<'PY'
+          import json, pathlib, sys
+          source = json.loads(pathlib.Path(sys.argv[1]).read_text(encoding="utf-8"))
+          latest = json.loads(pathlib.Path(sys.argv[2]).read_text(encoding="utf-8"))
+          for field in ("packageName", "versionCode", "versionName", "sha256", "signerSha256"):
+              assert latest.get(field) == source.get(field), f"Public dev updater manifest alias mismatch: {field}"
+          print("Public dev updater manifest alias read-back verified.")
+          PY
