@@ -1,0 +1,277 @@
+name: Guardian Graphify Impact and Regression Scope
+
+on:
+  workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - "android/**"
+      - "server/**"
+      - "shared/**"
+      - "scripts/**"
+      - "windows/**"
+      - ".github/workflows/**"
+      - "AGENTS.md"
+      - "docs/**"
+  push:
+    branches: [main]
+    paths:
+      - "android/**"
+      - "server/**"
+      - "shared/**"
+      - "scripts/**"
+      - "windows/**"
+      - ".github/workflows/**"
+      - "AGENTS.md"
+      - "docs/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: guardian-graphify-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  impact:
+    name: Graphify impact analysis (non-blocking)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    continue-on-error: true
+    outputs:
+      scope_ready: ${{ steps.scope.outputs.scope_ready }}
+      android_unit: ${{ steps.scope.outputs.android_unit }}
+      backend: ${{ steps.scope.outputs.backend }}
+      python: ${{ steps.scope.outputs.python }}
+      selected_test_count: ${{ steps.scope.outputs.selected_test_count }}
+      graphify_outcome: ${{ steps.graphify_extract.outcome }}
+      scope_outcome: ${{ steps.scope.outcome }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test Graphify impact tooling
+        run: python3 -m unittest scripts.test_graphify_regression_scope scripts.test_graphify_impact_analysis
+      - uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+      - name: Install pinned local Graphify CLI
+        run: uv tool install 'graphifyy[sql]==0.9.123'
+      - name: Build code-only dependency graph
+        id: graphify_extract
+        env:
+          GRAPHIFY_BACKEND: none
+          GRAPHIFY_QUERY_LOG_DISABLE: "1"
+        run: |
+          set -euo pipefail
+          graphify --version
+          graphify extract . --code-only \
+            --exclude '^graphify-out/' \
+            --exclude '^android/.*/build/' \
+            --exclude '^android/.gradle/' \
+            --exclude '^server/.*/node_modules/' \
+            --exclude '^windows/.*/(bin|obj)/' \
+            --exclude '^release/'
+          graphify cluster-only . --no-label
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          graph = json.loads(Path("graphify-out/graph.json").read_text(encoding="utf-8"))
+          assert isinstance(graph.get("nodes"), list) and graph["nodes"], "Graphify graph has no nodes"
+          assert isinstance(graph.get("links"), list), "Graphify graph has no links array"
+          print(f"Graphify graph validated: {len(graph['nodes'])} nodes, {len(graph['links'])} relationships")
+          PY
+      - name: Determine changed files
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "pull_request" ]]; then
+            git diff --name-only "$BASE_SHA"...HEAD > changed-files.txt
+          elif [[ "$EVENT_NAME" == "push" && -n "$BEFORE_SHA" && "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]]; then
+            git diff --name-only "$BEFORE_SHA"...HEAD > changed-files.txt
+          elif git rev-parse HEAD^ >/dev/null 2>&1; then
+            git diff --name-only HEAD^...HEAD > changed-files.txt
+          else
+            git ls-files > changed-files.txt
+          fi
+          sort -u -o changed-files.txt changed-files.txt
+      - name: Analyze changed-file impact
+        run: |
+          python3 scripts/graphify_impact_analysis.py \
+            --graph graphify-out/graph.json \
+            --changed-files changed-files.txt \
+            --report graphify-out/IMPACT_REPORT.md \
+            --json-output graphify-out/impact.json \
+            --depth 3
+          cat graphify-out/IMPACT_REPORT.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Select regression scope
+        id: scope
+        run: |
+          python3 scripts/graphify_regression_scope.py \
+            --graph graphify-out/graph.json \
+            --changed-files changed-files.txt \
+            --output graphify-out/regression-scope.json \
+            --github-output "$GITHUB_OUTPUT" \
+            --repo-root .
+          cat graphify-out/regression-scope.json >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload Graphify evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: guardian-graphify-impact-${{ github.sha }}
+          path: |
+            graphify-out/graph.json
+            graphify-out/IMPACT_REPORT.md
+            graphify-out/impact.json
+            graphify-out/regression-scope.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+  regression:
+    name: Graphify-selected regression tests (non-blocking)
+    if: needs.impact.outputs.scope_ready == 'true'
+    needs: [impact]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    continue-on-error: true
+    outputs:
+      selected_tests_outcome: ${{ steps.run_selected_tests.outcome }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: guardian-graphify-impact-${{ github.sha }}
+          path: graphify-regression
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        if: needs.impact.outputs.backend == 'true'
+        with:
+          node-version: "22"
+      - uses: actions/setup-java@v4
+        if: needs.impact.outputs.android_unit == 'true'
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        if: needs.impact.outputs.android_unit == 'true'
+        with:
+          packages: platform-tools
+      - name: Install Android SDK for selected tests
+        if: needs.impact.outputs.android_unit == 'true'
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0' 'platform-tools'
+      - uses: gradle/actions/setup-gradle@v4
+        if: needs.impact.outputs.android_unit == 'true'
+        with:
+          gradle-version: "8.9"
+      - name: Run Graphify-selected tests
+        id: run_selected_tests
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t android_tests < <(python3 - <<'PY'
+          import json
+          from pathlib import Path
+          data = json.loads(Path("graphify-regression/regression-scope.json").read_text(encoding="utf-8"))
+          for path in data["selected_regression_tests"]:
+              if path.startswith("android/") and "/src/test/" in path and path.endswith((".kt", ".java")):
+                  rel = path.split("/src/test/", 1)[1]
+                  rel = rel.removeprefix("java/").removeprefix("kotlin/")
+                  print(rel.rsplit(".", 1)[0].replace("/", "."))
+          PY
+          )
+          if (( ${#android_tests[@]} )); then
+            args=()
+            for test_class in "${android_tests[@]}"; do args+=(--tests "$test_class"); done
+            gradle -p android --no-daemon testDebugUnitTest "${args[@]}"
+          else
+            echo "No Graphify-selected Android unit tests."
+          fi
+
+          mapfile -t backend_tests < <(python3 - <<'PY'
+          import json
+          from pathlib import Path
+          data = json.loads(Path("graphify-regression/regression-scope.json").read_text(encoding="utf-8"))
+          for path in data["selected_regression_tests"]:
+              if path.startswith("server/") and path.endswith((".test.mjs", ".test.js", ".spec.mjs", ".spec.js")):
+                  print(path)
+          PY
+          )
+          if (( ${#backend_tests[@]} )); then
+            mapfile -t backend_roots < <(python3 - "${backend_tests[@]}" <<'PY'
+          import sys
+          from pathlib import Path
+          roots = set()
+          for file in sys.argv[1:]:
+              path = Path(file).parent
+              while path != Path(".") and not (path / "package.json").exists():
+                  path = path.parent
+              if (path / "package.json").exists():
+                  roots.add(path.as_posix())
+          print("\n".join(sorted(roots)))
+          PY
+          )
+            for dir in "${backend_roots[@]}"; do
+              if [ -f "$dir/package-lock.json" ]; then
+                (cd "$dir" && npm ci --ignore-scripts --no-audit --no-fund)
+              else
+                (cd "$dir" && npm install --ignore-scripts --no-audit --no-fund)
+              fi
+            done
+            NODE_ENV=test node --test "${backend_tests[@]}"
+          else
+            echo "No Graphify-selected Node.js tests."
+          fi
+
+          mapfile -t python_tests < <(python3 - <<'PY'
+          import json
+          from pathlib import Path
+          data = json.loads(Path("graphify-regression/regression-scope.json").read_text(encoding="utf-8"))
+          for path in data["selected_regression_tests"]:
+              if path.startswith("scripts/") and path.endswith(".py"):
+                  print(path[:-3].replace("/", "."))
+          PY
+          )
+          if (( ${#python_tests[@]} )); then
+            python3 -m unittest "${python_tests[@]}"
+          else
+            echo "No Graphify-selected Python tests."
+          fi
+      - name: Record Graphify regression summary
+        if: always()
+        run: echo "Graphify-selected tests ran separately from the full baseline validation." >> "$GITHUB_STEP_SUMMARY"
+
+  summary:
+    name: Graphify advisory summary
+    if: always()
+    needs: [impact, regression]
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Record non-blocking Graphify outcomes
+        env:
+          IMPACT_RESULT: ${{ needs.impact.result }}
+          REGRESSION_RESULT: ${{ needs.regression.result }}
+          SELECTED_COUNT: ${{ needs.impact.outputs.selected_test_count }}
+          GRAPHIFY_OUTCOME: ${{ needs.impact.outputs.graphify_outcome }}
+          SCOPE_OUTCOME: ${{ needs.impact.outputs.scope_outcome }}
+          SELECTED_TESTS_OUTCOME: ${{ needs.regression.outputs.selected_tests_outcome }}
+        run: |
+          {
+            echo "## Graphify advisory (non-blocking)"
+            echo "- Impact analysis job: $IMPACT_RESULT"
+            echo "- Selected regression job: $REGRESSION_RESULT"
+            echo "- Selected tests: ${SELECTED_COUNT:-unavailable}"
+            echo "- Graph extraction step: ${GRAPHIFY_OUTCOME:-not-run}"
+            echo "- Scope selection step: ${SCOPE_OUTCOME:-not-run}"
+            echo "- Selected test step: ${SELECTED_TESTS_OUTCOME:-not-run}"
+            echo "- Existing full CI and deployment gates are independent of Graphify."
+          } >> "$GITHUB_STEP_SUMMARY"
