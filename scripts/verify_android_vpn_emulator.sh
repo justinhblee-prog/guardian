@@ -2075,7 +2075,8 @@ texts = [node.attrib.get("text", "") for node in root.iter("node")]
 required = (
     "고객지원 센터",
     "자주 묻는 질문 (Q&A)",
-    "문의 접수 시 입력한 내용과 선택 이메일은 답변 처리를 위해 서버로 전송됩니다",
+    "접수 번호와 조회 정보는 이 기기에 암호화해 저장합니다",
+    "이메일은 선택 연락처이며",
 )
 missing = [item for item in required if not any(item in text for text in texts)]
 if missing:
@@ -2127,9 +2128,13 @@ adb_cmd shell uiautomator dump /sdcard/guardian-support-lookup.xml >/dev/null 2>
 support_lookup_xml="$(adb_cmd exec-out cat /sdcard/guardian-support-lookup.xml | tr -d '\r')"
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
-fields=[n for n in root.iter("node") if n.attrib.get("class")=="android.widget.EditText"]
-if len(fields)<2:
-    raise SystemExit("Support ticket lookup must expose ticket reference and private access-code fields.")' <<<"$support_lookup_xml"
+nodes=list(root.iter("node"))
+fields=[n for n in nodes if n.attrib.get("class")=="android.widget.EditText"]
+texts=[n.attrib.get("text", "") for n in nodes]
+if fields:
+    raise SystemExit("Support ticket lookup must not ask users to manually enter receipt or access codes.")
+if not any("이 기기에 저장된 문의가 없습니다" in text for text in texts):
+    raise SystemExit("Support ticket lookup must explain that receipts are stored automatically on this device.")' <<<"$support_lookup_xml"
 tap_text "취소"
 echo "Customer support center FAQ, inquiry submission form, and private lookup UI passed."
 
