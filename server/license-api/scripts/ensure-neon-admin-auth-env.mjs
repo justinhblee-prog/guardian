@@ -27,6 +27,12 @@ async function main() {
   const current = await api(endpoint, key);
   const info = current.data ?? current;
   const previousDeploymentId = info.current_deployment?.id;
+  const origin = process.env.GUARDIAN_LICENSE_API_BASE_URL;
+  if (!origin?.startsWith('https://')) throw new Error('Production function URL is unavailable');
+  const baseUrl = origin.endsWith('/') ? origin : origin + '/';
+  const health = await fetch(new URL('ready', baseUrl), { signal: AbortSignal.timeout(15000) });
+  const ready = await health.json().catch(() => ({}));
+  if (health.status !== 200 || ready.ok !== true) throw new Error('Production API is not ready; refusing admin auth update');
   const existing = new Set(info.current_deployment?.environment ?? []);
   const requiredNames = ['GUARDIAN_ADMIN_EMAIL', 'GUARDIAN_ADMIN_AUTH_SECRET'];
   if (requiredNames.every(name => existing.has(name))) {
@@ -72,6 +78,9 @@ async function main() {
   for (const name of requiredNames) {
     if (!names.has(name)) throw new Error(`Missing deployed admin auth setting: ${name}`);
   }
+  const after = await fetch(new URL('ready', baseUrl), { signal: AbortSignal.timeout(15000) });
+  const afterBody = await after.json().catch(() => ({}));
+  if (after.status !== 200 || afterBody.ok !== true) throw new Error('Post-deploy readiness check failed');
   console.log(`Production admin email OTP settings deployed and verified in Neon deployment #${deploymentId}; secret value was not logged.`);
 }
 
