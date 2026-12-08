@@ -3568,8 +3568,9 @@ class MainActivity : Activity() {
             ).withTop(7) as TextView
             addView(filterServerFeedback)
             val verifyFilterServerButton = Button(this@MainActivity).apply {
-                text = "연결·서명 검증 후 저장"
+                text = if (BuildConfig.FILTER_MANIFEST_PUBLIC_KEY.isBlank()) "서명 공개키 미포함 · 설정 불가" else "연결·서명 검증 후 저장"
                 isAllCaps = false
+                isEnabled = BuildConfig.FILTER_MANIFEST_PUBLIC_KEY.isNotBlank()
                 setTextColor(bg)
                 background = shape(accent, 12)
                 setOnClickListener {
