@@ -22,16 +22,16 @@ test('daily filter publication is restricted to the protected main branch', () =
 
 
 test('first-party Guardian rules publish independently of third-party approvals', () => {
-  assert.match(workflow, /shared\\/filter_rules\\.txt/,
+  assert.ok(workflow.includes('shared/filter_rules.txt'),
     'changes to Guardian-owned DNS rules must trigger the daily publisher');
-  assert.match(workflow, /prepare-approved-sources\\.mjs/,
+  assert.ok(workflow.includes('prepare-approved-sources.mjs'),
     'third-party source approvals must be partitioned by the existing production gate');
-  assert.match(workflow, /approved_count/,
+  assert.ok(workflow.includes('approved_count'),
     'unapproved third-party feeds must be skipped without blocking first-party core publication');
-  assert.match(workflow, /--source-id guardian_core/,
+  assert.ok(workflow.includes('--source-id guardian_core'),
     'the first-party baseline must have its own immutable signed manifest');
-  assert.match(workflow, /expectedIds = \\[\.\.\.sourceConfig\\.sources\\.map\\(source => source\\.id\\), 'guardian_core'\\]\\.sort\\(\\)/,
+  assert.ok(workflow.includes("const expectedIds = [...sourceConfig.sources.map(source => source.id), 'guardian_core'].sort();"),
     'public payload validation must require guardian_core plus only approved third-party manifests');
-  assert.match(workflow, /--minimum-rules 10/,
+  assert.ok(workflow.includes('--minimum-rules 10'),
     'the Guardian core source must enforce its minimum domain-rule threshold');
 });
