@@ -86,6 +86,33 @@ class FilterUpdateWorker(
                 }
             }
 
+            val manifestBaseUrl = FilterDistributionSettings.configuredBaseUrl(applicationContext)
+            val manifestPublicKey = BuildConfig.FILTER_MANIFEST_PUBLIC_KEY
+            if (manifestBaseUrl.isNotBlank() && manifestPublicKey.isNotBlank()) {
+                val guardianBaseCacheReady = FilterListManager.hasCachedGuardianBaseList(applicationContext)
+                if (forceRefresh || FilterUpdatePolicy.isDue(
+                    guardianBaseCacheReady,
+                    FilterListManager.lastGuardianBaseUpdatedAt(applicationContext),
+                    interval,
+                    now
+                )) {
+                    try {
+                        FilterListManager.updateGuardianBase(applicationContext)
+                        prefs.edit().remove(FilterListManager.KEY_GUARDIAN_BASE_LAST_ERROR).apply()
+                    } catch (error: Exception) {
+                        prefs.edit().putString(
+                            FilterListManager.KEY_GUARDIAN_BASE_LAST_ERROR,
+                            SafeFailureSummary.codeFor(error)
+                        ).apply()
+                        optionalFailure = optionalFailure || guardianBaseCacheReady
+                        android.util.Log.w(
+                            "Guardian",
+                            "Guardian-owned signed filter refresh failed: ${SafeFailureSummary.codeFor(error)}"
+                        )
+                    }
+                }
+            }
+
             val active = ProtectionState.isActive(
                 prefs.getBoolean(GuardianVpnService.KEY_ACTIVE, false),
                 GuardianVpnService.isTunnelActive()
