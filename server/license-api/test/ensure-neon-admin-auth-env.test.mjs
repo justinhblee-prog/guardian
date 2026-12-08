@@ -14,9 +14,11 @@ test('admin OTP bootstrap derives the admin email from the configured SMTP sende
   assert.match(script, /randomBytes\(32\)\.toString\('hex'\)/);
 });
 
-test('admin OTP bootstrap preserves an existing secret and does not log secret values', async () => {
+test('admin OTP bootstrap preserves every existing setting while adding only missing keys', async () => {
   const script = await readFile(resolve(here, '../scripts/ensure-neon-admin-auth-env.mjs'), 'utf8');
   assert.match(script, /requiredNames\.every\(name => existing\.has\(name\)\)/);
+  assert.match(script, /if \(!existing\.has\('GUARDIAN_ADMIN_EMAIL'\)\)/);
+  assert.match(script, /if \(!existing\.has\('GUARDIAN_ADMIN_AUTH_SECRET'\)\)/);
   assert.match(script, /no secret rotation was performed/);
   assert.match(script, /secret value was not logged/);
   assert.doesNotMatch(script, /console\.log\([^\n]*settings\.GUARDIAN_ADMIN_AUTH_SECRET/);
