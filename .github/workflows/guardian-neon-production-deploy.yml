@@ -186,10 +186,10 @@ jobs:
       - name: Verify Gmail SMTP authentication and send one safe test email to the sender mailbox
         timeout-minutes: 2
         env:
-          GUARDIAN_ADMIN_SMTP_HOST: ${{ secrets.GUARDIAN_ADMIN_SMTP_HOST }}
-          GUARDIAN_ADMIN_SMTP_PORT: ${{ secrets.GUARDIAN_ADMIN_SMTP_PORT }}
-          GUARDIAN_ADMIN_SMTP_SECURE: ${{ secrets.GUARDIAN_ADMIN_SMTP_SECURE }}
-          GUARDIAN_ADMIN_SMTP_USER: ${{ secrets.GUARDIAN_ADMIN_SMTP_USER }}
+          GUARDIAN_ADMIN_SMTP_HOST: ${{ secrets.GUARDIAN_ADMIN_SMTP_HOST || 'smtp.gmail.com' }}
+          GUARDIAN_ADMIN_SMTP_PORT: ${{ secrets.GUARDIAN_ADMIN_SMTP_PORT || '587' }}
+          GUARDIAN_ADMIN_SMTP_SECURE: ${{ secrets.GUARDIAN_ADMIN_SMTP_SECURE || 'false' }}
+          GUARDIAN_ADMIN_SMTP_USER: ${{ secrets.GUARDIAN_ADMIN_SMTP_USER || 'justinhb.lee2@gmail.com' }}
           GUARDIAN_ADMIN_SMTP_PASS: ${{ secrets.GUARDIAN_ADMIN_SMTP_PASS }}
           GUARDIAN_ADMIN_SMTP_FROM: ${{ secrets.GUARDIAN_ADMIN_SMTP_FROM || 'justinhb.lee2@gmail.com' }}
         run: node scripts/smoke-test-smtp.mjs
