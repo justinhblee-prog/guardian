@@ -347,7 +347,8 @@ object FilterListManager {
             MIN_GUARDIAN_BASE_BLOCKS,
             KEY_GUARDIAN_BASE_UPDATED_AT,
             KEY_GUARDIAN_BASE_BLOCK_COUNT,
-            KEY_GUARDIAN_BASE_IGNORED_COUNT
+            KEY_GUARDIAN_BASE_IGNORED_COUNT,
+            null
         )
     }
 
