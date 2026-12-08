@@ -32,7 +32,7 @@ test('SMTP deployment patches only the six SMTP keys and verifies readiness', as
 
   assert.match(source, /form\.append\('environment', JSON\.stringify\(settings\)\)/);
   assert.match(source, /new URL\('ready', baseUrl\)/);
-  assert.match(source, /current_deployment\?\.environment/);
+  assert.match(source, /\[info\.current_deployment, info\.active_deployment\]\.filter\(Boolean\)\.flatMap\(deployment => deployment\.environment \?\? \[\]\)/);
   assert.doesNotMatch(source, /form\.append\('zip'/);
   assert.doesNotMatch(source, /console\.log\([^\n]*password/i);
 });
