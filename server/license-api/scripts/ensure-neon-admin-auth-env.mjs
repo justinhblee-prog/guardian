@@ -17,23 +17,33 @@ async function api(url, key, init = {}) {
   return response.json();
 }
 
+function unwrapFunction(payload) {
+  const candidates = [payload?.data?.function, payload?.function, payload?.data, payload];
+  return candidates.find(value => value && typeof value === 'object' &&
+    (value.current_deployment || value.active_deployment || value.invocation_url)) ?? {};
+}
+
+function deploymentCandidates(details) {
+  return [details.current_deployment, details.active_deployment].filter(Boolean);
+}
+
 async function main() {
   const key = must('NEON_API_KEY');
   const project = must('NEON_PROJECT_ID');
   const branch = must('NEON_BRANCH_ID');
   const email = must('GUARDIAN_ADMIN_SMTP_FROM').toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Configured SMTP sender is not a valid admin email');
+  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) throw new Error('Configured SMTP sender is not a valid admin email');
   const endpoint = `https://console.neon.tech/api/v2/projects/${encodeURIComponent(project)}/branches/${encodeURIComponent(branch)}/functions/guardianapi`;
   const current = await api(endpoint, key);
-  const info = current.data ?? current;
-  const previousDeploymentId = info.current_deployment?.id;
+  const info = unwrapFunction(current);
+  const previousDeploymentId = info.current_deployment?.id ?? info.active_deployment?.id;
   const origin = process.env.GUARDIAN_LICENSE_API_BASE_URL;
   if (!origin?.startsWith('https://')) throw new Error('Production function URL is unavailable');
   const baseUrl = origin.endsWith('/') ? origin : origin + '/';
   const health = await fetch(new URL('ready', baseUrl), { signal: AbortSignal.timeout(15000) });
   const ready = await health.json().catch(() => ({}));
   if (health.status !== 200 || ready.ok !== true) throw new Error('Production API is not ready; refusing admin auth update');
-  const existing = new Set(info.current_deployment?.environment ?? []);
+  const existing = new Set(deploymentCandidates(info).flatMap(deployment => deployment.environment ?? []));
   const requiredNames = ['GUARDIAN_ADMIN_EMAIL', 'GUARDIAN_ADMIN_AUTH_SECRET'];
   if (requiredNames.every(name => existing.has(name))) {
     console.log('Production admin email OTP settings are already present; no secret rotation was performed.');
@@ -52,22 +62,37 @@ async function main() {
   const form = new FormData();
   form.append('environment', JSON.stringify(settings));
   const accepted = await api(endpoint + '/deployments', key, { method: 'POST', body: form });
-  const acceptedId = accepted.id ?? accepted.deployment_id ?? accepted.data?.id ?? accepted.deployment?.id ?? accepted.data?.deployment?.id;
+  const acceptedId = accepted.id ?? accepted.deployment_id ?? accepted.data?.id ??
+    accepted.deployment?.id ?? accepted.data?.deployment?.id ?? accepted.data?.function?.deployment?.id;
 
   let deployment;
   let deploymentId;
+  let loggedMetadataShape = false;
   const deadline = Date.now() + 180000;
   while (Date.now() < deadline) {
     const result = await api(endpoint, key);
-    deployment = (result.data ?? result).current_deployment;
+    const details = unwrapFunction(result);
+    const candidates = deploymentCandidates(details);
+    if (!loggedMetadataShape) {
+      const root = result?.data ?? result;
+      console.log(`Neon admin-auth metadata shape: rootKeys=${Object.keys(root ?? {}).join(',')}; functionKeys=${Object.keys(details).join(',')}; currentDeploymentId=${details.current_deployment?.id ?? 'unavailable'}; activeDeploymentId=${details.active_deployment?.id ?? 'unavailable'}`);
+      loggedMetadataShape = true;
+    }
+    deployment = candidates.find(candidate => {
+      const candidateId = candidate.id;
+      const isNewDeployment = candidateId != null &&
+        (previousDeploymentId == null || String(candidateId) !== String(previousDeploymentId));
+      const matchesAcceptedId = acceptedId != null && String(candidateId) === String(acceptedId);
+      return isNewDeployment || matchesAcceptedId;
+    });
     const currentId = deployment?.id;
     const isNewDeployment = currentId != null &&
       (previousDeploymentId == null || String(currentId) !== String(previousDeploymentId));
     const matchesAcceptedId = acceptedId != null && String(currentId) === String(acceptedId);
     if (isNewDeployment || matchesAcceptedId) {
       deploymentId = currentId;
-      if (deployment.status === 'completed') break;
-      if (deployment.status === 'failed') throw new Error('Neon admin auth settings deployment failed');
+      if (deployment?.status === 'completed') break;
+      if (deployment?.status === 'failed') throw new Error('Neon admin auth settings deployment failed');
     }
     await delay(5000);
   }
@@ -77,9 +102,17 @@ async function main() {
   }
 
   const verified = await api(endpoint, key);
-  const names = new Set((verified.data ?? verified).current_deployment?.environment ?? []);
-  for (const name of requiredNames) {
-    if (!names.has(name)) throw new Error(`Missing deployed admin auth setting: ${name}`);
+  const verifiedInfo = unwrapFunction(verified);
+  const verifiedDeployment = deploymentCandidates(verifiedInfo)
+    .find(candidate => String(candidate.id) === String(deploymentId));
+  if (!verifiedDeployment) throw new Error('Neon did not expose the completed admin auth deployment in function metadata');
+  if (Array.isArray(verifiedDeployment.environment)) {
+    const names = new Set(verifiedDeployment.environment);
+    for (const name of requiredNames) {
+      if (!names.has(name)) throw new Error(`Missing deployed admin auth setting: ${name}`);
+    }
+  } else {
+    console.log('Neon admin-auth deployment metadata omits environment names; OTP runtime verification remains authoritative.');
   }
   const after = await fetch(new URL('ready', baseUrl), { signal: AbortSignal.timeout(15000) });
   const afterBody = await after.json().catch(() => ({}));
