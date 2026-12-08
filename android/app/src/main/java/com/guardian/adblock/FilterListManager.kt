@@ -334,6 +334,7 @@ object FilterListManager {
             KEY_ANDROID_ADS_UPDATED_AT, KEY_ANDROID_ADS_BLOCK_COUNT, KEY_ANDROID_ADS_IGNORED_COUNT)
 
     /** Fetch only the Guardian-authored feed from the signed origin; never fall back to third-party or unsigned sources. */
+    @Synchronized
     fun updateGuardianBase(context: Context): UpdateResult {
         val manifestBaseUrl = FilterDistributionSettings.configuredBaseUrl(context).trimEnd('/')
         val manifestPublicKey = BuildConfig.FILTER_MANIFEST_PUBLIC_KEY
