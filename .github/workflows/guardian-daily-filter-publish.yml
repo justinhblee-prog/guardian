@@ -39,6 +39,7 @@ jobs:
           node --check server/filter-distribution/scripts/publish-manifest.mjs
           node --check server/filter-distribution/scripts/verify-production-approvals.mjs
           node --check server/filter-distribution/scripts/prepare-approved-sources.mjs
+          node --check server/filter-distribution/scripts/prune-unapproved-filter-artifacts.mjs
           cd server/filter-distribution
           npm test
 
@@ -150,6 +151,9 @@ jobs:
       - name: Select third-party sources with complete rights and provenance evidence
         id: approved_sources
         run: node server/filter-distribution/scripts/prepare-approved-sources.mjs server/filter-distribution/sources.json server/filter-distribution/approved-sources.json
+
+      - name: Remove previously published sources without current approval
+        run: node server/filter-distribution/scripts/prune-unapproved-filter-artifacts.mjs server/filter-distribution/approved-sources.json server/filter-distribution/dist
 
       - name: Collect only fully approved third-party filters
         if: steps.approved_sources.outputs.approved_count != '0'
