@@ -35,7 +35,7 @@ test("lifetime plan uses the non-expiring sentinel duration", () => {
 });
 
 test("unknown plan codes are rejected", () => {
-  assert.throws(() => validateIssueInput("30", "2", "lifetime"), /상품 유형/);
+  assert.throws(() => validateIssueInput("30", "2", "unknown_plan"), /상품 유형/);
 });
 
 test("device and duration bounds remain enforced", () => {
