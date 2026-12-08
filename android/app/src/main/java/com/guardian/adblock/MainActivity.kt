@@ -2090,10 +2090,9 @@ class MainActivity : Activity() {
         val entitlement = LicenseEntitlementStore.current(this)
         val retainedLicense = LicenseEntitlementStore.currentForRefresh(this)
         val proActive = entitlement != null
-        // Development builds expose the complete Premium preview independently
-        // from real signed-license entitlement. Never use this flag to authorize
-        // production features or alter LicenseEntitlementStore.
-        val developmentPreview = BuildConfig.DEBUG && !proActive
+        // DEBUG builds may preview Premium only while no verified entitlement is active.
+        // Preview never grants or mutates a signed license entitlement.
+        val developmentPreview = PremiumFeatureAccessPolicy.isDevelopmentPreview(proActive, BuildConfig.DEBUG)
         val apiReady = BuildConfig.LICENSE_API_BASE_URL.isNotBlank() &&
             BuildConfig.LICENSE_PUBLIC_KEY.isNotBlank()
 
@@ -2209,7 +2208,7 @@ class MainActivity : Activity() {
         ))
 
         body.addView(text(
-            if (proActive) "PRO 기능" else "PRO 기능 미리보기",
+            PremiumFeatureAccessPolicy.featureSectionTitle(proActive),
             18f, white, true
         ).withTop(24))
         body.addView(text(
@@ -3198,7 +3197,7 @@ class MainActivity : Activity() {
         // Keep an expired-but-valid signed token available for device-slot release.
         // It must never be presented as an active Pro entitlement.
         val releasableLicense = LicenseEntitlementStore.currentForRefresh(this)
-        if (verifiedLicense != null) {
+        if (!PremiumFeatureAccessPolicy.showActivationForm(verifiedLicense != null)) {
             val expiry = if (verifiedLicense.licenseExpiresAt >= 253402300799L) {
                 "영구"
             } else {
@@ -3234,8 +3233,12 @@ class MainActivity : Activity() {
                                 runOnUiThread { showTab("premium") }
                             } catch (error: Exception) {
                                 runOnUiThread {
+                                    if (error is LicenseApiException && error.invalidatesEntitlement) {
+                                    showTab("premium")
+                                } else {
                                     managementFeedback.text = "라이선스 갱신 실패: ${SafeFailureSummary.describeForOperation(error, "라이선스 갱신 중 예기치 않은 오류가 발생했습니다")}"
                                     isEnabled = true
+                                }
                                 }
                             }
                         }
