@@ -16,6 +16,7 @@ class FilterUpdateWorker(
         val forceRefresh = inputData.getBoolean(KEY_FORCE_REFRESH, false)
         if (!forceRefresh && !prefs.getBoolean(FilterListManager.KEY_AUTO_UPDATE, true)) return Result.success()
 
+        var guardianBaseUpdated = false
         return try {
             val now = System.currentTimeMillis()
             val interval = FilterUpdateScheduler.normalizeInterval(
@@ -34,6 +35,7 @@ class FilterUpdateWorker(
                 )) {
                     try {
                         FilterListManager.updateGuardianBase(applicationContext)
+                        guardianBaseUpdated = true
                         prefs.edit().remove(FilterListManager.KEY_GUARDIAN_BASE_LAST_ERROR).apply()
                     } catch (error: Exception) {
                         prefs.edit().putString(
@@ -129,6 +131,15 @@ class FilterUpdateWorker(
             if (optionalFailure) Result.retry() else Result.success()
         } catch (e: Exception) {
             android.util.Log.e("Guardian", "Scheduled filter update failed: ${SafeFailureSummary.codeFor(e)}; causeTypes=${SafeFailureSummary.diagnosticTypeChain(e)}")
+            if (guardianBaseUpdated && ProtectionState.isActive(
+                prefs.getBoolean(GuardianVpnService.KEY_ACTIVE, false),
+                GuardianVpnService.isTunnelActive()
+            )) {
+                applicationContext.startService(
+                    Intent(applicationContext, GuardianVpnService::class.java)
+                        .setAction(GuardianVpnService.ACTION_RELOAD_RULES)
+                )
+            }
             prefs.edit().putString(
                 FilterListManager.KEY_LAST_ERROR,
                 SafeFailureSummary.codeFor(e)
