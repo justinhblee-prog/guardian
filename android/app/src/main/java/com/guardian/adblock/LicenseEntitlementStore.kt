@@ -97,6 +97,7 @@ internal object LicenseEntitlementStore {
         } catch (_: Exception) {
             // Invalid signatures, malformed tokens and wrong-device tokens are discarded.
             prefs.edit().remove(KEY_PAYLOAD).remove(KEY_SIGNATURE).commit()
+            PremiumDnsThreatAccessGate.invalidate()
             null
         }
     }
