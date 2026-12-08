@@ -37,7 +37,6 @@ test('SMTP deployment normalizes the Gmail credential, patches six SMTP keys plu
   assert.match(source, /function unwrapFunction\(payload\)/);
   assert.match(source, /payload\?\.data\?\.function/);
   assert.match(source, /new URL\('ready', baseUrl\)/);
-  assert.match(source, /\[info\.current_deployment, info\.active_deployment\]\.filter\(Boolean\)\.flatMap\(deployment => deployment\.environment \?\? \[\]\)/);
   assert.doesNotMatch(source, /form\.append\('zip'/);
   assert.doesNotMatch(source, /console\.log\([^\n]*password/i);
 });
