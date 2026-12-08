@@ -31,6 +31,8 @@ test('SMTP deployment patches only the six SMTP keys and verifies readiness', as
   ]) assert.ok(source.includes(name), `missing SMTP setting ${name}`);
 
   assert.match(source, /form\.append\('environment', JSON\.stringify\(settings\)\)/);
+  assert.match(source, /function unwrapFunction\(payload\)/);
+  assert.match(source, /payload\?\.data\?\.function/);
   assert.match(source, /new URL\('ready', baseUrl\)/);
   assert.match(source, /\[info\.current_deployment, info\.active_deployment\]\.filter\(Boolean\)\.flatMap\(deployment => deployment\.environment \?\? \[\]\)/);
   assert.doesNotMatch(source, /form\.append\('zip'/);
@@ -55,11 +57,13 @@ test('SMTP deployment detects a completed config-only deployment when POST omits
   assert.match(source, /previousDeploymentId\s*=\s*info\.current_deployment\?\.id \?\? info\.active_deployment\?\.id/);
   assert.match(source, /accepted\.deployment\?\.id/);
   assert.match(source, /String\(currentId\)\s*!==\s*String\(previousDeploymentId\)/);
-  assert.match(source, /const candidates = \[details\.current_deployment, details\.active_deployment\]/);
+  assert.match(source, /const candidates = deploymentCandidates\(details\)/);
   assert.match(source, /const hasAllSettings = Object\.keys\(settings\)\.every/);
   assert.match(source, /const isNewDeployment = currentId != null/);
   assert.match(source, /const matchesAcceptedId = acceptedId != null/);
   assert.match(source, /Neon config-only deployments may expose the live deployment through active_deployment/);
-  assert.match(source, /verifiedInfo\.active_deployment/);
+  assert.match(source, /deploymentCandidates\(verifiedInfo\)/);
   assert.match(source, /Neon accepted the SMTP update but no new deployment was observed/);
+  assert.match(source, /deployment\?\.status === 'completed' && \(hasAllSettings \|\| isNewDeployment \|\| matchesAcceptedId\)/);
+  assert.match(source, /deployment metadata omits environment names/);
 });
