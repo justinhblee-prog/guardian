@@ -78,6 +78,7 @@ jobs:
             --commit "$GITHUB_SHA" \
             --baseline-version "0.7.42-dev" \
             --baseline-code 55 \
+            --minimum-supported-version-code 55 \
             --github-env "$GITHUB_ENV" \
             --github-output "$GITHUB_OUTPUT"
           echo "Version resolution completed."
