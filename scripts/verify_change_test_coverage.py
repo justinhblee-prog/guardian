@@ -38,7 +38,7 @@ def main() -> int:
     for source in production:
         if source.startswith("android/"):
             covered = any(
-                p.startswith(("android/app/src/test/", "android/app/src/androidTest/", "scripts/verify_android_"))
+                p.startswith(("android/app/src/test/", "android/app/src/androidTest/", "scripts/verify_android_", "scripts/test_android_"))
                 for p in tests
             )
         elif source.startswith("server/"):
@@ -49,7 +49,7 @@ def main() -> int:
                 for p in tests
             )
         else:
-            covered = any(p.startswith(("android/app/src/test/", "server/", "scripts/verify_")) for p in tests)
+            covered = any(p.startswith(("android/app/src/test/", "server/", "scripts/verify_", "scripts/test_android_")) for p in tests)
         if not covered:
             missing.append(source)
 
