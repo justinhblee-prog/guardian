@@ -951,7 +951,12 @@ class GuardianVpnService : VpnService() {
         val batteryAutomationEnabled = prefs.getBoolean(KEY_AUTO_CONTEXT_PROFILE, false)
         val entitled = PremiumProfileAutomationManager.isEntitled(this)
         val connectivity = getSystemService(ConnectivityManager::class.java) ?: return
-        if (!enabled || !entitled || batteryAutomationEnabled) {
+        val shouldMonitor = PremiumProfileAutomationPolicy.shouldMonitorNetworkAutomation(
+            networkAutomationEnabled = enabled,
+            batteryAutomationEnabled = batteryAutomationEnabled,
+            entitled = entitled
+        )
+        if (!shouldMonitor) {
             android.util.Log.i("Guardian", "Premium profile automation monitor disabled: enabled=$enabled entitled=$entitled batteryAutomation=$batteryAutomationEnabled")
             stopPremiumProfileAutomationCallback()
             return
@@ -1551,6 +1556,7 @@ class GuardianVpnService : VpnService() {
             contextProfileReceiverRegistered = false
         }
         stopPremiumProfileAutomationCallback()
+        premiumProfileAutomationExecutor.shutdownNow()
         // Process/service teardown is not an explicit user stop. Preserve the durable
         // restore request so MY_PACKAGE_REPLACED and START_STICKY can rebuild the tunnel.
         stopProtection(preserveRestoreIntent = true)
