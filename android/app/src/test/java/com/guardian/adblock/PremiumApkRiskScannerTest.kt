@@ -76,7 +76,7 @@ class PremiumApkRiskScannerTest {
             )
         )
         assertEquals(ApkRiskLevel.REVIEW, result.level)
-        assertTrue(result.indicators.any { it.contains("평문 통신") })
+        assertTrue(result.indicators.any { it.contains("암호화되지 않은 HTTP") })
         assertTrue(result.indicators.any { it.contains("외부에 노출") })
         assertTrue(result.indicators.any { it.contains("용량 한도") })
     }
