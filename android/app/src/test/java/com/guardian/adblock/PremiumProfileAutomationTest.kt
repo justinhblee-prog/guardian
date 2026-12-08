@@ -99,6 +99,13 @@ class PremiumProfileAutomationTest {
         )
     }
 
+    @Test fun networkAutomationRequiresEntitlementAndDoesNotCompeteWithBatteryAutomation() {
+        assertTrue(PremiumProfileAutomationPolicy.shouldMonitorNetworkAutomation(true, false, true))
+        assertFalse(PremiumProfileAutomationPolicy.shouldMonitorNetworkAutomation(true, true, true))
+        assertFalse(PremiumProfileAutomationPolicy.shouldMonitorNetworkAutomation(true, false, false))
+        assertFalse(PremiumProfileAutomationPolicy.shouldMonitorNetworkAutomation(false, false, true))
+    }
+
     @Test fun everyAutomaticDecisionPreservesBaselineSecurityFilters() {
         listOf(true, false).forEach { isMetered ->
             val decision = PremiumProfileAutomationPolicy.decisionForNetwork(isMetered)
