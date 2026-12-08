@@ -3803,7 +3803,7 @@ class MainActivity : Activity() {
                 11f, muted, false
             ).withTop(5))
             addView(text(
-                "문의 접수 시 입력한 내용과 선택 이메일은 답변 처리를 위해 서버로 전송됩니다. 진단 정보는 별도 동의 없이는 전송하지 않습니다.",
+                "접수 번호와 조회 정보는 이 기기에 암호화해 저장합니다. 이메일은 관리자 연락용 선택 항목이며, 앱에서 답변을 확인하는 데 필요하지 않습니다.",
                 11f, muted, false
             ).withTop(6))
             addView(Button(this@MainActivity).apply {
@@ -3976,12 +3976,13 @@ class MainActivity : Activity() {
             }
         }
         val subject = field("제목 (3~120자)")
-        val email = field("연락 이메일 (선택)")
+        val email = field("관리자 연락용 이메일 (선택)")
         val message = field("문의 또는 의견을 자세히 입력하세요 (10~5,000자)", true)
         form.addView(text("문의 유형", 11f, muted, true))
         form.addView(category, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(5) })
         form.addView(subject, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(9) })
         form.addView(email, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+        form.addView(text("이메일 없이도 접수 및 앱 내 답변 확인이 가능합니다.", 10f, muted, false).withTop(4))
         form.addView(message, LinearLayout.LayoutParams(-1, dp(140)).apply { topMargin = dp(8) })
         val dialog = AlertDialog.Builder(this)
             .setTitle("문의 및 의견 보내기")
@@ -4009,17 +4010,21 @@ class MainActivity : Activity() {
                     }
                     runOnUiThread {
                         result.onSuccess { response ->
-                            val receipt = "접수 번호: ${response.optString("ticketRef")}\n조회 코드: ${response.optString("accessToken")}\n\n이 정보는 다시 표시되지 않으므로 안전한 곳에 보관하세요."
+                            val ticketRef = response.optString("ticketRef")
+                            val accessToken = response.optString("accessToken")
+                            val saved = runCatching {
+                                SupportTicketStore.save(this@MainActivity, ticketRef, accessToken)
+                            }
                             dialog.dismiss()
+                            val receiptMessage = if (saved.isSuccess) {
+                                "접수 번호: $ticketRef\\n\\n조회 정보는 이 기기의 Android 보안 저장소로 암호화해 보관했습니다. '내 문의 답변 확인'에서 별도 코드 입력 없이 확인할 수 있습니다."
+                            } else {
+                                "접수 번호: $ticketRef\\n\\n문의는 서버에 접수됐지만 조회 정보를 이 기기에 저장하지 못했습니다. 이 상태에서는 자동 조회가 불가능하므로 앱 데이터를 삭제하지 마시고 고객지원에 접수 번호를 알려주세요."
+                            }
                             AlertDialog.Builder(this@MainActivity)
-                                .setTitle("문의 접수 완료")
-                                .setMessage(receipt)
-                                .setPositiveButton("접수 정보 복사") { _, _ ->
-                                    val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Guardian 문의 접수 정보", receipt))
-                                    android.widget.Toast.makeText(this@MainActivity, "접수 정보가 복사되었습니다.", Toast.LENGTH_SHORT).show()
-                                }
-                                .setNegativeButton("닫기", null)
+                                .setTitle(if (saved.isSuccess) "문의 접수 완료" else "문의 접수 및 저장 확인")
+                                .setMessage(receiptMessage)
+                                .setPositiveButton("확인", null)
                                 .show()
                         }.onFailure { error ->
                             submit.isEnabled = true
@@ -4034,63 +4039,62 @@ class MainActivity : Activity() {
     }
 
     private fun showSupportLookupDialog() {
-        val form = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), dp(4))
+        val receipts = SupportTicketStore.all(this)
+        if (receipts.isEmpty()) {
+            AlertDialog.Builder(this)
+                .setTitle("내 문의 답변 확인")
+                .setMessage("이 기기에 저장된 문의가 없습니다. 문의를 접수하면 접수 번호와 조회 정보가 자동 저장되어 여기에서 확인할 수 있습니다.")
+                .setPositiveButton("확인", null)
+                .show()
+            return
         }
-        fun input(hintText: String): EditText = EditText(this).apply {
-            hint = hintText
-            setHintTextColor(muted)
-            setTextColor(white)
-            textSize = 13f
-            setSingleLine(true)
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = shape(panel2, 10)
-        }
-        val ticketRef = input("접수 번호 (GDN-...)")
-        val accessToken = input("접수 시 발급된 조회 코드")
-        form.addView(ticketRef)
-        form.addView(accessToken, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("내 문의 답변 확인")
-            .setView(form)
-            .setNegativeButton("취소", null)
-            .setPositiveButton("조회", null)
-            .create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                if (ticketRef.text.isNullOrBlank() || accessToken.text.isNullOrBlank()) {
-                    android.widget.Toast.makeText(this, "접수 번호와 조회 코드를 입력하세요.", Toast.LENGTH_SHORT).show()
-                    return@setOnClickListener
-                }
-                val button = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-                button.isEnabled = false
-                button.text = "조회 중…"
+        val labels = receipts.map { it.ticketRef }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("내 문의 목록 · ${receipts.size}건")
+            .setItems(labels) { _, index ->
+                val receipt = receipts[index]
                 thread(name = "guardian-support-lookup") {
                     val result = runCatching {
-                        LicenseApiClient.lookupSupportTicket(this@MainActivity, ticketRef.text.toString(), accessToken.text.toString())
+                        LicenseApiClient.lookupSupportTicket(
+                            this@MainActivity, receipt.ticketRef, receipt.accessToken
+                        )
                     }
                     runOnUiThread {
                         result.onSuccess { response ->
                             val ticket = response.optJSONObject("ticket")
-                            val details = if (ticket == null) "문의 정보를 읽을 수 없습니다." else
-                                "상태: ${ticket.optString("status")}\n유형: ${ticket.optString("category")}\n제목: ${ticket.optString("subject")}\n\n접수 내용:\n${ticket.optString("message")}\n\n답변:\n${ticket.optString("admin_reply").ifBlank { "아직 답변이 등록되지 않았습니다." }}"
-                            dialog.dismiss()
+                            if (ticket == null) {
+                                android.widget.Toast.makeText(this@MainActivity, "문의 정보를 읽을 수 없습니다.", Toast.LENGTH_LONG).show()
+                                return@onSuccess
+                            }
+                            val status = when (ticket.optString("status")) {
+                                "open" -> "접수"
+                                "in_progress" -> "처리 중"
+                                "answered" -> "답변 완료"
+                                "closed" -> "종료"
+                                else -> ticket.optString("status")
+                            }
+                            val details = "접수 번호: ${ticket.optString("ticket_ref", receipt.ticketRef)}\\n상태: $status\\n유형: ${ticket.optString("category")}\\n제목: ${ticket.optString("subject")}\\n\\n접수 내용:\\n${ticket.optString("message")}\\n\\n관리자 답변:\\n${ticket.optString("admin_reply").ifBlank { "아직 답변이 등록되지 않았습니다." }}"
                             AlertDialog.Builder(this@MainActivity)
                                 .setTitle("문의 처리 현황")
                                 .setMessage(details)
                                 .setPositiveButton("확인", null)
+                                .setNegativeButton("목록에서 삭제") { _, _ ->
+                                    SupportTicketStore.remove(this@MainActivity, receipt.ticketRef)
+                                    android.widget.Toast.makeText(this@MainActivity, "이 기기에서 문의 조회 정보가 삭제되었습니다.", Toast.LENGTH_SHORT).show()
+                                }
                                 .show()
                         }.onFailure { error ->
-                            button.isEnabled = true
-                            button.text = "조회"
-                            android.widget.Toast.makeText(this@MainActivity, "문의 조회 실패: ${SafeFailureSummary.describe(error)}", Toast.LENGTH_LONG).show()
+                            android.widget.Toast.makeText(
+                                this@MainActivity,
+                                "문의 조회 실패: ${SafeFailureSummary.describe(error)}",
+                                Toast.LENGTH_LONG
+                            ).show()
                         }
                     }
                 }
             }
-        }
-        dialog.show()
+            .setNegativeButton("닫기", null)
+            .show()
     }
 
     private fun defaultTlsHostForDns(address: String): String? = when (address.lowercase()) {
