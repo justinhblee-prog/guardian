@@ -52,10 +52,22 @@ test('only sources accepted by the production redistribution validator are retai
   assert.equal(result.config.sources[0].redistributionApprovalRef, 'LEGAL-REVIEW-2026-001');
 });
 
-test('duplicate third-party source ids fail the batch rather than choosing one by order', () => {
-  assert.throws(() => prepareApprovedSources({
-    sources: [approvedSource({ id: 'same' }), approvedSource({ id: 'same' })]
-  }), /duplicate source id/);
+test('duplicate third-party source ids are skipped without blocking first-party publishing', () => {
+  const result = prepareApprovedSources({
+    sources: [approvedSource({ id: 'same' }), approvedSource({ id: 'SAME' })]
+  });
+  assert.deepEqual(result.config.sources.map(source => source.id), ['same']);
+  assert.deepEqual(result.rejected.map(item => item.reason), ['duplicate source id (case-insensitive)']);
+});
+
+test('third-party source count is capped without blocking first-party publishing', () => {
+  const sources = Array.from({ length: 101 }, (_, index) =>
+    approvedSource({ id: 'source_' + index })
+  );
+  const result = prepareApprovedSources({ sources });
+  assert.equal(result.approvedSourceCount, 100);
+  assert.equal(result.rejected.length, 1);
+  assert.match(result.rejected[0].reason, /source limit exceeded/);
 });
 
 test('malformed third-party config cannot become an empty approved list implicitly', () => {
