@@ -69,7 +69,7 @@ test('legacy admin OTP delivery falls back to SMTP_USER when SMTP_FROM is unset'
     body: JSON.stringify({ email: 'admin@example.test' })
   }), fixture.runtime, '127.0.0.1');
 
-  assert.equal(response.status, 200, await response.text());
+  assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { sent: true, expiresIn: 600 });
   assert.equal(fixture.deliveredMessage.from, 'smtp-user@example.test');
   assert.equal(fixture.deliveredMessage.to, 'admin@example.test');
@@ -84,7 +84,7 @@ test('legacy admin OTP delivery preserves an explicitly configured SMTP_FROM', a
     body: JSON.stringify({ email: 'admin@example.test' })
   }), fixture.runtime, '127.0.0.1');
 
-  assert.equal(response.status, 200, await response.text());
+  assert.equal(response.status, 200);
   assert.equal(fixture.deliveredMessage.from, 'guardian-sender@example.test');
 });
 
