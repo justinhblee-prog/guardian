@@ -31,7 +31,7 @@ class PremiumProfileAutomationTest {
             hasNotMeteredCapability = true
         )
         assertEquals(false, metered)
-        assertEquals(PremiumSecurityProfile.BALANCED, PremiumProfileAutomationPolicy.decisionForNetwork(metered)?.profile)
+        assertEquals("balanced", PremiumProfileAutomationPolicy.decisionForNetwork(metered)?.profile?.key)
     }
 
     @Test fun vpnUnderlyingCellularWithoutNotMeteredSelectsLightProfile() {
@@ -41,7 +41,7 @@ class PremiumProfileAutomationTest {
             hasNotMeteredCapability = false
         )
         assertEquals(true, metered)
-        assertEquals(PremiumSecurityProfile.LIGHT, PremiumProfileAutomationPolicy.decisionForNetwork(metered)?.profile)
+        assertEquals("light", PremiumProfileAutomationPolicy.decisionForNetwork(metered)?.profile?.key)
     }
 
     @Test fun unvalidatedPhysicalNetworkDoesNotSwitchProfile() {
@@ -59,11 +59,11 @@ class PremiumProfileAutomationTest {
 
     @Test fun enabledAutomationUsesTheCurrentNetworkClassification() {
         assertEquals(
-            PremiumSecurityProfile.LIGHT,
+            "light",
             PremiumProfileAutomationPolicy.decisionForNetwork(automationEnabled = true, isMetered = true)?.profile?.key
         )
         assertEquals(
-            PremiumSecurityProfile.BALANCED,
+            "balanced",
             PremiumProfileAutomationPolicy.decisionForNetwork(automationEnabled = true, isMetered = false)?.profile?.key
         )
     }
