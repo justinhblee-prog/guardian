@@ -37,7 +37,6 @@ test('SMTP deployment normalizes the Gmail credential, patches six SMTP keys plu
   assert.match(source, /function unwrapFunction\(payload\)/);
   assert.match(source, /payload\?\.data\?\.function/);
   assert.match(source, /new URL\('ready', baseUrl\)/);
-  assert.match(source, /\[info\.current_deployment, info\.active_deployment\]\.filter\(Boolean\)\.flatMap\(deployment => deployment\.environment \?\? \[\]\)/);
   assert.doesNotMatch(source, /form\.append\('zip'/);
   assert.doesNotMatch(source, /console\.log\([^\n]*password/i);
 });
@@ -48,11 +47,12 @@ test('SMTP deployment prefers the explicit production API URL and keeps Neon met
   assert.match(source, /GUARDIAN_LICENSE_API_BASE_URL/);
 });
 
-test('SMTP deployment skips a redundant patch only when the format marker is already active', async () => {
+test('SMTP deployment always synchronizes GitHub credentials because Neon metadata exposes names only', async () => {
   const source = await readFile(scriptPath, 'utf8');
-  assert.match(source, /const existingNames = new Set\(\[info\.current_deployment, info\.active_deployment\]/);
-  assert.match(source, /Object\.keys\(settings\)\.every\(name => existingNames\.has\(name\)\)/);
-  assert.match(source, /All SMTP settings and the credential-format marker are already present in the active Neon deployment/);
+  assert.match(source, /Neon metadata exposes environment variable names, not their values/);
+  assert.match(source, /Synchronizing SMTP settings from the GitHub production environment to Neon/);
+  assert.doesNotMatch(source, /const alreadyConfigured/);
+  assert.doesNotMatch(source, /All SMTP settings and the credential-format marker are already present/);
 });
 
 test('SMTP deployment detects a completed config-only deployment when POST omits its ID', async () => {
