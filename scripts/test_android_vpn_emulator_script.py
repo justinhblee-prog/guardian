@@ -79,6 +79,16 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
             MAIN_ACTIVITY,
         )
 
+    def test_expanded_filter_editor_restores_position_when_scroll_y_is_zero(self):
+        start = MAIN_ACTIVITY.index("val shouldRestoreRuleEditorPosition")
+        end = MAIN_ACTIVITY.index("requestNotificationPermissionIfNeeded()", start)
+        restore = MAIN_ACTIVITY[start:end]
+        self.assertIn("restoredRuleDraft != null", restore)
+        self.assertIn('restoredTab == "settings" && ruleEditorExpandedOnBuild', restore)
+        self.assertIn("(restoredScrollY > 0 || shouldRestoreRuleEditorPosition)", restore)
+        self.assertIn("if (shouldRestoreRuleEditorPosition)", restore)
+        self.assertIn("ruleEditor=$shouldRestoreRuleEditorPosition", restore)
+
     def test_dns_pass_summary_does_not_claim_custom_rule_before_its_test(self):
         pass_line = next(
             line for line in SCRIPT.splitlines()
