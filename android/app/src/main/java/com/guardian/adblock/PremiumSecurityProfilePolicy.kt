@@ -19,9 +19,9 @@ object PremiumSecurityProfilePolicy {
         Profile(
             key = "balanced",
             label = "균형",
-            description = "일상적인 광고·추적 차단과 Android 광고 SDK 보호",
+            description = "일상적인 광고·추적 차단과 악성코드·피싱·Android 광고 SDK 보호",
             filterProfileKey = "adguard",
-            securityFilterEnabled = false,
+            securityFilterEnabled = true,
             androidAdsFilterEnabled = true
         ),
         Profile(
@@ -35,10 +35,10 @@ object PremiumSecurityProfilePolicy {
         Profile(
             key = "light",
             label = "가벼움",
-            description = "가벼운 DNS 필터만 적용해 호환성 우선",
+            description = "가벼운 기본 DNS 필터를 사용하되 악성코드·피싱·Android 광고 SDK 보호 유지",
             filterProfileKey = "1hosts_lite",
-            securityFilterEnabled = false,
-            androidAdsFilterEnabled = false
+            securityFilterEnabled = true,
+            androidAdsFilterEnabled = true
         )
     )
 

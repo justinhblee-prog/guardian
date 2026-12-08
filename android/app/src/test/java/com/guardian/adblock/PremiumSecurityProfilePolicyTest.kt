@@ -12,7 +12,7 @@ class PremiumSecurityProfilePolicyTest {
     @Test fun balancedPresetUsesRecommendedAdGuardAndAppAdsProtection() {
         val profile = PremiumSecurityProfilePolicy.find("balanced")
         assertEquals("adguard", profile.filterProfileKey)
-        assertFalse(profile.securityFilterEnabled)
+        assertTrue(profile.securityFilterEnabled)
         assertTrue(profile.androidAdsFilterEnabled)
     }
 
@@ -23,11 +23,11 @@ class PremiumSecurityProfilePolicyTest {
         assertTrue(profile.androidAdsFilterEnabled)
     }
 
-    @Test fun lightPresetDisablesOptionalSecurityAndAppAdsLists() {
+    @Test fun lightPresetKeepsBaselineThreatAndAppAdsListsEnabled() {
         val profile = PremiumSecurityProfilePolicy.find("light")
         assertEquals("1hosts_lite", profile.filterProfileKey)
-        assertFalse(profile.securityFilterEnabled)
-        assertFalse(profile.androidAdsFilterEnabled)
+        assertTrue(profile.securityFilterEnabled)
+        assertTrue(profile.androidAdsFilterEnabled)
     }
 
     @Test fun unknownSelectionFallsBackToBalanced() {
