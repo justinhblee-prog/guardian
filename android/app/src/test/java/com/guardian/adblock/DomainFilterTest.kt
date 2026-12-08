@@ -8,8 +8,8 @@ class DomainFilterTest {
     @Test fun classifiesCommonAdAndTrackerDomainsForReporting() {
         assertEquals(DomainFilter.BlockCategory.AD, DomainFilter.classifyBlockedDomain("page.doubleclick.net"))
         assertEquals(DomainFilter.BlockCategory.AD, DomainFilter.classifyBlockedDomain("ads.adnxs.com"))
-        assertEquals(DomainFilter.BlockCategory.TRACKER, DomainFilter.classifyBlockedDomain("www.google-analytics.com"))
-        assertEquals(DomainFilter.BlockCategory.TRACKER, DomainFilter.classifyBlockedDomain("api.mixpanel.com"))
+        assertEquals(DomainFilter.BlockCategory.ANALYTICS, DomainFilter.classifyBlockedDomain("www.google-analytics.com"))
+        assertEquals(DomainFilter.BlockCategory.ANALYTICS, DomainFilter.classifyBlockedDomain("api.mixpanel.com"))
         assertEquals(DomainFilter.BlockCategory.OTHER, DomainFilter.classifyBlockedDomain("malware.example"))
     }
 
@@ -263,4 +263,14 @@ class DomainFilterTest {
         assertTrue(DomainFilter.isBlocked("sub.critical.example"))
     }
 
+
+    @Test fun classifiesSixNamedBlockCategoriesAndOther() {
+        assertEquals(DomainFilter.BlockCategory.AD, DomainFilter.classifyBlockedDomain("ads.doubleclick.net"))
+        assertEquals(DomainFilter.BlockCategory.TRACKER, DomainFilter.classifyBlockedDomain("tracking.example.net"))
+        assertEquals(DomainFilter.BlockCategory.ANALYTICS, DomainFilter.classifyBlockedDomain("analytics.example.net"))
+        assertEquals(DomainFilter.BlockCategory.TELEMETRY, DomainFilter.classifyBlockedDomain("telemetry.example.net"))
+        assertEquals(DomainFilter.BlockCategory.FINGERPRINTING, DomainFilter.classifyBlockedDomain("fingerprint.example.net"))
+        assertEquals(DomainFilter.BlockCategory.SOCIAL, DomainFilter.classifyBlockedDomain("connect.facebook.example"))
+        assertEquals(DomainFilter.BlockCategory.OTHER, DomainFilter.classifyBlockedDomain("unknown.example.net"))
+    }
 }
