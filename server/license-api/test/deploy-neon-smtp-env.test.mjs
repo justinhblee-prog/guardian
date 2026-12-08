@@ -43,6 +43,13 @@ test('SMTP deployment prefers the explicit production API URL and keeps Neon met
   assert.match(source, /GUARDIAN_LICENSE_API_BASE_URL/);
 });
 
+test('SMTP deployment skips a redundant patch when all six keys are already active', async () => {
+  const source = await readFile(scriptPath, 'utf8');
+  assert.match(source, /const existingNames = new Set\(info\.current_deployment\?\.environment \?\? \[\]\)/);
+  assert.match(source, /Object\.keys\(settings\)\.every\(name => existingNames\.has\(name\)\)/);
+  assert.match(source, /All six SMTP settings are already present in the active Neon deployment/);
+});
+
 test('SMTP deployment detects a completed config-only deployment when POST omits its ID', async () => {
   const source = await readFile(scriptPath, 'utf8');
   assert.match(source, /previousDeploymentId\s*=\s*info\.current_deployment\?\.id/);
