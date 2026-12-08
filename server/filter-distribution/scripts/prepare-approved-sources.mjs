@@ -34,7 +34,7 @@ export function prepareApprovedSources(config) {
       verifyProductionRedistributionApprovals({ sources: [source] });
       approved.push(source);
     } catch (error) {
-      rejected.push({ id, reason: String(error?.message || error).split('\\n').slice(1, 3).join(' ').trim() });
+      rejected.push({ id, reason: String(error?.message || error).split('\n').slice(1, 3).join(' ').trim() });
     }
   }
 
@@ -50,19 +50,19 @@ async function main() {
   const output = path.resolve(process.argv[3] || 'approved-sources.json');
   const config = JSON.parse(await readFile(input, 'utf8'));
   const result = prepareApprovedSources(config);
-  await writeFile(output, JSON.stringify(result.config, null, 2) + '\\n', { mode: 0o600 });
-  process.stdout.write('Approved third-party sources: ' + result.approvedSourceCount + '\\n');
+  await writeFile(output, JSON.stringify(result.config, null, 2) + '\n', { mode: 0o600 });
+  process.stdout.write('Approved third-party sources: ' + result.approvedSourceCount + '\n');
   for (const item of result.rejected) {
-    process.stdout.write('Skipped unapproved source ' + item.id + ': ' + item.reason + '\\n');
+    process.stdout.write('Skipped unapproved source ' + item.id + ': ' + item.reason + '\n');
   }
   if (process.env.GITHUB_OUTPUT) {
-    await writeFile(process.env.GITHUB_OUTPUT, 'approved_count=' + result.approvedSourceCount + '\\n', { flag: 'a' });
+    await writeFile(process.env.GITHUB_OUTPUT, 'approved_count=' + result.approvedSourceCount + '\n', { flag: 'a' });
   }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   main().catch(error => {
-    process.stderr.write(error.message + '\\n');
+    process.stderr.write(error.message + '\n');
     process.exitCode = 1;
   });
 }
