@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import test from 'node:test';
+
+const here = dirname(fileURLToPath(import.meta.url));
+
+test('admin OTP bootstrap derives the admin email from the configured SMTP sender', async () => {
+  const script = await readFile(resolve(here, '../scripts/ensure-neon-admin-auth-env.mjs'), 'utf8');
+  assert.match(script, /GUARDIAN_ADMIN_SMTP_FROM/);
+  assert.match(script, /settings\.GUARDIAN_ADMIN_EMAIL\s*=\s*email/);
+  assert.match(script, /GUARDIAN_ADMIN_AUTH_SECRET/);
+  assert.match(script, /randomBytes\(32\)\.toString\('hex'\)/);
+});
+
+test('admin OTP bootstrap preserves every existing setting while adding only missing keys', async () => {
+  const script = await readFile(resolve(here, '../scripts/ensure-neon-admin-auth-env.mjs'), 'utf8');
+  assert.match(script, /requiredNames\.every\(name => existing\.has\(name\)\)/);
+  assert.match(script, /if \(!existing\.has\('GUARDIAN_ADMIN_EMAIL'\)\)/);
+  assert.match(script, /if \(!existing\.has\('GUARDIAN_ADMIN_AUTH_SECRET'\)\)/);
+  assert.match(script, /no secret rotation was performed/);
+  assert.match(script, /secret value was not logged/);
+  assert.doesNotMatch(script, /console\.log\([^\n]*settings\.GUARDIAN_ADMIN_AUTH_SECRET/);
+  assert.doesNotMatch(script, /console\.log\([^\n]*randomBytes/);
+});
+
+test('admin OTP bootstrap uses Neon environment-only deployment and verifies completion', async () => {
+  const script = await readFile(resolve(here, '../scripts/ensure-neon-admin-auth-env.mjs'), 'utf8');
+  assert.match(script, /form\.append\('environment', JSON\.stringify\(settings\)\)/);
+  assert.match(script, /previousDeploymentId/);
+  assert.match(script, /deployment\.status !== 'completed'/);
+  assert.match(script, /Missing deployed admin auth setting/);
+});
