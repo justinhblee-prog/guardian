@@ -69,13 +69,27 @@ test('rejects reserved and malformed source identifiers', async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'guardian-filter-prune-id-'));
   try {
     await assert.rejects(
-      pruneUnapprovedFilterArtifacts({ config: { sources: [{ id: 'guardian_core' }] }, outputDir: root }),
+      pruneUnapprovedFilterArtifacts({ config: { sources: [{ id: 'GUARDIAN_CORE' }] }, outputDir: root }),
       /reserved/
     );
     await assert.rejects(
       pruneUnapprovedFilterArtifacts({ config: { sources: [{ id: '../escape' }] }, outputDir: root }),
       /invalid source id/
     );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('approved third-party source ids are canonicalized before pruning', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'guardian-filter-prune-case-'));
+  try {
+    await writeFile(path.join(root, 'partner.manifest'), 'payload');
+    await assert.doesNotReject(pruneUnapprovedFilterArtifacts({
+      config: { sources: [{ id: 'Partner' }] },
+      outputDir: root
+    }));
+    assert.equal(await readFile(path.join(root, 'partner.manifest'), 'utf8'), 'payload');
   } finally {
     await rm(root, { recursive: true, force: true });
   }
