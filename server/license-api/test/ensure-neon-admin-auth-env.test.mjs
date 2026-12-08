@@ -9,6 +9,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 test('admin OTP bootstrap derives the admin email from the configured SMTP sender', async () => {
   const script = await readFile(resolve(here, '../scripts/ensure-neon-admin-auth-env.mjs'), 'utf8');
   assert.match(script, /GUARDIAN_ADMIN_SMTP_FROM/);
+  assert.match(script, /process\.env\.GUARDIAN_ADMIN_SMTP_FROM\?\.trim\(\) \|\| must\('GUARDIAN_ADMIN_SMTP_USER'\)/);
   assert.match(script, /settings\.GUARDIAN_ADMIN_EMAIL\s*=\s*email/);
   assert.match(script, /GUARDIAN_ADMIN_AUTH_SECRET/);
   assert.match(script, /randomBytes\(32\)\.toString\('hex'\)/);
