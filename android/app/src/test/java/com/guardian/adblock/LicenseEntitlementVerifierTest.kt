@@ -88,6 +88,31 @@ class LicenseEntitlementVerifierTest {
         } catch (_: IllegalArgumentException) { }
     }
 
+    @Test fun invalidBase64OrMismatchedRsaSignatureUsesSpecificFailureType() {
+        val pair = keyPair()
+        val valid = payload()
+        val signature = sign(valid, pair)
+        val tampered = valid.copyOf().also { it[it.lastIndex - 1] = 'x'.code.toByte() }
+
+        val tamperedFailure = runCatching {
+            LicenseEntitlementVerifier.verify(
+                tampered, signature,
+                Base64.getEncoder().encodeToString(pair.public.encoded),
+                device, now
+            )
+        }.exceptionOrNull()
+        assertTrue(tamperedFailure is LicenseTokenSignatureException)
+
+        val malformedSignatureFailure = runCatching {
+            LicenseEntitlementVerifier.verify(
+                valid, "not-base64!",
+                Base64.getEncoder().encodeToString(pair.public.encoded),
+                device, now
+            )
+        }.exceptionOrNull()
+        assertTrue(malformedSignatureFailure is LicenseTokenSignatureException)
+    }
+
     @Test fun rejectsPayloadChangedAfterSigning() {
         val pair = keyPair()
         val original = payload()
