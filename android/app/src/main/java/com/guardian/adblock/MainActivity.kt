@@ -176,12 +176,19 @@ class MainActivity : Activity() {
             blockRulesInput.setText(restoredRuleDraft.blockRules)
             allowRulesInput.setText(restoredRuleDraft.allowRules)
         }
-        if (restoredScrollY > 0 && !restoreLicenseFocus) {
+        // A focused rule EditText can make Android report outer scrollY=0
+        // even though the expanded editor was scrolled into view. Restore its
+        // position from the editor state rather than relying only on scrollY.
+        val shouldRestoreRuleEditorPosition = restoredRuleDraft != null &&
+            (restoredTab == "rules" ||
+                (restoredTab == "settings" && ruleEditorExpandedOnBuild)) &&
+            ::blockRulesInput.isInitialized
+        if ((restoredScrollY > 0 || shouldRestoreRuleEditorPosition) && !restoreLicenseFocus) {
             contentScrollView?.let { scroll ->
                 scroll.viewTreeObserver.addOnGlobalLayoutListener(object : android.view.ViewTreeObserver.OnGlobalLayoutListener {
                     override fun onGlobalLayout() {
                         scroll.viewTreeObserver.removeOnGlobalLayoutListener(this)
-                        if (restoredRuleDraft != null && (restoredTab == "rules" || restoredTab == "settings")) {
+                        if (shouldRestoreRuleEditorPosition) {
                             val editorBounds = android.graphics.Rect()
                             blockRulesInput.getDrawingRect(editorBounds)
                             scroll.offsetDescendantRectToMyCoords(blockRulesInput, editorBounds)
@@ -192,7 +199,7 @@ class MainActivity : Activity() {
                         val maximumScroll = (scroll.getChildAt(0)?.height ?: 0) - scroll.height
                         android.util.Log.i(
                             "GuardianUI",
-                            "Restored Activity scroll position; requested=$restoredScrollY actual=${scroll.scrollY} max=${maximumScroll.coerceAtLeast(0)}"
+                            "Restored Activity scroll position; requested=$restoredScrollY actual=${scroll.scrollY} max=${maximumScroll.coerceAtLeast(0)} ruleEditor=$shouldRestoreRuleEditorPosition"
                         )
                     }
                 })
