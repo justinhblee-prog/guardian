@@ -892,7 +892,7 @@ jobs:
           # The legacy updater in already-installed development builds reads this
           # public alias directly. Verify it now points at the exact APK manifest
           # that was just published, not a stale version from a previous run.
-          curl --fail --silent --show-error --retry 2 \
+          curl --location --fail --silent --show-error --retry 2 \
             "https://github.com/$GITHUB_REPOSITORY/releases/download/$MANIFEST_TAG/guardian-android-dev.json" \
             --output /tmp/guardian-dev-latest-readback.json
           python3 - "$MANIFEST" /tmp/guardian-dev-latest-readback.json <<'PY'
