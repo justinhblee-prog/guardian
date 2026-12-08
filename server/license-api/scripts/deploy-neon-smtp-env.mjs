@@ -27,7 +27,7 @@ if (!process.env.GUARDIAN_ADMIN_SMTP_PASS?.trim()) {
     const endpoint = `https://console.neon.tech/api/v2/projects/${encodeURIComponent(project)}/branches/${encodeURIComponent(branch)}/functions/guardianapi`;
     const current = await api(endpoint, key);
     const info = current.data ?? current;
-    const previousDeploymentId = info.current_deployment?.id;
+    const previousDeploymentId = info.current_deployment?.id ?? info.active_deployment?.id;
     const origin = process.env.GUARDIAN_LICENSE_API_BASE_URL || info.invocation_url;
     if (!origin?.startsWith('https://')) throw new Error('Production function URL is unavailable');
     const baseUrl = origin.endsWith('/') ? origin : origin + '/';
@@ -41,7 +41,7 @@ if (!process.env.GUARDIAN_ADMIN_SMTP_PASS?.trim()) {
     };
     // A prior accepted config-only deployment may already have installed all six keys.
     // Avoid creating a redundant deployment when Neon reports the complete environment.
-    const existingNames = new Set(info.current_deployment?.environment ?? []);
+    const existingNames = new Set([info.current_deployment, info.active_deployment].filter(Boolean).flatMap(deployment => deployment.environment ?? []));
     const alreadyConfigured = Object.keys(settings).every(name => existingNames.has(name));
     if (alreadyConfigured) {
       console.log('All six SMTP settings are already present in the active Neon deployment; no redundant deployment is needed.');
