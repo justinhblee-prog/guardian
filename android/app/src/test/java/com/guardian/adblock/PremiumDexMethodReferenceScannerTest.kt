@@ -93,7 +93,8 @@ class PremiumDexMethodReferenceScannerTest {
         }
         val fileSize = dataOffset + stringData.size()
         val buffer = ByteBuffer.allocate(fileSize).order(ByteOrder.LITTLE_ENDIAN)
-        buffer.put(0, byteArrayOf('d'.code.toByte(), 'e'.code.toByte(), 'x'.code.toByte(), '\n'.code.toByte(), '0'.code.toByte(), '3'.code.toByte(), '5'.code.toByte(), 0))
+        buffer.position(0)
+        buffer.put(byteArrayOf('d'.code.toByte(), 'e'.code.toByte(), 'x'.code.toByte(), '\n'.code.toByte(), '0'.code.toByte(), '3'.code.toByte(), '5'.code.toByte(), 0))
         buffer.putInt(0x20, fileSize)
         buffer.putInt(0x24, headerSize)
         buffer.putInt(0x28, 0x12345678)
