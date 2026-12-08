@@ -21,6 +21,8 @@ test('admin OTP bootstrap preserves every existing setting while adding only mis
   assert.match(script, /if \(!existing\.has\('GUARDIAN_ADMIN_EMAIL'\)\)/);
   assert.match(script, /if \(!existing\.has\('GUARDIAN_ADMIN_AUTH_SECRET'\)\)/);
   assert.match(script, /no secret rotation was performed/);
+  assert.match(script, /refusing to generate or rotate the admin auth secret/);
+  assert.match(script, /initialDeployments\.some\(deployment => Array\.isArray\(deployment\.environment\)\)/);
   assert.match(script, /secret value was not logged/);
   assert.doesNotMatch(script, /console\.log\([^\n]*settings\.GUARDIAN_ADMIN_AUTH_SECRET/);
   assert.doesNotMatch(script, /console\.log\([^\n]*randomBytes/);
