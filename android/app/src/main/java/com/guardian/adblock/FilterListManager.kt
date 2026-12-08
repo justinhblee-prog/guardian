@@ -247,6 +247,9 @@ object FilterListManager {
     }
 
     fun hasCachedGuardianBaseList(context: Context): Boolean {
+        val baseUrl = FilterDistributionSettings.configuredBaseUrl(context)
+        val publicKey = BuildConfig.FILTER_MANIFEST_PUBLIC_KEY
+        if (baseUrl.isBlank() || publicKey.isBlank()) return false
         val fileExists = recoverCache(context, GUARDIAN_BASE_CACHE_FILE).let { it.isFile && it.length() > 0L }
         return isCacheValid(fileExists, cachedGuardianBaseBlockCount(context), MIN_GUARDIAN_BASE_BLOCKS)
     }
@@ -309,18 +312,18 @@ object FilterListManager {
         val normalizedBaseUrl = FilterDistributionSettings.parseBaseUrl(baseUrl)
         FilterDistributionSettings.validateSignedDeliveryConfiguration(normalizedBaseUrl, publicKey)
         val download = SignedManifestHttpClient().download(
-            "${normalizedBaseUrl.trimEnd('/')}/adguard.manifest",
-            "adguard",
+            "${normalizedBaseUrl.trimEnd('/')}/${GUARDIAN_BASE_SOURCE_ID}.manifest",
+            GUARDIAN_BASE_SOURCE_ID,
             publicKey,
             0L
         )
         val parsed = FilterRuleParser.parse(FilterManifestVerifier.decodeUtf8Lenient(download.content))
         val actualRules = parsed.blocked.size + parsed.importantBlocked.size
-        val minimumRules = maxOf(1000, download.manifest.minimumRules)
+        val minimumRules = maxOf(MIN_GUARDIAN_BASE_BLOCKS, download.manifest.minimumRules)
         require(actualRules >= minimumRules) {
-            "서명 서버의 광고 필터 규칙이 부족합니다. 최소 ${minimumRules}개, 현재 ${actualRules}개입니다."
+            "Guardian 자체 필터 규칙이 부족합니다. 최소 ${minimumRules}개, 현재 ${actualRules}개입니다."
         }
-        return "연결 및 서명 검증 성공 · 규칙 ${actualRules}개 · 버전 ${download.manifest.sourceVersion}"
+        return "Guardian 자체 필터 서명 검증 성공 · 규칙 ${actualRules}개 · 버전 ${download.manifest.sourceVersion}"
     }
 
     fun updateSecurity(context: Context): UpdateResult =
