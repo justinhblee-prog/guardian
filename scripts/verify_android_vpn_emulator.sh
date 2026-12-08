@@ -846,7 +846,7 @@ visible={node.attrib.get("text","") for node in root.iter("node")
          if node.attrib.get("visible-to-user","true")=="true"}
 if all(item in visible for item in (
     "피싱 URL 위험 신호 검사",
-    "오프라인 URL 휴리스틱 검사 연결 완료 · 앱 코드 분석 미지원"
+    "오프라인 URL 휴리스틱·설치 앱 DEX 정적 코드 분석 연결 완료 · 실기기 검증 대기"
 )):
     raise SystemExit(0)
 raise SystemExit(1)' <<<"$premium_features_xml"; then
@@ -2117,23 +2117,29 @@ selected=any(node.attrib.get("content-desc")=="설정"
              and node.attrib.get("selected")=="true" for node in nodes)
 filter_destination=any(node.attrib.get("text","").strip()=="필터 규칙"
                         for node in nodes)
-filter_editor_label=any(node.attrib.get("text","").strip()=="허용 도메인"
-                         for node in nodes)
-editor_expanded=any(node.attrib.get("text","").strip()=="접기"
-                    and node.attrib.get("clickable")=="true"
-                    for node in nodes)
 draft=any("rotation-preserved.example" in node.attrib.get("text","") for node in nodes)
 if not selected:
     raise SystemExit("Activity rotation lost the Settings main destination.")
 if not filter_destination:
     raise SystemExit("Activity rotation lost the selected Filtering settings destination.")
-# In landscape, the restored scroll anchor is the block-rule editor; the allow
-# label may be below the viewport. Verify that the editor is still expanded in
-# the accessibility hierarchy instead of requiring that lower label on-screen.
-if not filter_editor_label or not editor_expanded:
-    raise SystemExit("Activity rotation collapsed or omitted the expanded rule editor.")
 if not draft:
     raise SystemExit("Activity rotation lost the unsaved custom-rule draft.")' <<<"$rotation_xml"
+# A ScrollView may omit off-viewport children from the accessibility dump.
+# Reveal the lower editor label and its collapse control separately instead of
+# treating their initial absence from the landscape viewport as a collapsed UI.
+ensure_text_visible "허용 도메인"
+ensure_text_visible "전체 필터 규칙 편집 접기"
+rotated_editor_xml="$(dump_ui_hierarchy /sdcard/guardian-rotated-editor-visible.xml)"
+python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+nodes=list(root.iter("node"))
+label=any(node.attrib.get("text","").strip()=="허용 도메인"
+          and node.attrib.get("visible-to-user","true")=="true" for node in nodes)
+expanded=any(node.attrib.get("content-desc")=="전체 필터 규칙 편집 접기"
+             and node.attrib.get("clickable")=="true"
+             and node.attrib.get("visible-to-user","true")=="true" for node in nodes)
+if not label or not expanded:
+    raise SystemExit("Expanded filter editor did not remain available after rotation and viewport restoration.")' <<<"$rotated_editor_xml"
 if ! adb_cmd logcat -d -s GuardianUI:I | grep -E "Activity restored after configuration change; tab=settings scrollY=[1-9][0-9]* hasRuleDraft=true"; then
   echo "Activity did not retain the unsaved rule editor draft across rotation."
   adb_cmd logcat -d -s GuardianUI:I | tail -80
