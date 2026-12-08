@@ -61,3 +61,10 @@ test('duplicate third-party source ids fail the batch rather than choosing one b
 test('malformed third-party config cannot become an empty approved list implicitly', () => {
   assert.throws(() => prepareApprovedSources({}), /sources array/);
 });
+
+test('Guardian core source id is reserved for the first-party publisher', () => {
+  assert.throws(
+    () => prepareApprovedSources({ sources: [approvedSource({ id: 'guardian_core' })] }),
+    /reserved/
+  );
+});
