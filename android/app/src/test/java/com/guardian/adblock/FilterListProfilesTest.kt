@@ -56,6 +56,18 @@ class FilterListProfilesTest {
     }
 
     @Test
+    fun GuardianCoreHasIndependentSignedManifestStateAndFirstPartyThreshold() {
+        val core = FilterListManager.manifestPreferenceKeys("guardian_core_filter.txt", "guardian_core")
+        val community = FilterListManager.manifestPreferenceKeys("adguard_dns_filter.txt", "adguard")
+
+        assertEquals("manifest_guardian_core_source_version", core.first)
+        assertNotEquals(core, community)
+        assertEquals(10, FilterListManager.MIN_GUARDIAN_CORE_BLOCKS)
+        assertFalse(FilterListManager.isCacheValid(true, 9, FilterListManager.MIN_GUARDIAN_CORE_BLOCKS))
+        assertTrue(FilterListManager.isCacheValid(true, 10, FilterListManager.MIN_GUARDIAN_CORE_BLOCKS))
+    }
+
+    @Test
     fun signedManifestMetadataIsIsolatedPerFilterProfile() {
         val adguard = FilterListManager.manifestPreferenceKeys("adguard_dns_filter.txt", "adguard")
         val oisd = FilterListManager.manifestPreferenceKeys("adguard_dns_filter.txt", "oisd_big")
