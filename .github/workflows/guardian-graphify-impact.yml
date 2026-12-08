@@ -43,6 +43,7 @@ jobs:
       android_unit: ${{ steps.scope.outputs.android_unit }}
       backend: ${{ steps.scope.outputs.backend }}
       python: ${{ steps.scope.outputs.python }}
+      selected_test_count: ${{ steps.scope.outputs.selected_test_count }}
     steps:
       - uses: actions/checkout@v4
         with:
