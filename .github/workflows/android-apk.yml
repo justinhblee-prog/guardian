@@ -604,10 +604,15 @@ jobs:
           EMULATOR_PID=$!
           echo "Started emulator PID=$EMULATOR_PID, log=$AVD_LOG"
           ready=0
-          # Bound each ADB probe and the total boot polling window. The
-          # 240-attempt ceiling leaves time for app/VPN tests and diagnostics
-          # inside this step's 45-minute hard timeout.
+          # Bound emulator boot by wall-clock time, not only per-command timeouts.
+          # Two 2-second ADB probes plus the sleep can otherwise turn 240 retries
+          # into a 24-minute wait when the emulator is unresponsive.
+          boot_deadline=$((SECONDS + 480))
           for attempt in $(seq 1 240); do
+            if (( SECONDS >= boot_deadline )); then
+              echo "Emulator boot exceeded its 8-minute wall-clock budget."
+              break
+            fi
             if ! kill -0 "$EMULATOR_PID" 2>/dev/null; then
               echo "Emulator process exited before ADB registration."
               break
@@ -641,9 +646,21 @@ jobs:
           # Keep the emulator unauthenticated. Validate that version selection and
           # install actions remain locked, and that the separate OTP accordion is
           # visible. CI must never trigger a real update download or installation.
-          bash scripts/verify_android_emulator.sh
-          bash scripts/verify_android_vpn_emulator.sh
-          bash scripts/verify_android_responsive_emulator.sh
+          run_runtime_check() {
+            local label="$1" budget_minutes="$2"
+            shift 2
+            echo "=== START runtime check: ${label} (limit ${budget_minutes} minutes) ==="
+            if timeout --signal=TERM --kill-after=15s "${budget_minutes}m" "$@"; then
+              echo "=== PASS runtime check: ${label} ==="
+            else
+              local status=$?
+              echo "=== FAIL runtime check: ${label} (exit=${status}, limit=${budget_minutes} minutes) ==="
+              return "$status"
+            fi
+          }
+          run_runtime_check "APK install and app launch" 6 bash scripts/verify_android_emulator.sh
+          run_runtime_check "VPN and DNS end-to-end" 20 bash scripts/verify_android_vpn_emulator.sh
+          run_runtime_check "responsive layouts" 5 bash scripts/verify_android_responsive_emulator.sh
 
       - name: Capture emulator diagnostics on failure
         if: steps.android_emulator.outcome == 'failure'
