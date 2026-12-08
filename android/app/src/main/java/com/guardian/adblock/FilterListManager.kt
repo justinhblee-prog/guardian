@@ -276,9 +276,6 @@ object FilterListManager {
                 runCatching { hasCachedAndroidAdsList(context) }.getOrDefault(false)) {
                 add(ANDROID_ADS_CACHE_FILE)
             }
-            if (runCatching { hasCachedGuardianBaseList(context) }.getOrDefault(false)) {
-                add(GUARDIAN_BASE_CACHE_FILE)
-            }
         }
         val sources = mutableListOf(CosmeticFilterEngine.parse(CosmeticFilterEngine.DEFAULT_RULES))
         for (cacheName in cacheNames) {
