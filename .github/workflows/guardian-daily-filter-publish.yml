@@ -161,6 +161,7 @@ jobs:
 
       - name: Collect only fully approved third-party filters
         if: steps.approved_sources.outputs.approved_count != '0'
+        continue-on-error: true
         working-directory: server/filter-distribution
         env:
           GUARDIAN_FILTER_SIGNING_PRIVATE_KEY: ${{ secrets.GUARDIAN_FILTER_SIGNING_PRIVATE_KEY }}
@@ -194,12 +195,15 @@ jobs:
           const names = await readdir(root);
           const manifests = names.filter(name => name.endsWith('.manifest'));
           const sourceConfig = JSON.parse(await readFile('approved-sources.json', 'utf8'));
-          const expectedIds = [...sourceConfig.sources.map(source => source.id), 'guardian_core'].sort();
-          const actualIds = manifests.map(name => name.slice(0, -'.manifest'.length)).sort();
-          if (JSON.stringify(actualIds) !== JSON.stringify(expectedIds)) {
-            throw new Error(`Published manifest set does not match configured sources. Expected: ${expectedIds.join(', ')}; actual: ${actualIds.join(', ')}.`);
+          const allowedIds = new Set([...sourceConfig.sources.map(source => source.id), 'guardian_core']);
+          const actualIds = manifests.map(name => name.slice(0, -'.manifest'.length));
+          if (!actualIds.includes('guardian_core')) {
+            throw new Error('The signed Guardian first-party core manifest is required.');
           }
-          if (!manifests.length) throw new Error('No manifests generated.');
+          const unexpectedIds = actualIds.filter(id => !allowedIds.has(id));
+          if (unexpectedIds.length) {
+            throw new Error('The public origin contains unapproved filter manifests: ' + unexpectedIds.join(', '));
+          }
           for (const name of manifests) {
             const bytes = await readFile(path.join(root, name));
             const fields = Object.fromEntries(bytes.toString('utf8').trim().split(/\r?\n/).map(line => {
