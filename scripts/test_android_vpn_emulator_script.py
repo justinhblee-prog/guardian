@@ -108,6 +108,21 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
             enable_flow.index('prefs="$(read_prefs)"'),
         )
 
+    def test_foreground_compatibility_uses_the_current_build_version(self):
+        workflow = (
+            ROOT / ".github/workflows/android-apk.yml"
+        ).read_text(encoding="utf-8")
+        vpn_step = workflow.split(
+            "      - name: Verify Guardian VPN and DNS end-to-end", 1
+        )[1].split("      - name: Verify adaptive Android layouts", 1)[0]
+        self.assertIn(
+            "GUARDIAN_CURRENT_VERSION_NAME: ${{ env.GUARDIAN_VERSION_NAME }}",
+            vpn_step,
+        )
+        self.assertIn('expected_version="${GUARDIAN_CURRENT_VERSION_NAME:-}"', SCRIPT)
+        self.assertIn("GUARDIAN_CURRENT_VERSION_NAME must be supplied", SCRIPT)
+        self.assertNotIn("0.7.26-dev", SCRIPT)
+
     def test_saved_custom_rule_requires_real_dns_block_evidence(self):
         start = SCRIPT.index(
             'echo "Triggering a unique domain blocked only by the saved user rule:'
