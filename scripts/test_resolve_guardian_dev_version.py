@@ -73,7 +73,7 @@ class GuardianDevVersionTests(unittest.TestCase):
         self.assertEqual(result["version_code"], 76)
         self.assertEqual(result["min_supported_version_code"], 55)
 
-    def test_workflow_refreshes_and_reads_back_legacy_public_updater_alias(self):
+    def test_workflow_refreshes_and_reads_back_public_manifest_for_legacy_clients(self):
         workflow = (Path(__file__).resolve().parents[1] / ".github/workflows/android-apk.yml").read_text(encoding="utf-8")
         self.assertIn('MANIFEST_TAG="guardian-dev-latest"', workflow)
         self.assertIn("releases/download/$MANIFEST_TAG/guardian-android-dev.json", workflow)
