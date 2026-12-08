@@ -18,8 +18,9 @@ export function prepareApprovedSources(config) {
   const seen = new Set();
   const approved = [];
   const rejected = [];
+  const maxSources = 100;
 
-  for (const source of config.sources) {
+  for (const [index, source] of config.sources.entries()) {
     const id = typeof source?.id === 'string' ? source.id : '(invalid source id)';
     if (id === 'guardian_core') {
       throw new Error('guardian_core is reserved for Guardian-owned first-party rules.');
@@ -28,10 +29,16 @@ export function prepareApprovedSources(config) {
       rejected.push({ id, reason: 'source id is missing or malformed' });
       continue;
     }
-    if (seen.has(id)) {
-      throw new Error('Third-party filter config contains a duplicate source id: ' + id);
+    const canonicalId = id.toLowerCase();
+    if (seen.has(canonicalId)) {
+      rejected.push({ id, reason: 'duplicate source id (case-insensitive)' });
+      continue;
     }
-    seen.add(id);
+    seen.add(canonicalId);
+    if (index >= maxSources) {
+      rejected.push({ id, reason: 'source limit exceeded; at most 100 third-party sources are accepted' });
+      continue;
+    }
 
     try {
       verifyProductionRedistributionApprovals({ sources: [source] });
