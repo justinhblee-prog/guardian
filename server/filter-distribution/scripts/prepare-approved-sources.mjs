@@ -22,14 +22,14 @@ export function prepareApprovedSources(config) {
 
   for (const [index, source] of config.sources.entries()) {
     const id = typeof source?.id === 'string' ? source.id : '(invalid source id)';
-    if (id === 'guardian_core') {
-      throw new Error('guardian_core is reserved for Guardian-owned first-party rules.');
-    }
     if (id === '(invalid source id)') {
       rejected.push({ id, reason: 'source id is missing or malformed' });
       continue;
     }
     const canonicalId = id.toLowerCase();
+    if (canonicalId === 'guardian_core') {
+      throw new Error('guardian_core is reserved for Guardian-owned first-party rules.');
+    }
     if (seen.has(canonicalId)) {
       rejected.push({ id, reason: 'duplicate source id (case-insensitive)' });
       continue;
@@ -42,7 +42,7 @@ export function prepareApprovedSources(config) {
 
     try {
       verifyProductionRedistributionApprovals({ sources: [source] });
-      approved.push(source);
+      approved.push({ ...source, id: canonicalId });
     } catch (error) {
       rejected.push({ id, reason: String(error?.message || error).split('\n').slice(1, 3).join(' ').trim() });
     }
