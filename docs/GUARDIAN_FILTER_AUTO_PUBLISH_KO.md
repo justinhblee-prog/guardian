@@ -23,7 +23,7 @@ GitHub 저장소의 Settings → Secrets and variables → Actions에 다음 값
 
 - `GUARDIAN_FILTER_SOURCES_JSON` (제3자 필터를 추가할 때만 필요): 재배포 권리·출처 검토가 완료된 외부 source 목록 JSON. 값이 비어 있거나 잘못된 JSON이면 외부 source는 제외하고 Guardian 자체 기본 규칙만 게시합니다. 외부 source를 넣을 때는 각 항목에 실제 검토 완료 사실을 확인한 `redistributionApproved: true`, 추적 가능한 `redistributionApprovalRef`, 전체 upstream commit SHA, 출처 검토 및 증거 참조가 모두 있어야 합니다.
 
-제3자 source는 기존 운영 승인 검증기를 source별로 실행해 통과한 항목만 수집합니다. 승인 근거가 없으면 해당 source의 공개 manifest·signature·필터 경로도 현재 배포 목록에서 제거합니다. 공개 라이선스 이름만으로 재배포 권한을 추정하거나 승인 플래그를 자동으로 true로 바꾸지 않습니다. Guardian 자체 기본 규칙은 별도의 `guardian_core` manifest로 게시되므로 외부 source 승인 여부에 종속되지 않습니다.
+제3자 source는 기존 운영 승인 검증기를 source별로 실행해 통과한 항목만 수집합니다. 승인 근거가 없으면 해당 source의 공개 manifest·signature·필터 경로도 현재 배포 목록에서 제거합니다. 공개 라이선스 이름만으로 재배포 권한을 추정하거나 승인 플래그를 자동으로 true로 바꾸지 않습니다. Guardian 자체 기본 규칙은 별도의 `guardian_core` manifest로 게시되므로 외부 source 승인 여부에 종속되지 않습니다. 승인된 외부 upstream이 일시적으로 응답하지 않거나 다운로드·검증에 실패해도 해당 외부 수집 단계만 실패 처리하고 자사 기본 manifest 검증·게시를 계속합니다. 다만 최종 원본에는 `guardian_core`와 현재 승인된 source만 남을 수 있습니다.
 
 ## 처리 단계
 
