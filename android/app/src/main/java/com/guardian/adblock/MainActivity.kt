@@ -2396,7 +2396,7 @@ class MainActivity : Activity() {
                 }
             }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
             addView(text(
-                "검증된 셀룰러·종량제 연결에서는 가벼움, 검증된 Wi-Fi·비종량제 연결에서는 균형 프로필을 적용합니다. 네트워크 상태가 불명확하면 변경하지 않습니다. 악성코드·피싱과 Android 앱 광고 보호는 계속 유지됩니다. 켜져 있는 동안 수동 프로필보다 우선하며 배터리 자동 전환과 동시에 실행하지 않습니다.",
+                "검증된 종량제 연결에서는 가벼움, 비종량제 연결에서는 균형 프로필을 적용합니다. 네트워크 상태가 불명확하면 변경하지 않습니다. 악성코드·피싱과 Android 앱 광고 보호는 계속 유지됩니다. 켜져 있는 동안 수동 프로필보다 우선하며 배터리 자동 전환과 동시에 실행하지 않습니다.",
                 10f, muted, false
             ).withTop(6))
             val profileRow = LinearLayout(this@MainActivity).apply {
