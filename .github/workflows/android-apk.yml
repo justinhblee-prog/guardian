@@ -337,7 +337,7 @@ jobs:
           openssl dgst -sha256 -verify "$RUNNER_TEMP/guardian-filter-public.pem" -signature "$SIGNATURE" "$MANIFEST"
           FILTER_FILE="$RUNNER_TEMP/$SOURCE_ID-filter.txt"
           curl --fail --location --silent --show-error "$FILTER_URL" -o "$FILTER_FILE"
-          printf '%s  %s\\n' "$EXPECTED_SHA" "$FILTER_FILE" | sha256sum --check --status
+          printf '%s  %s\n' "$EXPECTED_SHA" "$FILTER_FILE" | sha256sum --check --status
           echo "Published signed filter source $SOURCE_ID: RSA signature and SHA-256 content digest are valid."
           echo "ready=true" >> "$GITHUB_OUTPUT"
 
