@@ -209,3 +209,10 @@ test("lifetime plan is exposed in both admin issuance flows and uses a non-expir
   assert.equal((runtime.match(/lifetime: 36500/g) || []).length, 2);
   assert.match(runtime, /getUTCFullYear\(\) >= 9999/);
 });
+
+
+test("embedded admin assets include the perpetual issuance option", async () => {
+  const assets = await readFile(new URL("../src/admin-assets.mjs", import.meta.url), "utf8");
+  assert.ok(assets.includes("Pro 영구 · 만료 없음"));
+  assert.ok(assets.includes("lifetime: 36500"));
+});
