@@ -21,6 +21,7 @@ class FilterUpdateWorker(
             val interval = FilterUpdateScheduler.normalizeInterval(
                 prefs.getLong(FilterListManager.KEY_UPDATE_INTERVAL_MS, FilterUpdateScheduler.DEFAULT_INTERVAL_MS)
             )
+            var optionalFailure = false
             val manifestBaseUrl = FilterDistributionSettings.configuredBaseUrl(applicationContext)
             val manifestPublicKey = BuildConfig.FILTER_MANIFEST_PUBLIC_KEY
             if (manifestBaseUrl.isNotBlank() && manifestPublicKey.isNotBlank()) {
@@ -67,7 +68,6 @@ class FilterUpdateWorker(
                 prefs.edit().remove(FilterListManager.KEY_LAST_ERROR).apply()
             }
 
-            var optionalFailure = false
             val securityEnabled = prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false)
             val securityCacheReady = FilterListManager.hasCachedSecurityList(applicationContext)
             if (securityEnabled &&
@@ -79,7 +79,7 @@ class FilterUpdateWorker(
                     FilterListManager.updateSecurity(applicationContext)
                     prefs.edit().remove(FilterListManager.KEY_SECURITY_LAST_ERROR).apply()
                 } catch (e: Exception) {
-                    optionalFailure = securityCacheReady
+                    optionalFailure = optionalFailure || securityCacheReady
                     val editor = prefs.edit().putString(
                         FilterListManager.KEY_SECURITY_LAST_ERROR,
                         SafeFailureSummary.codeFor(e)
