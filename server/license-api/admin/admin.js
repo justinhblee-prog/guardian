@@ -542,7 +542,7 @@ async function completeAdminOtpSignIn() {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
       throw new Error('등록된 관리자 이메일 주소를 확인할 수 없습니다.');
     }
-    if (!/^\\d{4,8}$/.test(otp)) {
+    if (!/^\d{4,8}$/.test(otp)) {
       throw new Error('가장 최근 이메일로 받은 4~8자리 인증 코드를 입력하세요.');
     }
     await neonAuthRequest(authBaseUrl, '/sign-in/email-otp', 'POST', { email, otp });
