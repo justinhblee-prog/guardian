@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
+import { resolveAdminEmail } from './smtp-sender.mjs';
 
 const must = name => {
   const value = process.env[name];
