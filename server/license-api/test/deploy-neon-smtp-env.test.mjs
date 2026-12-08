@@ -70,3 +70,13 @@ test('SMTP deployment detects a completed config-only deployment when POST omits
   assert.match(source, /deployment\?\.status === 'completed' && \(hasAllSettings \|\| isNewDeployment \|\| matchesAcceptedId\)/);
   assert.match(source, /deployment metadata omits environment names/);
 });
+
+
+test("Gmail credential normalization is applied in both paths without logging the secret", async () => {
+  const deploy = await readFile(new URL("../scripts/deploy-neon-smtp-env.mjs", import.meta.url), "utf8");
+  const smoke = await readFile(new URL("../scripts/smoke-test-smtp.mjs", import.meta.url), "utf8");
+  assert.match(deploy, /const password = must\('GUARDIAN_ADMIN_SMTP_PASS'\)\.replace\(\/\\s\+\/g, ''\)/);
+  assert.match(smoke, /const pass = required\('GUARDIAN_ADMIN_SMTP_PASS'\)\.replace\(\/\\s\+\/g, ''\)/);
+  assert.doesNotMatch(deploy, /console\.log\([^\n]*GUARDIAN_ADMIN_SMTP_PASS/i);
+  assert.doesNotMatch(smoke, /console\.log\([^\n]*GUARDIAN_ADMIN_SMTP_PASS/i);
+});
