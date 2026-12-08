@@ -65,5 +65,7 @@ def test_android_navigation_contract_uses_approved_primary_hierarchy():
     assert 'GuardianNavigation.primaryItems.map { Triple(it.id, it.icon, it.label) }' in activity
     assert 'Triple("premium", "◇", "라이선스 및 프리미엄")' in activity
     assert 'text = "최근 오류 내용 복사"' in activity
-    for destination in ("settings-general", "rules", "premium", "settings-support", "settings-info"):
+    for destination in ("general", "filtering", "filter-sources", "premium", "support", "admin", "info", "exit"):
         assert 'Triple("' + destination + '"' in activity
+    for destination in ("settings-general", "settings-support", "settings-info"):
+        assert '"'+destination+'"' in activity
