@@ -2737,7 +2737,11 @@ class MainActivity : Activity() {
                 background = shape(panel2, 10)
                 setSelection(3)
             }
-            val daysInput = field("유효 기간 (일 · 영구 선택 시 자동 설정)", InputType.TYPE_CLASS_NUMBER).apply { setText("365") }
+            val daysInput = field("유효 기간 (일 · 영구 선택 시 자동 설정)", InputType.TYPE_CLASS_NUMBER).apply {
+                setText("365")
+                isEnabled = false
+                alpha = 0.65f
+            }
             val devicesInput = field("최대 등록 기기 수 (1~20대)", InputType.TYPE_CLASS_NUMBER).apply { setText("3") }
             addView(text("라이선스 기간", 12f, white, true).withTop(12))
             addView(planSpinner, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(5) })
