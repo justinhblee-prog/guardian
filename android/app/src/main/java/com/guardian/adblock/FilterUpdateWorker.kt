@@ -63,8 +63,20 @@ class FilterUpdateWorker(
             )
             var baseUpdateSucceeded = false
             if (baseUpdateDue) {
-                FilterListManager.update(applicationContext)
-                baseUpdateSucceeded = true
+                try {
+                    FilterListManager.update(applicationContext)
+                    baseUpdateSucceeded = true
+                } catch (error: Exception) {
+                    prefs.edit().putString(
+                        FilterListManager.KEY_LAST_ERROR,
+                        SafeFailureSummary.codeFor(error)
+                    ).apply()
+                    optionalFailure = optionalFailure || baseCacheReady
+                    android.util.Log.w(
+                        "Guardian",
+                        "Selected community filter refresh failed: ${SafeFailureSummary.codeFor(error)}"
+                    )
+                }
             }
             if (FilterUpdatePolicy.shouldClearBaseError(baseUpdateDue, baseUpdateSucceeded)) {
                 prefs.edit().remove(FilterListManager.KEY_LAST_ERROR).apply()
