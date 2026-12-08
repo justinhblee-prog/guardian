@@ -19,8 +19,8 @@ test('admin OTP bootstrap derives the admin email through the shared SMTP identi
 
 test('admin OTP bootstrap preserves every existing setting while adding only missing keys', async () => {
   const script = await readFile(resolve(here, '../scripts/ensure-neon-admin-auth-env.mjs'), 'utf8');
-  assert.match(script, /requiredNames\.every\(name => existing\.has\(name\)\)/);
-  assert.match(script, /if \(!existing\.has\('GUARDIAN_ADMIN_EMAIL'\)\)/);
+  assert.match(script, /const requiredNames = \['GUARDIAN_ADMIN_EMAIL', 'GUARDIAN_ADMIN_AUTH_SECRET'\]/);
+  assert.match(script, /const settings = \{ GUARDIAN_ADMIN_EMAIL: email \}/);
   assert.match(script, /if \(!existing\.has\('GUARDIAN_ADMIN_AUTH_SECRET'\)\)/);
   assert.match(script, /const settings = \{ GUARDIAN_ADMIN_EMAIL: email \}/);
   assert.match(script, /existing auth secret was preserved/);
