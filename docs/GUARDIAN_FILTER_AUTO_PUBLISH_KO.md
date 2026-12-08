@@ -45,3 +45,12 @@ GitHub 저장소의 Settings → Secrets and variables → Actions에 다음 값
 - manifest 예: `https://raw.githubusercontent.com/justinhblee-prog/guardian/guardian-filter-data/adguard.manifest`
 
 예약 실행은 main 브랜치에 workflow가 반영된 후 활성화됩니다. 최초 실제 실행 성공, 공개 manifest 접근, Android 실기기 다운로드·서명 검증까지 확인하기 전에는 운영 자동화 완료로 표시하지 않습니다.
+
+
+## Guardian 자체 기본 규칙은 독립 게시
+
+`guardian_core` source는 `shared/filter_rules.txt`의 Guardian 소유 기본 규칙만 별도 manifest로 서명합니다. 최소 규칙 수는 10개이며 앱은 고정된 RSA 공개키, detached signature, SHA-256, 규칙 수를 확인한 뒤에만 캐시합니다. 번들 기본 규칙은 항상 유지되므로 이 원격 source가 없더라도 VPN 시작이 차단되지 않습니다.
+
+제3자 커뮤니티 source는 `prepare-approved-sources.mjs`가 기존 운영 권리·출처 검증기를 source별로 그대로 실행해 통과한 항목만 수집합니다. 미승인 항목은 승인값을 변경하지 않고 건너뜁니다. 게시 전에 이전 공개 origin에서 해당 source의 현재 manifest, signature, 필터 경로를 제거해 승인 상태가 취소된 source가 현재 목록으로 계속 노출되지 않도록 합니다. 승인되지 않은 버전의 immutable 파일까지 법률상 권리가 있다고 간주하지 않습니다.
+
+`guardian_core` 게시도 기존 Android 고정 공개키와 짝을 이루는 저장소 서명 개인키가 설정되어 있어야 합니다. 코드를 main에 반영한 후 실제 Actions 게시, `guardian-filter-data/guardian_core.manifest` 접근, 앱의 서명 다운로드까지 확인하기 전에는 운영 배포 완료로 표시하지 않습니다.
