@@ -205,7 +205,12 @@ jobs:
                   candidates.append((code, release["tag_name"]))
           if not candidates:
               raise SystemExit(f"No published Guardian predecessor APK exists below versionCode {current}.")
-          print(max(candidates)[1])
+          # Version 62 is the installed 0.7.49-dev baseline used by existing
+          # customers. Prefer it while it remains supported so every main
+          # release proves the real long-range in-place upgrade path, not only
+          # a one-version-step upgrade from yesterday's APK.
+          legacy = [candidate for candidate in candidates if candidate[0] == 62]
+          print((legacy[0] if legacy else max(candidates))[1])
           PY
           )"
           mkdir -p /tmp/guardian-previous-release
