@@ -10,7 +10,8 @@ const host = required('GUARDIAN_ADMIN_SMTP_HOST');
 const port = Number(required('GUARDIAN_ADMIN_SMTP_PORT'));
 const secure = required('GUARDIAN_ADMIN_SMTP_SECURE').toLowerCase() === 'true';
 const user = required('GUARDIAN_ADMIN_SMTP_USER');
-const pass = required('GUARDIAN_ADMIN_SMTP_PASS');
+const pass = required('GUARDIAN_ADMIN_SMTP_PASS').replace(/\s+/g, '');
+if (pass.length !== 16) throw new Error('Gmail App Password must contain 16 characters after whitespace removal');
 const from = required('GUARDIAN_ADMIN_SMTP_FROM');
 
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Invalid SMTP port');

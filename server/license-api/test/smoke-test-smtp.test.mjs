@@ -12,6 +12,8 @@ async function source() {
 
 test('live SMTP smoke test only sends to the configured sender mailbox', async () => {
   const script = await source();
+  assert.match(script, /const pass = required\('GUARDIAN_ADMIN_SMTP_PASS'\)\.replace\(\/\\s\+\/g, ''\)/);
+  assert.match(script, /pass\.length !== 16/);
   assert.match(script, /from\.toLowerCase\(\) !== user\.toLowerCase\(\)/);
   assert.match(script, /to:\s*from/);
   assert.match(script, /await transport\.verify\(\)/);

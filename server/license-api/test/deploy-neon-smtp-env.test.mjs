@@ -19,7 +19,7 @@ test('SMTP deployment skips without a GitHub app-password secret', () => {
   assert.doesNotMatch(result.stdout + result.stderr, /NEON_API_KEY|GUARDIAN_ADMIN_SMTP_PASS/);
 });
 
-test('SMTP deployment patches only the six SMTP keys and verifies readiness', async () => {
+test('SMTP deployment normalizes the Gmail credential, patches six SMTP keys plus a format marker, and verifies readiness', async () => {
   const source = await readFile(scriptPath, 'utf8');
   for (const name of [
     'GUARDIAN_ADMIN_SMTP_HOST',
@@ -27,9 +27,12 @@ test('SMTP deployment patches only the six SMTP keys and verifies readiness', as
     'GUARDIAN_ADMIN_SMTP_SECURE',
     'GUARDIAN_ADMIN_SMTP_USER',
     'GUARDIAN_ADMIN_SMTP_PASS',
-    'GUARDIAN_ADMIN_SMTP_FROM'
+    'GUARDIAN_ADMIN_SMTP_FROM',
+    'GUARDIAN_ADMIN_SMTP_NORMALIZATION_VERSION'
   ]) assert.ok(source.includes(name), `missing SMTP setting ${name}`);
 
+  assert.match(source, /const password = must\('GUARDIAN_ADMIN_SMTP_PASS'\)\.replace\(\/\\s\+\/g, ''\)/);
+  assert.match(source, /password\.length !== 16/);
   assert.match(source, /form\.append\('environment', JSON\.stringify\(settings\)\)/);
   assert.match(source, /function unwrapFunction\(payload\)/);
   assert.match(source, /payload\?\.data\?\.function/);
@@ -45,11 +48,11 @@ test('SMTP deployment prefers the explicit production API URL and keeps Neon met
   assert.match(source, /GUARDIAN_LICENSE_API_BASE_URL/);
 });
 
-test('SMTP deployment skips a redundant patch when all six keys are already active', async () => {
+test('SMTP deployment skips a redundant patch only when the format marker is already active', async () => {
   const source = await readFile(scriptPath, 'utf8');
   assert.match(source, /const existingNames = new Set\(\[info\.current_deployment, info\.active_deployment\]/);
   assert.match(source, /Object\.keys\(settings\)\.every\(name => existingNames\.has\(name\)\)/);
-  assert.match(source, /All six SMTP settings are already present in the active Neon deployment/);
+  assert.match(source, /All SMTP settings and the credential-format marker are already present in the active Neon deployment/);
 });
 
 test('SMTP deployment detects a completed config-only deployment when POST omits its ID', async () => {
@@ -66,4 +69,14 @@ test('SMTP deployment detects a completed config-only deployment when POST omits
   assert.match(source, /Neon accepted the SMTP update but no new deployment was observed/);
   assert.match(source, /deployment\?\.status === 'completed' && \(hasAllSettings \|\| isNewDeployment \|\| matchesAcceptedId\)/);
   assert.match(source, /deployment metadata omits environment names/);
+});
+
+
+test("Gmail credential normalization is applied in both paths without logging the secret", async () => {
+  const deploy = await readFile(new URL("../scripts/deploy-neon-smtp-env.mjs", import.meta.url), "utf8");
+  const smoke = await readFile(new URL("../scripts/smoke-test-smtp.mjs", import.meta.url), "utf8");
+  assert.match(deploy, /const password = must\('GUARDIAN_ADMIN_SMTP_PASS'\)\.replace\(\/\\s\+\/g, ''\)/);
+  assert.match(smoke, /const pass = required\('GUARDIAN_ADMIN_SMTP_PASS'\)\.replace\(\/\\s\+\/g, ''\)/);
+  assert.doesNotMatch(deploy, /console\.log\([^\n]*GUARDIAN_ADMIN_SMTP_PASS/i);
+  assert.doesNotMatch(smoke, /console\.log\([^\n]*GUARDIAN_ADMIN_SMTP_PASS/i);
 });

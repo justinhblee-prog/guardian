@@ -33,7 +33,8 @@ if (!process.env.GUARDIAN_ADMIN_SMTP_PASS?.trim()) {
     const key = must('NEON_API_KEY');
     const project = must('NEON_PROJECT_ID');
     const branch = must('NEON_BRANCH_ID');
-    const password = must('GUARDIAN_ADMIN_SMTP_PASS');
+    const password = must('GUARDIAN_ADMIN_SMTP_PASS').replace(/\s+/g, '');
+    if (password.length !== 16) throw new Error('Gmail App Password must contain 16 characters after whitespace removal');
     const endpoint = `https://console.neon.tech/api/v2/projects/${encodeURIComponent(project)}/branches/${encodeURIComponent(branch)}/functions/guardianapi`;
     const current = await api(endpoint, key);
     const info = unwrapFunction(current);
@@ -47,14 +48,15 @@ if (!process.env.GUARDIAN_ADMIN_SMTP_PASS?.trim()) {
       GUARDIAN_ADMIN_SMTP_SECURE: 'false',
       GUARDIAN_ADMIN_SMTP_USER: 'justinhb.lee2@gmail.com',
       GUARDIAN_ADMIN_SMTP_PASS: password,
-      GUARDIAN_ADMIN_SMTP_FROM: 'justinhb.lee2@gmail.com'
+      GUARDIAN_ADMIN_SMTP_FROM: 'justinhb.lee2@gmail.com',
+      GUARDIAN_ADMIN_SMTP_NORMALIZATION_VERSION: '1'
     };
     // A prior accepted config-only deployment may already have installed all six keys.
     // Avoid creating a redundant deployment when Neon reports the complete environment.
     const existingNames = new Set([info.current_deployment, info.active_deployment].filter(Boolean).flatMap(deployment => deployment.environment ?? []));
     const alreadyConfigured = Object.keys(settings).every(name => existingNames.has(name));
     if (alreadyConfigured) {
-      console.log('All six SMTP settings are already present in the active Neon deployment; no redundant deployment is needed.');
+      console.log('All SMTP settings and the credential-format marker are already present in the active Neon deployment; no redundant deployment is needed.');
       return;
     }
 
