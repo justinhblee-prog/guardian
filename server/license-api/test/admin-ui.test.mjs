@@ -39,7 +39,8 @@ test("license issue form accepts only bounded integer values", () => {
   assert.deepEqual(validateIssueInput("365", "2"), { validDays: 365, maxDevices: 2, planCode: "custom" });
   assert.deepEqual(validateIssueInput("30", "2", "monthly_30d"), { validDays: 30, maxDevices: 2, planCode: "monthly_30d" });
   assert.throws(() => validateIssueInput("31", "2", "monthly_30d"), /상품과 유효 기간/);
-  assert.throws(() => validateIssueInput("30", "2", "lifetime"), /상품 유형/);
+  assert.deepEqual(validateIssueInput("36500", "2", "lifetime"), { validDays: 36500, maxDevices: 2, planCode: "lifetime" });
+  assert.throws(() => validateIssueInput("365", "2", "lifetime"), /상품과 유효 기간/);
   for (const [days, devices] of [["0", "1"], ["36501", "1"], ["1.5", "1"], ["365", "0"], ["365", "21"], ["365", "1.5"]]) {
     assert.throws(() => validateIssueInput(days, devices), RangeError);
   }
@@ -194,4 +195,24 @@ test("license application approvals also retain an encrypted key and attempt ema
   assert.match(runtime, /source: 'license_application'/);
   assert.match(js, /result\.emailSent/);
   assert.match(js, /emailDeliveryError/);
+});
+
+
+test("lifetime plan is exposed in both admin issuance flows and uses a non-expiring database sentinel", async () => {
+  const html = await readFile(new URL("../admin/index.html", import.meta.url), "utf8");
+  const js = await readFile(new URL("../admin/admin.js", import.meta.url), "utf8");
+  const runtime = await readFile(new URL("../src/license-api-runtime.mjs", import.meta.url), "utf8");
+  assert.ok(html.includes('<option value="lifetime">Pro 영구 · 만료 없음</option>'));
+  assert.match(js, /lifetime: 36500/);
+  assert.match(js, /value\.startsWith\("9999-"\).*영구/s);
+  assert.equal((runtime.match(/CASE WHEN \$8::text='lifetime' THEN TIMESTAMPTZ '9999-12-31 23:59:59\.999\+00'/g) || []).length, 2);
+  assert.equal((runtime.match(/lifetime: 36500/g) || []).length, 2);
+  assert.match(runtime, /getUTCFullYear\(\) >= 9999/);
+});
+
+
+test("embedded admin assets include the perpetual issuance option", async () => {
+  const assets = await readFile(new URL("../src/admin-assets.mjs", import.meta.url), "utf8");
+  assert.ok(assets.includes("Pro 영구 · 만료 없음"));
+  assert.ok(assets.includes("lifetime: 36500"));
 });
