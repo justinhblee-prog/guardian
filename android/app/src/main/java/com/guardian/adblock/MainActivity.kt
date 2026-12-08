@@ -1533,8 +1533,11 @@ class MainActivity : Activity() {
 
         body.addView(text("현재 보호 범위", 18f, white, true).withTop(24))
         body.addView(infoRow("DNS 프로토콜", "시스템 가상 DNS의 IPv4 / IPv6 요청", "UDP/53 · TCP/53", accent))
-        body.addView(infoRow("앱 자체 암호화 DNS", "앱 내부 DoH / DoT 요청 가로채기", "미지원", red))
-        body.addView(text("참고: Guardian이 필터링한 DNS 질의를 업스트림 서버로 전달할 때 사용하는 DoH / DoT 전송은 설정에서 지원합니다. 앱이 자체적으로 직접 연결하는 암호화 DNS를 가로채는 기능과는 다릅니다.", 11f, muted, false).withTop(6))
+        body.addView(infoRow("앱 자체 암호화 DNS", "다른 앱이 HTTPS/TLS 안에 직접 보내는 DoH·DoT 도메인 검사", "미지원", red))
+        body.addView(text(
+            "이유: DoH는 일반 HTTPS(443), DoT는 TLS(853) 안에서 DNS 내용이 암호화됩니다. Guardian VPN은 TLS를 중간에서 복호화하거나 가짜 인증서를 설치하지 않으므로 해당 앱의 도메인 질의를 읽을 수 없습니다. 인증서 가로채기는 앱 보안과 개인정보 보호를 훼손할 수 있어 사용하지 않습니다. 대신 Guardian 자체 업스트림을 DoH/DoT로 설정하면 Guardian이 처리한 DNS 질의의 외부 전송은 암호화됩니다.",
+            11f, muted, false
+        ).withTop(6))
         body.addView(text(
             "DNS 이외의 네트워크 트래픽은 중계하지 않습니다. IPv6 확장 헤더와 IP 조각화, HTTPS 내부 광고 요소, 앱에 직접 내장된 광고 콘텐츠는 필터링하지 못할 수 있습니다.",
             11f, muted, false
@@ -3555,25 +3558,50 @@ class MainActivity : Activity() {
             }
             addView(filterServerInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
             val filterServerFeedback = text(
-                "현재 주소: " + FilterDistributionSettings.configuredBaseUrl(this@MainActivity)
-                    .ifBlank { "미설정 · 서명 배포 서버 연결 전에는 기존 필터 공급원을 사용합니다." },
-                10f, muted, false
+                if (BuildConfig.FILTER_MANIFEST_PUBLIC_KEY.isBlank()) {
+                    "현재 앱 빌드에는 필터 서명 공개키가 없습니다. 서버 주소만 입력해도 서명 검증을 할 수 없으므로 공개키가 포함된 APK가 필요합니다."
+                } else {
+                    "현재 주소: " + FilterDistributionSettings.configuredBaseUrl(this@MainActivity)
+                        .ifBlank { "미설정 · 검증된 서명 필터 서버를 연결해야 합니다." }
+                },
+                10f, if (BuildConfig.FILTER_MANIFEST_PUBLIC_KEY.isBlank()) red else muted, false
             ).withTop(7) as TextView
             addView(filterServerFeedback)
-            addView(Button(this@MainActivity).apply {
-                text = "필터 서버 주소 저장"
+            val verifyFilterServerButton = Button(this@MainActivity).apply {
+                text = if (BuildConfig.FILTER_MANIFEST_PUBLIC_KEY.isBlank()) "서명 공개키 미포함 · 설정 불가" else "연결·서명 검증 후 저장"
                 isAllCaps = false
+                isEnabled = BuildConfig.FILTER_MANIFEST_PUBLIC_KEY.isNotBlank()
                 setTextColor(bg)
                 background = shape(accent, 12)
                 setOnClickListener {
-                    try {
-                        FilterDistributionSettings.saveBaseUrl(this@MainActivity, filterServerInput.text.toString())
-                        filterServerFeedback.text = "저장 완료 · 다음 필터 업데이트부터 새 HTTPS 서버와 앱 내 서명 공개키를 사용합니다."
-                    } catch (error: Exception) {
-                        filterServerFeedback.text = "필터 서버 설정 실패: ${SafeFailureSummary.describe(error)}"
+                    val candidate = filterServerInput.text.toString()
+                    isEnabled = false
+                    text = "서명 검증 중…"
+                    filterServerFeedback.setTextColor(muted)
+                    filterServerFeedback.text = "서버 응답, RSA 서명, 필터 SHA-256 및 규칙 수를 확인하고 있습니다."
+                    thread(name = "guardian-filter-server-verify") {
+                        val result = runCatching {
+                            val verified = FilterListManager.verifySignedDistribution(
+                                candidate, BuildConfig.FILTER_MANIFEST_PUBLIC_KEY
+                            )
+                            FilterDistributionSettings.saveBaseUrl(this@MainActivity, candidate)
+                            verified
+                        }
+                        runOnUiThread {
+                            isEnabled = true
+                            text = "연결·서명 검증 후 저장"
+                            result.onSuccess { message ->
+                                filterServerFeedback.text = "$message · 서버 주소 저장 완료"
+                                filterServerFeedback.setTextColor(accent)
+                            }.onFailure { error ->
+                                filterServerFeedback.text = "필터 서버 검증 실패: ${error.message ?: SafeFailureSummary.describe(error)}"
+                                filterServerFeedback.setTextColor(red)
+                            }
+                        }
                     }
                 }
-            }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+            }
+            addView(verifyFilterServerButton, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
             addView(Button(this@MainActivity).apply {
                 text = "빌드 기본 주소로 되돌리기"
                 isAllCaps = false
@@ -3803,7 +3831,7 @@ class MainActivity : Activity() {
                 11f, muted, false
             ).withTop(5))
             addView(text(
-                "문의 접수 시 입력한 내용과 선택 이메일은 답변 처리를 위해 서버로 전송됩니다. 진단 정보는 별도 동의 없이는 전송하지 않습니다.",
+                "접수 번호와 조회 정보는 이 기기에 암호화해 저장합니다. 이메일은 선택 연락처이며, 자동 이메일 알림 없이도 앱에서 답변을 확인할 수 있습니다.",
                 11f, muted, false
             ).withTop(6))
             addView(Button(this@MainActivity).apply {
@@ -3834,6 +3862,7 @@ class MainActivity : Activity() {
         val questions = arrayOf(
             "광고 차단이 되지 않아요",
             "VPN 보호가 연결되지 않아요",
+            "앱 자체 암호화 DNS(DoH/DoT)도 차단되나요?",
             "특정 앱을 보호에서 제외하고 싶어요",
             "Samsung Wallet에서 VPN 경고가 나와요",
             "필터 업데이트는 어떻게 하나요?",
@@ -3843,6 +3872,7 @@ class MainActivity : Activity() {
         val answers = arrayOf(
             "Guardian은 DNS 기반 광고·추적 도메인을 차단합니다. 앱 내부 광고, 자체 DNS 암호화(DoH/DoT), 이미 내려받은 콘텐츠 광고는 차단되지 않을 수 있습니다. 먼저 홈에서 보호 상태가 '보호 중'인지 확인하고, 필터링에서 선택한 목록의 다운로드 완료 여부와 마지막 업데이트 시각을 확인하세요. 특정 도메인이 계속 표시되면 사용자 차단 규칙에 도메인을 추가한 뒤 보호 규칙을 다시 적용하세요.",
             "Android VPN 권한을 허용하고 다른 VPN 앱이 동시에 실행 중인지 확인하세요. 설정의 필터링에서 필터 다운로드가 진행 중인지 확인하고, 문제가 계속되면 보호 화면의 최근 오류 내용을 복사해 문의에 첨부하세요.",
+            "현재 Guardian은 UDP/53·TCP/53 DNS 요청을 필터링하며, Guardian 업스트림 연결은 설정에서 DoH/DoT로 암호화할 수 있습니다. 다른 앱이 HTTPS/TLS 안에 직접 보내는 DoH/DoT는 TLS 복호화 없이는 도메인을 읽을 수 없습니다. Guardian은 가짜 인증서를 설치하거나 TLS 통신을 중간에서 복호화하지 않기 때문에 해당 요청을 직접 필터링하지 않습니다.",
             "하단 앱 제외 메뉴에서 앱 이름 또는 패키지명을 검색하고 제외할 앱을 선택한 뒤 저장하세요. 저장 후 적용된 앱 수와 실패 수를 확인하세요.",
             "앱별 트래픽 제외와 기기 전체 VPN 연결 해제는 다릅니다. 금융 앱이 VPN 연결 자체를 감지하면 호환성 설정의 자동 일시중지를 사용할 수 있습니다. 이 기능이 동작하는 동안에는 다른 앱도 DNS 보호를 받지 못합니다.",
             "설정의 필터링에서 필터 업데이트를 실행할 수 있습니다. 자동 업데이트를 켜면 선택한 주기에 따라 네트워크 연결 시 갱신합니다. 업데이트 실패 시에는 마지막으로 정상 적용된 캐시가 유지됩니다.",
@@ -3976,12 +4006,13 @@ class MainActivity : Activity() {
             }
         }
         val subject = field("제목 (3~120자)")
-        val email = field("연락 이메일 (선택)")
+        val email = field("관리자 연락용 이메일 (선택)")
         val message = field("문의 또는 의견을 자세히 입력하세요 (10~5,000자)", true)
         form.addView(text("문의 유형", 11f, muted, true))
         form.addView(category, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(5) })
         form.addView(subject, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(9) })
         form.addView(email, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+        form.addView(text("이메일은 관리자 연락처 참고용입니다. 자동 이메일 알림은 아직 지원하지 않으며, 앱 내 답변 확인에는 이메일이 필요하지 않습니다.", 10f, muted, false).withTop(4))
         form.addView(message, LinearLayout.LayoutParams(-1, dp(140)).apply { topMargin = dp(8) })
         val dialog = AlertDialog.Builder(this)
             .setTitle("문의 및 의견 보내기")
@@ -4009,17 +4040,21 @@ class MainActivity : Activity() {
                     }
                     runOnUiThread {
                         result.onSuccess { response ->
-                            val receipt = "접수 번호: ${response.optString("ticketRef")}\n조회 코드: ${response.optString("accessToken")}\n\n이 정보는 다시 표시되지 않으므로 안전한 곳에 보관하세요."
+                            val ticketRef = response.optString("ticketRef")
+                            val accessToken = response.optString("accessToken")
+                            val saved = runCatching {
+                                SupportTicketStore.save(this@MainActivity, ticketRef, accessToken)
+                            }
                             dialog.dismiss()
+                            val receiptMessage = if (saved.isSuccess) {
+                                "접수 번호: $ticketRef\\n\\n조회 정보는 이 기기의 Android 보안 저장소로 암호화해 보관했습니다. '내 문의 답변 확인'에서 별도 코드 입력 없이 확인할 수 있습니다."
+                            } else {
+                                "접수 번호: $ticketRef\\n\\n문의는 서버에 접수됐지만 조회 정보를 이 기기에 저장하지 못했습니다. 이 상태에서는 자동 조회가 불가능하므로 앱 데이터를 삭제하지 마시고 고객지원에 접수 번호를 알려주세요."
+                            }
                             AlertDialog.Builder(this@MainActivity)
-                                .setTitle("문의 접수 완료")
-                                .setMessage(receipt)
-                                .setPositiveButton("접수 정보 복사") { _, _ ->
-                                    val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Guardian 문의 접수 정보", receipt))
-                                    android.widget.Toast.makeText(this@MainActivity, "접수 정보가 복사되었습니다.", Toast.LENGTH_SHORT).show()
-                                }
-                                .setNegativeButton("닫기", null)
+                                .setTitle(if (saved.isSuccess) "문의 접수 완료" else "문의 접수 및 저장 확인")
+                                .setMessage(receiptMessage)
+                                .setPositiveButton("확인", null)
                                 .show()
                         }.onFailure { error ->
                             submit.isEnabled = true
@@ -4034,63 +4069,62 @@ class MainActivity : Activity() {
     }
 
     private fun showSupportLookupDialog() {
-        val form = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), dp(4))
+        val receipts = SupportTicketStore.all(this)
+        if (receipts.isEmpty()) {
+            AlertDialog.Builder(this)
+                .setTitle("내 문의 답변 확인")
+                .setMessage("이 기기에 저장된 문의가 없습니다. 문의를 접수하면 접수 번호와 조회 정보가 자동 저장되어 여기에서 확인할 수 있습니다.")
+                .setPositiveButton("확인", null)
+                .show()
+            return
         }
-        fun input(hintText: String): EditText = EditText(this).apply {
-            hint = hintText
-            setHintTextColor(muted)
-            setTextColor(white)
-            textSize = 13f
-            setSingleLine(true)
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = shape(panel2, 10)
-        }
-        val ticketRef = input("접수 번호 (GDN-...)")
-        val accessToken = input("접수 시 발급된 조회 코드")
-        form.addView(ticketRef)
-        form.addView(accessToken, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
-        val dialog = AlertDialog.Builder(this)
-            .setTitle("내 문의 답변 확인")
-            .setView(form)
-            .setNegativeButton("취소", null)
-            .setPositiveButton("조회", null)
-            .create()
-        dialog.setOnShowListener {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                if (ticketRef.text.isNullOrBlank() || accessToken.text.isNullOrBlank()) {
-                    android.widget.Toast.makeText(this, "접수 번호와 조회 코드를 입력하세요.", Toast.LENGTH_SHORT).show()
-                    return@setOnClickListener
-                }
-                val button = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-                button.isEnabled = false
-                button.text = "조회 중…"
+        val labels = receipts.map { it.ticketRef }.toTypedArray()
+        AlertDialog.Builder(this)
+            .setTitle("내 문의 목록 · ${receipts.size}건")
+            .setItems(labels) { _, index ->
+                val receipt = receipts[index]
                 thread(name = "guardian-support-lookup") {
                     val result = runCatching {
-                        LicenseApiClient.lookupSupportTicket(this@MainActivity, ticketRef.text.toString(), accessToken.text.toString())
+                        LicenseApiClient.lookupSupportTicket(
+                            this@MainActivity, receipt.ticketRef, receipt.accessToken
+                        )
                     }
                     runOnUiThread {
                         result.onSuccess { response ->
                             val ticket = response.optJSONObject("ticket")
-                            val details = if (ticket == null) "문의 정보를 읽을 수 없습니다." else
-                                "상태: ${ticket.optString("status")}\n유형: ${ticket.optString("category")}\n제목: ${ticket.optString("subject")}\n\n접수 내용:\n${ticket.optString("message")}\n\n답변:\n${ticket.optString("admin_reply").ifBlank { "아직 답변이 등록되지 않았습니다." }}"
-                            dialog.dismiss()
+                            if (ticket == null) {
+                                android.widget.Toast.makeText(this@MainActivity, "문의 정보를 읽을 수 없습니다.", Toast.LENGTH_LONG).show()
+                                return@onSuccess
+                            }
+                            val status = when (ticket.optString("status")) {
+                                "open" -> "접수"
+                                "in_progress" -> "처리 중"
+                                "answered" -> "답변 완료"
+                                "closed" -> "종료"
+                                else -> ticket.optString("status")
+                            }
+                            val details = "접수 번호: ${ticket.optString("ticket_ref", receipt.ticketRef)}\\n상태: $status\\n유형: ${ticket.optString("category")}\\n제목: ${ticket.optString("subject")}\\n\\n접수 내용:\\n${ticket.optString("message")}\\n\\n관리자 답변:\\n${ticket.optString("admin_reply").ifBlank { "아직 답변이 등록되지 않았습니다." }}"
                             AlertDialog.Builder(this@MainActivity)
                                 .setTitle("문의 처리 현황")
                                 .setMessage(details)
                                 .setPositiveButton("확인", null)
+                                .setNegativeButton("목록에서 삭제") { _, _ ->
+                                    SupportTicketStore.remove(this@MainActivity, receipt.ticketRef)
+                                    android.widget.Toast.makeText(this@MainActivity, "이 기기에서 문의 조회 정보가 삭제되었습니다.", Toast.LENGTH_SHORT).show()
+                                }
                                 .show()
                         }.onFailure { error ->
-                            button.isEnabled = true
-                            button.text = "조회"
-                            android.widget.Toast.makeText(this@MainActivity, "문의 조회 실패: ${SafeFailureSummary.describe(error)}", Toast.LENGTH_LONG).show()
+                            android.widget.Toast.makeText(
+                                this@MainActivity,
+                                "문의 조회 실패: ${SafeFailureSummary.describe(error)}",
+                                Toast.LENGTH_LONG
+                            ).show()
                         }
                     }
                 }
             }
-        }
-        dialog.show()
+            .setNegativeButton("닫기", null)
+            .show()
     }
 
     private fun defaultTlsHostForDns(address: String): String? = when (address.lowercase()) {

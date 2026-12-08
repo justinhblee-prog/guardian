@@ -48,4 +48,36 @@ class FilterDistributionSettingsTest {
             }
         }
     }
+    @Test
+    fun rejectsServerAddressWhenPinnedSigningKeyIsMissing() {
+        try {
+            FilterDistributionSettings.validateSignedDeliveryConfiguration(
+                "https://filters.example.com",
+                ""
+            )
+            throw AssertionError("signed delivery must not be enabled without a pinned key")
+        } catch (error: IllegalArgumentException) {
+            assertEquals(
+                "현재 앱 빌드에 필터 서명 공개키가 포함되지 않았습니다. 운영 서명 공개키를 포함한 APK가 필요합니다.",
+                error.message
+            )
+        }
+    }
+
+    @Test
+    fun rejectsMalformedOrWeakPinnedSigningKeys() {
+        listOf("not-base64", java.util.Base64.getEncoder().encodeToString(byteArrayOf(1, 2, 3)))
+            .forEach { key ->
+                try {
+                    FilterDistributionSettings.validateSignedDeliveryConfiguration(
+                        "https://filters.example.com",
+                        key
+                    )
+                    throw AssertionError("invalid public key must be rejected")
+                } catch (_: IllegalArgumentException) {
+                    // expected
+                }
+            }
+    }
+
 }

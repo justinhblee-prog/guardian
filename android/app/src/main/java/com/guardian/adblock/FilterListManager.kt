@@ -277,6 +277,25 @@ object FilterListManager {
         return download(context, profile.url, CACHE_FILE, profile.minimumRules, KEY_UPDATED_AT, KEY_BLOCK_COUNT, KEY_IGNORED_COUNT, profile.key)
     }
 
+    /** Performs a real signed-manifest, detached-signature, hash and rule-count check without changing cache state. */
+    internal fun verifySignedDistribution(baseUrl: String, publicKey: String): String {
+        val normalizedBaseUrl = FilterDistributionSettings.parseBaseUrl(baseUrl)
+        FilterDistributionSettings.validateSignedDeliveryConfiguration(normalizedBaseUrl, publicKey)
+        val download = SignedManifestHttpClient().download(
+            "${normalizedBaseUrl.trimEnd('/')}/adguard.manifest",
+            "adguard",
+            publicKey,
+            0L
+        )
+        val parsed = FilterRuleParser.parse(FilterManifestVerifier.decodeUtf8Lenient(download.content))
+        val actualRules = parsed.blocked.size + parsed.importantBlocked.size
+        val minimumRules = maxOf(1000, download.manifest.minimumRules)
+        require(actualRules >= minimumRules) {
+            "서명 서버의 광고 필터 규칙이 부족합니다. 최소 ${minimumRules}개, 현재 ${actualRules}개입니다."
+        }
+        return "연결 및 서명 검증 성공 · 규칙 ${actualRules}개 · 버전 ${download.manifest.sourceVersion}"
+    }
+
     fun updateSecurity(context: Context): UpdateResult =
         download(context, SECURITY_FILTER_URL, SECURITY_CACHE_FILE, MIN_SECURITY_BLOCKS, KEY_SECURITY_UPDATED_AT, KEY_SECURITY_BLOCK_COUNT, KEY_SECURITY_IGNORED_COUNT)
 

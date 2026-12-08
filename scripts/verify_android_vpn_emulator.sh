@@ -18,7 +18,7 @@ adb_cmd() {
 # Polling must be bounded tightly so a wedged ADB daemon cannot multiply
 # the cache-wait loop into a job-long hang. Normal commands keep the longer cap.
 adb_poll() {
-  timeout --signal=TERM --kill-after=2s 8s adb "$@"
+  timeout --signal=TERM --kill-after=1s 3s adb "$@"
 }
 
 adb_cmd shell settings put global private_dns_mode off
@@ -550,7 +550,12 @@ grep -q 'name="security_filter_enabled"[^>]*value="true"' <<<"$prefs" || {
 }
 
 ready=0
+cache_wait_started=$SECONDS
 for attempt in $(seq 1 120); do
+  if (( SECONDS - cache_wait_started >= 300 )); then
+    echo "Filter cache readiness reached its 300-second wall-clock limit; collecting diagnostics."
+    break
+  fi
   if (( attempt % 10 == 1 )); then
     echo "Filter cache wait: $(( (attempt - 1) * 2 ))s elapsed; checking enabled filter lists (bounded ADB poll)."
   fi
@@ -2070,7 +2075,8 @@ texts = [node.attrib.get("text", "") for node in root.iter("node")]
 required = (
     "고객지원 센터",
     "자주 묻는 질문 (Q&A)",
-    "문의 접수 시 입력한 내용과 선택 이메일은 답변 처리를 위해 서버로 전송됩니다",
+    "접수 번호와 조회 정보는 이 기기에 암호화해 저장합니다",
+    "이메일은 선택 연락처이며",
 )
 missing = [item for item in required if not any(item in text for text in texts)]
 if missing:
@@ -2122,10 +2128,15 @@ adb_cmd shell uiautomator dump /sdcard/guardian-support-lookup.xml >/dev/null 2>
 support_lookup_xml="$(adb_cmd exec-out cat /sdcard/guardian-support-lookup.xml | tr -d '\r')"
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
-fields=[n for n in root.iter("node") if n.attrib.get("class")=="android.widget.EditText"]
-if len(fields)<2:
-    raise SystemExit("Support ticket lookup must expose ticket reference and private access-code fields.")' <<<"$support_lookup_xml"
-tap_text "취소"
+nodes=list(root.iter("node"))
+fields=[n for n in nodes if n.attrib.get("class")=="android.widget.EditText"]
+texts=[n.attrib.get("text", "") for n in nodes]
+if fields:
+    raise SystemExit("Support ticket lookup must not ask users to manually enter receipt or access codes.")
+if not any("이 기기에 저장된 문의가 없습니다" in text for text in texts):
+    raise SystemExit("Support ticket lookup must explain that receipts are stored automatically on this device.")' <<<"$support_lookup_xml"
+# The app-managed inbox is an informational AlertDialog with a single OK button.
+tap_text "확인"
 echo "Customer support center FAQ, inquiry submission form, and private lookup UI passed."
 
 
