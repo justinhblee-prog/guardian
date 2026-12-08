@@ -487,6 +487,14 @@ async function authConfiguration() {
   if (!config.enabled || typeof config.authBaseUrl !== 'string' || !config.authBaseUrl.startsWith('https://')) {
     throw new Error('Neon Managed Auth 설정을 확인할 수 없습니다.');
   }
+  const adminEmail = typeof config.adminEmail === 'string' ? config.adminEmail.trim() : '';
+  if (adminEmail) {
+    // A single configured administrator is authoritative; do not let a typo
+    // send an OTP to a different mailbox than the account checked by the API.
+    $('adminEmail').value = adminEmail;
+    $('adminEmail').readOnly = true;
+    $('adminEmail').setAttribute('aria-readonly', 'true');
+  }
   return config.authBaseUrl.replace(/\/+$/, '');
 }
 async function neonAuthRequest(authBaseUrl, path, method, body = null) {
@@ -503,19 +511,22 @@ async function neonAuthRequest(authBaseUrl, path, method, body = null) {
 }
 async function sendAdminOtp() {
   if (loading) return;
-  const email = $('adminEmail').value.trim();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
-    setStatus('관리자 이메일 주소를 확인하세요.', 'error');
-    return;
-  }
   setBusy(true);
   try {
     const authBaseUrl = await authConfiguration();
+    const email = $('adminEmail').value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+      throw new Error('등록된 관리자 이메일 주소를 확인할 수 없습니다.');
+    }
+    // A resent OTP replaces the previous code; never leave an old code ready to submit.
+    $('adminOtp').value = '';
+    $('otpRow').hidden = true;
     await neonAuthRequest(authBaseUrl, '/email-otp/send-verification-otp', 'POST', { email, type: 'sign-in' });
     $('otpRow').hidden = false;
     $('adminOtp').focus();
-    setStatus('관리자 이메일로 인증 코드를 발송했습니다. 받은 코드를 입력하세요.', 'ok');
+    setStatus('등록된 관리자 이메일로 새 인증 코드를 발송했습니다. 가장 최근에 도착한 코드를 입력하세요.', 'ok');
   } catch (error) {
+    $('adminOtp').value = '';
     setStatus(error.message, 'error');
   } finally {
     setBusy(false);
@@ -523,19 +534,17 @@ async function sendAdminOtp() {
 }
 async function completeAdminOtpSignIn() {
   if (loading) return;
-  const email = $('adminEmail').value.trim();
-  const otp = $('adminOtp').value.trim();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
-    setStatus('관리자 이메일 주소를 확인하세요.', 'error');
-    return;
-  }
-  if (!/^\d{4,8}$/.test(otp)) {
-    setStatus('이메일로 받은 4~8자리 인증 코드를 입력하세요.', 'error');
-    return;
-  }
   setBusy(true);
   try {
     const authBaseUrl = await authConfiguration();
+    const email = $('adminEmail').value.trim();
+    const otp = $('adminOtp').value.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+      throw new Error('등록된 관리자 이메일 주소를 확인할 수 없습니다.');
+    }
+    if (!/^\d{4,8}$/.test(otp)) {
+      throw new Error('가장 최근 이메일로 받은 4~8자리 인증 코드를 입력하세요.');
+    }
     await neonAuthRequest(authBaseUrl, '/sign-in/email-otp', 'POST', { email, otp });
     const sessionResponse = await neonAuthRequest(authBaseUrl, '/get-session', 'GET');
     const sessionToken = sessionResponse.session && sessionResponse.session.token;
@@ -549,6 +558,8 @@ async function completeAdminOtpSignIn() {
     await load();
   } catch (error) {
     adminSession = false;
+    $('adminOtp').value = '';
+    $('adminOtp').focus();
     setStatus(error.message, 'error');
   } finally {
     setBusy(false);

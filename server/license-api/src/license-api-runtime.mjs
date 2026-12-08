@@ -294,9 +294,9 @@ async function verifyAdminOtp(body) {
 async function exchangeNeonAdminSession(body) {
   requireDatabase();
   const sessionToken = typeof body.sessionToken === 'string' ? body.sessionToken : '';
-  if (sessionToken.length < 32 || sessionToken.length > 512 || !/^[A-Za-z0-9._~-]+$/.test(sessionToken)) throw adminAuthError('Google 인증 세션이 올바르지 않습니다.', 401);
+  if (sessionToken.length < 32 || sessionToken.length > 512 || !/^[A-Za-z0-9._~-]+$/.test(sessionToken)) throw adminAuthError('Neon Auth 세션 형식이 올바르지 않습니다. 새 인증 코드를 요청하세요.', 401);
   const verified = await pool.query(`SELECT u.email FROM neon_auth.session s JOIN neon_auth."user" u ON u.id=s."userId" WHERE s.token=$1 AND s."expiresAt">now() AND u.role='admin' AND u."emailVerified"=true AND COALESCE(u.banned,false)=false LIMIT 1`, [sessionToken]);
-  if (!verified.rowCount) throw adminAuthError('Google 계정 인증 또는 관리자 권한을 확인할 수 없습니다. 다시 로그인하세요.', 401);
+  if (!verified.rowCount) throw adminAuthError('Neon Auth 이메일 인증 또는 관리자 권한을 확인할 수 없습니다. 새 인증 코드를 요청하세요.', 401);
   const token = randomBytes(32).toString('base64url');
   await pool.query('INSERT INTO guardian_admin_sessions(token_hash,email,expires_at) VALUES($1,$2,now()+($3 * interval \'1 second\'))', [adminSessionHash(token), verified.rows[0].email, ADMIN_SESSION_TTL_SECONDS]);
   return { authenticated: true, email: verified.rows[0].email, expiresIn: ADMIN_SESSION_TTL_SECONDS, cookie: adminSessionCookie(token) };
@@ -1296,7 +1296,11 @@ async function listAdminUpdates(req, channel = null) {
     }
     if (req.method === 'GET' && url.pathname === '/v1/admin/auth/config') {
       const enabled = NEON_AUTH_BASE_URL.startsWith('https://') && NEON_AUTH_JWKS_URL.startsWith('https://');
-      return json(res, 200, { enabled, authBaseUrl: enabled ? NEON_AUTH_BASE_URL : null });
+      return json(res, 200, {
+        enabled,
+        authBaseUrl: enabled ? NEON_AUTH_BASE_URL : null,
+        adminEmail: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ADMIN_EMAIL) ? ADMIN_EMAIL : null
+      });
     }
     if (req.method === 'POST' && url.pathname === '/v1/admin/auth/neon-session') {
       const body = await readBody(req);

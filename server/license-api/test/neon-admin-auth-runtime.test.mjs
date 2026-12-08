@@ -50,14 +50,22 @@ function createRuntime({ isAdmin = true } = {}) {
   });
 }
 
-test('Neon Auth discovery endpoint exposes only the public base URL', async () => {
+test('Neon Auth discovery endpoint exposes only public admin configuration', async () => {
   const runtime = createLicenseApiRuntime({
     NEON_AUTH_BASE_URL: authBaseUrl,
-    NEON_AUTH_JWKS_URL: jwksUrl
+    NEON_AUTH_JWKS_URL: jwksUrl,
+    GUARDIAN_ADMIN_EMAIL: 'admin@example.invalid',
+    GUARDIAN_ADMIN_AUTH_SECRET: 'test-only-secret-that-is-never-returned'
   });
   const response = await handleFetchRequest(new Request('https://guardian.test/v1/admin/auth/config'), runtime);
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { enabled: true, authBaseUrl });
+  const body = await response.json();
+  assert.deepEqual(body, {
+    enabled: true,
+    authBaseUrl,
+    adminEmail: 'admin@example.invalid'
+  });
+  assert.doesNotMatch(JSON.stringify(body), /test-only-secret-that-is-never-returned/);
 });
 
 test('Neon Auth administrator JWT passes the protected verify endpoint with a live admin role', async () => {
