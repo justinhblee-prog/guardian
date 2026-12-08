@@ -23,8 +23,8 @@ class FilterUpdateWorker(
                 prefs.getLong(FilterListManager.KEY_UPDATE_INTERVAL_MS, FilterUpdateScheduler.DEFAULT_INTERVAL_MS)
             )
             var optionalFailure = false
-            val manifestBaseUrl = FilterDistributionSettings.configuredBaseUrl(applicationContext)
-            val manifestPublicKey = BuildConfig.FILTER_MANIFEST_PUBLIC_KEY
+            val manifestBaseUrl = FilterDistributionSettings.configuredGuardianOwnedBaseUrl(applicationContext)
+            val manifestPublicKey = BuildConfig.FIRST_PARTY_FILTER_PUBLIC_KEY
             if (manifestBaseUrl.isNotBlank() && manifestPublicKey.isNotBlank()) {
                 val guardianBaseCacheReady = FilterListManager.hasCachedGuardianBaseList(applicationContext)
                 if (forceRefresh || FilterUpdatePolicy.isDue(
