@@ -30,6 +30,8 @@ test('SMTP deployment patches only the six SMTP keys and verifies readiness', as
     'GUARDIAN_ADMIN_SMTP_FROM'
   ]) assert.ok(source.includes(name), `missing SMTP setting ${name}`);
 
+  assert.match(source, /const password = must\('GUARDIAN_ADMIN_SMTP_PASS'\)\.replace\(\/\\s\+\/g, ''\)/);
+  assert.match(source, /password\.length !== 16/);
   assert.match(source, /form\.append\('environment', JSON\.stringify\(settings\)\)/);
   assert.match(source, /function unwrapFunction\(payload\)/);
   assert.match(source, /payload\?\.data\?\.function/);
