@@ -22,18 +22,19 @@ test('live SMTP smoke test only sends to the configured sender mailbox', async (
   assert.doesNotMatch(script, /licenseKey|INSERT INTO licenses|INSERT INTO customers/i);
 });
 
-test('live SMTP smoke test requires all six configured Gmail settings', async () => {
+test('live SMTP smoke test requires transport credentials and supports sender fallback', async () => {
   const script = await source();
   for (const name of [
     'GUARDIAN_ADMIN_SMTP_HOST',
     'GUARDIAN_ADMIN_SMTP_PORT',
     'GUARDIAN_ADMIN_SMTP_SECURE',
     'GUARDIAN_ADMIN_SMTP_USER',
-    'GUARDIAN_ADMIN_SMTP_PASS',
-    'GUARDIAN_ADMIN_SMTP_FROM'
+    'GUARDIAN_ADMIN_SMTP_PASS'
   ]) {
     assert.match(script, new RegExp(name));
   }
+  assert.match(script, /resolveSmtpFrom\(process\.env\)/);
+  assert.doesNotMatch(script, /required\('GUARDIAN_ADMIN_SMTP_FROM'\)/);
 });
 
 test('live SMTP smoke test bounds network waits and always closes the transport', async () => {

@@ -1848,14 +1848,18 @@ if not any(n.attrib.get("content-desc","")=="전체 필터 규칙 편집 펼치�
 tap_content_description "홈"
 echo "Current upgraded APK inline filter editor expand/collapse and rotation restoration passed."
 
-# The pre-update fixture is intentionally 0.7.25-dev and cannot contain this feature.
-# Run the compatibility UI/behavior check only after installing and verifying
-# the current 0.7.26-dev APK above.
+# The pre-update fixture is intentionally older and cannot contain this feature.
+# The CI caller must pass the exact current build version so this compatibility
+# assertion follows the APK being tested instead of a historical hard-coded version.
 echo "Reopening the upgraded Guardian app for the foreground compatibility test."
 adb_cmd shell monkey -p "$PACKAGE" 1 >/dev/null
 sleep 2
 current_version="$(adb_cmd shell dumpsys package "$PACKAGE" | sed -n 's/.*versionName=//p' | head -1 | tr -d '\r')"
-expected_version="${GUARDIAN_CURRENT_VERSION_NAME:-0.7.26-dev}"
+expected_version="${GUARDIAN_CURRENT_VERSION_NAME:-}"
+if [[ -z "$expected_version" ]]; then
+  echo "GUARDIAN_CURRENT_VERSION_NAME must be supplied by the Android build workflow."
+  exit 1
+fi
 if [[ "$current_version" != "$expected_version" ]]; then
   echo "Foreground-app compatibility test requires $expected_version but installed Guardian is $current_version."
   adb_cmd shell dumpsys package "$PACKAGE" | grep -E 'versionCode|versionName' || true

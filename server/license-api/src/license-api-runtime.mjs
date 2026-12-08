@@ -1,5 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, createHmac, createPrivateKey, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
 import { verifyNeonAdminJwt } from './neon-admin-auth.mjs';
+import { resolveSmtpFrom } from '../scripts/smtp-sender.mjs';
 import nodemailer from 'nodemailer';
 import { createPresignedObjectUrl } from './update-storage.mjs';
 import { readFile } from 'node:fs/promises';
@@ -22,6 +23,7 @@ export function parseRequestedUpdateVersion(requestUrl) {
 
 export function createLicenseApiRuntime(environment = process.env, options = {}) {
 const { Pool } = pg;
+const mailer = options.nodemailer ?? nodemailer;
 const fetchObject = options.fetch ?? ((...args) => globalThis.fetch(...args));
 const DATABASE_URL = environment.DATABASE_URL;
 const ADMIN_TOKEN = environment.GUARDIAN_ADMIN_TOKEN;
@@ -135,7 +137,7 @@ function adminAuthConfigured() {
     environment.GUARDIAN_ADMIN_SMTP_HOST &&
     environment.GUARDIAN_ADMIN_SMTP_USER &&
     environment.GUARDIAN_ADMIN_SMTP_PASS &&
-    environment.GUARDIAN_ADMIN_SMTP_FROM
+    (environment.GUARDIAN_ADMIN_SMTP_FROM || environment.GUARDIAN_ADMIN_SMTP_USER)
   );
 }
 function adminAuthError(message, status = 503) {
@@ -223,7 +225,7 @@ async function requestAdminOtp(body) {
   let transport;
   try {
     const port = Number(environment.GUARDIAN_ADMIN_SMTP_PORT || 587);
-    transport = nodemailer.createTransport({
+    transport = mailer.createTransport({
       host: environment.GUARDIAN_ADMIN_SMTP_HOST,
       port,
       secure: String(environment.GUARDIAN_ADMIN_SMTP_SECURE || '').toLowerCase() === 'true' || port === 465,
@@ -236,7 +238,7 @@ async function requestAdminOtp(body) {
       socketTimeout: 10000
     });
     await transport.sendMail({
-      from: environment.GUARDIAN_ADMIN_SMTP_FROM,
+      from: resolveSmtpFrom(environment),
       to: ADMIN_EMAIL,
       subject: '[Guardian] 관리자 로그인 인증 코드',
       text: `Guardian 관리자 로그인 인증 코드: ${code}\n유효 시간은 10분이며, 요청하지 않았다면 이 메일을 무시하세요.`
@@ -631,10 +633,10 @@ function decryptStoredIssuedLicenseKey(row) {
 async function sendLicenseKeyEmail(customer, licenseKey, licenseRef, expiresAt) {
   const email = String(customer?.email || '').trim().toLowerCase();
   if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw Object.assign(new Error('라이선스 수신 고객 이메일이 등록되어 있지 않습니다.'), { status: 409 });
-  const required = [environment.GUARDIAN_ADMIN_SMTP_HOST, environment.GUARDIAN_ADMIN_SMTP_USER, environment.GUARDIAN_ADMIN_SMTP_PASS, environment.GUARDIAN_ADMIN_SMTP_FROM];
+  const required = [environment.GUARDIAN_ADMIN_SMTP_HOST, environment.GUARDIAN_ADMIN_SMTP_USER, environment.GUARDIAN_ADMIN_SMTP_PASS];
   if (required.some(value => !value)) throw Object.assign(new Error('라이선스 이메일 발송을 위한 SMTP 설정이 서버에 구성되지 않았습니다.'), { status: 503 });
   const port = Number(environment.GUARDIAN_ADMIN_SMTP_PORT || 587);
-  const transport = nodemailer.createTransport({
+  const transport = mailer.createTransport({
     host: environment.GUARDIAN_ADMIN_SMTP_HOST, port,
     secure: String(environment.GUARDIAN_ADMIN_SMTP_SECURE || '').toLowerCase() === 'true' || port === 465,
     auth: { user: environment.GUARDIAN_ADMIN_SMTP_USER, pass: environment.GUARDIAN_ADMIN_SMTP_PASS },
@@ -645,7 +647,7 @@ async function sendLicenseKeyEmail(customer, licenseKey, licenseRef, expiresAt) 
     for (let attempt = 1; attempt <= 3; attempt += 1) {
       try {
         const result = await transport.sendMail({
-          from: environment.GUARDIAN_ADMIN_SMTP_FROM, to: email,
+          from: resolveSmtpFrom(environment), to: email,
           subject: '[Guardian] PRO 라이선스 키 발급 안내',
           text: [
             customer.name ? customer.name + '님, 안녕하세요.' : '안녕하세요.',

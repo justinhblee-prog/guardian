@@ -179,7 +179,8 @@ jobs:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           NEON_PROJECT_ID: wispy-surf-33052072
           NEON_BRANCH_ID: br-shiny-mountain-bi4ia7g2
-          GUARDIAN_ADMIN_SMTP_FROM: ${{ secrets.GUARDIAN_ADMIN_SMTP_FROM || 'justinhb.lee2@gmail.com' }}
+          GUARDIAN_ADMIN_SMTP_FROM: ${{ secrets.GUARDIAN_ADMIN_SMTP_FROM || secrets.GUARDIAN_ADMIN_SMTP_USER || 'justinhb.lee2@gmail.com' }}
+          GUARDIAN_ADMIN_SMTP_USER: ${{ secrets.GUARDIAN_ADMIN_SMTP_USER || 'justinhb.lee2@gmail.com' }}
           GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
         run: node scripts/ensure-neon-admin-auth-env.mjs
 
@@ -191,5 +192,5 @@ jobs:
           GUARDIAN_ADMIN_SMTP_SECURE: ${{ secrets.GUARDIAN_ADMIN_SMTP_SECURE || 'false' }}
           GUARDIAN_ADMIN_SMTP_USER: ${{ secrets.GUARDIAN_ADMIN_SMTP_USER || 'justinhb.lee2@gmail.com' }}
           GUARDIAN_ADMIN_SMTP_PASS: ${{ secrets.GUARDIAN_ADMIN_SMTP_PASS }}
-          GUARDIAN_ADMIN_SMTP_FROM: ${{ secrets.GUARDIAN_ADMIN_SMTP_FROM || 'justinhb.lee2@gmail.com' }}
+          GUARDIAN_ADMIN_SMTP_FROM: ${{ secrets.GUARDIAN_ADMIN_SMTP_FROM || secrets.GUARDIAN_ADMIN_SMTP_USER }}
         run: node scripts/smoke-test-smtp.mjs

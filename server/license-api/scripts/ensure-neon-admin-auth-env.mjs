@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
+import { resolveAdminEmail } from './smtp-sender.mjs';
 
 const must = name => {
   const value = process.env[name];
@@ -31,8 +32,7 @@ async function main() {
   const key = must('NEON_API_KEY');
   const project = must('NEON_PROJECT_ID');
   const branch = must('NEON_BRANCH_ID');
-  const email = must('GUARDIAN_ADMIN_SMTP_FROM').toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Configured SMTP sender is not a valid admin email');
+  const email = resolveAdminEmail(process.env);
   const endpoint = `https://console.neon.tech/api/v2/projects/${encodeURIComponent(project)}/branches/${encodeURIComponent(branch)}/functions/guardianapi`;
   const current = await api(endpoint, key);
   const info = unwrapFunction(current);

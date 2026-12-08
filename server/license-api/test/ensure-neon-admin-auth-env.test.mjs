@@ -6,13 +6,15 @@ import test from 'node:test';
 
 const here = dirname(fileURLToPath(import.meta.url));
 
-test('admin OTP bootstrap derives the admin email from the configured SMTP sender', async () => {
+test('admin OTP bootstrap derives the admin email through the shared SMTP identity resolver', async () => {
   const script = await readFile(resolve(here, '../scripts/ensure-neon-admin-auth-env.mjs'), 'utf8');
-  assert.match(script, /GUARDIAN_ADMIN_SMTP_FROM/);
+  assert.match(script, /resolveAdminEmail\(process\.env\)/);
+  const resolver = await readFile(resolve(here, '../scripts/smtp-sender.mjs'), 'utf8');
+  assert.match(resolver, /GUARDIAN_ADMIN_SMTP_FROM\?\.trim\(\) \|\| env\.GUARDIAN_ADMIN_SMTP_USER\?\.trim\(\)/);
   assert.match(script, /settings\.GUARDIAN_ADMIN_EMAIL\s*=\s*email/);
   assert.match(script, /GUARDIAN_ADMIN_AUTH_SECRET/);
   assert.match(script, /randomBytes\(32\)\.toString\('hex'\)/);
-  assert.ok(script.includes(String.raw`if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))`), 'email validation must use whitespace and dot escapes correctly');
+  assert.ok(resolver.includes(String.raw`if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))`), 'email validation must use whitespace and dot escapes correctly');
 });
 
 test('admin OTP bootstrap preserves every existing setting while adding only missing keys', async () => {

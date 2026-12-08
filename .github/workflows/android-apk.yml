@@ -530,21 +530,10 @@ jobs:
           echo "Android Emulator SDK package could not be installed after 3 bounded attempts."
           exit 1
 
-      - name: Install and launch APK on Android emulator
-        id: android_emulator
-        env:
-          GUARDIAN_PREVIOUS_APK: ${{ env.GUARDIAN_PREVIOUS_APK }}
-          GUARDIAN_PREVIOUS_VERSION_CODE: ${{ env.GUARDIAN_PREVIOUS_VERSION_CODE }}
-          GUARDIAN_PREVIOUS_VERSION_NAME: ${{ env.GUARDIAN_PREVIOUS_VERSION_NAME }}
-          GUARDIAN_CURRENT_VERSION_CODE: ${{ env.GUARDIAN_VERSION_CODE }}
-          GUARDIAN_CURRENT_VERSION_NAME: ${{ env.GUARDIAN_VERSION_NAME }}
-          GUARDIAN_RELEASE_TAG: ${{ env.GUARDIAN_RELEASE_TAG }}
-          GH_TOKEN: ${{ github.token }}
-        # Keep the APK artifact even if emulator infrastructure or VPN E2E fails.
+      - name: Boot Android API 35 emulator
+        id: android_emulator_boot
+        timeout-minutes: 12
         continue-on-error: true
-        # Bound a wedged ADB/emulator boot so the job reaches its diagnostic
-        # and final-report steps instead of sitting on a silent runner.
-        timeout-minutes: 45
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -552,7 +541,6 @@ jobs:
           EMULATOR_BIN="$ANDROID_HOME/emulator/emulator"
           AVD_LOG="$RUNNER_TEMP/guardian-emulator.log"
           export ANDROID_SERIAL=emulator-5554
-          # Keep AVD creation and emulator lookup on one explicit directory.
           export ANDROID_AVD_HOME="$HOME/.android/avd"
           export ANDROID_SDK_HOME="$HOME"
           mkdir -p "$ANDROID_AVD_HOME"
@@ -569,23 +557,15 @@ jobs:
           echo "=== AVD manager inventory ==="
           timeout --signal=TERM --kill-after=5s 30s "$AVDMANAGER" list avd
           echo "=== AVD files ==="
-          find "$ANDROID_AVD_HOME" -maxdepth 3 -type f -printf '%p (%s bytes)\n' || true
+          find "$ANDROID_AVD_HOME" -maxdepth 3 -type f -printf '%p (%s bytes)\\n' || true
           test -s "$ANDROID_AVD_HOME/$AVD_NAME.ini"
           test -s "$ANDROID_AVD_HOME/$AVD_NAME.avd/config.ini"
           timeout --signal=TERM --kill-after=5s 15s "$EMULATOR_BIN" -list-avds | grep -Fx "$AVD_NAME"
-          # The hosted runner resolves names through its local systemd-resolved
-          # stub (usually 127.0.0.53). Public DNS egress is refused from this
-          # runner network, so passing 8.8.8.8/1.1.1.1 to the emulator causes
-          # guest DNS failures even though the host itself can resolve names.
-          # The emulator DNS proxy runs on the host side and can use this stub.
           echo "=== Runner resolver configuration ==="
           cat /etc/resolv.conf
           if command -v resolvectl >/dev/null 2>&1; then
             resolvectl status || true
           fi
-          # Prefer the real upstream DNS servers reported by systemd-resolved.
-          # /etc/resolv.conf commonly points at 127.0.0.53, a host-only stub that
-          # the Android guest cannot reach through the emulator DNS proxy.
           HOST_DNS_SERVERS=""
           if command -v resolvectl >/dev/null 2>&1; then
             HOST_DNS_SERVERS="$(resolvectl dns 2>/dev/null | grep -Eo '[0-9]+([.][0-9]+){3}' | grep -Ev '^127[.]' | awk '!seen[$0]++' | paste -sd, - || true)"
@@ -604,17 +584,19 @@ jobs:
           EMULATOR_PID=$!
           echo "Started emulator PID=$EMULATOR_PID, log=$AVD_LOG"
           ready=0
-          # Bound each ADB probe and the total boot polling window. The
-          # 240-attempt ceiling leaves time for app/VPN tests and diagnostics
-          # inside this step's 45-minute hard timeout.
+          boot_deadline=$((SECONDS + 480))
           for attempt in $(seq 1 240); do
+            if (( SECONDS >= boot_deadline )); then
+              echo "Emulator boot exceeded its 8-minute wall-clock budget."
+              break
+            fi
             if ! kill -0 "$EMULATOR_PID" 2>/dev/null; then
               echo "Emulator process exited before ADB registration."
               break
             fi
             state="$(timeout --signal=TERM --kill-after=2s 2s adb devices | awk '$1=="emulator-5554" {print $2}')"
             if [ "$state" = "device" ]; then
-              boot="$(timeout --signal=TERM --kill-after=2s 2s adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+              boot="$(timeout --signal=TERM --kill-after=2s 2s adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r' || true)"
               if [ "$boot" = "1" ]; then
                 ready=1
                 break
@@ -638,15 +620,45 @@ jobs:
             exit 1
           fi
           echo "Android emulator boot completed on emulator-5554."
-          # Keep the emulator unauthenticated. Validate that version selection and
-          # install actions remain locked, and that the separate OTP accordion is
-          # visible. CI must never trigger a real update download or installation.
-          bash scripts/verify_android_emulator.sh
-          bash scripts/verify_android_vpn_emulator.sh
-          bash scripts/verify_android_responsive_emulator.sh
+
+      - name: Install previous APK and launch Guardian
+        id: android_emulator_install
+        if: steps.android_emulator_boot.outcome == 'success'
+        timeout-minutes: 6
+        continue-on-error: true
+        env:
+          ANDROID_SERIAL: emulator-5554
+          GUARDIAN_PREVIOUS_APK: ${{ env.GUARDIAN_PREVIOUS_APK }}
+          GUARDIAN_PREVIOUS_VERSION_CODE: ${{ env.GUARDIAN_PREVIOUS_VERSION_CODE }}
+          GUARDIAN_PREVIOUS_VERSION_NAME: ${{ env.GUARDIAN_PREVIOUS_VERSION_NAME }}
+          GUARDIAN_CURRENT_VERSION_CODE: ${{ env.GUARDIAN_VERSION_CODE }}
+          GUARDIAN_CURRENT_VERSION_NAME: ${{ env.GUARDIAN_VERSION_NAME }}
+        shell: bash
+        run: bash scripts/verify_android_emulator.sh
+
+      - name: Verify Guardian VPN and DNS end-to-end
+        id: android_vpn_e2e
+        if: steps.android_emulator_install.outcome == 'success'
+        timeout-minutes: 20
+        continue-on-error: true
+        env:
+          ANDROID_SERIAL: emulator-5554
+          GUARDIAN_CURRENT_VERSION_NAME: ${{ env.GUARDIAN_VERSION_NAME }}
+        shell: bash
+        run: bash scripts/verify_android_vpn_emulator.sh
+
+      - name: Verify adaptive Android layouts
+        id: android_responsive
+        if: steps.android_vpn_e2e.outcome == 'success'
+        timeout-minutes: 5
+        continue-on-error: true
+        env:
+          ANDROID_SERIAL: emulator-5554
+        shell: bash
+        run: bash scripts/verify_android_responsive_emulator.sh
 
       - name: Capture emulator diagnostics on failure
-        if: steps.android_emulator.outcome == 'failure'
+        if: always() && (steps.android_emulator_boot.outcome == 'failure' || steps.android_emulator_install.outcome == 'failure' || steps.android_vpn_e2e.outcome == 'failure' || steps.android_responsive.outcome == 'failure')
         shell: bash
         run: |
           set +e
@@ -683,7 +695,7 @@ jobs:
           printf 'Diagnostics collection finished (individual commands are bounded to 15s).\n'
 
       - name: Upload emulator diagnostics
-        if: steps.android_emulator.outcome == 'failure'
+        if: always() && (steps.android_emulator_boot.outcome == 'failure' || steps.android_emulator_install.outcome == 'failure' || steps.android_vpn_e2e.outcome == 'failure' || steps.android_responsive.outcome == 'failure')
         uses: actions/upload-artifact@v4
         with:
           name: guardian-android-emulator-diagnostics
@@ -714,7 +726,10 @@ jobs:
           - APK 생성 상태: ${APK_STATUS}
           - APK SHA-256: ${APK_SHA256}
           - 테스트 및 빌드 단계의 실제 결과는 위 GitHub Actions 단계 결과를 기준으로 확인합니다.
-          - 에뮬레이터 업그레이드 및 VPN DNS E2E: ${{ steps.android_emulator.outcome }}
+          - 에뮬레이터 부팅: ${{ steps.android_emulator_boot.outcome }}
+          - 이전 APK 설치 및 앱 실행: ${{ steps.android_emulator_install.outcome }}
+          - VPN/DNS E2E: ${{ steps.android_vpn_e2e.outcome }}
+          - 반응형 UI 검증: ${{ steps.android_responsive.outcome }}
           - VPN E2E가 실패한 경우 APK는 빌드 검증 산출물일 뿐, 차단 기능 검증 완료로 간주하지 않습니다.
           - 실기기 검증은 별도입니다.
           EOF
@@ -728,8 +743,8 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Fail workflow when Android VPN runtime verification fails
-        if: steps.android_emulator.outcome == 'failure'
+      - name: Fail workflow when Android runtime verification fails
+        if: steps.android_emulator_boot.outcome == 'failure' || steps.android_emulator_install.outcome == 'failure' || steps.android_vpn_e2e.outcome == 'failure' || steps.android_responsive.outcome == 'failure'
         run: |
           echo "Android emulator VPN/DNS runtime verification failed. APK build artifacts and the failure report were preserved."
           exit 1
