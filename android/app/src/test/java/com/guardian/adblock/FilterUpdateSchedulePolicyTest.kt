@@ -64,6 +64,11 @@ class FilterUpdateSchedulePolicyTest {
         assertFalse(FilterUpdatePolicy.shouldDisableOptionalFilter(wasEnabled = false, hadValidCache = false))
     }
 
+    @Test fun preservesLastTrustedFilterGenerationAndRetriesOnlyWhenOneExists() {
+        assertFalse(FilterUpdatePolicy.shouldRetryFailedUpdate(hadValidCache = false))
+        assertTrue(FilterUpdatePolicy.shouldRetryFailedUpdate(hadValidCache = true))
+    }
+
     @Test fun preservesSupportedSixHourAndDailyIntervals() {
         assertEquals(6L * 60L * 60L * 1000L, FilterUpdateScheduler.normalizeInterval(6L * 60L * 60L * 1000L))
         assertEquals(FilterUpdateScheduler.DEFAULT_INTERVAL_MS, FilterUpdateScheduler.normalizeInterval(FilterUpdateScheduler.DEFAULT_INTERVAL_MS))
