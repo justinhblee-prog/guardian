@@ -52,6 +52,14 @@ class PremiumProfileAutomationTest {
         ))
     }
 
+    @Test fun unknownMeteringClassificationNeverChangesProfile() {
+        assertNull(PremiumProfileAutomationPolicy.meteredFromNetworkCapabilities(
+            hasInternet = true,
+            isValidated = true,
+            hasNotMeteredCapability = null
+        ))
+    }
+
     @Test fun disabledAutomationNeverChangesTheSelectedProfile() {
         assertNull(PremiumProfileAutomationPolicy.decisionForNetwork(automationEnabled = false, isMetered = true))
         assertNull(PremiumProfileAutomationPolicy.decisionForNetwork(automationEnabled = false, isMetered = false))
