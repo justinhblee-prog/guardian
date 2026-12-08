@@ -27,14 +27,10 @@ if (!process.env.GUARDIAN_ADMIN_SMTP_PASS?.trim()) {
     const endpoint = `https://console.neon.tech/api/v2/projects/${encodeURIComponent(project)}/branches/${encodeURIComponent(branch)}/functions/guardianapi`;
     const current = await api(endpoint, key);
     const info = current.data ?? current;
-    const previousDeploymentId = info.current_deployment?.id;
+    const previousDeploymentId = info.current_deployment?.id ?? info.active_deployment?.id;
     const origin = process.env.GUARDIAN_LICENSE_API_BASE_URL || info.invocation_url;
     if (!origin?.startsWith('https://')) throw new Error('Production function URL is unavailable');
     const baseUrl = origin.endsWith('/') ? origin : origin + '/';
-    const health = await fetch(new URL('ready', baseUrl), { signal: AbortSignal.timeout(15000) });
-    const ready = await health.json().catch(() => ({}));
-    if (health.status !== 200 || ready.ok !== true) throw new Error('Production API is not ready; refusing SMTP update');
-
     const settings = {
       GUARDIAN_ADMIN_SMTP_HOST: 'smtp.gmail.com',
       GUARDIAN_ADMIN_SMTP_PORT: '587',
@@ -45,12 +41,16 @@ if (!process.env.GUARDIAN_ADMIN_SMTP_PASS?.trim()) {
     };
     // A prior accepted config-only deployment may already have installed all six keys.
     // Avoid creating a redundant deployment when Neon reports the complete environment.
-    const existingNames = new Set(info.current_deployment?.environment ?? []);
+    const existingNames = new Set([info.current_deployment, info.active_deployment].filter(Boolean).flatMap(deployment => deployment.environment ?? []));
     const alreadyConfigured = Object.keys(settings).every(name => existingNames.has(name));
     if (alreadyConfigured) {
       console.log('All six SMTP settings are already present in the active Neon deployment; no redundant deployment is needed.');
       return;
     }
+
+    const health = await fetch(new URL('ready', baseUrl), { signal: AbortSignal.timeout(15000) });
+    const ready = await health.json().catch(() => ({}));
+    if (health.status !== 200 || ready.ok !== true) throw new Error('Production API is not ready; refusing SMTP update');
 
     const form = new FormData();
     form.append('environment', JSON.stringify(settings));
@@ -62,18 +62,28 @@ if (!process.env.GUARDIAN_ADMIN_SMTP_PASS?.trim()) {
     const deadline = Date.now() + 180000;
     while (Date.now() < deadline) {
       const result = await api(endpoint, key);
-      deployment = (result.data ?? result).current_deployment;
+      const details = result.data ?? result;
+      const candidates = [details.current_deployment, details.active_deployment].filter(Boolean);
+      deployment = candidates.find(candidate => {
+        const candidateId = candidate.id;
+        const hasAllSettings = Object.keys(settings).every(name => (candidate.environment ?? []).includes(name));
+        const isNewDeployment = candidateId != null &&
+          (previousDeploymentId == null || String(candidateId) !== String(previousDeploymentId));
+        const matchesAcceptedId = acceptedId != null && String(candidateId) === String(acceptedId);
+        return isNewDeployment || matchesAcceptedId || hasAllSettings;
+      }) ?? candidates[0];
       const currentId = deployment?.id;
+      const hasAllSettings = Object.keys(settings).every(name => (deployment?.environment ?? []).includes(name));
       const isNewDeployment = currentId != null &&
         (previousDeploymentId == null || String(currentId) !== String(previousDeploymentId));
       const matchesAcceptedId = acceptedId != null && String(currentId) === String(acceptedId);
 
-      // Neon may return an acceptance/request ID that differs from the actual deployment ID.
-      // Trust the current deployment metadata when it changes from the pre-request snapshot.
-      if (isNewDeployment || matchesAcceptedId) {
+      // Neon config-only deployments may expose the live deployment through active_deployment.
+      // Prefer deployment metadata that proves the requested environment is live.
+      if (isNewDeployment || matchesAcceptedId || hasAllSettings) {
         deploymentId = currentId;
-        if (deployment.status === 'completed') break;
-        if (deployment.status === 'failed') throw new Error('Neon SMTP settings deployment failed');
+        if (deployment?.status === 'completed' && hasAllSettings) break;
+        if (deployment?.status === 'failed') throw new Error('Neon SMTP settings deployment failed');
       }
       await delay(5000);
     }
@@ -81,7 +91,11 @@ if (!process.env.GUARDIAN_ADMIN_SMTP_PASS?.trim()) {
     if (String(deployment?.id) !== String(deploymentId) || deployment.status !== 'completed') throw new Error('SMTP settings deployment timed out');
 
     const verified = await api(endpoint, key);
-    const names = new Set((verified.data ?? verified).current_deployment?.environment ?? []);
+    const verifiedInfo = verified.data ?? verified;
+    const verifiedDeployment = [verifiedInfo.current_deployment, verifiedInfo.active_deployment]
+      .filter(Boolean)
+      .find(candidate => String(candidate.id) === String(deploymentId));
+    const names = new Set(verifiedDeployment?.environment ?? []);
     for (const name of Object.keys(settings)) if (!names.has(name)) throw new Error(`Missing deployed setting: ${name}`);
     const after = await fetch(new URL('ready', baseUrl), { signal: AbortSignal.timeout(15000) });
     const afterBody = await after.json().catch(() => ({}));

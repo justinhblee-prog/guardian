@@ -32,7 +32,7 @@ test('SMTP deployment patches only the six SMTP keys and verifies readiness', as
 
   assert.match(source, /form\.append\('environment', JSON\.stringify\(settings\)\)/);
   assert.match(source, /new URL\('ready', baseUrl\)/);
-  assert.match(source, /current_deployment\?\.environment/);
+  assert.match(source, /\[info\.current_deployment, info\.active_deployment\]\.filter\(Boolean\)\.flatMap\(deployment => deployment\.environment \?\? \[\]\)/);
   assert.doesNotMatch(source, /form\.append\('zip'/);
   assert.doesNotMatch(source, /console\.log\([^\n]*password/i);
 });
@@ -45,18 +45,21 @@ test('SMTP deployment prefers the explicit production API URL and keeps Neon met
 
 test('SMTP deployment skips a redundant patch when all six keys are already active', async () => {
   const source = await readFile(scriptPath, 'utf8');
-  assert.match(source, /const existingNames = new Set\(info\.current_deployment\?\.environment \?\? \[\]\)/);
+  assert.match(source, /const existingNames = new Set\(\[info\.current_deployment, info\.active_deployment\]/);
   assert.match(source, /Object\.keys\(settings\)\.every\(name => existingNames\.has\(name\)\)/);
   assert.match(source, /All six SMTP settings are already present in the active Neon deployment/);
 });
 
 test('SMTP deployment detects a completed config-only deployment when POST omits its ID', async () => {
   const source = await readFile(scriptPath, 'utf8');
-  assert.match(source, /previousDeploymentId\s*=\s*info\.current_deployment\?\.id/);
+  assert.match(source, /previousDeploymentId\s*=\s*info\.current_deployment\?\.id \?\? info\.active_deployment\?\.id/);
   assert.match(source, /accepted\.deployment\?\.id/);
   assert.match(source, /String\(currentId\)\s*!==\s*String\(previousDeploymentId\)/);
+  assert.match(source, /const candidates = \[details\.current_deployment, details\.active_deployment\]/);
+  assert.match(source, /const hasAllSettings = Object\.keys\(settings\)\.every/);
   assert.match(source, /const isNewDeployment = currentId != null/);
   assert.match(source, /const matchesAcceptedId = acceptedId != null/);
-  assert.match(source, /Trust the current deployment metadata when it changes from the pre-request snapshot/);
+  assert.match(source, /Neon config-only deployments may expose the live deployment through active_deployment/);
+  assert.match(source, /verifiedInfo\.active_deployment/);
   assert.match(source, /Neon accepted the SMTP update but no new deployment was observed/);
 });
