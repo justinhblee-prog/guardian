@@ -18,6 +18,9 @@ object FilterListManager {
     private const val CACHE_FILE = "adguard_dns_filter.txt"
     private const val SECURITY_CACHE_FILE = "hagezi_threat_intelligence.txt"
     private const val ANDROID_ADS_CACHE_FILE = "awavenue_android_ads.txt"
+    private const val GUARDIAN_BASE_CACHE_FILE = "guardian_base_filter.txt"
+    const val GUARDIAN_BASE_SOURCE_ID = "guardian_base"
+    const val MIN_GUARDIAN_BASE_BLOCKS = 10
     private const val MAX_BYTES = MAX_FILTER_DOWNLOAD_BYTES
     const val MIN_SECURITY_BLOCKS = 100
     const val MIN_ANDROID_ADS_BLOCKS = 100
@@ -38,6 +41,10 @@ object FilterListManager {
     const val KEY_ANDROID_ADS_BLOCK_COUNT = "android_ads_filter_block_count"
     const val KEY_ANDROID_ADS_IGNORED_COUNT = "android_ads_filter_ignored_count"
     const val KEY_ANDROID_ADS_LAST_ERROR = "android_ads_filter_last_error"
+    const val KEY_GUARDIAN_BASE_UPDATED_AT = "guardian_base_filter_updated_at"
+    const val KEY_GUARDIAN_BASE_BLOCK_COUNT = "guardian_base_filter_block_count"
+    const val KEY_GUARDIAN_BASE_IGNORED_COUNT = "guardian_base_filter_ignored_count"
+    const val KEY_GUARDIAN_BASE_LAST_ERROR = "guardian_base_filter_last_error"
 
     data class UpdateResult(val blocked: Int, val allowed: Int, val ignored: Int, val bytes: Int, val updatedAt: Long)
     data class FilterProfile(val key: String, val label: String, val url: String, val minimumRules: Int)
@@ -56,7 +63,13 @@ object FilterListManager {
 
     fun manifestInfo(context: Context, cacheName: String): ManifestInfo? {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val sourceId = if (cacheName == CACHE_FILE) prefs.getString(KEY_CACHED_PROFILE, "adguard") ?: "adguard" else null
+        val sourceId = when (cacheName) {
+            CACHE_FILE -> prefs.getString(KEY_CACHED_PROFILE, "adguard") ?: "adguard"
+            SECURITY_CACHE_FILE -> "security"
+            ANDROID_ADS_CACHE_FILE -> "android_ads"
+            GUARDIAN_BASE_CACHE_FILE -> GUARDIAN_BASE_SOURCE_ID
+            else -> null
+        }
         val keys = manifestPreferenceKeys(cacheName, sourceId)
         val version = prefs.getString(keys.first, null) ?: return null
         val hash = prefs.getString(keys.second, null) ?: return null
@@ -69,7 +82,8 @@ object FilterListManager {
         val entries = listOf(
             "광고·추적" to CACHE_FILE,
             "보안" to SECURITY_CACHE_FILE,
-            "Android 앱 광고" to ANDROID_ADS_CACHE_FILE
+            "Android 앱 광고" to ANDROID_ADS_CACHE_FILE,
+            "Guardian 자체 규칙" to GUARDIAN_BASE_CACHE_FILE
         ).mapNotNull { (label, cacheName) ->
             val info = manifestInfo(context, cacheName) ?: return@mapNotNull null
             val date = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.getDefault())
@@ -83,6 +97,7 @@ object FilterListManager {
         val prefix = when (cacheName) {
             SECURITY_CACHE_FILE -> "security"
             ANDROID_ADS_CACHE_FILE -> "android_ads"
+            GUARDIAN_BASE_CACHE_FILE -> "guardian_base"
             else -> if (sourceId == null || sourceId == "adguard") "main" else "main_$sourceId"
         }
         return Triple(
@@ -151,6 +166,7 @@ object FilterListManager {
                 val countKeys = when (cacheName) {
                     SECURITY_CACHE_FILE -> KEY_SECURITY_BLOCK_COUNT to KEY_SECURITY_IGNORED_COUNT
                     ANDROID_ADS_CACHE_FILE -> KEY_ANDROID_ADS_BLOCK_COUNT to KEY_ANDROID_ADS_IGNORED_COUNT
+                    GUARDIAN_BASE_CACHE_FILE -> KEY_GUARDIAN_BASE_BLOCK_COUNT to KEY_GUARDIAN_BASE_IGNORED_COUNT
                     else -> KEY_BLOCK_COUNT to KEY_IGNORED_COUNT
                 }
                 context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
@@ -161,9 +177,11 @@ object FilterListManager {
             return target
         }
         val preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val sourceId = if (cacheName == CACHE_FILE) preferences.getString(KEY_CACHED_PROFILE, "adguard") ?: "adguard" else when (cacheName) {
+        val sourceId = when (cacheName) {
+            CACHE_FILE -> preferences.getString(KEY_CACHED_PROFILE, "adguard") ?: "adguard"
             SECURITY_CACHE_FILE -> "security"
             ANDROID_ADS_CACHE_FILE -> "android_ads"
+            GUARDIAN_BASE_CACHE_FILE -> GUARDIAN_BASE_SOURCE_ID
             else -> "adguard"
         }
         val keys = manifestPreferenceKeys(cacheName, sourceId)
@@ -201,6 +219,7 @@ object FilterListManager {
                 .putInt(when (cacheName) {
                     SECURITY_CACHE_FILE -> KEY_SECURITY_BLOCK_COUNT
                     ANDROID_ADS_CACHE_FILE -> KEY_ANDROID_ADS_BLOCK_COUNT
+                    GUARDIAN_BASE_CACHE_FILE -> KEY_GUARDIAN_BASE_BLOCK_COUNT
                     else -> KEY_BLOCK_COUNT
                 }, 0)
                 .apply()
@@ -226,6 +245,11 @@ object FilterListManager {
         val fileExists = recoverCache(context, ANDROID_ADS_CACHE_FILE).let { it.isFile && it.length() > 0L }
         return isCacheValid(fileExists, cachedAndroidAdsBlockCount(context), MIN_ANDROID_ADS_BLOCKS)
     }
+
+    fun hasCachedGuardianBaseList(context: Context): Boolean {
+        val fileExists = recoverCache(context, GUARDIAN_BASE_CACHE_FILE).let { it.isFile && it.length() > 0L }
+        return isCacheValid(fileExists, cachedGuardianBaseBlockCount(context), MIN_GUARDIAN_BASE_BLOCKS)
+    }
     fun cachedLines(context: Context): List<String> = readCache(context, CACHE_FILE)
     fun cachedSecurityLines(context: Context): List<String> = readCache(context, SECURITY_CACHE_FILE)
     fun cachedAndroidAdsLines(context: Context): List<String> = readCache(context, ANDROID_ADS_CACHE_FILE)
@@ -249,6 +273,9 @@ object FilterListManager {
                 runCatching { hasCachedAndroidAdsList(context) }.getOrDefault(false)) {
                 add(ANDROID_ADS_CACHE_FILE)
             }
+            if (runCatching { hasCachedGuardianBaseList(context) }.getOrDefault(false)) {
+                add(GUARDIAN_BASE_CACHE_FILE)
+            }
         }
         val sources = mutableListOf(CosmeticFilterEngine.parse(CosmeticFilterEngine.DEFAULT_RULES))
         for (cacheName in cacheNames) {
@@ -264,7 +291,7 @@ object FilterListManager {
 
     /** Parse an app-private cache incrementally to avoid retaining millions of line objects. */
     internal fun parseCachedList(context: Context, cacheName: String): FilterRuleParser.Parsed {
-        require(cacheName in setOf(CACHE_FILE, SECURITY_CACHE_FILE, ANDROID_ADS_CACHE_FILE)) {
+        require(cacheName in setOf(CACHE_FILE, SECURITY_CACHE_FILE, ANDROID_ADS_CACHE_FILE, GUARDIAN_BASE_CACHE_FILE)) {
             "지원하지 않는 필터 캐시입니다."
         }
         val file = recoverCache(context, cacheName)
@@ -303,6 +330,26 @@ object FilterListManager {
         download(context, ANDROID_ADS_URL, ANDROID_ADS_CACHE_FILE, MIN_ANDROID_ADS_BLOCKS,
             KEY_ANDROID_ADS_UPDATED_AT, KEY_ANDROID_ADS_BLOCK_COUNT, KEY_ANDROID_ADS_IGNORED_COUNT)
 
+    /** Fetch only the Guardian-authored feed from the signed origin; never fall back to third-party or unsigned sources. */
+    fun updateGuardianBase(context: Context): UpdateResult {
+        val manifestBaseUrl = FilterDistributionSettings.configuredBaseUrl(context).trimEnd('/')
+        val manifestPublicKey = BuildConfig.FILTER_MANIFEST_PUBLIC_KEY
+        require(manifestBaseUrl.isNotBlank() && manifestPublicKey.isNotBlank()) {
+            "Guardian 자체 필터의 서명 배포 주소와 공개키가 모두 필요합니다."
+        }
+        return downloadSignedManifest(
+            context,
+            manifestBaseUrl,
+            manifestPublicKey,
+            GUARDIAN_BASE_SOURCE_ID,
+            GUARDIAN_BASE_CACHE_FILE,
+            MIN_GUARDIAN_BASE_BLOCKS,
+            KEY_GUARDIAN_BASE_UPDATED_AT,
+            KEY_GUARDIAN_BASE_BLOCK_COUNT,
+            KEY_GUARDIAN_BASE_IGNORED_COUNT
+        )
+    }
+
     private fun readCache(context: Context, name: String): List<String> {
         val file = recoverCache(context, name)
         return if (file.isFile && file.length() > 0L) file.readLines(Charsets.UTF_8) else emptyList()
@@ -330,6 +377,7 @@ object FilterListManager {
             val sourceId = cachedProfileKey ?: when (cacheName) {
                 SECURITY_CACHE_FILE -> "security"
                 ANDROID_ADS_CACHE_FILE -> "android_ads"
+                GUARDIAN_BASE_CACHE_FILE -> GUARDIAN_BASE_SOURCE_ID
                 else -> "adguard"
             }
             return downloadSignedManifest(
@@ -535,14 +583,14 @@ object FilterListManager {
             GuardianVpnService.isTunnelActive()
         )) { "DNS 보호가 실행 중일 때는 필터 소스를 삭제할 수 없습니다." }
 
-        val cacheNames = listOf(CACHE_FILE, SECURITY_CACHE_FILE, ANDROID_ADS_CACHE_FILE)
+        val cacheNames = listOf(CACHE_FILE, SECURITY_CACHE_FILE, ANDROID_ADS_CACHE_FILE, GUARDIAN_BASE_CACHE_FILE)
         val deleted = deleteCacheArtifacts(context.filesDir, cacheNames)
         val editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
         profiles.forEach { profile ->
             val keys = manifestPreferenceKeys(CACHE_FILE, profile.key)
             editor.remove(keys.first).remove(keys.second).remove(keys.third)
         }
-        listOf(SECURITY_CACHE_FILE, ANDROID_ADS_CACHE_FILE).forEach { cacheName ->
+        listOf(SECURITY_CACHE_FILE, ANDROID_ADS_CACHE_FILE, GUARDIAN_BASE_CACHE_FILE).forEach { cacheName ->
             val keys = manifestPreferenceKeys(cacheName)
             editor.remove(keys.first).remove(keys.second).remove(keys.third)
         }
@@ -559,6 +607,10 @@ object FilterListManager {
             .remove(KEY_LAST_ERROR)
             .remove(KEY_SECURITY_LAST_ERROR)
             .remove(KEY_ANDROID_ADS_LAST_ERROR)
+            .remove(KEY_GUARDIAN_BASE_UPDATED_AT)
+            .remove(KEY_GUARDIAN_BASE_BLOCK_COUNT)
+            .remove(KEY_GUARDIAN_BASE_IGNORED_COUNT)
+            .remove(KEY_GUARDIAN_BASE_LAST_ERROR)
         check(editor.commit()) { "필터 소스 메타데이터를 초기화하지 못했습니다." }
         // manifest_timestamps.properties is deliberately preserved to prevent
         // an explicit cache deletion from resetting signed-manifest anti-rollback.
@@ -566,7 +618,7 @@ object FilterListManager {
     }
 
     internal fun deleteCacheArtifacts(directory: File, cacheNames: List<String>): Int {
-        val allowedNames = setOf(CACHE_FILE, SECURITY_CACHE_FILE, ANDROID_ADS_CACHE_FILE)
+        val allowedNames = setOf(CACHE_FILE, SECURITY_CACHE_FILE, ANDROID_ADS_CACHE_FILE, GUARDIAN_BASE_CACHE_FILE)
         require(cacheNames.all { it in allowedNames }) { "허용되지 않은 필터 캐시 이름입니다." }
         var deleted = 0
         cacheNames.forEach { cacheName ->
@@ -611,4 +663,13 @@ object FilterListManager {
 
     fun cachedAndroidAdsIgnoredCount(context: Context): Int =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_ANDROID_ADS_IGNORED_COUNT, 0)
+
+    fun lastGuardianBaseUpdatedAt(context: Context): Long =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getLong(KEY_GUARDIAN_BASE_UPDATED_AT, 0L)
+
+    fun cachedGuardianBaseBlockCount(context: Context): Int =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_GUARDIAN_BASE_BLOCK_COUNT, 0)
+
+    fun cachedGuardianBaseIgnoredCount(context: Context): Int =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getInt(KEY_GUARDIAN_BASE_IGNORED_COUNT, 0)
 }
