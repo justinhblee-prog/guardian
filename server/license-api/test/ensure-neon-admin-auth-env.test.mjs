@@ -12,6 +12,7 @@ test('admin OTP bootstrap derives the admin email from the configured SMTP sende
   assert.match(script, /settings\.GUARDIAN_ADMIN_EMAIL\s*=\s*email/);
   assert.match(script, /GUARDIAN_ADMIN_AUTH_SECRET/);
   assert.match(script, /randomBytes\(32\)\.toString\('hex'\)/);
+  assert.ok(script.includes(String.raw`if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))`), 'email validation must use whitespace and dot escapes correctly');
 });
 
 test('admin OTP bootstrap preserves every existing setting while adding only missing keys', async () => {
