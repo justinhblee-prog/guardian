@@ -31,10 +31,6 @@ if (!process.env.GUARDIAN_ADMIN_SMTP_PASS?.trim()) {
     const origin = process.env.GUARDIAN_LICENSE_API_BASE_URL || info.invocation_url;
     if (!origin?.startsWith('https://')) throw new Error('Production function URL is unavailable');
     const baseUrl = origin.endsWith('/') ? origin : origin + '/';
-    const health = await fetch(new URL('ready', baseUrl), { signal: AbortSignal.timeout(15000) });
-    const ready = await health.json().catch(() => ({}));
-    if (health.status !== 200 || ready.ok !== true) throw new Error('Production API is not ready; refusing SMTP update');
-
     const settings = {
       GUARDIAN_ADMIN_SMTP_HOST: 'smtp.gmail.com',
       GUARDIAN_ADMIN_SMTP_PORT: '587',
@@ -51,6 +47,10 @@ if (!process.env.GUARDIAN_ADMIN_SMTP_PASS?.trim()) {
       console.log('All six SMTP settings are already present in the active Neon deployment; no redundant deployment is needed.');
       return;
     }
+
+    const health = await fetch(new URL('ready', baseUrl), { signal: AbortSignal.timeout(15000) });
+    const ready = await health.json().catch(() => ({}));
+    if (health.status !== 200 || ready.ok !== true) throw new Error('Production API is not ready; refusing SMTP update');
 
     const form = new FormData();
     form.append('environment', JSON.stringify(settings));
