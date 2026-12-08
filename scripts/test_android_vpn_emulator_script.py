@@ -120,6 +120,16 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
         self.assertIn('PING $custom_block_domain (', custom_test)
         self.assertIn("Saved custom DNS rule passed:", custom_test)
 
+    def test_post_update_dns_assertion_uses_exact_blocked_domain_history(self):
+        self.assertIn(
+            'grep -Fq "차단 · guardian-after-update-${GITHUB_RUN_ID:-test}.doubleclick.net" <<<"$prefs"',
+            SCRIPT,
+        )
+        self.assertNotIn(
+            "current_queries > before_update_queries && current_blocked > before_update_blocked",
+            SCRIPT,
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
