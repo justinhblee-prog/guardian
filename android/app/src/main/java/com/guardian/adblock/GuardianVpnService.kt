@@ -902,6 +902,20 @@ class GuardianVpnService : VpnService() {
                 ).apply()
             }
         }
+        // Premium DNS threat triage is advisory and isolated from the DNS decision path.
+        // Any local analysis/storage failure must never interrupt DNS forwarding.
+        runCatching {
+            if (PremiumDnsThreatAccessGate.hasAccess(this)) {
+                PremiumDnsThreatDetector.analyze(domain, blocked, forwarded)?.let {
+                    PremiumDnsThreatEventStore.record(this, it)
+                }
+            }
+        }.onFailure { error ->
+            android.util.Log.w(
+                "GuardianPremiumDns",
+                "Local DNS threat analysis failed: ${SafeFailureSummary.codeFor(error)}"
+            )
+        }
         // Persist every query, but coalesce UI refresh broadcasts to avoid flooding
         // the main thread when an app generates many DNS requests in a short burst.
         val now = android.os.SystemClock.elapsedRealtime()
