@@ -842,12 +842,13 @@ if len(parts)!=2:
 x1,y1=map(int,parts[0].split(",")); x2,y2=map(int,parts[1].split(","))
 print(x1,y1,x2,y2)' <<<"$xml")" || return 1
     read -r x1 y1 x2 y2 <<<"$bounds"
-    # The seeded block list is multiline. Tap near the right edge of its second
-    # line so Android places the caret at the end of the existing text, then
-    # use the IME's normal Backspace key (Forward Delete is ignored by Gboard).
-    adb_cmd shell input tap "$((x2 - 40))" "$((y1 + 95))"
+    # The EditText is already the single focused control. Do not tap a
+    # guessed line coordinate: font scale, viewport scroll and keyboard insets
+    # can put that point outside the text and leave the caret unchanged.
+    # Move the existing caret to the end semantically, then delete beyond the
+    # observed character count. Re-read the hierarchy below before proceeding.
     adb_cmd shell input keyevent KEYCODE_MOVE_END
-    delete_count=$((remaining_chars + 8))
+    delete_count=$((remaining_chars + 16))
     delete_events=()
     for ((i=0; i<delete_count; i++)); do delete_events+=(KEYCODE_DEL); done
     adb_cmd shell input keyevent "${delete_events[@]}"
