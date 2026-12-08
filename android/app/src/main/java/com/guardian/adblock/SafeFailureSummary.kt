@@ -33,6 +33,10 @@ internal class GuardianAdminAuthException(
     cause: Throwable
 ) : IOException("guardian_admin_auth_failed:${stage.id}", cause)
 
+/** Stable, user-safe category for a server token whose RSA signature cannot be verified. */
+internal class LicenseTokenSignatureException(cause: Throwable? = null) :
+    IllegalArgumentException("license_token_signature_invalid", cause)
+
 /**
  * Produces user-safe failure descriptions for VPN startup and DNS transport paths.
  * Throwable messages can contain resolver addresses, URLs, local paths, or response text.
@@ -61,6 +65,15 @@ internal object SafeFailureSummary {
                     429 -> "ADMIN_RATE_LIMITED"
                     in 500..599 -> "ADMIN_SERVER_ERROR"
                     else -> "ADMIN_REQUEST_FAILED"
+                }
+                is LicenseTokenSignatureException -> "LICENSE_SIGNATURE_INVALID"
+                is LicenseApiException -> when (current.statusCode) {
+                    408 -> "NETWORK_TIMEOUT"
+                    401, 403 -> "LICENSE_REJECTED"
+                    409 -> "LICENSE_CONFLICT"
+                    429 -> "LICENSE_RATE_LIMITED"
+                    in 500..599 -> "LICENSE_SERVER_ERROR"
+                    else -> "LICENSE_REQUEST_FAILED"
                 }
                 is IllegalArgumentException -> "INVALID_CONFIGURATION_OR_RESPONSE"
                 is IllegalStateException -> "INVALID_RUNTIME_STATE"
@@ -151,6 +164,12 @@ internal object SafeFailureSummary {
         "ADMIN_RATE_LIMITED" -> "관리자 요청이 많습니다. 잠시 후 다시 시도하세요"
         "ADMIN_SERVER_ERROR" -> "관리자 서버에서 일시적인 오류가 발생했습니다"
         "ADMIN_REQUEST_FAILED" -> "관리자 요청을 처리하지 못했습니다"
+        "LICENSE_SIGNATURE_INVALID" -> "라이선스 서버 서명 검증 실패 · 앱/서버 공개키 또는 토큰 서명 확인 필요"
+        "LICENSE_REJECTED" -> "라이선스가 서버에서 거부되었습니다. 키·만료·정지 상태를 확인하세요"
+        "LICENSE_CONFLICT" -> "라이선스 기기 등록 한도 또는 상태 충돌"
+        "LICENSE_RATE_LIMITED" -> "라이선스 요청 횟수 제한 · 잠시 후 다시 시도하세요"
+        "LICENSE_SERVER_ERROR" -> "라이선스 서버 내부 오류 · 서버 로그 확인 필요"
+        "LICENSE_REQUEST_FAILED" -> "라이선스 서버 요청 실패"
         "INVALID_CONFIGURATION_OR_RESPONSE" -> "설정 또는 응답 형식 확인 필요"
         "INVALID_RUNTIME_STATE" -> "보호 엔진 내부 상태 오류"
         "IO_FAILURE" -> "네트워크 또는 입출력 오류"
