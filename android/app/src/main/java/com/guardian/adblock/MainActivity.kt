@@ -3555,25 +3555,49 @@ class MainActivity : Activity() {
             }
             addView(filterServerInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
             val filterServerFeedback = text(
-                "현재 주소: " + FilterDistributionSettings.configuredBaseUrl(this@MainActivity)
-                    .ifBlank { "미설정 · 서명 배포 서버 연결 전에는 기존 필터 공급원을 사용합니다." },
-                10f, muted, false
+                if (BuildConfig.FILTER_MANIFEST_PUBLIC_KEY.isBlank()) {
+                    "현재 앱 빌드에는 필터 서명 공개키가 없습니다. 서버 주소만 입력해도 서명 검증을 할 수 없으므로 공개키가 포함된 APK가 필요합니다."
+                } else {
+                    "현재 주소: " + FilterDistributionSettings.configuredBaseUrl(this@MainActivity)
+                        .ifBlank { "미설정 · 검증된 서명 필터 서버를 연결해야 합니다." }
+                },
+                10f, if (BuildConfig.FILTER_MANIFEST_PUBLIC_KEY.isBlank()) red else muted, false
             ).withTop(7) as TextView
             addView(filterServerFeedback)
-            addView(Button(this@MainActivity).apply {
-                text = "필터 서버 주소 저장"
+            val verifyFilterServerButton = Button(this@MainActivity).apply {
+                text = "연결·서명 검증 후 저장"
                 isAllCaps = false
                 setTextColor(bg)
                 background = shape(accent, 12)
                 setOnClickListener {
-                    try {
-                        FilterDistributionSettings.saveBaseUrl(this@MainActivity, filterServerInput.text.toString())
-                        filterServerFeedback.text = "저장 완료 · 다음 필터 업데이트부터 새 HTTPS 서버와 앱 내 서명 공개키를 사용합니다."
-                    } catch (error: Exception) {
-                        filterServerFeedback.text = "필터 서버 설정 실패: ${SafeFailureSummary.describe(error)}"
+                    val candidate = filterServerInput.text.toString()
+                    isEnabled = false
+                    text = "서명 검증 중…"
+                    filterServerFeedback.setTextColor(muted)
+                    filterServerFeedback.text = "서버 응답, RSA 서명, 필터 SHA-256 및 규칙 수를 확인하고 있습니다."
+                    thread(name = "guardian-filter-server-verify") {
+                        val result = runCatching {
+                            val verified = FilterListManager.verifySignedDistribution(
+                                candidate, BuildConfig.FILTER_MANIFEST_PUBLIC_KEY
+                            )
+                            FilterDistributionSettings.saveBaseUrl(this@MainActivity, candidate)
+                            verified
+                        }
+                        runOnUiThread {
+                            isEnabled = true
+                            text = "연결·서명 검증 후 저장"
+                            result.onSuccess { message ->
+                                filterServerFeedback.text = "$message · 서버 주소 저장 완료"
+                                filterServerFeedback.setTextColor(accent)
+                            }.onFailure { error ->
+                                filterServerFeedback.text = "필터 서버 검증 실패: ${error.message ?: SafeFailureSummary.describe(error)}"
+                                filterServerFeedback.setTextColor(red)
+                            }
+                        }
                     }
                 }
-            }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+            }
+            addView(verifyFilterServerButton, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
             addView(Button(this@MainActivity).apply {
                 text = "빌드 기본 주소로 되돌리기"
                 isAllCaps = false
