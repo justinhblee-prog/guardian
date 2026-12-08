@@ -562,6 +562,7 @@ $("planPreset").addEventListener("change", () => {
   if (preset !== "custom") $("days").value = daysByPlan[preset];
   $("days").disabled = preset !== "custom";
 });
+$("days").disabled = $("planPreset").value !== "custom";
 
 $("issue").addEventListener("click", async () => {
   if (!adminSession || loading) {
