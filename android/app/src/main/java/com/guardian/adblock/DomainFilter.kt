@@ -62,26 +62,42 @@ object DomainFilter {
         loadRuleSources(listOf({ lines }), listOf(1))
     }
 
-    enum class BlockCategory { AD, TRACKER, OTHER }
+    enum class BlockCategory { AD, TRACKER, ANALYTICS, TELEMETRY, FINGERPRINTING, SOCIAL, OTHER }
 
     /**
-     * Best-effort reporting category only. The imported DNS lists do not carry
-     * consistent per-rule taxonomy, so this must never be used to decide blocking.
+     * Best-effort reporting category only. Imported DNS lists do not carry
+     * consistent taxonomy; these labels never affect the blocking decision.
      */
     fun classifyBlockedDomain(domain: String): BlockCategory {
         val value = domain.lowercase(java.util.Locale.ROOT)
         val adMarkers = listOf(
             "doubleclick", "googlesyndication", "googleadservices", "adservice",
             "adsystem", "adserver", "adnxs", "adform", "taboola", "outbrain",
-            "criteo", "popads", "adroll", "advert"
+            "criteo", "popads", "adroll", "advert", "pubmatic"
         )
-        val trackerMarkers = listOf(
-            "analytics", "tracking", "track.", "telemetry", "metrics", "pixel.",
-            "scorecardresearch", "quantserve", "mixpanel", "segment.", "amplitude",
-            "hotjar", "matomo", "clarity.ms"
+        val fingerprintMarkers = listOf(
+            "fingerprint", "fpjs", "device-fingerprint", "canvas-fingerprint",
+            "webgl-fingerprint", "browserleaks"
         )
+        val socialMarkers = listOf(
+            "connect.facebook", "facebook", "fbcdn", "instagram", "twitter",
+            "tiktok", "pinterest", "linkedin", "snapchat", "reddit"
+        )
+        val telemetryMarkers = listOf(
+            "telemetry", "crashlytics", "appcenter", "sentry", "bugsnag",
+            "datadog-rum", "newrelic"
+        )
+        val analyticsMarkers = listOf(
+            "analytics", "metrics", "scorecardresearch", "quantserve", "mixpanel",
+            "segment.", "amplitude", "hotjar", "matomo", "clarity.ms"
+        )
+        val trackerMarkers = listOf("tracking", "track.", "pixel.")
         return when {
             adMarkers.any(value::contains) -> BlockCategory.AD
+            fingerprintMarkers.any(value::contains) -> BlockCategory.FINGERPRINTING
+            socialMarkers.any(value::contains) -> BlockCategory.SOCIAL
+            telemetryMarkers.any(value::contains) -> BlockCategory.TELEMETRY
+            analyticsMarkers.any(value::contains) -> BlockCategory.ANALYTICS
             trackerMarkers.any(value::contains) -> BlockCategory.TRACKER
             else -> BlockCategory.OTHER
         }
