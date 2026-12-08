@@ -27,10 +27,13 @@ internal object SupportTicketStore {
 
     data class Receipt(val ticketRef: String, val accessToken: String)
 
+    internal fun isValidReceipt(ticketRef: String, accessToken: String): Boolean =
+        ticketRef.matches(Regex("^GDN-[A-F0-9]{12}$")) &&
+            accessToken.matches(Regex("^[A-Za-z0-9_-]{43}$"))
+
     @Synchronized
     fun save(context: Context, ticketRef: String, accessToken: String) {
-        require(ticketRef.matches(Regex("^GDN-[A-F0-9]{12}$")))
-        require(accessToken.matches(Regex("^[A-Za-z0-9_-]{43}$")))
+        require(isValidReceipt(ticketRef, accessToken))
         val receipts = read(context).filterNot { it.ticketRef == ticketRef }.toMutableList()
         receipts.add(0, Receipt(ticketRef, accessToken))
         require(receipts.size <= 100) { "저장된 문의가 너무 많습니다. 오래된 문의를 정리하세요." }
@@ -62,8 +65,7 @@ internal object SupportTicketStore {
                     val item = array.optJSONObject(index) ?: continue
                     val ref = item.optString("ticketRef")
                     val token = item.optString("accessToken")
-                    if (ref.matches(Regex("^GDN-[A-F0-9]{12}$")) &&
-                        token.matches(Regex("^[A-Za-z0-9_-]{43}$"))) {
+                    if (isValidReceipt(ref, token)) {
                         add(Receipt(ref, token))
                     }
                 }
