@@ -97,7 +97,7 @@ internal object PremiumApkRiskScanner {
             score += 10
         }
         if (metadata.dexIndicators.isNotEmpty()) {
-            indicators += metadata.dexIndicators.map { "DEX 코드 문자열 참조: $it" }
+            indicators += metadata.dexIndicators.map { "DEX 정적 분석 신호: $it" }
             score += (metadata.dexIndicators.size * 8).coerceAtMost(24)
         }
         if (metadata.dexScanTruncated) {
