@@ -1996,6 +1996,8 @@ class MainActivity : Activity() {
                     val selected = GuardianUpdateTrack.all.getOrElse(position) { GuardianUpdateTrack.FREE }
                     getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE).edit()
                         .putString("guardian_update_track_v1", selected.name).apply()
+                    downloaded = null
+                    setUpdateActionState(installButton, false)
                     if (channelSelector.selectedItem?.toString() == "DEV") loadTrackVersions(selected)
                 }
             }
