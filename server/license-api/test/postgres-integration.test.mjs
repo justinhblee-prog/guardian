@@ -330,6 +330,12 @@ if (!databaseUrl) {
       const privateWithoutToken = await fetch(`${baseUrl}/v1/updates/dev`);
       assert.equal(privateWithoutToken.status, 401);
       for (const track of ['FREE', 'LICENSE', 'PREMIUM']) {
+        const listed = await fetch(`${baseUrl}/v1/admin/updates?channel=dev&track=${track}`, { headers: adminHeaders });
+        assert.equal(listed.status, 200);
+        const listedUpdates = (await listed.json()).updates;
+        assert.ok(listedUpdates.length > 0);
+        assert.ok(listedUpdates.every(item => item.track === track));
+
         const privateWithToken = await fetch(`${baseUrl}/v1/updates/dev?track=${track}`, { headers: adminHeaders });
         assert.equal(privateWithToken.status, 200);
         const privateUpdate = (await privateWithToken.json()).update;
