@@ -2824,12 +2824,12 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER
                 setPadding(dp(4), dp(7), dp(4), dp(7))
                 minimumHeight = dp(64)
-                addView(text(glyph, 20f, if (active) accent else white, true).apply {
+                addView(text(glyph, 20f, if (active) Color.WHITE else white, true).apply {
                     gravity = Gravity.CENTER
                     contentDescription = label
                 })
                 if (!compactRail) {
-                    addView(text(label, 9f, if (active) accent else muted, active).apply {
+                    addView(text(label, 9f, if (active) Color.WHITE else muted, active).apply {
                         gravity = Gravity.CENTER
                         maxLines = 2
                     }.withTop(3))
@@ -5997,21 +5997,22 @@ class MainActivity : Activity() {
     }
 
     private fun withDropdownChevron(spinner: Spinner): FrameLayout = FrameLayout(this).apply {
-        spinner.setPadding(spinner.paddingLeft, spinner.paddingTop, dp(42), spinner.paddingBottom)
+        // Keep the affordance visible without letting the arrow dominate compact form rows.
+        spinner.setPadding(spinner.paddingLeft, spinner.paddingTop, dp(10), spinner.paddingBottom)
         addView(spinner, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT
         ))
         addView(TextView(this@MainActivity).apply {
             text = "▾"
-            textSize = 16f
+            textSize = 4f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setTextColor(accent)
             isClickable = false
             isFocusable = false
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }, FrameLayout.LayoutParams(dp(42), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END or Gravity.CENTER_VERTICAL))
+        }, FrameLayout.LayoutParams(dp(10), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END or Gravity.CENTER_VERTICAL))
     }
 
     private fun darkSpinnerAdapter(items: List<String>): ArrayAdapter<String> =

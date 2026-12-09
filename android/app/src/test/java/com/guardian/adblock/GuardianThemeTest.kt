@@ -31,7 +31,7 @@ class GuardianThemeTest {
         val white = GuardianThemePalette.forTheme(GuardianTheme.WHITE)
         val black = GuardianThemePalette.forTheme(GuardianTheme.BLACK)
         val guardian = GuardianThemePalette.forTheme(GuardianTheme.GUARDIAN)
-        assertEquals(0xFFE1F2EC.toInt(), white.selectionSurface)
+        assertEquals(0xFF087F68.toInt(), white.selectionSurface)
         assertEquals(0xFF202020.toInt(), black.selectionSurface)
         assertEquals(0xFF275352.toInt(), guardian.selectionSurface)
         assertNotEquals(white.selectionSurface, white.background)
