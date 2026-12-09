@@ -114,8 +114,8 @@ jobs:
           grep -F 'GUARDIAN_STABLE_UPDATER_ENABLED' android/app/build.gradle.kts
           ANDROID_ACTIVITY='android/app/src/main/java/com/guardian/adblock/MainActivity.kt'
           grep -F 'private fun buildUpdates' "$ANDROID_ACTIVITY"
-          STABLE_UPDATER_CALLS="$(grep -Fc 'GuardianStableUpdateManager.checkForUpdate()' "$ANDROID_ACTIVITY")"
-          test "$STABLE_UPDATER_CALLS" -eq 1
+          CHANNEL_UPDATER_CALLS="$(grep -Fc 'GuardianChannelUpdateManager.checkForUpdate(' "$ANDROID_ACTIVITY")"
+          test "$CHANNEL_UPDATER_CALLS" -eq 1
           if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]] && grep -F 'guardian-dev-update-startup' "$ANDROID_ACTIVITY"; then
             echo 'Automatic development APK update discovery must not run from the activity startup path.'
             exit 1
@@ -128,7 +128,10 @@ jobs:
           grep -F 'guardian-android.apk' .github/workflows/android-production-release.yml
           grep -F 'guardian-android.json' .github/workflows/android-production-release.yml
           grep -F 'signerSha256' .github/workflows/android-production-release.yml
-          grep -F 'isGuardianReleaseAssetUrl' android/app/src/main/java/com/guardian/adblock/GuardianStableUpdateManager.kt
+          grep -F 'GuardianChannelUpdateManager.checkForUpdate(' android/app/src/main/java/com/guardian/adblock/MainActivity.kt
+          grep -F 'updateAuthorizationHeaders' android/app/src/main/java/com/guardian/adblock/LicenseEntitlementStore.kt
+          grep -F 'x-guardian-entitlement-payload' android/app/src/main/java/com/guardian/adblock/GuardianChannelUpdateManager.kt
+          grep -F 'public_to_users' server/license-api/src/license-api-runtime.mjs
           grep -F 'getPackageArchiveInfo' android/app/src/main/java/com/guardian/adblock/GuardianStableUpdateManager.kt
           grep -F 'candidateVersionCode > installedVersionCode' android/app/src/main/java/com/guardian/adblock/GuardianStableUpdatePolicy.kt
           node --test scripts/test-create-guardian-update-manifest.mjs
