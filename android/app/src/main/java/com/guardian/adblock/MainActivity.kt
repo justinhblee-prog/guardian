@@ -2824,12 +2824,12 @@ class MainActivity : Activity() {
                 gravity = Gravity.CENTER
                 setPadding(dp(4), dp(7), dp(4), dp(7))
                 minimumHeight = dp(64)
-                addView(text(glyph, 20f, if (active) accent else white, true).apply {
+                addView(text(glyph, 20f, if (active) Color.WHITE else white, true).apply {
                     gravity = Gravity.CENTER
                     contentDescription = label
                 })
                 if (!compactRail) {
-                    addView(text(label, 9f, if (active) accent else muted, active).apply {
+                    addView(text(label, 9f, if (active) Color.WHITE else muted, active).apply {
                         gravity = Gravity.CENTER
                         maxLines = 2
                     }.withTop(3))
