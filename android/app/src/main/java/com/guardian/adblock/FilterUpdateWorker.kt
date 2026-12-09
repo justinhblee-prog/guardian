@@ -93,7 +93,11 @@ class FilterUpdateWorker(
                     FilterListManager.updateSecurity(applicationContext)
                     prefs.edit().remove(FilterListManager.KEY_SECURITY_LAST_ERROR).apply()
                 } catch (e: Exception) {
-                    optionalFailure = FilterUpdatePolicy.accumulateRetryNeeded(optionalFailure, securityCacheReady)
+                    optionalFailure = FilterUpdatePolicy.accumulateRetryNeeded(
+                        optionalFailure,
+                        securityCacheReady,
+                        prefs.getBoolean("security_filter_user_choice_v1", false)
+                    )
                     val editor = prefs.edit().putString(
                         FilterListManager.KEY_SECURITY_LAST_ERROR,
                         SafeFailureSummary.codeFor(e)
@@ -119,7 +123,11 @@ class FilterUpdateWorker(
                     FilterListManager.updateAndroidAds(applicationContext)
                     prefs.edit().remove(FilterListManager.KEY_ANDROID_ADS_LAST_ERROR).apply()
                 } catch (e: Exception) {
-                    optionalFailure = FilterUpdatePolicy.accumulateRetryNeeded(optionalFailure, androidAdsCacheReady)
+                    optionalFailure = FilterUpdatePolicy.accumulateRetryNeeded(
+                        optionalFailure,
+                        androidAdsCacheReady,
+                        prefs.getBoolean("android_ads_filter_user_choice_v1", false)
+                    )
                     val editor = prefs.edit().putString(
                         FilterListManager.KEY_ANDROID_ADS_LAST_ERROR,
                         SafeFailureSummary.codeFor(e)
@@ -187,11 +195,18 @@ internal object FilterUpdatePolicy {
     ): Boolean = wasEnabled && !hadValidCache && !userExplicitlySelected
 
     /** Retry an optional-source failure only when a trusted cached generation can be preserved. */
-    fun shouldRetryFailedUpdate(hadValidCache: Boolean): Boolean = hadValidCache
+    fun shouldRetryFailedUpdate(
+        hadValidCache: Boolean,
+        userExplicitlySelected: Boolean = false
+    ): Boolean = hadValidCache || userExplicitlySelected
 
     /** Keep retry requests from independent optional sources cumulative. */
-    fun accumulateRetryNeeded(retryAlreadyNeeded: Boolean, sourceFailedWithCache: Boolean): Boolean =
-        retryAlreadyNeeded || shouldRetryFailedUpdate(sourceFailedWithCache)
+    fun accumulateRetryNeeded(
+        retryAlreadyNeeded: Boolean,
+        sourceFailedWithCache: Boolean,
+        userExplicitlySelected: Boolean = false
+    ): Boolean = retryAlreadyNeeded ||
+        shouldRetryFailedUpdate(sourceFailedWithCache, userExplicitlySelected)
 
     /** Preserve the last failure until a due refresh actually succeeds. */
     fun shouldClearBaseError(updateWasDue: Boolean, updateSucceeded: Boolean): Boolean =
