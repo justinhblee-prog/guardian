@@ -375,7 +375,7 @@ if (!databaseUrl) {
       assert.equal(paidPublished.status, 200);
 
       const issuedForUpdate = await issue(1);
-      const deviceBinding = 'a'.repeat(64);
+      const deviceBinding = '2'.repeat(64);
       const activated = await post('/v1/licenses/activate', {
         licenseKey: issuedForUpdate.licenseKey,
         deviceBinding,
