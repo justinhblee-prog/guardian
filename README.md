@@ -31,7 +31,7 @@
 - APK: 3,070,507 bytes; SHA-256 `04958ebbe6a4d57d6e0dc603cfd1b36af0085ad82cb307183e98e73c76f1b739`.
 - [Android APK + source + verification artifact](https://github.com/justinhblee-prog/guardian/actions/runs/43781110905).
 - API 35 에뮬레이터에서 v0.7.9-dev → v0.7.10-dev 업데이트 설치 및 앱 실행, Android unit tests, Lint, APK 생성 및 filter asset 검사 통과.
-- Debug 개발용 서명본입니다. 운영 keystore/secrets가 없어 production APK/AAB는 생성하지 않았습니다.
+- Debug 개발용 서명본입니다. 운영 keystore/secrets가 없어 production 서명 APK는 생성하지 않았습니다.
 - Android 실기기 VPN/TUN 라우팅, 실제 광고 제거, 네트워크 전환, 장시간 안정성 및 태블릿 실기기 검증은 미실시입니다.
 
 ### Windows
@@ -232,7 +232,7 @@ Android 설정에서 라이선스 API 주소와 서명 필터 배포 주소를 �
 1. 실기기 VPN 승인 및 DNS 질의/차단/허용 동작 확인.
 2. Wi-Fi↔모바일 데이터 전환, IPv4/IPv6 및 Private DNS 조합, 다른 VPN/앱 제외 동작 확인.
 3. 필터 다운로드·서명 검증·업데이트·오류 복구를 운영 공개키/HTTPS 서버에 연결해 end-to-end 검증.
-4. 운영 keystore와 보호된 CI secrets, 운영 API/필터 HTTPS 주소 및 공개키를 구성한 뒤 별도 production APK/AAB 생성.
+4. 운영 keystore와 보호된 CI secrets, 운영 API/필터 HTTPS 주소 및 공개키를 구성한 뒤 직접 설치용 production APK만 생성.
 5. 라이선스 정책/결제 연동은 수동 라이선스 발급과 실제 유료 결제를 구분해 완료 판정.
 
 개발용 APK 다운로드는 위 Actions 실행의 `guardian-android-debug` Artifact에서 가능합니다. Artifact 보존 만료일은 2026-11-30입니다.
@@ -297,7 +297,7 @@ Android 설정에서 라이선스 API 주소와 서명 필터 배포 주소를 �
 - 다운로드한 Artifact ZIP을 직접 풀어 APK와 소스 파일의 크기 및 SHA-256을 독립 재계산했습니다.
 - PR #93의 첫 실행 필터 갱신/WorkManager 경합 방지 수정이 main에 병합되었습니다.
 - 이 결과는 API 35 에뮬레이터 E2E입니다. Android 실기기 VPN·DNS·광고 차단 수용 테스트, 운영 HTTPS 필터 배포, 실제 라이선스 서버 연결 및 production 서명은 별도 미완료입니다.
-- 이 APK는 개발용 debug 서명본이며 production APK/AAB가 아닙니다.
+- 이 APK는 개발용 debug 서명본이며 production 서명 APK가 아닙니다.
 
 ## 2026-11-21 Windows·Android 공통 라이선스 및 빌드 검증
 
