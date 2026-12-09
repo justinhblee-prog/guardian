@@ -109,7 +109,6 @@ class PremiumProfileAutomationTest {
 
     @Test fun networkAutomationRequiresEntitlementAndCanRunAlongsideBatteryAutomation() {
         assertTrue(PremiumProfileAutomationPolicy.shouldMonitorNetworkAutomation(true, true))
-        assertTrue(PremiumProfileAutomationPolicy.shouldMonitorNetworkAutomation(true, true))
         assertFalse(PremiumProfileAutomationPolicy.shouldMonitorNetworkAutomation(true, false))
         assertFalse(PremiumProfileAutomationPolicy.shouldMonitorNetworkAutomation(false, true))
     }
