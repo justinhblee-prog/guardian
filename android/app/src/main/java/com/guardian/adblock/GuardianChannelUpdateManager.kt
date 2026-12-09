@@ -45,6 +45,18 @@ internal object GuardianChannelUpdateManager {
                     setRequestProperty(name, value)
                 }
             }
+            // Admin development builds may inspect private BETA manifests.
+            // Without a verified admin session the server exposes only BETA
+            // releases explicitly approved for public users.
+            if (channel == "beta" && BuildConfig.DEBUG) {
+                val adminToken = runCatching {
+                    val stored = AdminChannelAuthClient.loadToken(context) ?: return@runCatching null
+                    AdminChannelAuthClient.currentAccessToken(context, stored)
+                }.getOrNull()
+                if (!adminToken.isNullOrBlank()) {
+                    setRequestProperty("Authorization", "Bearer $adminToken")
+                }
+            }
         }
         val body = try {
             val status = connection.responseCode
