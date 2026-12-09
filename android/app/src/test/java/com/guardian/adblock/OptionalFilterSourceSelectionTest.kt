@@ -47,7 +47,7 @@ class OptionalFilterSourceSelectionTest {
         loadRules(securityEnabled = false, androidAdsEnabled = true)
 
         assertFalse(isBlocked("cdn.malware-threat.example"))
-        assertTrue(isBlocked("sdk.mobile-ad-sdk.example"))
+        assertTrue(isBlocked("sdk.a0.app.xiaomi.com"))
         assertTrue(isBlocked("baseline.example"))
     }
 
@@ -55,7 +55,7 @@ class OptionalFilterSourceSelectionTest {
         loadRules(securityEnabled = false, androidAdsEnabled = false)
 
         assertFalse(isBlocked("cdn.malware-threat.example"))
-        assertFalse(isBlocked("sdk.mobile-ad-sdk.example"))
+        assertFalse(isBlocked("sdk.a0.app.xiaomi.com"))
         assertTrue(isBlocked("baseline.example"))
     }
 
@@ -63,7 +63,7 @@ class OptionalFilterSourceSelectionTest {
         loadRules(securityEnabled = true, androidAdsEnabled = true)
 
         assertTrue(isBlocked("cdn.malware-threat.example"))
-        assertTrue(isBlocked("sdk.mobile-ad-sdk.example"))
+        assertTrue(isBlocked("sdk.a0.app.xiaomi.com"))
         assertTrue(isBlocked("baseline.example"))
     }
 }
