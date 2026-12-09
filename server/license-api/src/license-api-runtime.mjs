@@ -1228,8 +1228,8 @@ function parseSignedEntitlementHeader(req) {
   }
   const values = new Map();
   const text = payload.toString('utf8');
-  if (text.includes('\\u0000')) throw Object.assign(new Error('라이선스 권한 정보가 올바르지 않습니다.'), { status: 401 });
-  for (const line of text.split('\\n')) {
+  if (text.includes('\u0000')) throw Object.assign(new Error('라이선스 권한 정보가 올바르지 않습니다.'), { status: 401 });
+  for (const line of text.split('\n')) {
     const index = line.indexOf('=');
     if (index < 1 || index === line.length - 1) throw Object.assign(new Error('라이선스 권한 정보가 올바르지 않습니다.'), { status: 401 });
     const key = line.slice(0, index);
@@ -1267,7 +1267,7 @@ async function requirePaidUpdateEntitlement(req) {
     throw Object.assign(new Error('라이선스 권한이 만료되었거나 유효하지 않습니다.'), { status: 403 });
   }
   let publicKey;
-  try { publicKey = createPrivateKey(PRIVATE_KEY.replace(/\\n/g, '\\n')); }
+  try { publicKey = createPrivateKey(PRIVATE_KEY.replace(/\\n/g, '\n')); }
   catch { throw Object.assign(new Error('라이선스 서명 검증 설정이 올바르지 않습니다.'), { status: 503 }); }
   if (!rsaVerify('RSA-SHA256', payload, createPublicKey(publicKey), signature)) {
     throw Object.assign(new Error('라이선스 서명 검증에 실패했습니다.'), { status: 403 });
