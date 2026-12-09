@@ -2897,7 +2897,7 @@ class MainActivity : Activity() {
                         (super.getView(position, convertView, parent) as TextView).apply {
                             setTextColor(white)
                             textSize = 13f
-                            setPadding(dp(12), 0, dp(12), 0)
+                            setPadding(dp(12), 0, dp(42), 0)
                         }
 
                     override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View =
@@ -2912,6 +2912,22 @@ class MainActivity : Activity() {
                 background = shape(inputSurface, 10).apply { setStroke(dp(1), inputStroke) }
                 setSelection(3)
             }
+            val planSpinnerContainer = FrameLayout(this@MainActivity).apply {
+                addView(planSpinner, FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                ))
+                addView(TextView(this@MainActivity).apply {
+                    text = "▾"
+                    textSize = 16f
+                    typeface = Typeface.DEFAULT_BOLD
+                    gravity = Gravity.CENTER
+                    setTextColor(accent)
+                    isClickable = false
+                    isFocusable = false
+                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+                }, FrameLayout.LayoutParams(dp(42), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END or Gravity.CENTER_VERTICAL))
+            }
             val daysInput = field("유효 기간 (일 · 영구 선택 시 자동 설정)", InputType.TYPE_CLASS_NUMBER).apply {
                 setText("365")
                 isEnabled = false
@@ -2919,7 +2935,7 @@ class MainActivity : Activity() {
             }
             val devicesInput = field("최대 등록 기기 수 (1~20대)", InputType.TYPE_CLASS_NUMBER).apply { setText("3") }
             addView(text("라이선스 기간", 12f, white, true).withTop(12))
-            addView(planSpinner, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(5) })
+            addView(planSpinnerContainer, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(5) })
             addView(daysInput, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(7) })
             addView(text("기기 수 제한", 11f, muted, false).withTop(8))
             addView(devicesInput, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(5) })
