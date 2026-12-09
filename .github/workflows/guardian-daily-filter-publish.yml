@@ -42,7 +42,9 @@ jobs:
           node --check server/filter-distribution/scripts/verify-production-approvals.mjs
           node --check server/filter-distribution/scripts/prepare-approved-sources.mjs
           node --check server/filter-distribution/scripts/prune-unapproved-filter-artifacts.mjs
+          node --check server/filter-distribution/scripts/send-filter-notification.mjs
           cd server/filter-distribution
+          npm install --ignore-scripts
           npm test
 
   build-and-publish:
@@ -63,6 +65,10 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
+
+      - name: Install filter publisher and SMTP notifier dependencies
+        working-directory: server/filter-distribution
+        run: npm install --ignore-scripts
 
       - name: Validate required cloud configuration
         env:
@@ -89,6 +95,18 @@ jobs:
           }
           console.log('Cloud signing configuration present; configured third-party sources:', config.sources.length);
           NODE
+
+      - name: Verify SMTP notification delivery before publishing
+        working-directory: server/filter-distribution
+        env:
+          GUARDIAN_FILTER_SMTP_HOST: ${{ secrets.GUARDIAN_FILTER_SMTP_HOST || secrets.GUARDIAN_ADMIN_SMTP_HOST }}
+          GUARDIAN_FILTER_SMTP_PORT: ${{ secrets.GUARDIAN_FILTER_SMTP_PORT || secrets.GUARDIAN_ADMIN_SMTP_PORT }}
+          GUARDIAN_FILTER_SMTP_SECURE: ${{ secrets.GUARDIAN_FILTER_SMTP_SECURE || secrets.GUARDIAN_ADMIN_SMTP_SECURE }}
+          GUARDIAN_FILTER_SMTP_USER: ${{ secrets.GUARDIAN_FILTER_SMTP_USER || secrets.GUARDIAN_ADMIN_SMTP_USER }}
+          GUARDIAN_FILTER_SMTP_PASS: ${{ secrets.GUARDIAN_FILTER_SMTP_PASS || secrets.GUARDIAN_ADMIN_SMTP_PASS }}
+          GUARDIAN_FILTER_SMTP_FROM: ${{ secrets.GUARDIAN_FILTER_SMTP_FROM || secrets.GUARDIAN_ADMIN_SMTP_FROM }}
+          GUARDIAN_FILTER_NOTIFY_EMAIL: ${{ vars.GUARDIAN_FILTER_NOTIFY_EMAIL || vars.GUARDIAN_ADMIN_EMAIL }}
+        run: node scripts/send-filter-notification.mjs verify
 
       - name: Prepare existing public origin as publisher baseline
         env:
@@ -250,6 +268,37 @@ jobs:
           fi
           git -C "$origin" commit -m "Publish signed Guardian filters $(date -u +%Y-%m-%d)"
           git -C "$origin" push origin HEAD:refs/heads/guardian-filter-data
+
+      - name: Email filter update success
+        if: success()
+        working-directory: server/filter-distribution
+        env:
+          GUARDIAN_FILTER_SMTP_HOST: ${{ secrets.GUARDIAN_FILTER_SMTP_HOST || secrets.GUARDIAN_ADMIN_SMTP_HOST }}
+          GUARDIAN_FILTER_SMTP_PORT: ${{ secrets.GUARDIAN_FILTER_SMTP_PORT || secrets.GUARDIAN_ADMIN_SMTP_PORT }}
+          GUARDIAN_FILTER_SMTP_SECURE: ${{ secrets.GUARDIAN_FILTER_SMTP_SECURE || secrets.GUARDIAN_ADMIN_SMTP_SECURE }}
+          GUARDIAN_FILTER_SMTP_USER: ${{ secrets.GUARDIAN_FILTER_SMTP_USER || secrets.GUARDIAN_ADMIN_SMTP_USER }}
+          GUARDIAN_FILTER_SMTP_PASS: ${{ secrets.GUARDIAN_FILTER_SMTP_PASS || secrets.GUARDIAN_ADMIN_SMTP_PASS }}
+          GUARDIAN_FILTER_SMTP_FROM: ${{ secrets.GUARDIAN_FILTER_SMTP_FROM || secrets.GUARDIAN_ADMIN_SMTP_FROM }}
+          GUARDIAN_FILTER_NOTIFY_EMAIL: ${{ vars.GUARDIAN_FILTER_NOTIFY_EMAIL || vars.GUARDIAN_ADMIN_EMAIL }}
+          GUARDIAN_FILTER_SOURCE_COUNT: ${{ steps.approved_sources.outputs.approved_count }}
+          GUARDIAN_FILTER_NOTIFICATION_DETAILS: "서명 검증을 통과한 Guardian 필터 업데이트가 공개 배포 저장소에 게시되었습니다."
+        run: node scripts/send-filter-notification.mjs success
+
+      - name: Email filter update failure
+        if: failure()
+        continue-on-error: true
+        working-directory: server/filter-distribution
+        env:
+          GUARDIAN_FILTER_SMTP_HOST: ${{ secrets.GUARDIAN_FILTER_SMTP_HOST || secrets.GUARDIAN_ADMIN_SMTP_HOST }}
+          GUARDIAN_FILTER_SMTP_PORT: ${{ secrets.GUARDIAN_FILTER_SMTP_PORT || secrets.GUARDIAN_ADMIN_SMTP_PORT }}
+          GUARDIAN_FILTER_SMTP_SECURE: ${{ secrets.GUARDIAN_FILTER_SMTP_SECURE || secrets.GUARDIAN_ADMIN_SMTP_SECURE }}
+          GUARDIAN_FILTER_SMTP_USER: ${{ secrets.GUARDIAN_FILTER_SMTP_USER || secrets.GUARDIAN_ADMIN_SMTP_USER }}
+          GUARDIAN_FILTER_SMTP_PASS: ${{ secrets.GUARDIAN_FILTER_SMTP_PASS || secrets.GUARDIAN_ADMIN_SMTP_PASS }}
+          GUARDIAN_FILTER_SMTP_FROM: ${{ secrets.GUARDIAN_FILTER_SMTP_FROM || secrets.GUARDIAN_ADMIN_SMTP_FROM }}
+          GUARDIAN_FILTER_NOTIFY_EMAIL: ${{ vars.GUARDIAN_FILTER_NOTIFY_EMAIL || vars.GUARDIAN_ADMIN_EMAIL }}
+          GUARDIAN_FILTER_SOURCE_COUNT: ${{ steps.approved_sources.outputs.approved_count }}
+          GUARDIAN_FILTER_NOTIFICATION_DETAILS: "필터 자동 업데이트 작업이 실패했습니다. GitHub Actions 실행 기록에서 실패 단계를 확인해 주세요."
+        run: node scripts/send-filter-notification.mjs failure
 
       - name: Remove temporary signing and source material
         if: always()
