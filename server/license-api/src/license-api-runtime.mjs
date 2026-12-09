@@ -1340,10 +1340,12 @@ async function requirePaidUpdateEntitlement(req) {
   const databaseLicenseExpiry = active.rows[0].expires_at == null
     ? null
     : Math.floor(new Date(active.rows[0].expires_at).getTime() / 1000);
-  if ((databaseLicenseExpiry === null) !== (licenseExpiresAt === null) ||
-      (databaseLicenseExpiry !== null &&
-        (!Number.isFinite(databaseLicenseExpiry) || databaseLicenseExpiry <= now ||
-          databaseLicenseExpiry !== licenseExpiresAt))) {
+  const lifetimeExpirySentinel = 253402300799;
+  const expiryMismatch = databaseLicenseExpiry === null
+    ? (licenseExpiresAt !== null && licenseExpiresAt !== lifetimeExpirySentinel)
+    : (databaseLicenseExpiry <= now || !Number.isFinite(databaseLicenseExpiry) ||
+       (licenseExpiresAt !== null && databaseLicenseExpiry !== licenseExpiresAt));
+  if (expiryMismatch) {
     throw Object.assign(new Error('서버의 라이선스 만료 정보와 권한 토큰이 일치하지 않습니다.'), { status: 403 });
   }
 }
