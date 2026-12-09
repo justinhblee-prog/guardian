@@ -1830,15 +1830,17 @@ class MainActivity : Activity() {
             adapter = updateSpinnerAdapter(listOf("버전 목록 조회 중…"))
             isEnabled = false
         }
+        val versionSelectorLabel = text("설치 버전 선택", 13f, white, true).withTop(10)
         if (developmentBuild || stableUpdaterEnabled) {
             body.addView(text("배포 채널 선택", 13f, white, true).withTop(14))
             body.addView(withDropdownChevron(channelSelector), LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(6) })
             body.addView(text("제품 권한", 13f, white, true).withTop(10))
             body.addView(withDropdownChevron(trackSelector), LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(6) })
-            if (selectedUpdateChannel == "DEV") {
-                body.addView(text("설치 버전 선택", 13f, white, true).withTop(10))
-                body.addView(withDropdownChevron(versionSelector), LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(6) })
-            }
+            body.addView(versionSelectorLabel)
+            body.addView(withDropdownChevron(versionSelector), LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(6) })
+            val showDevVersion = selectedUpdateChannel == "DEV"
+            versionSelectorLabel.visibility = if (showDevVersion) View.VISIBLE else View.GONE
+            versionSelector.visibility = if (showDevVersion) View.VISIBLE else View.GONE
         }
         var downloaded: File? = null
         fun setUpdateActionState(button: Button, enabled: Boolean) {
@@ -1948,6 +1950,7 @@ class MainActivity : Activity() {
             }
         }
         body.addView(checkButton, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(14) })
+        var loadTrackVersionsAction: ((GuardianUpdateTrack) -> Unit)? = null
         if (developmentBuild) {
             setUpdateActionState(checkButton, false)
             var versionLoadGeneration = 0
@@ -1986,13 +1989,14 @@ class MainActivity : Activity() {
                     }
                 }
             }
+            loadTrackVersionsAction = ::loadTrackVersions
             trackSelector.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
                 override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
                 override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
                     val selected = GuardianUpdateTrack.all.getOrElse(position) { GuardianUpdateTrack.FREE }
                     getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE).edit()
                         .putString("guardian_update_track_v1", selected.name).apply()
-                    loadTrackVersions(selected)
+                    if (channelSelector.selectedItem?.toString() == "DEV") loadTrackVersions(selected)
                 }
             }
             if (selectedUpdateChannel == "DEV") loadTrackVersions(selectedUpdateTrack)
@@ -2004,11 +2008,11 @@ class MainActivity : Activity() {
                     val selected = updateChannels.getOrElse(position) { if (developmentBuild) "DEV" else "STABLE" }
                     getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE).edit()
                         .putString("guardian_update_channel_v1", selected).apply()
-                    versionSelector.visibility = if (selected == "DEV") View.VISIBLE else View.GONE
-                    val versionLabelIndex = (body.childCount - 1).coerceAtLeast(0)
+                    versionSelectorLabel.visibility = if (selected == "DEV" && developmentBuild) View.VISIBLE else View.GONE
+                    versionSelector.visibility = if (selected == "DEV" && developmentBuild) View.VISIBLE else View.GONE
                     if (selected == "DEV" && developmentBuild) {
                         val track = GuardianUpdateTrack.all.getOrElse(trackSelector.selectedItemPosition) { GuardianUpdateTrack.FREE }
-                        loadTrackVersions(track)
+                        loadTrackVersionsAction?.invoke(track)
                     } else {
                         versionSelector.isEnabled = false
                         setUpdateActionState(checkButton, developmentBuild || stableUpdaterEnabled)
@@ -2020,7 +2024,7 @@ class MainActivity : Activity() {
         installButton.setOnClickListener {
             val apk = downloaded ?: return@setOnClickListener
             try {
-                val launched = if (developmentBuild) {
+                val launched = if (channelSelector.selectedItem?.toString() == "DEV") {
                     DevUpdateManager.install(this@MainActivity, apk)
                 } else {
                     GuardianStableUpdateManager.install(this@MainActivity, apk)
