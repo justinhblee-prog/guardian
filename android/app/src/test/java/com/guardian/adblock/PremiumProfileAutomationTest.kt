@@ -120,6 +120,13 @@ class PremiumProfileAutomationTest {
         ))
     }
 
+    @Test fun manualProfileSelectionDependsOnNetworkAutomationOnly() {
+        assertTrue(PremiumProfileAutomationPolicy.canManuallySelectProfile(networkAutomationEnabled = false))
+        assertFalse(PremiumProfileAutomationPolicy.canManuallySelectProfile(networkAutomationEnabled = true))
+        // Battery automation remains independent and does not lock the manual selector.
+        assertTrue(PremiumProfileAutomationPolicy.canManuallySelectProfile(networkAutomationEnabled = false))
+    }
+
     @Test fun batteryLowPowerTakesPrecedenceOverMeteredNetwork() {
         assertEquals(
             "light",

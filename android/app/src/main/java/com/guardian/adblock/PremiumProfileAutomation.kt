@@ -69,6 +69,10 @@ internal object PremiumProfileAutomationPolicy {
         entitled: Boolean
     ): Boolean = networkAutomationEnabled && entitled
 
+    /** Network-plan automation alone controls whether the user may manually choose a profile. */
+    fun canManuallySelectProfile(networkAutomationEnabled: Boolean): Boolean =
+        !networkAutomationEnabled
+
     /** A physical network without NOT_METERED is metered; invalid/unknown networks do not switch profiles. */
     fun meteredFromNetworkCapabilities(
         hasInternet: Boolean,

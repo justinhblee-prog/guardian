@@ -2495,8 +2495,10 @@ class MainActivity : Activity() {
                 networkAutomationButton.isEnabled = canNetworkAutomation
                 networkAutomationButton.alpha = if (canNetworkAutomation) 1f else 0.55f
                 for (index in 0 until profileRow.childCount) {
-                    profileRow.getChildAt(index).isEnabled = !contextOn && !networkOn
-                    profileRow.getChildAt(index).alpha = if (contextOn || networkOn) 0.55f else 1f
+                    profileRow.getChildAt(index).isEnabled =
+                        PremiumProfileAutomationPolicy.canManuallySelectProfile(networkOn)
+                    profileRow.getChildAt(index).alpha =
+                        if (PremiumProfileAutomationPolicy.canManuallySelectProfile(networkOn)) 1f else 0.55f
                 }
             }
 
@@ -2575,7 +2577,10 @@ class MainActivity : Activity() {
             }
             premiumProfileButtons = profileRow
             addView(text("수동 보안 프로필 선택", 13f, white, true).withTop(12))
-            addView(text("자동 전환을 모두 끄면 여기에서 직접 프로필을 선택할 수 있습니다.", 10f, muted, false).withTop(3))
+            addView(text(
+                "네트워크 요금제 자동 전환이 꺼져 있으면 직접 선택할 수 있습니다. 전원·배터리 자동 전환이 켜져 있으면 해당 조건에서 프로필이 다시 바뀔 수 있습니다.",
+                10f, muted, false
+            ).withTop(3))
             PremiumSecurityProfilePolicy.profiles.forEach { profile ->
                 profileRow.addView(Button(this@MainActivity).apply {
                     text = profile.label
