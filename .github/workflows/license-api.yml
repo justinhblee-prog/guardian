@@ -70,9 +70,8 @@ jobs:
           require 'yaml'
           workflow = YAML.load_file('../../.github/workflows/guardian-neon-production-deploy.yml', aliases: true)
           triggers = workflow.fetch('on')
-          abort 'Neon deployment must support manual dispatch and post-CI workflow_run only.' unless triggers.keys.sort == ['workflow_dispatch', 'workflow_run'].sort
-          abort 'Neon auto-deploy must follow only Guardian License API completion.' unless triggers.dig('workflow_run', 'workflows') == ['Guardian License API'] && triggers.dig('workflow_run', 'types') == ['completed']
-          abort 'Neon deployment must be restricted to successful main push runs.' unless workflow.dig('jobs', 'deploy', 'if').include?("head_branch == 'main'") && workflow.dig('jobs', 'deploy', 'if').include?("event == 'push'") && workflow.dig('jobs', 'deploy', 'if').include?("conclusion == 'success'")
+          abort 'Neon production deployment must be manual-only.' unless triggers.keys == ['workflow_dispatch']
+          abort 'Neon deployment job must run only for explicit manual dispatch.' unless workflow.dig('jobs', 'deploy', 'if') == "github.event_name == 'workflow_dispatch'"
           abort 'Neon deployment must be restricted to main.' unless workflow.dig('jobs', 'deploy', 'steps').any? { |item| item['name'] == 'Require the protected main branch' }
           abort 'Neon deployment must use serialized production concurrency.' unless workflow.dig('concurrency', 'cancel-in-progress') == false
           abort 'Neon deployment must not run on a PR or push trigger directly.' if triggers.key?('pull_request') || triggers.key?('push')
@@ -97,7 +96,7 @@ jobs:
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f schema.sql
       - name: Apply additive API migrations
         run: |
-          for migration in migrations/002_shared_rate_limit_buckets.sql migrations/003_support_tickets.sql migrations/004_customers.sql migrations/005_shared_guardian_product.sql migrations/006_private_update_channels.sql migrations/007_admin_email_otp_sessions.sql migrations/011_issued_license_key_delivery.sql; do
+          for migration in migrations/002_shared_rate_limit_buckets.sql migrations/003_support_tickets.sql migrations/004_customers.sql migrations/005_shared_guardian_product.sql migrations/006_private_update_channels.sql migrations/007_admin_email_otp_sessions.sql migrations/011_issued_license_key_delivery.sql migrations/012_update_product_tracks.sql; do
             psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
           done
       - name: Run cryptographic, HTTP, PostgreSQL and Neon Function tests
