@@ -58,15 +58,14 @@ class FilterUpdateSchedulePolicyTest {
         )
     }
 
-    @Test fun disablesOptionalFilterOnlyWhenItsFirstDownloadFailsWithoutCache() {
-        assertTrue(FilterUpdatePolicy.shouldDisableOptionalFilter(wasEnabled = true, hadValidCache = false))
-        assertFalse(FilterUpdatePolicy.shouldDisableOptionalFilter(wasEnabled = true, hadValidCache = true))
-        assertFalse(FilterUpdatePolicy.shouldDisableOptionalFilter(wasEnabled = false, hadValidCache = false))
+    @Test fun enabledOptionalFilterIsNeverAutomaticallyDisabledAfterDownloadFailure() {
+        // Failed refreshes must not overwrite the user's enabled preference.
+        assertTrue(FilterUpdatePolicy.accumulateRetryNeeded(false, sourceWasEnabled = true))
+        assertFalse(FilterUpdatePolicy.accumulateRetryNeeded(false, sourceWasEnabled = false))
     }
 
-    @Test fun preservesLastTrustedFilterGenerationAndRetriesOnlyWhenOneExists() {
-        assertFalse(FilterUpdatePolicy.shouldRetryFailedUpdate(hadValidCache = false))
-        assertTrue(FilterUpdatePolicy.shouldRetryFailedUpdate(hadValidCache = true))
+    @Test fun enabledOptionalFilterRetriesEvenBeforeItsFirstTrustedCacheExists() {
+        assertTrue(FilterUpdatePolicy.accumulateRetryNeeded(false, sourceWasEnabled = true))
     }
 
     @Test fun retryRequestsAccumulateAcrossIndependentOptionalSources() {
