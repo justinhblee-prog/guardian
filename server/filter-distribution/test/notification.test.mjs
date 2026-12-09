@@ -48,3 +48,18 @@ test('retries transient SMTP failures three times', async () => {
 test('rejects incomplete SMTP configuration', async () => {
   await assert.rejects(sendFilterNotification({env:{},payload:buildFilterNotification({status:'success'})}),/settings incomplete/);
 });
+test('retries when SMTP accepts no recipient instead of reporting delivery success', async () => {
+  let attempts = 0;
+  await assert.rejects(
+    sendFilterNotification({
+      env: baseEnv,
+      payload: buildFilterNotification({ status: 'success' }),
+      sleepImpl: async () => {},
+      transporterFactory: () => ({
+        sendMail: async () => { attempts += 1; return { accepted: [], messageId: 'rejected' }; }
+      })
+    }),
+    /SMTP notification failed after 3 attempts/
+  );
+  assert.equal(attempts, 3);
+});
