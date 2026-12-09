@@ -1305,7 +1305,7 @@ async function getUpdateManifest(channel, req) {
   }
   const requestedVersion = parseRequestedUpdateVersion(req.url);
   const track = parseRequestedUpdateTrack(req.url);
-  if (track === 'PAID') await requirePaidUpdateEntitlement(req);
+  if (track === 'PAID' && !adminRequest) await requirePaidUpdateEntitlement(req);
   const compatibleTracks = track === 'PAID' ? ['PAID', 'LICENSE', 'PREMIUM'] : ['FREE'];
   let result;
   if (requestedVersion !== null) {
