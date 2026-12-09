@@ -1827,17 +1827,17 @@ class MainActivity : Activity() {
         fun setUpdateActionState(button: Button, enabled: Boolean) {
             button.isEnabled = enabled
             button.alpha = if (enabled) 1f else 0.88f
-            button.setTextColor(if (enabled) bg else Color.rgb(190, 201, 216))
+            button.setTextColor(if (enabled) bg else muted)
             button.background = shape(if (enabled) accent else panel2, 12).apply {
-                if (!enabled) setStroke(dp(1), Color.rgb(79, 96, 116))
+                if (!enabled) setStroke(dp(1), inputStroke)
             }
         }
         val installButton = Button(this).apply {
             text = "업데이트 설치"
             isAllCaps = false
             isEnabled = false
-            setTextColor(Color.rgb(190, 201, 216))
-            background = shape(panel2, 12).apply { setStroke(dp(1), Color.rgb(79, 96, 116)) }
+            setTextColor(muted)
+            background = shape(panel2, 12).apply { setStroke(dp(1), inputStroke) }
             alpha = 0.88f
         }
         val checkButton = Button(this).apply {
