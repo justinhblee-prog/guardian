@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, createHmac, createPrivateKey, randomBytes, randomInt, randomUUID, timingSafeEqual, verify as rsaVerify } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, createPrivateKey, createPublicKey, randomBytes, randomInt, randomUUID, timingSafeEqual, verify as rsaVerify } from 'node:crypto';
 import { verifyNeonAdminJwt } from './neon-admin-auth.mjs';
 import { resolveSmtpFrom } from '../scripts/smtp-sender.mjs';
 import nodemailer from 'nodemailer';
@@ -1269,12 +1269,11 @@ async function requirePaidUpdateEntitlement(req) {
   let publicKey;
   try { publicKey = createPrivateKey(PRIVATE_KEY.replace(/\\n/g, '\\n')); }
   catch { throw Object.assign(new Error('라이선스 서명 검증 설정이 올바르지 않습니다.'), { status: 503 }); }
-  const { createPublicKey } = await import('node:crypto');
   if (!rsaVerify('RSA-SHA256', payload, createPublicKey(publicKey), signature)) {
     throw Object.assign(new Error('라이선스 서명 검증에 실패했습니다.'), { status: 403 });
   }
   const active = await pool.query(
-    `SELECT 1 FROM licenses l
+    `SELECT l.expires_at FROM licenses l
      JOIN activations a ON a.license_id=l.id
      JOIN products p ON p.id=l.product_id AND p.active=true
      WHERE l.license_ref=$1 AND l.status='active' AND l.expires_at>now()
@@ -1283,6 +1282,10 @@ async function requirePaidUpdateEntitlement(req) {
     [licenseRef, deviceBinding.toLowerCase()]
   );
   if (!active.rowCount) throw Object.assign(new Error('이 기기에 활성화된 유료 라이선스가 없습니다.'), { status: 403 });
+  const databaseExpiry = Math.floor(new Date(active.rows[0].expires_at).getTime() / 1000);
+  if (!Number.isFinite(databaseExpiry) || databaseExpiry <= now || databaseExpiry !== licenseExpiresAt) {
+    throw Object.assign(new Error('서버의 라이선스 만료 정보와 권한 토큰이 일치하지 않습니다.'), { status: 403 });
+  }
 }
 async function getUpdateManifest(channel, req) {
   validateUpdateChannel(channel);
