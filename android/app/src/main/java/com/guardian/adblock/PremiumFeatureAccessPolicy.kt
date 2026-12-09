@@ -10,4 +10,12 @@ package com.guardian.adblock
 internal object PremiumFeatureAccessPolicy {
     fun canAccess(verifiedEntitlement: Boolean, developmentPreview: Boolean): Boolean =
         verifiedEntitlement || developmentPreview
+
+    fun isDevelopmentPreview(verifiedEntitlement: Boolean, debugBuild: Boolean): Boolean =
+        debugBuild && !verifiedEntitlement
+
+    fun showActivationForm(verifiedEntitlement: Boolean): Boolean = !verifiedEntitlement
+
+    fun featureSectionTitle(verifiedEntitlement: Boolean): String =
+        if (verifiedEntitlement) "PRO 기능" else "PRO 기능 미리보기"
 }
