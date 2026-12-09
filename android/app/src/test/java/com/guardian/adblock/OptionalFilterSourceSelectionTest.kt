@@ -1,5 +1,6 @@
 package com.guardian.adblock
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -12,7 +13,7 @@ class OptionalFilterSourceSelectionTest {
         OptionalFilterSourceSelection.enabledSources(securityEnabled, androidAdsEnabled).forEach { source ->
             rulesBySource += when (source) {
                 OptionalFilterSource.SECURITY -> "||malware-threat.example^"
-                OptionalFilterSource.ANDROID_ADS -> "||mobile-ad-sdk.example^"
+                OptionalFilterSource.ANDROID_ADS -> "||a0.app.xiaomi.com^"
             }
         }
         val loaders = rulesBySource.map { rule -> { FilterRuleParser.parse(rule) } }
@@ -29,7 +30,8 @@ class OptionalFilterSourceSelectionTest {
             DomainFilter.makeServfail(it)
         }
         assertTrue("DNS query should be parsed for $domain", result != null)
-        if (result!!.blocked) assertTrue("blocked domains must not reach upstream", upstreamCalls == 0)
+        assertEquals("blocked domains must not reach upstream", if (result!!.blocked) 0 else 1, upstreamCalls)
+        assertEquals("only unblocked domains should be forwarded", !result.blocked, result.forwarded)
         return result.blocked
     }
 
@@ -37,7 +39,7 @@ class OptionalFilterSourceSelectionTest {
         loadRules(securityEnabled = true, androidAdsEnabled = false)
 
         assertTrue(isBlocked("cdn.malware-threat.example"))
-        assertFalse(isBlocked("sdk.mobile-ad-sdk.example"))
+        assertFalse(isBlocked("sdk.a0.app.xiaomi.com"))
         assertTrue(isBlocked("baseline.example"))
     }
 
