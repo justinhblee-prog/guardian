@@ -2001,12 +2001,38 @@ if ! grep -Fq '프로그램 업데이트 확인 펼치기' <<<"$general_xml"; th
   echo "$general_xml"
   exit 1
 fi
-tap_content_description "프로그램 업데이트 확인 펼치기"
-sleep 1
+# Expand the updater accordion and verify its state before inspecting the
+# nested controls. Do not use scroll_to_text here: that helper may tap a
+# matching heading while bringing it into view, which can collapse the same
+# accordion and create a false authentication-gate failure.
 updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates.xml)"
-if ! grep -Fq '프로그램 업데이트' <<<"$updates_xml" ||
+if grep -Fq '프로그램 업데이트 확인 펼치기' <<<"$updates_xml"; then
+  tap_content_description "프로그램 업데이트 확인 펼치기"
+fi
+updater_expanded=0
+for attempt in $(seq 1 8); do
+  sleep 0.5
+  updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates.xml)"
+  if grep -Fq '프로그램 업데이트 확인 접기' <<<"$updates_xml"; then
+    updater_expanded=1
+  elif grep -Fq '프로그램 업데이트 확인 펼치기' <<<"$updates_xml"; then
+    tap_content_description "프로그램 업데이트 확인 펼치기"
+  fi
+  if grep -Fq '관리자 인증 후 사용할 수 있습니다.' <<<"$updates_xml"; then
+    break
+  fi
+  if [[ "$updater_expanded" -eq 1 ]]; then
+    # The updater sits inside the right-hand Settings detail ScrollView.
+    # Its header can be visible at the bottom while expanded controls remain
+    # clipped below the viewport. Scroll that pane (not the left category rail)
+    # until the administrator gate is actually rendered in the hierarchy.
+    adb_cmd shell input swipe 950 1550 950 850 450
+  fi
+done
+updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates.xml)"
+if [[ "$updater_expanded" -ne 1 ]] ||
    ! grep -Fq '관리자 인증 후 사용할 수 있습니다.' <<<"$updates_xml"; then
-  echo "The unauthenticated updater did not show its explicit administrator-authentication gate."
+  echo "The unauthenticated updater did not expose its administrator-authentication gate after the accordion was expanded."
   echo "$updates_xml"
   exit 1
 fi
@@ -2017,17 +2043,39 @@ if grep -Eq '설치 버전 선택|개발 업데이트 확인|업데이트 설치
 fi
 echo "Private updater correctly hides version selection and install actions before admin authentication."
 
-# Administrator authentication is a separate General accordion, not embedded
-# inside the updater controls. The CI emulator does not submit a real OTP.
-scroll_to_text "비공개 업데이터 채널 인증"
-sleep 1
+# The private-channel authentication accordion is directly below the
+# updater accordion in the same General detail ScrollView. Its header may
+# already be expanded while the OTP controls remain below the viewport.
+# Never use scroll_to_text here: it taps the matching clickable header and can
+# collapse the accordion instead of merely revealing its children.
 auth_xml="$(dump_ui_hierarchy /sdcard/guardian-admin-otp-controls.xml)"
-if ! grep -Fq '관리자 인증 전' <<<"$auth_xml" ||
+if grep -Fq '비공개 업데이터 채널 인증 펼치기' <<<"$auth_xml"; then
+  tap_content_description "비공개 업데이터 채널 인증 펼치기"
+fi
+auth_expanded=0
+for attempt in $(seq 1 10); do
+  sleep 0.4
+  auth_xml="$(dump_ui_hierarchy /sdcard/guardian-admin-otp-controls.xml)"
+  if grep -Fq '비공개 업데이터 채널 인증 접기' <<<"$auth_xml"; then
+    auth_expanded=1
+  elif grep -Fq '비공개 업데이터 채널 인증 펼치기' <<<"$auth_xml"; then
+    tap_content_description "비공개 업데이터 채널 인증 펼치기"
+  fi
+  if grep -Fq '이메일 인증 코드 입력란' <<<"$auth_xml"; then
+    break
+  fi
+  if [[ "$auth_expanded" -eq 1 ]]; then
+    adb_cmd shell input swipe 950 1550 950 850 450
+  fi
+done
+auth_xml="$(dump_ui_hierarchy /sdcard/guardian-admin-otp-controls.xml)"
+if [[ "$auth_expanded" -ne 1 ]] ||
+   ! grep -Fq '관리자 인증 전' <<<"$auth_xml" ||
    ! grep -Fq '1. 이메일로 관리자 로그인 코드 받기' <<<"$auth_xml" ||
    ! grep -Fq '2. 인증 코드로 관리자 로그인' <<<"$auth_xml" ||
    ! grep -Fq '관리자 이메일 입력란' <<<"$auth_xml" ||
    ! grep -Fq '이메일 인증 코드 입력란' <<<"$auth_xml"; then
-  echo "The separate private updater authentication accordion does not expose the expected OTP controls."
+  echo "The expanded private updater authentication accordion did not expose the expected OTP controls."
   echo "$auth_xml"
   exit 1
 fi

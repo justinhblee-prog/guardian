@@ -137,23 +137,39 @@ class MainActivity : Activity() {
         }
     }
 
-    private val bg = Color.rgb(10, 16, 30)
-    private val panel = Color.rgb(20, 29, 48)
-    private val panel2 = Color.rgb(27, 39, 61)
-    // Inputs and selectors sit one visual step above their cards so editable values are obvious.
-    private val inputSurface = Color.rgb(39, 56, 81)
-    private val inputStroke = Color.rgb(75, 96, 126)
-    private val accent = Color.rgb(72, 220, 174)
-    private val muted = Color.rgb(151, 166, 190)
-    private val white = Color.rgb(241, 246, 255)
-    private val red = Color.rgb(255, 112, 125)
+    private val guardianTheme: GuardianTheme
+        get() = GuardianTheme.fromStoredName(
+            getSharedPreferences(GuardianTheme.PREFERENCES, MODE_PRIVATE)
+                .getString(GuardianTheme.KEY_SELECTED, GuardianTheme.GUARDIAN.storageName)
+        )
+    private val palette: GuardianThemePalette
+        get() = GuardianThemePalette.forTheme(guardianTheme)
+    private val bg: Int get() = palette.background
+    private val panel: Int get() = palette.panel
+    private val panel2: Int get() = palette.panelElevated
+    // Inputs and selectors use a distinct surface in every theme.
+    private val inputSurface: Int get() = palette.inputSurface
+    private val inputStroke: Int get() = palette.inputStroke
+    private val accent: Int get() = palette.accent
+    private val muted: Int get() = palette.muted
+    private val white: Int get() = palette.text
+    private val red: Int get() = palette.danger
+
+    private fun applyWindowTheme() {
+        window.statusBarColor = bg
+        window.navigationBarColor = bg
+        window.decorView.systemUiVisibility = if (guardianTheme == GuardianTheme.WHITE) {
+            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
+                (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else 0)
+        } else {
+            0
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = bg
-        window.navigationBarColor = bg
+        applyWindowTheme()
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        window.decorView.systemUiVisibility = 0
         val persistedTab = getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE)
             .getString(PREF_LAST_SELECTED_TAB, null)
         val restoredTab = ActivityScreenState.restoreTab(
@@ -216,13 +232,15 @@ class MainActivity : Activity() {
         }
         requestNotificationPermissionIfNeeded()
         val filterPrefs = getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE)
-        // One-time migration: turn on the Android app-ad SDK list for existing
-        // installations too, not just fresh installs whose preference is absent.
-        if (!filterPrefs.getBoolean("android_ads_default_enabled_v1", false)) {
-            filterPrefs.edit()
-                .putBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, true)
-                .putBoolean("android_ads_default_enabled_v1", true)
-                .apply()
+        // Optional Android app-ad SDK filtering is opt-in. Older builds enabled
+        // it by default; migrate that implicit default to off unless the user
+        // has explicitly changed this option in the current preference model.
+        if (!filterPrefs.getBoolean("android_ads_default_off_v1", false)) {
+            val migration = filterPrefs.edit()
+            if (!filterPrefs.getBoolean("android_ads_filter_user_choice_v1", false)) {
+                migration.putBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false)
+            }
+            migration.putBoolean("android_ads_default_off_v1", true).apply()
         }
         // Temporary rollout: enable the malware/phishing list for existing and
         // new installations. Its cache is fetched by the startup update check.
@@ -280,7 +298,7 @@ class MainActivity : Activity() {
                     !FilterListManager.hasCachedSecurityList(this) ||
                         System.currentTimeMillis() - FilterListManager.lastSecurityUpdatedAt(this) >= updateInterval
                     )
-                val androidAdsEnabled = filterPrefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, true)
+                val androidAdsEnabled = filterPrefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false)
                 val androidAdsStale = androidAdsEnabled && (
                     !FilterListManager.hasCachedAndroidAdsList(this) ||
                         System.currentTimeMillis() - FilterListManager.lastAndroidAdsUpdatedAt(this) >= updateInterval
@@ -952,10 +970,10 @@ class MainActivity : Activity() {
     }
 
     private fun buildHome(body: LinearLayout) {
-        val homeBg = Color.rgb(29, 29, 29)
-        val homePanel = Color.rgb(57, 57, 57)
-        val homeGreen = Color.rgb(105, 179, 132)
-        val homeOrange = Color.rgb(244, 116, 74)
+        val homeBg = panel
+        val homePanel = panel2
+        val homeGreen = if (guardianTheme == GuardianTheme.GUARDIAN) Color.rgb(105, 179, 132) else accent
+        val homeOrange = if (guardianTheme == GuardianTheme.GUARDIAN) Color.rgb(244, 116, 74) else red
         val wideDashboard = ResponsiveLayoutPolicy.usesTwoColumnDashboard(resources.configuration.screenWidthDp)
 
         body.addView(text("보호 대시보드", 24f, white, true))
@@ -964,12 +982,16 @@ class MainActivity : Activity() {
         val hero = card(homeBg, 22).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(20), dp(20), dp(20))
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(22, 38, 56), Color.rgb(34, 48, 64))
-            ).apply {
-                cornerRadius = dp(22).toFloat()
-                setStroke(dp(1), Color.rgb(65, 91, 116))
+            background = if (guardianTheme == GuardianTheme.GUARDIAN) {
+                GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(Color.rgb(22, 38, 56), Color.rgb(34, 48, 64))
+                ).apply {
+                    cornerRadius = dp(22).toFloat()
+                    setStroke(dp(1), Color.rgb(65, 91, 116))
+                }
+            } else {
+                shape(panel2, 22).apply { setStroke(dp(1), inputStroke) }
             }
         }
         val brandRow = LinearLayout(this).apply {
@@ -1237,7 +1259,7 @@ class MainActivity : Activity() {
         body.addView(Button(this).apply {
             text = "개인정보 제외 진단 정보 복사"
             isAllCaps = false
-            setTextColor(Color.WHITE)
+            setTextColor(white)
             background = shape(panel2, 12)
             setOnClickListener { copySupportDiagnostics(this) }
         }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(14) })
@@ -1294,7 +1316,7 @@ class MainActivity : Activity() {
             }
             val baseCacheReady = runCatching { FilterListManager.hasCachedList(this) }.getOrNull()
             val securityEnabled = prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false)
-            val androidAdsEnabled = prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, true)
+            val androidAdsEnabled = prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false)
             val securityCacheReady = runCatching { FilterListManager.hasCachedSecurityList(this) }.getOrNull()
             val androidAdsCacheReady = runCatching { FilterListManager.hasCachedAndroidAdsList(this) }.getOrNull()
             val intervalMs = FilterUpdateScheduler.normalizeInterval(
@@ -1502,13 +1524,13 @@ class MainActivity : Activity() {
         body.addView(protectionSwitchCard(
             "Android 앱 광고 SDK 필터",
             "AWAvenue 목록으로 알려진 앱 광고 SDK 도메인을 추가 차단합니다. 모든 앱 내부 광고를 제거하는 기능은 아닙니다.",
-            prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, true),
+            prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false),
             onToggleCreated = {
                 androidAdsFilterSwitch = it
                 it.isEnabled = !filterUpdateRunning.get()
             }
         ) { checked ->
-            prefs.edit().putBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, checked).apply()
+            prefs.edit().putBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, checked).putBoolean("android_ads_filter_user_choice_v1", true).apply()
             if (checked && !FilterListManager.hasCachedAndroidAdsList(this)) {
                 feedback.text = "Android 광고 SDK 목록을 다운로드합니다."
                 startFilterUpdate()
@@ -1584,8 +1606,12 @@ class MainActivity : Activity() {
         }
         onToggleCreated?.invoke(toggle)
         row.addView(toggle, LinearLayout.LayoutParams(dp(58), dp(42)))
+        row.isClickable = true
+        row.setOnClickListener { toggle.isChecked = !toggle.isChecked }
         card.addView(row)
         card.addView(text(description, 10f, muted, false).withTop(4))
+        card.isClickable = true
+        card.setOnClickListener { toggle.isChecked = !toggle.isChecked }
         return card
     }
 
@@ -1595,7 +1621,7 @@ class MainActivity : Activity() {
         syncingFilterOptions = true
         try {
             val securityEnabled = prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false)
-            val androidAdsEnabled = prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, true)
+            val androidAdsEnabled = prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false)
             securityFilterSwitch?.isChecked = securityEnabled
             securityFilterCheckBox?.isChecked = securityEnabled
             androidAdsFilterSwitch?.isChecked = androidAdsEnabled
@@ -1723,7 +1749,7 @@ class MainActivity : Activity() {
                 body.addView(text(
                     "기존 관리자 인증 정보를 읽지 못했습니다. 저장된 암호화 정보는 삭제하지 않았습니다. " +
                         SafeFailureSummary.describeForOperation(error, "관리자 인증 저장 정보를 확인할 수 없습니다"),
-                    12f, Color.WHITE, false
+                    12f, white, false
                 ).withTop(12))
                 return
             }
@@ -1741,7 +1767,7 @@ class MainActivity : Activity() {
                 stableUpdaterEnabled -> "정식 업데이트 확인 전"
                 else -> "이 배포 유형에서는 인앱 업데이트가 비활성화되어 있습니다."
             },
-            12f, Color.WHITE, false
+            12f, white, false
         ).withTop(12) as TextView
         body.addView(feedback)
         val versionSelector = Spinner(this).apply {
@@ -1866,7 +1892,7 @@ class MainActivity : Activity() {
                         ) {
                             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
                                 return (super.getView(position, convertView, parent) as TextView).apply {
-                                    setTextColor(Color.WHITE)
+                                    setTextColor(white)
                                     textSize = 13f
                                     setPadding(dp(12), dp(10), dp(42), dp(10))
                                     background = shape(panel2, 10)
@@ -1875,7 +1901,7 @@ class MainActivity : Activity() {
 
                             override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
                                 return (super.getDropDownView(position, convertView, parent) as TextView).apply {
-                                    setTextColor(Color.WHITE)
+                                    setTextColor(white)
                                     textSize = 13f
                                     setPadding(dp(14), dp(12), dp(14), dp(12))
                                     background = shape(panel, 0)
@@ -1945,16 +1971,16 @@ class MainActivity : Activity() {
         privateChannelAuth.addView(text("관리자 이메일 인증", 16f, white, true))
         privateChannelAuth.addView(text(
             "아래 순서대로 진행하세요. 이메일로 일회용 코드를 받은 다음, 코드를 입력해 관리자 권한을 확인합니다.",
-            12f, Color.WHITE, false
+            12f, white, false
         ).withTop(5))
         val adminEmailInput = EditText(this).apply {
             hint = "1단계 · 관리자 이메일을 입력하세요"
             setHintTextColor(Color.rgb(105, 119, 132))
-            setTextColor(Color.rgb(25, 39, 52))
+            setTextColor(if (guardianTheme == GuardianTheme.BLACK) white else Color.rgb(25, 39, 52))
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
             isSingleLine = true
             setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = shape(Color.rgb(242, 247, 251), 10)
+            background = shape(if (guardianTheme == GuardianTheme.BLACK) inputSurface else Color.rgb(242, 247, 251), 10)
             contentDescription = "관리자 이메일 입력란"
         }
         privateChannelAuth.addView(adminEmailInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
@@ -1983,7 +2009,7 @@ class MainActivity : Activity() {
         val sendAdminOtpButton = Button(this).apply {
             text = "1. 이메일로 관리자 로그인 코드 받기"
             isAllCaps = false
-            setTextColor(Color.WHITE)
+            setTextColor(white)
             background = shape(panel, 12)
             setOnClickListener {
                 val email = adminEmailInput.text?.toString()?.trim().orEmpty()
@@ -2056,7 +2082,7 @@ class MainActivity : Activity() {
         adminLogoutButton = Button(this).apply {
             text = "관리자 인증 해제"
             isAllCaps = false
-            setTextColor(Color.WHITE)
+            setTextColor(white)
             background = shape(panel, 12)
             visibility = if (hasStoredToken && sessionReadError == null) View.VISIBLE else View.GONE
             setOnClickListener {
@@ -2342,7 +2368,7 @@ class MainActivity : Activity() {
         val currentSecurityProfile = PremiumSecurityProfilePolicy.profileForFilterSettings(
             FilterListManager.selectedProfile(this).key,
             profilePrefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false),
-            profilePrefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, true)
+            profilePrefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false)
         )
         body.addView(card(panel, 16).apply {
             setPadding(dp(15), dp(15), dp(15), dp(15))
@@ -2409,9 +2435,7 @@ class MainActivity : Activity() {
                         val enabled = !profilePrefs.getBoolean(GuardianVpnService.KEY_AUTO_CONTEXT_PROFILE, false)
                         val saved = profilePrefs.edit()
                             .putBoolean(GuardianVpnService.KEY_AUTO_CONTEXT_PROFILE, enabled)
-                            .putBoolean(PremiumProfileAutomationManager.KEY_ENABLED, false)
                             .remove("premium_auto_context_profile_applied")
-                            .remove(PremiumProfileAutomationManager.KEY_LAST_NETWORK_CLASS)
                             .commit()
                         if (!saved) {
                             Toast.makeText(this@MainActivity, "상황별 자동 전환 설정을 저장하지 못했습니다.", Toast.LENGTH_LONG).show()
@@ -2443,10 +2467,7 @@ class MainActivity : Activity() {
                     setOnClickListener {
                         val enabled = !profilePrefs.getBoolean(PremiumProfileAutomationManager.KEY_ENABLED, false)
                         val editor = profilePrefs.edit().putBoolean(PremiumProfileAutomationManager.KEY_ENABLED, enabled)
-                        if (enabled) {
-                            editor.putBoolean(GuardianVpnService.KEY_AUTO_CONTEXT_PROFILE, false)
-                                .remove("premium_auto_context_profile_applied")
-                        } else {
+                        if (!enabled) {
                             editor.remove(PremiumProfileAutomationManager.KEY_LAST_NETWORK_CLASS)
                         }
                         if (!editor.commit()) {
@@ -2758,7 +2779,7 @@ class MainActivity : Activity() {
         val selected = PremiumSecurityProfilePolicy.profileForFilterSettings(
             FilterListManager.selectedProfile(this).key,
             prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false),
-            prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, true)
+            prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false)
         )
         premiumProfileStatusValue?.text = "현재 설정: ${selected?.label ?: "직접 설정"}"
         val row = premiumProfileButtons ?: return
@@ -3114,7 +3135,7 @@ class MainActivity : Activity() {
                                 addView(Button(this@MainActivity).apply {
                                     text = "라이선스 정지"
                                     isAllCaps = false
-                                    setTextColor(Color.WHITE)
+                                    setTextColor(white)
                                     background = shape(panel2, 9)
                                     setOnClickListener {
                                         AlertDialog.Builder(this@MainActivity)
@@ -3574,9 +3595,63 @@ class MainActivity : Activity() {
         body.addView(settingsAccordion("PRO 라이선스 활성화", licenseContent, focusLicenseActivationOnBuild).withTop(10))
     }
 
+    private fun buildThemeSelector(): View {
+        val section = card(panel, 14).apply {
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            addView(text("앱 테마", 15f, white, true))
+            addView(text("원하는 화면 색상을 선택하세요. 선택 즉시 전체 화면에 적용됩니다.", 11f, muted, false).withTop(4))
+        }
+        GuardianTheme.values().forEach { option ->
+            val selected = guardianTheme == option
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                isClickable = true
+                isFocusable = true
+                contentDescription = "${option.label} 테마 선택"
+                background = shape(if (selected) panel2 else panel, 10)
+                setPadding(dp(12), dp(7), dp(12), dp(7))
+            }
+            val marker = text(if (selected) "●" else "○", 18f, if (selected) accent else muted, true)
+            row.addView(marker, LinearLayout.LayoutParams(dp(30), dp(36)))
+            val description = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(text(option.label, 14f, white, true))
+                addView(text(option.description, 10f, muted, false).withTop(2))
+            }
+            row.addView(description, LinearLayout.LayoutParams(0, -2, 1f))
+            val preview = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                background = shape(option.previewBackground, 8)
+                setPadding(dp(5), dp(5), dp(5), dp(5))
+                addView(View(this@MainActivity).apply {
+                    setBackgroundColor(option.previewText)
+                }, LinearLayout.LayoutParams(dp(12), dp(12)))
+                addView(View(this@MainActivity).apply {
+                    setBackgroundColor(option.previewAccent)
+                }, LinearLayout.LayoutParams(dp(12), dp(12)).apply { marginStart = dp(4) })
+            }
+            row.addView(preview)
+            row.setOnClickListener {
+                if (guardianTheme != option) {
+                    val previousScroll = contentScrollView?.scrollY ?: 0
+                    getSharedPreferences(GuardianTheme.PREFERENCES, MODE_PRIVATE).edit()
+                        .putString(GuardianTheme.KEY_SELECTED, option.storageName)
+                        .apply()
+                    applyWindowTheme()
+                    showTab(currentTab)
+                    contentScrollView?.post { contentScrollView?.scrollTo(0, previousScroll) }
+                }
+            }
+            section.addView(row, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(7) })
+        }
+        return section
+    }
+
     private fun buildSettingsGeneral(body: LinearLayout) {
         body.addView(text("일반", 25f, white, true))
         body.addView(text("Guardian 앱 업데이트와 운영 서버 연결을 관리합니다.", 13f, muted, false).withTop(5))
+        body.addView(buildThemeSelector().withTop(14))
         val updateSection = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = shape(panel, 14)
@@ -4012,13 +4087,14 @@ class MainActivity : Activity() {
             "라이선스 관리자에게 기존 기기 등록 해제 또는 키 상태 확인을 요청하세요. 만료·정지된 키는 서버 정책에 따라 갱신 또는 재발급이 필요할 수 있습니다."
         )
 
-        // Low-contrast, warm neutral colors based on the supplied FAQ reference.
-        val faqSurface = Color.rgb(250, 244, 245)
-        val faqCard = Color.rgb(239, 234, 238)
-        val faqHeader = Color.rgb(211, 209, 219)
-        val faqText = Color.rgb(43, 41, 46) // near-black: never use white on the pale FAQ header
-        val faqAnswer = Color.rgb(78, 73, 77)
-        val faqArrow = Color.rgb(39, 52, 70)
+        // Preserve the existing FAQ reference palette in Guardian mode and
+        // switch the FAQ surfaces with the selected app-wide theme.
+        val faqSurface = if (guardianTheme == GuardianTheme.BLACK) bg else Color.rgb(250, 244, 245)
+        val faqCard = if (guardianTheme == GuardianTheme.BLACK) panel else Color.rgb(239, 234, 238)
+        val faqHeader = if (guardianTheme == GuardianTheme.BLACK) panel2 else Color.rgb(211, 209, 219)
+        val faqText = if (guardianTheme == GuardianTheme.BLACK) white else Color.rgb(43, 41, 46)
+        val faqAnswer = if (guardianTheme == GuardianTheme.BLACK) muted else Color.rgb(78, 73, 77)
+        val faqArrow = if (guardianTheme == GuardianTheme.BLACK) white else Color.rgb(39, 52, 70)
         fun faqChevronButton(label: String, description: String, size: Int = 34): TextView =
             text(label, 20f, faqArrow, true).apply {
                 gravity = Gravity.CENTER
@@ -4062,8 +4138,8 @@ class MainActivity : Activity() {
                 contentDescription = "$question 답변 펼치기"
             }
             header.addView(text(question, 14f, faqText, true).apply {
-                setTextColor(Color.rgb(43, 41, 46))
-                setLinkTextColor(Color.rgb(43, 41, 46))
+                setTextColor(faqText)
+                setLinkTextColor(faqText)
             }, LinearLayout.LayoutParams(0, -2, 1f).apply {
                 topMargin = dp(7)
                 bottomMargin = dp(7)
@@ -4072,7 +4148,7 @@ class MainActivity : Activity() {
             header.addView(arrow, LinearLayout.LayoutParams(dp(34), dp(36)))
             item.addView(header)
             val answer = text(answers[index], 13f, faqAnswer, false).apply {
-                setTextColor(Color.rgb(78, 73, 77))
+                setTextColor(faqAnswer)
                 visibility = View.GONE
                 alpha = 0f
                 setPadding(dp(8), dp(11), dp(8), dp(9))
@@ -4272,7 +4348,7 @@ class MainActivity : Activity() {
         val nav = LinearLayout(this).apply {
             orientation = if (asRail) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setBackgroundColor(Color.rgb(15, 23, 39))
+            setBackgroundColor(panel)
             setPadding(if (asRail) dp(7) else dp(5), dp(8), if (asRail) dp(7) else dp(5), dp(8))
         }
         val items = GuardianNavigation.primaryItems.map { Triple(it.id, it.icon, it.label) }
@@ -4285,7 +4361,7 @@ class MainActivity : Activity() {
                 contentDescription = label
                 isSelected = active
                 setOnClickListener { navigateToTab(id) }
-                if (active) background = shape(Color.rgb(31, 54, 76), 14)
+                if (active) background = shape(panel2, 14)
             }
             item.addView(text(icon, if (asRail) 24f else 23f, if (active) accent else muted, true).apply { gravity = Gravity.CENTER })
             item.addView(text(label, if (asRail) 11f else 11f, if (active) white else muted, active).apply { gravity = Gravity.CENTER; setPadding(0, dp(2), 0, 0) })
@@ -4338,7 +4414,7 @@ class MainActivity : Activity() {
             FilterListManager.cachedProfile(this).key,
             prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false),
             FilterListManager.hasCachedSecurityList(this),
-            prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, true),
+            prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false),
             FilterListManager.hasCachedAndroidAdsList(this)
         )
     }
@@ -4420,10 +4496,10 @@ class MainActivity : Activity() {
             text = "Android 앱 광고 SDK 차단 (AWAvenue Ads Rule)"
             textSize = 12f
             setTextColor(white)
-            isChecked = prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, true)
+            isChecked = prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false)
             setOnCheckedChangeListener { _, checked ->
                 if (syncingFilterOptions) return@setOnCheckedChangeListener
-                prefs.edit().putBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, checked).apply()
+                prefs.edit().putBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, checked).putBoolean("android_ads_filter_user_choice_v1", true).apply()
                 if (checked && !FilterListManager.hasCachedAndroidAdsList(this@MainActivity)) {
                     filterStatusText?.text = "Android 앱 광고 SDK 필터를 다운로드합니다."
                     startFilterUpdate()
@@ -5221,7 +5297,7 @@ class MainActivity : Activity() {
         val securityCount = FilterListManager.cachedSecurityBlockCount(this)
         val prefs = getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE)
         val securityOn = prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false)
-        val androidAdsOn = prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, true)
+        val androidAdsOn = prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false)
         val androidAdsCount = FilterListManager.cachedAndroidAdsBlockCount(this)
         val guardianBaseCount = if (FilterListManager.hasCachedGuardianBaseList(this)) {
             FilterListManager.cachedGuardianBaseBlockCount(this)
@@ -5315,7 +5391,7 @@ class MainActivity : Activity() {
                     null
                 }
                 val securityWasEnabled = prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false)
-                val androidAdsWasEnabled = prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, true)
+                val androidAdsWasEnabled = prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false)
                 val securityWasCached = FilterListManager.hasCachedSecurityList(this)
                 val androidAdsWasCached = FilterListManager.hasCachedAndroidAdsList(this)
                 val securityResult = if (securityWasEnabled) {
@@ -5502,7 +5578,7 @@ class MainActivity : Activity() {
                 if (prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false) &&
                     !runCatching { FilterListManager.hasCachedSecurityList(this) }.getOrDefault(false)
                 ) unavailable.add("악성코드·피싱")
-                if (prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, true) &&
+                if (prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false) &&
                     !runCatching { FilterListManager.hasCachedAndroidAdsList(this) }.getOrDefault(false)
                 ) unavailable.add("Android 앱 광고")
                 val notice = if (unavailable.isEmpty()) null else
@@ -5655,6 +5731,7 @@ class MainActivity : Activity() {
             // active it remains tappable and stops protection instead of looking
             // disabled. Only suppress taps while an automatic recovery is running.
             startButton?.isEnabled = !recoveryPending
+            startButton?.setTextColor(if (active || compatibilityPaused) white else bg)
             startButton?.background = shape(
                 if (active || compatibilityPaused) panel2 else accent, 28
             )
@@ -5812,10 +5889,10 @@ class MainActivity : Activity() {
     }
 
     private fun applyAppSelectionTint(toggle: CompoundButton) {
-        // Unchecked selection boxes must remain clearly visible on dark cards.
+        // Unchecked selection boxes must remain visible on light and dark cards.
         toggle.buttonTintList = ColorStateList(
             arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-            intArrayOf(accent, Color.WHITE)
+            intArrayOf(accent, inputStroke)
         )
     }
 
