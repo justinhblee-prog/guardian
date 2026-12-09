@@ -1301,7 +1301,10 @@ async function getUpdateManifest(channel, req) {
     await authenticateAdminSession(req);
     requireAdmin(req);
     adminRequest = true;
-  } else if (channel === 'beta') {
+  } else {
+    // Public BETA/STABLE requests remain anonymous. An authenticated admin
+    // may inspect private manifests and preview PAID releases without using a
+    // customer license; this never grants access to non-admin callers.
     requireDatabase();
     adminRequest = await authenticateAdminSession(req);
     if (adminRequest) requireAdmin(req);
