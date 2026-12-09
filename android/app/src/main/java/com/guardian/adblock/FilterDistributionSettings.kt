@@ -14,6 +14,10 @@ internal object FilterDistributionSettings {
             ?.takeIf { it.isNotBlank() }
             ?: BuildConfig.FILTER_MANIFEST_BASE_URL
 
+    /** Separate signed origin for Guardian-authored rules; it must not enable third-party signed mode. */
+    fun configuredGuardianOwnedBaseUrl(context: Context): String =
+        BuildConfig.FIRST_PARTY_FILTER_BASE_URL.trimEnd('/')
+
     fun saveBaseUrl(context: Context, value: String) {
         val normalized = parseBaseUrl(value)
         validateSignedDeliveryConfiguration(normalized, BuildConfig.FILTER_MANIFEST_PUBLIC_KEY)
@@ -52,6 +56,19 @@ internal object FilterDistributionSettings {
     /** Any half-configured signed-delivery setting must fail closed, never fall back to unsigned lists. */
     internal fun requiresSignedDelivery(baseUrl: String, publicKey: String): Boolean =
         baseUrl.isNotBlank() || publicKey.isNotBlank()
+
+    /** Keep the first-party feed's signed state independent from community-list delivery. */
+    internal fun requiresSignedDeliveryForSource(
+        guardianOwnedSource: Boolean,
+        communityBaseUrl: String,
+        communityPublicKey: String,
+        guardianBaseUrl: String,
+        guardianPublicKey: String
+    ): Boolean = if (guardianOwnedSource) {
+        requiresSignedDelivery(guardianBaseUrl, guardianPublicKey)
+    } else {
+        requiresSignedDelivery(communityBaseUrl, communityPublicKey)
+    }
 
     internal fun parseBaseUrl(value: String): String {
         val raw = value.trim().trimEnd('/')
