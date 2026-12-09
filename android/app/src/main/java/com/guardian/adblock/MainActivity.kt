@@ -1571,9 +1571,20 @@ class MainActivity : Activity() {
 
         body.addView(text("현재 보호 범위", 18f, white, true).withTop(24))
         body.addView(infoRow("DNS 프로토콜", "시스템 가상 DNS의 IPv4 / IPv6 요청", "UDP/53 · TCP/53", accent))
-        body.addView(infoRow("앱 자체 암호화 DNS", "다른 앱이 HTTPS/TLS 안에 직접 보내는 DoH·DoT 도메인 검사", "미지원", red))
+        body.addView(infoRow(
+            "Guardian 업스트림 암호화 DNS",
+            "Guardian이 처리한 DNS 질의를 외부 서버까지 TLS로 암호화 전송",
+            "DoT · DoH 지원",
+            accent
+        ).withTop(6))
+        body.addView(infoRow(
+            "다른 앱의 직접 암호화 DNS",
+            "다른 앱이 VPN을 우회하거나 HTTPS/TLS로 직접 보내는 DoH·DoT 질의",
+            "복호화 검사 미지원",
+            red
+        ).withTop(6))
         body.addView(text(
-            "이유: DoH는 일반 HTTPS(443), DoT는 TLS(853) 안에서 DNS 내용이 암호화됩니다. Guardian VPN은 TLS를 중간에서 복호화하거나 가짜 인증서를 설치하지 않으므로 해당 앱의 도메인 질의를 읽을 수 없습니다. 인증서 가로채기는 앱 보안과 개인정보 보호를 훼손할 수 있어 사용하지 않습니다. 대신 Guardian 자체 업스트림을 DoH/DoT로 설정하면 Guardian이 처리한 DNS 질의의 외부 전송은 암호화됩니다.",
+            "Guardian 자체 업스트림은 설정에서 DNS-over-TLS(DoT) 또는 DNS-over-HTTPS(DoH)로 암호화할 수 있습니다. 반면 다른 앱이 자체 서버로 직접 보내는 암호화 DNS는 TLS 안의 도메인을 읽을 수 없어 필터링하지 않습니다. Guardian은 가짜 인증서를 설치하거나 TLS 통신을 중간에서 복호화하지 않습니다.",
             11f, muted, false
         ).withTop(6))
         body.addView(text(
