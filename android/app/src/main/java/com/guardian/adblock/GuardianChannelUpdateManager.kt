@@ -14,6 +14,72 @@ internal object GuardianChannelUpdateManager {
     private const val MAX_RESPONSE_BYTES = 64 * 1024
     private const val PACKAGE_NAME = "com.guardian.adblock"
 
+    fun listAvailableVersions(
+        context: Context,
+        channel: String,
+        track: GuardianUpdateTrack
+    ): List<GuardianDevUpdateVersion> {
+        require(isSupportedCustomerChannel(channel)) { "관리자 버전 목록은 BETA 또는 STABLE 채널만 지원합니다." }
+        val stored = AdminChannelAuthClient.loadToken(context)
+            ?: throw AdminChannelAuthenticationRequiredException()
+        val activeToken = AdminChannelAuthClient.currentAccessToken(context, stored)
+        val base = parseLicenseApiBaseUrl(LicenseApiClient.configuredBaseUrl(context))
+        val endpoint = URL(base, "/v1/admin/updates?channel=$channel&track=${track.name}")
+        val connection = (endpoint.openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 12_000
+            readTimeout = 15_000
+            instanceFollowRedirects = false
+            setRequestProperty("Authorization", "Bearer $activeToken")
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Cache-Control", "no-store")
+            setRequestProperty("User-Agent", "Guardian-AdBlock-Android")
+        }
+        val response = try {
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val bytes = stream?.use { input ->
+                val output = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(4096)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    require(output.size() + count <= MAX_RESPONSE_BYTES) { "관리자 업데이트 목록 응답이 너무 큽니다." }
+                    output.write(buffer, 0, count)
+                }
+                output.toByteArray()
+            } ?: ByteArray(0)
+            if (status == 401 || status == 403) throw AdminChannelAuthenticationRequiredException()
+            check(status in 200..299) { "관리자 업데이트 목록 조회 실패: HTTP $status" }
+            JSONObject(decodeLicenseApiResponseUtf8(bytes))
+        } finally {
+            connection.disconnect()
+        }
+        val updates = response.optJSONArray("updates") ?: return emptyList()
+        val versionPattern = if (channel == "stable") {
+            Regex("[0-9]+\\.[0-9]+\\.[0-9]+")
+        } else {
+            Regex("[0-9]+\\.[0-9]+\\.[0-9]+-beta(?:\\.[0-9]+)?")
+        }
+        return (0 until updates.length()).mapNotNull { index ->
+            val item = updates.optJSONObject(index) ?: return@mapNotNull null
+            val code = item.optInt("version_code", item.optInt("versionCode", 0))
+            val name = item.optString("version_name", item.optString("versionName"))
+            if (item.optString("channel") != channel ||
+                GuardianUpdateTrack.fromName(item.optString("track")) != track ||
+                !item.optBoolean("published", false) ||
+                code <= BuildConfig.VERSION_CODE ||
+                item.optInt("min_supported_version_code", item.optInt("minSupportedVersionCode", 0)) > BuildConfig.VERSION_CODE ||
+                !versionPattern.matches(name)) return@mapNotNull null
+            GuardianDevUpdateVersion(
+                name,
+                code,
+                item.optString("release_notes", item.optString("releaseNotes")).take(2000),
+                item.optString("published_at", item.optString("publishedAt"))
+            )
+        }.sortedByDescending { it.versionCode }.take(3)
+    }
+
     fun checkForUpdate(
         context: Context,
         channel: String,
@@ -48,7 +114,7 @@ internal object GuardianChannelUpdateManager {
             // Admin development builds may inspect private BETA manifests.
             // Without a verified admin session the server exposes only BETA
             // releases explicitly approved for public users.
-            if (channel == "beta" && BuildConfig.DEBUG) {
+            if (BuildConfig.DEBUG && (channel == "beta" || channel == "stable")) {
                 val adminToken = runCatching {
                     val stored = AdminChannelAuthClient.loadToken(context) ?: return@runCatching null
                     AdminChannelAuthClient.currentAccessToken(context, stored)
