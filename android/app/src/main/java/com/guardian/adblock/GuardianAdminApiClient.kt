@@ -23,7 +23,7 @@ internal object GuardianAdminApiClient {
 
     internal fun isValidIssueParameters(validDays: Int, maxDevices: Int, planCode: String): Boolean {
         if (maxDevices !in 1..20) return false
-        if (planCode == "lifetime") return validDays == 36500
+        if (planCode == "lifetime") return validDays == 0
         if (validDays !in 1..36_500) return false
         val expectedDays = mapOf("short_7d" to 7, "monthly_30d" to 30, "quarterly_90d" to 90, "annual_365d" to 365)[planCode]
         return if (planCode == "custom") true else expectedDays == validDays
