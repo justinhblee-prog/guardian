@@ -1741,7 +1741,7 @@ class MainActivity : Activity() {
             body.addView(text("설치 버전 선택", 13f, white, true).withTop(14))
             versionSelector.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("버전 목록 조회 중…"))
             versionSelector.isEnabled = false
-            body.addView(versionSelector, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(6) })
+            body.addView(withDropdownChevron(versionSelector), LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(6) })
         }
         var downloaded: File? = null
         fun setUpdateActionState(button: Button, enabled: Boolean) {
@@ -2912,22 +2912,6 @@ class MainActivity : Activity() {
                 background = shape(inputSurface, 10).apply { setStroke(dp(1), inputStroke) }
                 setSelection(3)
             }
-            val planSpinnerContainer = FrameLayout(this@MainActivity).apply {
-                addView(planSpinner, FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT
-                ))
-                addView(TextView(this@MainActivity).apply {
-                    text = "▾"
-                    textSize = 16f
-                    typeface = Typeface.DEFAULT_BOLD
-                    gravity = Gravity.CENTER
-                    setTextColor(accent)
-                    isClickable = false
-                    isFocusable = false
-                    importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-                }, FrameLayout.LayoutParams(dp(42), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END or Gravity.CENTER_VERTICAL))
-            }
             val daysInput = field("유효 기간 (일 · 영구 선택 시 자동 설정)", InputType.TYPE_CLASS_NUMBER).apply {
                 setText("365")
                 isEnabled = false
@@ -2935,7 +2919,7 @@ class MainActivity : Activity() {
             }
             val devicesInput = field("최대 등록 기기 수 (1~20대)", InputType.TYPE_CLASS_NUMBER).apply { setText("3") }
             addView(text("라이선스 기간", 12f, white, true).withTop(12))
-            addView(planSpinnerContainer, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(5) })
+            addView(withDropdownChevron(planSpinner), LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(5) })
             addView(daysInput, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(7) })
             addView(text("기기 수 제한", 11f, muted, false).withTop(8))
             addView(devicesInput, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(5) })
@@ -3768,7 +3752,7 @@ class MainActivity : Activity() {
         }
         dnsSection.addView(card(panel, 14).apply {
             setPadding(dp(12), dp(5), dp(12), dp(5))
-            addView(dnsSpinner)
+            addView(withDropdownChevron(dnsSpinner))
         }.withTop(10))
         val transportOptions = listOf(
             "UDP · 일반 DNS/53" to "udp",
@@ -3790,7 +3774,7 @@ class MainActivity : Activity() {
         dnsSection.addView(text("암호화 DNS · 업스트림 전송 방식", 15f, white, true).withTop(16))
         dnsSection.addView(card(panel, 14).apply {
             setPadding(dp(12), dp(5), dp(12), dp(5))
-            addView(transportSpinner)
+            addView(withDropdownChevron(transportSpinner))
         }.withTop(8))
 
         val currentTlsHost = dnsPrefs.getString(
@@ -4111,7 +4095,7 @@ class MainActivity : Activity() {
         val email = field("관리자 연락용 이메일 (선택)")
         val message = field("문의 또는 의견을 자세히 입력하세요 (10~5,000자)", true)
         form.addView(text("문의 유형", 11f, muted, true))
-        form.addView(category, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(5) })
+        form.addView(withDropdownChevron(category), LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(5) })
         form.addView(subject, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(9) })
         form.addView(email, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
         form.addView(text("이메일은 관리자 연락처 참고용입니다. 자동 이메일 알림은 아직 지원하지 않으며, 앱 내 답변 확인에는 이메일이 필요하지 않습니다.", 10f, muted, false).withTop(4))
@@ -4359,7 +4343,7 @@ class MainActivity : Activity() {
                 FilterUpdateScheduler.sync(this@MainActivity)
             }
         }
-        options.addView(intervalSpinner)
+        options.addView(withDropdownChevron(intervalSpinner))
         options.addView(text(
             "설정한 주기에 따라 백그라운드에서 네트워크 연결 시 자동 갱신합니다. 앱 실행 시에도 만료된 목록을 확인합니다.",
             10f, muted, false
@@ -4477,7 +4461,7 @@ class MainActivity : Activity() {
                 startFilterUpdate()
             }
         }
-        wrapper.addView(profileSpinner)
+        wrapper.addView(withDropdownChevron(profileSpinner))
         wrapper.addView(text(
             "강력한 프로필은 차단 범위가 넓지만 일부 정상 서비스가 차단될 수 있습니다.",
             10f, muted, false
@@ -5722,6 +5706,24 @@ class MainActivity : Activity() {
             arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
             intArrayOf(accent, Color.WHITE)
         )
+    }
+
+    private fun withDropdownChevron(spinner: Spinner): FrameLayout = FrameLayout(this).apply {
+        spinner.setPadding(spinner.paddingLeft, spinner.paddingTop, dp(42), spinner.paddingBottom)
+        addView(spinner, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        addView(TextView(this@MainActivity).apply {
+            text = "▾"
+            textSize = 16f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(accent)
+            isClickable = false
+            isFocusable = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, FrameLayout.LayoutParams(dp(42), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END or Gravity.CENTER_VERTICAL))
     }
 
     private fun darkSpinnerAdapter(items: List<String>): ArrayAdapter<String> =
