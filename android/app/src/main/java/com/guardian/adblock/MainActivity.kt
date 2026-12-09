@@ -2352,86 +2352,118 @@ class MainActivity : Activity() {
                 GuardianVpnService.KEY_AUTO_CONTEXT_PROFILE, false
             )
             val canAutoContext = proActive && entitlement != null
-            addView(Button(this@MainActivity).apply {
-                text = when { !canAutoContext -> "자동 상황별 전환: PRO 필요"; autoContextEnabled -> "자동 상황별 전환: 켬"; else -> "자동 상황별 전환: 끔" }
-                isAllCaps = false
-                textSize = 12f
-                isEnabled = canAutoContext
-                alpha = if (canAutoContext) 1f else 0.55f
-                setTextColor(if (canAutoContext && autoContextEnabled) bg else white)
-                background = shape(if (canAutoContext && autoContextEnabled) accent else panel, 10)
-                setOnClickListener {
-                    val enabled = !profilePrefs.getBoolean(
-                        GuardianVpnService.KEY_AUTO_CONTEXT_PROFILE, false
-                    )
-                    profilePrefs.edit()
-                        .putBoolean(GuardianVpnService.KEY_AUTO_CONTEXT_PROFILE, enabled)
-                        .putBoolean(PremiumProfileAutomationManager.KEY_ENABLED, false)
-                        .remove("premium_auto_context_profile_applied")
-                        .remove(PremiumProfileAutomationManager.KEY_LAST_NETWORK_CLASS)
-                        .apply()
-                    if (GuardianVpnService.isTunnelActive()) {
-                        startService(Intent(this@MainActivity, GuardianVpnService::class.java).apply {
-                            action = GuardianVpnService.ACTION_CONTEXT_PROFILE_REFRESH
-                        })
-                    }
-                    showTab("premium")
-                }
-            }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(9) })
-            addView(text(
-                "자동 전환은 충전 중 강력, 일반 사용 중 균형, 절전 모드 또는 배터리 20% 이하에서 가벼움 프로필을 적용합니다. 유효한 PRO 라이선스가 필요하며 VPN 보호가 실행 중일 때 적용됩니다.",
-                10f, muted, false
-            ).withTop(6))
             val networkAutomationEnabled = profilePrefs.getBoolean(
                 PremiumProfileAutomationManager.KEY_ENABLED, false
             )
             val canNetworkAutomation = (proActive && entitlement != null) || developmentPreview
-            addView(Button(this@MainActivity).apply {
-                text = when {
-                    !canNetworkAutomation -> "네트워크 자동 전환: PRO 필요"
-                    networkAutomationEnabled -> "네트워크 자동 전환: 켬"
-                    else -> "네트워크 자동 전환: 끔"
+            lateinit var autoContextButton: Button
+            lateinit var networkAutomationButton: Button
+            lateinit var profileRow: LinearLayout
+
+            fun refreshAutomationControls() {
+                val contextOn = profilePrefs.getBoolean(GuardianVpnService.KEY_AUTO_CONTEXT_PROFILE, false)
+                val networkOn = profilePrefs.getBoolean(PremiumProfileAutomationManager.KEY_ENABLED, false)
+                autoContextButton.text = when {
+                    !canAutoContext -> "PRO 라이선스 필요"
+                    contextOn -> "켬"
+                    else -> "끔"
                 }
-                contentDescription = "네트워크 상태별 보안 프로필 자동 전환"
-                isAllCaps = false
-                textSize = 12f
-                isEnabled = canNetworkAutomation
-                alpha = if (canNetworkAutomation) 1f else 0.55f
-                setTextColor(if (canNetworkAutomation && networkAutomationEnabled) bg else white)
-                background = shape(if (canNetworkAutomation && networkAutomationEnabled) accent else panel, 10)
-                setOnClickListener {
-                    val enabled = !profilePrefs.getBoolean(
-                        PremiumProfileAutomationManager.KEY_ENABLED, false
-                    )
-                    val editor = profilePrefs.edit()
-                        .putBoolean(PremiumProfileAutomationManager.KEY_ENABLED, enabled)
-                    if (enabled) {
-                        editor.putBoolean(GuardianVpnService.KEY_AUTO_CONTEXT_PROFILE, false)
+                autoContextButton.setTextColor(if (canAutoContext && contextOn) bg else white)
+                autoContextButton.background = shape(if (canAutoContext && contextOn) accent else panel, 10)
+                autoContextButton.isEnabled = canAutoContext
+                autoContextButton.alpha = if (canAutoContext) 1f else 0.55f
+                networkAutomationButton.text = when {
+                    !canNetworkAutomation -> "PRO 라이선스 필요"
+                    networkOn -> "켬"
+                    else -> "끔"
+                }
+                networkAutomationButton.setTextColor(if (canNetworkAutomation && networkOn) bg else white)
+                networkAutomationButton.background = shape(if (canNetworkAutomation && networkOn) accent else panel, 10)
+                networkAutomationButton.isEnabled = canNetworkAutomation
+                networkAutomationButton.alpha = if (canNetworkAutomation) 1f else 0.55f
+                for (index in 0 until profileRow.childCount) {
+                    profileRow.getChildAt(index).isEnabled = !contextOn && !networkOn
+                    profileRow.getChildAt(index).alpha = if (contextOn || networkOn) 0.55f else 1f
+                }
+            }
+
+            val contextCard = card(panel2, 12).apply {
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                addView(text("전원·배터리 상태별 자동 전환", 13f, white, true))
+                addView(text(
+                    "충전 중에는 강력, 일반 사용 중에는 균형, 절전 모드 또는 배터리 20% 이하에서는 가벼움 프로필을 적용합니다. VPN 보호가 실행 중일 때 동작합니다.",
+                    10f, muted, false
+                ).withTop(5))
+                autoContextButton = Button(this@MainActivity).apply {
+                    isAllCaps = false
+                    textSize = 12f
+                    setOnClickListener {
+                        val enabled = !profilePrefs.getBoolean(GuardianVpnService.KEY_AUTO_CONTEXT_PROFILE, false)
+                        val saved = profilePrefs.edit()
+                            .putBoolean(GuardianVpnService.KEY_AUTO_CONTEXT_PROFILE, enabled)
+                            .putBoolean(PremiumProfileAutomationManager.KEY_ENABLED, false)
                             .remove("premium_auto_context_profile_applied")
-                    } else {
-                        editor.remove(PremiumProfileAutomationManager.KEY_LAST_NETWORK_CLASS)
+                            .remove(PremiumProfileAutomationManager.KEY_LAST_NETWORK_CLASS)
+                            .commit()
+                        if (!saved) {
+                            Toast.makeText(this@MainActivity, "상황별 자동 전환 설정을 저장하지 못했습니다.", Toast.LENGTH_LONG).show()
+                            return@setOnClickListener
+                        }
+                        if (GuardianVpnService.isTunnelActive()) {
+                            startService(Intent(this@MainActivity, GuardianVpnService::class.java).apply {
+                                action = GuardianVpnService.ACTION_CONTEXT_PROFILE_REFRESH
+                            })
+                        }
+                        refreshAutomationControls()
                     }
-                    if (!editor.commit()) {
-                        Toast.makeText(this@MainActivity, "네트워크 자동 전환 설정을 저장하지 못했습니다.", Toast.LENGTH_LONG).show()
-                        return@setOnClickListener
-                    }
-                    if (GuardianVpnService.isTunnelActive()) {
-                        startService(Intent(this@MainActivity, GuardianVpnService::class.java).apply {
-                            action = GuardianVpnService.ACTION_RELOAD_RULES
-                        })
-                    }
-                    showTab("premium")
                 }
-            }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
-            addView(text(
-                "검증된 종량제 연결에서는 가벼움, 비종량제 연결에서는 균형 프로필을 적용합니다. 네트워크 상태가 불명확하면 변경하지 않습니다. 악성코드·피싱과 Android 앱 광고 보호는 계속 유지됩니다. 켜져 있는 동안 수동 프로필보다 우선하며 배터리 자동 전환과 동시에 실행하지 않습니다.",
-                10f, muted, false
-            ).withTop(6))
-            val profileRow = LinearLayout(this@MainActivity).apply {
+                addView(autoContextButton, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
+            }
+            addView(contextCard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+
+            val networkCard = card(panel2, 12).apply {
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                addView(text("네트워크 요금제별 자동 전환", 13f, white, true))
+                addView(text(
+                    "종량제 연결에서는 가벼움, 비종량제 연결에서는 균형 프로필을 적용합니다. 상태가 불명확하면 변경하지 않으며 보안 필터는 계속 유지됩니다.",
+                    10f, muted, false
+                ).withTop(5))
+                networkAutomationButton = Button(this@MainActivity).apply {
+                    contentDescription = "네트워크 상태별 보안 프로필 자동 전환"
+                    isAllCaps = false
+                    textSize = 12f
+                    setOnClickListener {
+                        val enabled = !profilePrefs.getBoolean(PremiumProfileAutomationManager.KEY_ENABLED, false)
+                        val editor = profilePrefs.edit().putBoolean(PremiumProfileAutomationManager.KEY_ENABLED, enabled)
+                        if (enabled) {
+                            editor.putBoolean(GuardianVpnService.KEY_AUTO_CONTEXT_PROFILE, false)
+                                .remove("premium_auto_context_profile_applied")
+                        } else {
+                            editor.remove(PremiumProfileAutomationManager.KEY_LAST_NETWORK_CLASS)
+                        }
+                        if (!editor.commit()) {
+                            Toast.makeText(this@MainActivity, "네트워크 자동 전환 설정을 저장하지 못했습니다.", Toast.LENGTH_LONG).show()
+                            return@setOnClickListener
+                        }
+                        if (GuardianVpnService.isTunnelActive()) {
+                            startService(Intent(this@MainActivity, GuardianVpnService::class.java).apply {
+                                action = GuardianVpnService.ACTION_RELOAD_RULES
+                            })
+                        }
+                        refreshAutomationControls()
+                    }
+                }
+                addView(networkAutomationButton, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
+            }
+            addView(networkCard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+
+            profileRow = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
             }
             premiumProfileButtons = profileRow
+            addView(text("수동 보안 프로필 선택", 13f, white, true).withTop(12))
+            addView(text("자동 전환을 모두 끄면 여기에서 직접 프로필을 선택할 수 있습니다.", 10f, muted, false).withTop(3))
             PremiumSecurityProfilePolicy.profiles.forEach { profile ->
                 profileRow.addView(Button(this@MainActivity).apply {
                     text = profile.label
@@ -2473,9 +2505,10 @@ class MainActivity : Activity() {
             }
             addView(profileRow, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
             addView(text(
-                "참고: 프로필은 DNS 기반 필터 설정을 묶어 적용합니다. 자동 전환은 기기의 전원·배터리 상태를 기준으로 동작하며 앱별 트래픽 전체 검사는 수행하지 않습니다.",
+                "프로필은 DNS 필터 목록과 보안·앱 광고 보호 설정을 함께 적용합니다. 자동 전환은 기기의 DNS 필터 정책만 바꾸며 앱별 트래픽 전체를 검사하지 않습니다.",
                 10f, muted, false
             ).withTop(8))
+            refreshAutomationControls()
 
         }.withTop(14))
 
