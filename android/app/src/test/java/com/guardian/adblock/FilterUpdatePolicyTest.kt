@@ -5,51 +5,40 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FilterUpdatePolicyTest {
-    @Test fun explicitOptionalFilterChoiceStaysEnabledWhenInitialDownloadFails() {
-        assertFalse(FilterUpdatePolicy.shouldDisableOptionalFilter(
-            wasEnabled = true,
-            hadValidCache = false,
-            userExplicitlySelected = true
-        ))
-    }
-
-    @Test fun implicitOptionalFilterCanFailClosedWhenNoTrustedCacheExists() {
-        assertTrue(FilterUpdatePolicy.shouldDisableOptionalFilter(
-            wasEnabled = true,
-            hadValidCache = false,
-            userExplicitlySelected = false
-        ))
-    }
-
-    @Test fun explicitlySelectedOptionalFilterRetriesItsFirstFailedDownload() {
+    @Test fun enabledOptionalFilterRetriesItsFirstDownloadAfterFailure() {
         assertTrue(FilterUpdatePolicy.accumulateRetryNeeded(
             retryAlreadyNeeded = false,
-            sourceFailedWithCache = false,
-            userExplicitlySelected = true
+            sourceWasEnabled = true
         ))
     }
 
-    @Test fun implicitOptionalFilterWithoutCacheDoesNotRetryAfterFailClosed() {
+    @Test fun updateFailureDoesNotRequestRetryForDisabledOptionalFilter() {
         assertFalse(FilterUpdatePolicy.accumulateRetryNeeded(
             retryAlreadyNeeded = false,
-            sourceFailedWithCache = false,
-            userExplicitlySelected = false
+            sourceWasEnabled = false
         ))
     }
 
-    @Test fun validCachedOptionalFilterIsNeverDisabledByRefreshFailure() {
-        assertFalse(FilterUpdatePolicy.shouldDisableOptionalFilter(
-            wasEnabled = true,
-            hadValidCache = true,
-            userExplicitlySelected = false
+    @Test fun independentEnabledSourceFailuresAccumulateRetryRequirement() {
+        assertTrue(FilterUpdatePolicy.accumulateRetryNeeded(
+            retryAlreadyNeeded = true,
+            sourceWasEnabled = false
         ))
     }
 
-    @Test fun disabledOptionalFilterRemainsDisabledAfterRefreshFailure() {
-        assertFalse(FilterUpdatePolicy.shouldDisableOptionalFilter(
-            wasEnabled = false,
-            hadValidCache = false,
-            userExplicitlySelected = true
+    @Test fun defaultEnabledSecurityFilterRetriesUntilItsFirstTrustedCacheExists() {
+        // Default-enabled security protection is still an enabled source even
+        // before the user has explicitly changed its switch.
+        assertTrue(FilterUpdatePolicy.accumulateRetryNeeded(
+            retryAlreadyNeeded = false,
+            sourceWasEnabled = true
+        ))
+    }
+
+    @Test fun explicitlyEnabledAndroidAdsFilterRetriesUntilItsFirstTrustedCacheExists() {
+        assertTrue(FilterUpdatePolicy.accumulateRetryNeeded(
+            retryAlreadyNeeded = false,
+            sourceWasEnabled = true
         ))
     }
 }
