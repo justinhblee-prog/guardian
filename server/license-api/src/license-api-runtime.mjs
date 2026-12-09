@@ -1228,7 +1228,7 @@ async function getUpdateManifest(channel, req) {
   let result;
   if (requestedVersion !== null) {
     result = await pool.query(
-      `SELECT channel,version_code,version_name,object_key,sha256,signer_sha256,size_bytes,
+      `SELECT channel,track,version_code,version_name,object_key,sha256,signer_sha256,size_bytes,
          min_supported_version_code,release_notes,published_at
        FROM guardian_update_manifests
        WHERE channel=$1 AND track=$2 AND version_code=$3 AND published=true
@@ -1237,7 +1237,7 @@ async function getUpdateManifest(channel, req) {
     );
   } else {
     result = await pool.query(
-      `SELECT channel,version_code,version_name,object_key,sha256,signer_sha256,size_bytes,
+      `SELECT channel,track,version_code,version_name,object_key,sha256,signer_sha256,size_bytes,
          min_supported_version_code,release_notes,published_at
        FROM guardian_update_manifests
        WHERE channel=$1 AND track=$2 AND published=true
