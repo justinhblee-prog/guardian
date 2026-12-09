@@ -329,6 +329,35 @@ if (!databaseUrl) {
 
       const privateWithoutToken = await fetch(`${baseUrl}/v1/updates/dev`);
       assert.equal(privateWithoutToken.status, 401);
+
+      const betaMetadata = {
+        ...metadata,
+        channel: 'beta',
+        track: 'FREE',
+        versionName: '0.8.76-beta',
+        releaseNotes: 'beta public approval test'
+      };
+      const betaUpload = await post('/v1/admin/updates/upload-url', betaMetadata, adminHeaders);
+      assert.equal(betaUpload.status, 200);
+      const betaUploadInfo = await betaUpload.json();
+      const betaPublishPrivate = await post('/v1/admin/updates/publish', {
+        ...betaMetadata, objectKey: betaUploadInfo.objectKey, publicToUsers: false
+      }, adminHeaders);
+      assert.equal(betaPublishPrivate.status, 200);
+      const hiddenBeta = await fetch(`${baseUrl}/v1/updates/beta?track=FREE`);
+      assert.equal(hiddenBeta.status, 200);
+      assert.deepEqual(await hiddenBeta.json(), { update: null });
+
+      const betaPublishPublic = await post('/v1/admin/updates/publish', {
+        ...betaMetadata, objectKey: betaUploadInfo.objectKey, publicToUsers: true
+      }, adminHeaders);
+      assert.equal(betaPublishPublic.status, 200);
+      const visibleBeta = await fetch(`${baseUrl}/v1/updates/beta?track=FREE`);
+      assert.equal(visibleBeta.status, 200);
+      assert.equal((await visibleBeta.json()).update.versionName, '0.8.76-beta');
+
+      const paidStableWithoutEntitlement = await fetch(`${baseUrl}/v1/updates/stable?track=PAID`);
+      assert.equal(paidStableWithoutEntitlement.status, 401);
       for (const track of ['FREE', 'PAID']) {
         const listed = await fetch(`${baseUrl}/v1/admin/updates?channel=dev&track=${track}`, { headers: adminHeaders });
         assert.equal(listed.status, 200);
