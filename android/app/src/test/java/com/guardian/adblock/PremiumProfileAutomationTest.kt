@@ -107,11 +107,98 @@ class PremiumProfileAutomationTest {
         )
     }
 
-    @Test fun networkAutomationRequiresEntitlementAndDoesNotCompeteWithBatteryAutomation() {
-        assertTrue(PremiumProfileAutomationPolicy.shouldMonitorNetworkAutomation(true, false, true))
-        assertFalse(PremiumProfileAutomationPolicy.shouldMonitorNetworkAutomation(true, true, true))
-        assertFalse(PremiumProfileAutomationPolicy.shouldMonitorNetworkAutomation(true, false, false))
-        assertFalse(PremiumProfileAutomationPolicy.shouldMonitorNetworkAutomation(false, false, true))
+    @Test fun networkAutomationRequiresEntitlementAndCanRunAlongsideBatteryAutomation() {
+        assertTrue(PremiumProfileAutomationPolicy.shouldMonitorNetworkAutomation(true, true))
+        assertFalse(PremiumProfileAutomationPolicy.shouldMonitorNetworkAutomation(true, false))
+        assertFalse(PremiumProfileAutomationPolicy.shouldMonitorNetworkAutomation(false, true))
+    }
+
+    @Test fun batteryAndNetworkAutomationCanBothRemainEnabled() {
+        assertTrue(PremiumProfileAutomationPolicy.shouldMonitorNetworkAutomation(
+            networkAutomationEnabled = true,
+            entitled = true
+        ))
+    }
+
+    @Test fun manualProfileSelectionIsAvailableWhenNetworkAutomationIsOff() {
+        // Battery automation is independent and does not lock the manual selector.
+        assertTrue(PremiumProfileAutomationPolicy.canManuallySelectProfile(networkAutomationEnabled = false))
+    }
+
+    @Test fun manualProfileSelectionIsBlockedWhenNetworkAutomationIsOn() {
+        assertFalse(PremiumProfileAutomationPolicy.canManuallySelectProfile(networkAutomationEnabled = true))
+    }
+
+    @Test fun batteryLowPowerTakesPrecedenceOverMeteredNetwork() {
+        assertEquals(
+            "light",
+            PremiumProfileAutomationPolicy.resolveAutomaticProfile(
+                batteryAutomationEnabled = true,
+                batteryPercent = 15,
+                charging = false,
+                powerSaveMode = false,
+                networkAutomationEnabled = true,
+                isMetered = false
+            )?.key
+        )
+    }
+
+    @Test fun chargingBatteryProfileTakesPrecedenceOverNetworkPlan() {
+        assertEquals(
+            "strict",
+            PremiumProfileAutomationPolicy.resolveAutomaticProfile(
+                batteryAutomationEnabled = true,
+                batteryPercent = 80,
+                charging = true,
+                powerSaveMode = false,
+                networkAutomationEnabled = true,
+                isMetered = true
+            )?.key
+        )
+    }
+
+    @Test fun networkPlanStillSelectsLightWhenBatteryAutomationIsEnabledButNotOverriding() {
+        assertEquals(
+            "light",
+            PremiumProfileAutomationPolicy.resolveAutomaticProfile(
+                batteryAutomationEnabled = true,
+                batteryPercent = 80,
+                charging = false,
+                powerSaveMode = false,
+                networkAutomationEnabled = true,
+                isMetered = true
+            )?.key
+        )
+    }
+
+    @Test fun batteryAutomationWorksWithoutNetworkAutomation() {
+        assertEquals(
+            "balanced",
+            PremiumProfileAutomationPolicy.resolveAutomaticProfile(
+                batteryAutomationEnabled = true,
+                batteryPercent = 80,
+                charging = false,
+                powerSaveMode = false,
+                networkAutomationEnabled = false,
+                isMetered = null
+            )?.key
+        )
+    }
+
+    @Test fun manualProfileIsNotOverriddenWhenBothAutomationsAreDisabled() {
+        assertNull(PremiumProfileAutomationPolicy.resolveAutomaticProfile(
+            batteryAutomationEnabled = false,
+            batteryPercent = 80,
+            charging = false,
+            powerSaveMode = false,
+            networkAutomationEnabled = false,
+            isMetered = true
+        ))
+    }
+
+    @Test fun explicitOptionalFilterChoicesSurviveAutomaticProfileChanges() {
+        assertFalse(OptionalFilterProfilePolicy.resolve(true, false, true))
+        assertTrue(OptionalFilterProfilePolicy.resolve(false, true, true))
     }
 
     @Test fun everyAutomaticDecisionPreservesBaselineSecurityFilters() {

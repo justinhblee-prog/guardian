@@ -146,12 +146,34 @@ class GuardianVpnService : VpnService() {
         val charging = plugged != 0 ||
             batteryEvent?.action == Intent.ACTION_POWER_CONNECTED
         val powerSave = (getSystemService(POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
-        val selected = PremiumContextProfilePolicy.choose(percent, charging, powerSave)
-        if (prefs.getString(KEY_AUTO_CONTEXT_PROFILE_APPLIED, null) == selected.key) return
+        val networkAutomationEnabled = prefs.getBoolean(PremiumProfileAutomationManager.KEY_ENABLED, false)
+        val lastNetworkClass = prefs.getString(PremiumProfileAutomationManager.KEY_LAST_NETWORK_CLASS, null)
+        val isMetered = when (lastNetworkClass) {
+            "metered" -> true
+            "unmetered" -> false
+            else -> null
+        }
+        val selected = PremiumProfileAutomationPolicy.resolveAutomaticProfile(
+            batteryAutomationEnabled = true,
+            batteryPercent = percent,
+            charging = charging,
+            powerSaveMode = powerSave,
+            networkAutomationEnabled = networkAutomationEnabled,
+            isMetered = isMetered
+        ) ?: return
+        if (prefs.getString(KEY_AUTO_CONTEXT_PROFILE_APPLIED, null) == selected.key &&
+            FilterListManager.selectedProfile(this).key == selected.filterProfileKey
+        ) return
+        val securityEnabled = OptionalFilterProfilePolicy.preserveForAutomaticChange(
+            prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false)
+        )
+        val androidAdsEnabled = OptionalFilterProfilePolicy.preserveForAutomaticChange(
+            prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false)
+        )
         prefs.edit()
             .putString(FilterListManager.KEY_FILTER_PROFILE, selected.filterProfileKey)
-            .putBoolean(FilterListManager.KEY_SECURITY_ENABLED, selected.securityFilterEnabled)
-            .putBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, selected.androidAdsFilterEnabled)
+            .putBoolean(FilterListManager.KEY_SECURITY_ENABLED, securityEnabled)
+            .putBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, androidAdsEnabled)
             .putString("premium_security_profile", selected.key)
             .putString(KEY_AUTO_CONTEXT_PROFILE_APPLIED, selected.key)
             .putString(KEY_STATUS, "자동 보안 프로필 적용: ${selected.label}")
@@ -953,7 +975,6 @@ class GuardianVpnService : VpnService() {
         val connectivity = getSystemService(ConnectivityManager::class.java) ?: return
         val shouldMonitor = PremiumProfileAutomationPolicy.shouldMonitorNetworkAutomation(
             networkAutomationEnabled = enabled,
-            batteryAutomationEnabled = batteryAutomationEnabled,
             entitled = entitled
         )
         if (!shouldMonitor) {
@@ -1191,7 +1212,7 @@ class GuardianVpnService : VpnService() {
             )
         }
 
-        val androidAdsEnabled = prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, true)
+        val androidAdsEnabled = prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false)
         if (androidAdsEnabled) {
             val androidAdsReady = runCatching {
                 FilterListManager.hasCachedAndroidAdsList(this)

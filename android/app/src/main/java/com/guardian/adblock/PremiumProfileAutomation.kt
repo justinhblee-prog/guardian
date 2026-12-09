@@ -2,6 +2,9 @@ package com.guardian.adblock
 
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import android.os.PowerManager
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
@@ -33,11 +36,42 @@ internal object PremiumProfileAutomationPolicy {
     ): PremiumProfileAutomationDecision? =
         if (automationEnabled) decisionForNetwork(isMetered) else null
 
+    /**
+     * Resolve both independent automation inputs into one deterministic profile.
+     * Critical battery/power-save wins first, then charging, then network plan.
+     * Enabling one automation never silently disables the other.
+     */
+    fun resolveAutomaticProfile(
+        batteryAutomationEnabled: Boolean,
+        batteryPercent: Int,
+        charging: Boolean,
+        powerSaveMode: Boolean,
+        networkAutomationEnabled: Boolean,
+        isMetered: Boolean?
+    ): PremiumSecurityProfilePolicy.Profile? {
+        if (batteryAutomationEnabled && (powerSaveMode || batteryPercent <= 20)) {
+            return PremiumSecurityProfilePolicy.find("light")
+        }
+        if (batteryAutomationEnabled && charging) {
+            return PremiumSecurityProfilePolicy.find("strict")
+        }
+        if (networkAutomationEnabled && isMetered != null) {
+            return decisionForNetwork(isMetered)?.profile
+        }
+        if (batteryAutomationEnabled) {
+            return PremiumSecurityProfilePolicy.find("balanced")
+        }
+        return null
+    }
+
     fun shouldMonitorNetworkAutomation(
         networkAutomationEnabled: Boolean,
-        batteryAutomationEnabled: Boolean,
         entitled: Boolean
-    ): Boolean = networkAutomationEnabled && !batteryAutomationEnabled && entitled
+    ): Boolean = networkAutomationEnabled && entitled
+
+    /** Network-plan automation alone controls whether the user may manually choose a profile. */
+    fun canManuallySelectProfile(networkAutomationEnabled: Boolean): Boolean =
+        !networkAutomationEnabled
 
     /** A physical network without NOT_METERED is metered; invalid/unknown networks do not switch profiles. */
     fun meteredFromNetworkCapabilities(
@@ -66,47 +100,67 @@ internal object PremiumProfileAutomationManager {
 
     /**
      * Metered networks use the light community DNS list; validated unmetered
-     * networks use balanced. Malware/phishing and Android app-ad protection
-     * remain enabled in both automatic modes.
+     * networks use balanced. Automatic profile changes preserve the user's
+     * independent malware/phishing and Android app-ad filter selections.
      */
     fun applyForNetwork(context: Context, isMetered: Boolean?): Boolean {
         val appContext = context.applicationContext
         val prefs = appContext.getSharedPreferences(GuardianVpnService.PREFS, Context.MODE_PRIVATE)
-        if (!isEntitled(appContext) || prefs.getBoolean(GuardianVpnService.KEY_AUTO_CONTEXT_PROFILE, false)) return false
-        val decision = PremiumProfileAutomationPolicy.decisionForNetwork(
-            prefs.getBoolean(KEY_ENABLED, false),
-            isMetered
+        if (!isEntitled(appContext)) return false
+
+        val batteryAutomationEnabled = prefs.getBoolean(GuardianVpnService.KEY_AUTO_CONTEXT_PROFILE, false)
+        val battery = runCatching {
+            appContext.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        }.getOrNull()
+        val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+        val batteryPercent = if (level >= 0 && scale > 0) (level * 100 / scale).coerceIn(0, 100) else 100
+        val plugged = battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0
+        val charging = plugged != 0
+        val powerSaveMode = (appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager)
+            ?.isPowerSaveMode == true
+        val networkAutomationEnabled = prefs.getBoolean(KEY_ENABLED, false)
+        val targetProfile = PremiumProfileAutomationPolicy.resolveAutomaticProfile(
+            batteryAutomationEnabled = batteryAutomationEnabled,
+            batteryPercent = batteryPercent,
+            charging = charging,
+            powerSaveMode = powerSaveMode,
+            networkAutomationEnabled = networkAutomationEnabled,
+            isMetered = isMetered
         ) ?: return false
+
         val current = FilterListManager.selectedProfile(appContext)
-        val networkClass = if (isMetered == true) "metered" else "unmetered"
-        val baselineEnabled = prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false) &&
-            prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, true)
+        val currentSecurityEnabled = prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false)
+        val currentAndroidAdsEnabled = prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false)
+        val targetSecurityEnabled = OptionalFilterProfilePolicy.preserveForAutomaticChange(currentSecurityEnabled)
+        val targetAndroidAdsEnabled = OptionalFilterProfilePolicy.preserveForAutomaticChange(currentAndroidAdsEnabled)
+        val networkClass = when (isMetered) {
+            true -> "metered"
+            false -> "unmetered"
+            null -> "unknown"
+        }
+        val profileChanged = current.key != targetProfile.filterProfileKey ||
+            currentSecurityEnabled != targetSecurityEnabled ||
+            currentAndroidAdsEnabled != targetAndroidAdsEnabled
         val cachesReady = runCatching {
             FilterListManager.hasCachedList(appContext) &&
-                FilterListManager.cachedProfile(appContext).key == decision.profile.filterProfileKey &&
-                FilterListManager.hasCachedSecurityList(appContext) &&
-                FilterListManager.hasCachedAndroidAdsList(appContext)
+                FilterListManager.cachedProfile(appContext).key == targetProfile.filterProfileKey &&
+                (!targetSecurityEnabled || FilterListManager.hasCachedSecurityList(appContext)) &&
+                (!targetAndroidAdsEnabled || FilterListManager.hasCachedAndroidAdsList(appContext))
         }.getOrDefault(false)
-        val profileChanged = PremiumProfileAutomationPolicy.shouldReplaceRefreshWork(
-            current.key,
-            decision.profile.filterProfileKey,
-            baselineEnabled
-        )
+
         if (!profileChanged) {
             if (prefs.getString(KEY_LAST_NETWORK_CLASS, null) != networkClass) {
                 prefs.edit().putString(KEY_LAST_NETWORK_CLASS, networkClass).apply()
             }
-            // NetworkCapabilities can be delivered repeatedly while Android
-            // validates or updates a connection. Keep an in-flight refresh for
-            // the same target instead of cancelling/restarting it on each event.
             if (!cachesReady) enqueueProfileRefresh(appContext, replaceExisting = false)
             return false
         }
 
         val saved = prefs.edit()
-            .putString(FilterListManager.KEY_FILTER_PROFILE, decision.profile.filterProfileKey)
-            .putBoolean(FilterListManager.KEY_SECURITY_ENABLED, decision.keepThreatProtectionEnabled)
-            .putBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, decision.keepAndroidAppAdProtectionEnabled)
+            .putString(FilterListManager.KEY_FILTER_PROFILE, targetProfile.filterProfileKey)
+            .putBoolean(FilterListManager.KEY_SECURITY_ENABLED, targetSecurityEnabled)
+            .putBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, targetAndroidAdsEnabled)
             .putString(KEY_LAST_NETWORK_CLASS, networkClass)
             .commit()
         if (!saved) return false
@@ -119,7 +173,6 @@ internal object PremiumProfileAutomationManager {
                 )
             }
         } else {
-            // A real target change must supersede a refresh for the previous profile.
             enqueueProfileRefresh(appContext, replaceExisting = true)
         }
         appContext.sendBroadcast(

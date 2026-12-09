@@ -1511,6 +1511,7 @@ class MainActivity : Activity() {
                 it.isEnabled = true
             }
         ) { checked ->
+            if (syncingFilterOptions) return@protectionSwitchCard
             prefs.edit().putBoolean(FilterListManager.KEY_SECURITY_ENABLED, checked)
                 .putBoolean("security_filter_user_choice_v1", true).apply()
             if (checked && !FilterListManager.hasCachedSecurityList(this)) {
@@ -1532,6 +1533,7 @@ class MainActivity : Activity() {
                 it.isEnabled = true
             }
         ) { checked ->
+            if (syncingFilterOptions) return@protectionSwitchCard
             prefs.edit().putBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, checked).putBoolean("android_ads_filter_user_choice_v1", true).apply()
             if (checked && !FilterListManager.hasCachedAndroidAdsList(this)) {
                 feedback.text = "Android 광고 SDK 목록을 다운로드합니다."
@@ -2493,8 +2495,10 @@ class MainActivity : Activity() {
                 networkAutomationButton.isEnabled = canNetworkAutomation
                 networkAutomationButton.alpha = if (canNetworkAutomation) 1f else 0.55f
                 for (index in 0 until profileRow.childCount) {
-                    profileRow.getChildAt(index).isEnabled = !contextOn && !networkOn
-                    profileRow.getChildAt(index).alpha = if (contextOn || networkOn) 0.55f else 1f
+                    profileRow.getChildAt(index).isEnabled =
+                        PremiumProfileAutomationPolicy.canManuallySelectProfile(networkOn)
+                    profileRow.getChildAt(index).alpha =
+                        if (PremiumProfileAutomationPolicy.canManuallySelectProfile(networkOn)) 1f else 0.55f
                 }
             }
 
@@ -2562,6 +2566,10 @@ class MainActivity : Activity() {
                 addView(networkAutomationButton, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
             }
             addView(networkCard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+            addView(text(
+                "두 자동 전환은 독립적으로 켜고 끌 수 있습니다. 동시에 켜면 배터리 절전·20% 이하는 가벼움, 충전 중은 강력, 그 외에는 네트워크 요금제에 따라 가벼움 또는 균형을 적용합니다.",
+                10f, muted, false
+            ).withTop(7))
 
             profileRow = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -2569,7 +2577,10 @@ class MainActivity : Activity() {
             }
             premiumProfileButtons = profileRow
             addView(text("수동 보안 프로필 선택", 13f, white, true).withTop(12))
-            addView(text("자동 전환을 모두 끄면 여기에서 직접 프로필을 선택할 수 있습니다.", 10f, muted, false).withTop(3))
+            addView(text(
+                "네트워크 요금제 자동 전환이 꺼져 있으면 직접 선택할 수 있습니다. 전원·배터리 자동 전환이 켜져 있으면 해당 조건에서 프로필이 다시 바뀔 수 있습니다.",
+                10f, muted, false
+            ).withTop(3))
             PremiumSecurityProfilePolicy.profiles.forEach { profile ->
                 profileRow.addView(Button(this@MainActivity).apply {
                     text = profile.label
