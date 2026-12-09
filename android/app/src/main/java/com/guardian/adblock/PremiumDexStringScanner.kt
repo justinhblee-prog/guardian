@@ -7,7 +7,8 @@ import java.util.zip.ZipFile
 internal data class PremiumDexScanResult(
     val indicators: List<String>,
     val scannedBytes: Long,
-    val truncated: Boolean
+    val truncated: Boolean,
+    val methodReferenceCount: Int = 0
 )
 
 /**
@@ -37,6 +38,7 @@ internal object PremiumDexStringScanner {
         val found = linkedSetOf<String>()
         var total = 0L
         var truncated = false
+        var methodReferenceCount = 0
         ZipFile(apkFile).use { zip ->
             val dexEntries = zip.entries().asSequence()
                 .filter { !it.isDirectory && it.name.matches(Regex("classes(\\d*)\\.dex")) }
@@ -61,14 +63,19 @@ internal object PremiumDexStringScanner {
                     if (remaining == 0L && input.read() >= 0) entryTruncated = true
                 }
                 total += output.size()
-                found += scanBytes(output.toByteArray())
+                val dexBytes = output.toByteArray()
+                found += scanBytes(dexBytes)
+                val methodScan = PremiumDexMethodReferenceScanner.scan(dexBytes)
+                methodReferenceCount += methodScan.methodReferenceCount
+                found += methodScan.indicators
+                if (methodScan.truncated) truncated = true
                 if (entryTruncated) {
                     truncated = true
                     if (total >= MAX_TOTAL_BYTES) break
                 }
             }
         }
-        return PremiumDexScanResult(found.toList(), total, truncated)
+        return PremiumDexScanResult(found.toList(), total, truncated, methodReferenceCount)
     }
 
     internal fun scanBytes(bytes: ByteArray): List<String> {
