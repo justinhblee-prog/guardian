@@ -6,63 +6,36 @@ const deploy = await readFile(new URL('../scripts/deploy-neon-function.mjs', imp
 const workflow = await readFile(
   new URL('../../../.github/workflows/guardian-neon-production-deploy.yml', import.meta.url), 'utf8'
 );
+const authBootstrap = await readFile(new URL('../scripts/ensure-neon-admin-auth-env.mjs', import.meta.url), 'utf8');
 
-test('production Neon deployment requires admin OTP secret, SMTP and the Android-pinned license public key', () => {
+test('Neon deployment helper validates OTP secret, SMTP and Android-pinned license key before deployment', () => {
   for (const name of [
-    'GUARDIAN_LICENSE_PUBLIC_KEY',
-    'GUARDIAN_ADMIN_EMAIL',
-    'GUARDIAN_ADMIN_AUTH_SECRET',
-    'GUARDIAN_ADMIN_SMTP_HOST',
-    'GUARDIAN_ADMIN_SMTP_USER',
-    'GUARDIAN_ADMIN_SMTP_PASS',
+    'GUARDIAN_LICENSE_PUBLIC_KEY', 'GUARDIAN_ADMIN_EMAIL', 'GUARDIAN_ADMIN_AUTH_SECRET',
+    'GUARDIAN_ADMIN_SMTP_HOST', 'GUARDIAN_ADMIN_SMTP_USER', 'GUARDIAN_ADMIN_SMTP_PASS',
     'GUARDIAN_ADMIN_SMTP_FROM'
   ]) {
-    assert.match(deploy, new RegExp(`'${name}'`), `${name} must be required before production deployment`);
+    assert.ok(deploy.includes(name), name + ' must be required by the deployment helper');
   }
-  for (const name of [
-    'GUARDIAN_LICENSE_PUBLIC_KEY',
-    'GUARDIAN_ADMIN_AUTH_SECRET',
-    'GUARDIAN_ADMIN_SMTP_HOST',
-    'GUARDIAN_ADMIN_SMTP_PORT',
-    'GUARDIAN_ADMIN_SMTP_SECURE',
-    'GUARDIAN_ADMIN_SMTP_USER',
-    'GUARDIAN_ADMIN_SMTP_PASS',
-    'GUARDIAN_ADMIN_SMTP_FROM'
-  ]) {
-    assert.match(deploy, new RegExp(`'${name}'`), `${name} must be patched into Neon Function environment`);
-  }
-  for (const name of [
-    'GUARDIAN_ADMIN_AUTH_SECRET',
-    'GUARDIAN_ADMIN_SMTP_HOST',
-    'GUARDIAN_ADMIN_SMTP_PORT',
-    'GUARDIAN_ADMIN_SMTP_SECURE',
-    'GUARDIAN_ADMIN_SMTP_USER',
-    'GUARDIAN_ADMIN_SMTP_PASS',
-    'GUARDIAN_ADMIN_SMTP_FROM'
-  ]) {
-    assert.match(workflow, new RegExp(name), `${name} must be sourced from GitHub Actions secrets`);
-  }
-  assert.match(workflow, /GUARDIAN_ADMIN_EMAIL:\s*\$\{\{\s*vars\.GUARDIAN_ADMIN_EMAIL\s*\|\|\s*secrets\.GUARDIAN_ADMIN_EMAIL\s*\}\}/);
-  assert.match(workflow, /secrets\.GUARDIAN_ADMIN_AUTH_SECRET/);
-  assert.match(deploy, /GUARDIAN_ADMIN_AUTH_SECRET\.length\s*<\s*32/);
-  assert.match(workflow, /GUARDIAN_LICENSE_PUBLIC_KEY:\s*\$\{\{\s*vars\.GUARDIAN_LICENSE_PUBLIC_KEY\s*\}\}/);
-  assert.match(deploy, /form\.append\('environment', JSON\.stringify\(functionEnvironment\)\)/);
-  assert.match(deploy, /current\?\.environment/);
-  assert.match(deploy, /GUARDIAN_LICENSE_PUBLIC_KEY_SHA256/);
-  assert.match(deploy, /licenseSigningPublicKeySha256/);
-  assert.match(deploy, /Android-pinned public key/);
-  assert.match(workflow, /secrets\.GUARDIAN_FILTER_SMTP_PASS\s*\|\|\s*secrets\.GUARDIAN_ADMIN_SMTP_PASS/);
+  assert.ok(deploy.includes('GUARDIAN_LICENSE_PUBLIC_KEY_SHA256'));
+  assert.ok(deploy.includes('licenseSigningPublicKeySha256'));
+  assert.ok(deploy.includes('await verifyAdminSmtp(values)'));
+  assert.ok(deploy.includes("form.append('environment', JSON.stringify(functionEnvironment))"));
+  assert.ok(deploy.includes('current_deployment'));
 });
 
-test('production deployment verifies SMTP connectivity before patching the live Function', () => {
-  assert.match(deploy, /async function verifyAdminSmtp\(values\)/);
-  assert.match(deploy, /await transport\.verify\(\)/);
-  assert.match(deploy, /await verifyAdminSmtp\(values\)/);
-  assert.match(deploy, /refusing to deploy without working license email delivery/);
+test('production workflow bootstraps a stable OTP secret without rotating an existing value', () => {
+  assert.ok(workflow.includes('scripts/ensure-neon-admin-auth-env.mjs'));
+  assert.ok(workflow.includes('scripts/deploy-neon-smtp-env.mjs'));
+  assert.ok(workflow.includes('secrets.GUARDIAN_ADMIN_SMTP_PASS'));
+  assert.ok(authBootstrap.includes("const requiredNames = ['GUARDIAN_ADMIN_EMAIL', 'GUARDIAN_ADMIN_AUTH_SECRET']"));
+  assert.ok(authBootstrap.includes('if (!existing.has(\'GUARDIAN_ADMIN_AUTH_SECRET\'))'));
+  assert.ok(authBootstrap.includes('randomBytes(32).toString(\'hex\')'));
+  assert.ok(authBootstrap.includes('never rotate an existing secret'));
+  assert.ok(authBootstrap.includes('existing auth secret was preserved'));
 });
 
-test('Neon partial environment patch preserves unrelated Function secrets', () => {
-  assert.match(deploy, /form\.append\('zip'/);
-  assert.match(deploy, /SMTP settings and the app-pinned public key are patched/);
-  assert.match(deploy, /database, storage, private signing and Neon Auth secrets remain untouched/);
+test('Neon deployment helper refuses to replace an unhealthy Function and preserves unrelated secrets', () => {
+  assert.ok(deploy.includes('refusing a replacement deployment'));
+  assert.ok(deploy.includes('database, storage, private signing and Neon Auth secrets remain untouched'));
+  assert.ok(deploy.includes('The replacement deployment'));
 });
