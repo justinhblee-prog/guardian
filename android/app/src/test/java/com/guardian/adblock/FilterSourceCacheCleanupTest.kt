@@ -15,7 +15,7 @@ class FilterSourceCacheCleanupTest {
             "adguard_dns_filter.txt",
             "hagezi_threat_intelligence.txt",
             "awavenue_android_ads.txt",
-            "guardian_core_filter.txt"
+            "guardian_base_filter.txt"
         )
         cacheNames.forEach { name ->
             File(directory, name).writeText("cache")
