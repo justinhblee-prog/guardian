@@ -1,6 +1,6 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash, generateKeyPairSync, randomUUID, verify } from 'node:crypto';
+import { createHash, generateKeyPairSync, randomUUID, sign, verify } from 'node:crypto';
 import { createServer as createNetServer } from 'node:net';
 import { readFileSync } from 'node:fs';
 import { createPostgresRateLimiter } from '../src/rate-limit.mjs';
@@ -391,6 +391,56 @@ if (!databaseUrl) {
       });
       assert.equal(entitledStable.status, 200);
       assert.equal((await entitledStable.json()).update.versionName, '0.8.76');
+
+      await pool.query(
+        "UPDATE licenses SET expires_at=now()-interval '1 second' WHERE license_ref=$1",
+        [entitlement.licenseRef]
+      );
+      const expiredPaidUpdate = await fetch(`${baseUrl}/v1/updates/stable?track=PAID`, {
+        headers: {
+          'x-guardian-entitlement-payload': Buffer.from(entitlement.payload, 'utf8').toString('base64'),
+          'x-guardian-entitlement-signature': entitlement.signature
+        }
+      });
+      assert.equal(expiredPaidUpdate.status, 403);
+
+      const revokedLicense = await issue(1);
+      const revokedDevice = 'c'.repeat(64);
+      const revokedActivation = await post('/v1/licenses/activate', {
+        licenseKey: revokedLicense.licenseKey, deviceBinding: revokedDevice, appVersion: 'revoked-paid-update'
+      });
+      assert.equal(revokedActivation.status, 200);
+      const revokedEntitlement = await revokedActivation.json();
+      await pool.query("UPDATE licenses SET status='revoked' WHERE id=$1", [revokedLicense.license.id]);
+      const revokedPaidUpdate = await fetch(`${baseUrl}/v1/updates/stable?track=PAID`, {
+        headers: {
+          'x-guardian-entitlement-payload': Buffer.from(revokedEntitlement.payload, 'utf8').toString('base64'),
+          'x-guardian-entitlement-signature': revokedEntitlement.signature
+        }
+      });
+      assert.equal(revokedPaidUpdate.status, 403);
+
+      const deviceBoundLicense = await issue(1);
+      const registeredDevice = 'd'.repeat(64);
+      const wrongDevice = 'e'.repeat(64);
+      const deviceActivation = await post('/v1/licenses/activate', {
+        licenseKey: deviceBoundLicense.licenseKey, deviceBinding: registeredDevice, appVersion: 'wrong-device-paid-update'
+      });
+      assert.equal(deviceActivation.status, 200);
+      const deviceEntitlement = await deviceActivation.json();
+      const wrongDevicePayload = deviceEntitlement.payload.replace(
+        `deviceBinding=${registeredDevice}`,
+        `deviceBinding=${wrongDevice}`
+      );
+      const wrongDeviceSignature = sign('RSA-SHA256', Buffer.from(wrongDevicePayload, 'utf8'), privateKey).toString('base64');
+      const wrongDevicePaidUpdate = await fetch(`${baseUrl}/v1/updates/stable?track=PAID`, {
+        headers: {
+          'x-guardian-entitlement-payload': Buffer.from(wrongDevicePayload, 'utf8').toString('base64'),
+          'x-guardian-entitlement-signature': wrongDeviceSignature
+        }
+      });
+      assert.equal(wrongDevicePaidUpdate.status, 403);
+
       for (const track of ['FREE', 'PAID']) {
         const listed = await fetch(`${baseUrl}/v1/admin/updates?channel=dev&track=${track}`, { headers: adminHeaders });
         assert.equal(listed.status, 200);
