@@ -236,10 +236,11 @@ class MainActivity : Activity() {
         // it by default; migrate that implicit default to off unless the user
         // has explicitly changed this option in the current preference model.
         if (!filterPrefs.getBoolean("android_ads_default_off_v1", false)) {
-            filterPrefs.edit()
-                .putBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false)
-                .putBoolean("android_ads_default_off_v1", true)
-                .apply()
+            val migration = filterPrefs.edit()
+            if (!filterPrefs.getBoolean("android_ads_filter_user_choice_v1", false)) {
+                migration.putBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false)
+            }
+            migration.putBoolean("android_ads_default_off_v1", true).apply()
         }
         // Temporary rollout: enable the malware/phishing list for existing and
         // new installations. Its cache is fetched by the startup update check.
