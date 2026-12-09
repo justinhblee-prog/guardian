@@ -36,7 +36,6 @@ class GuardianThemeTest {
         assertEquals(0xFF275352.toInt(), guardian.selectionSurface)
         assertNotEquals(white.selectionSurface, white.background)
         assertNotEquals(white.selectionSurface, white.text)
-        assertEquals(0xFFFFFFFF.toInt(), Color.WHITE)
     }
 
     @Test fun guardianPalettePreservesCurrentBrandColors() {
