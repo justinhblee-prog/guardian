@@ -23,7 +23,7 @@ export function parseRequestedUpdateVersion(requestUrl) {
 
 export function parseRequestedUpdateTrack(requestUrl) {
   const parsed = new URL(requestUrl || '/', 'http://localhost');
-  const track = parsed.searchParams.get('track') || 'FREE';
+  const track = parsed.searchParams.has('track') ? parsed.searchParams.get('track') : 'FREE';
   if (!['FREE', 'LICENSE', 'PREMIUM'].includes(track)) {
     throw Object.assign(new Error('업데이트 제품 트랙이 올바르지 않습니다.'), { status: 400 });
   }
