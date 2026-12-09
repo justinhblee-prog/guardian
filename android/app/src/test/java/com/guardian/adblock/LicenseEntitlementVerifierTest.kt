@@ -64,6 +64,15 @@ class LicenseEntitlementVerifierTest {
         assertEquals(entitlement.expiresAt, entitlement.licenseExpiresAt)
     }
 
+    @Test fun lifetimeLicenseUsesThePerpetualDisplaySentinelAndShortRefreshToken() {
+        val pair = keyPair()
+        val perpetual = payload(licenseExpiresAt = 253402300799L)
+        val entitlement = verify(perpetual, pair)
+        assertEquals(253402300799L, entitlement.licenseExpiresAt)
+        assertEquals(now + 86400, entitlement.expiresAt)
+        assertTrue(entitlement.licenseExpiresAt > entitlement.expiresAt)
+    }
+
     @Test fun rejectsLicenseExpiryEarlierThanSignedTokenExpiry() {
         val pair = keyPair()
         val invalid = payload(licenseExpiresAt = now + 100)
