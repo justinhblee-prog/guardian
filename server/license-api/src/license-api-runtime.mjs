@@ -1352,18 +1352,18 @@ async function listAdminUpdates(req, channel = null, track = null) {
   const compatibleTracks = track === 'PAID' ? ['PAID', 'LICENSE', 'PREMIUM'] : track === 'FREE' ? ['FREE'] : null;
   const result = channel && track
     ? await pool.query(
-        `SELECT channel,track,version_code,version_name,sha256,size_bytes,min_supported_version_code,published,published_at
+        `SELECT channel,track,version_code,version_name,sha256,size_bytes,min_supported_version_code,published,published_at,public_to_users
          FROM guardian_update_manifests WHERE channel=$1 AND track=ANY($2::text[]) ORDER BY version_code DESC LIMIT 100`,
         [channel, compatibleTracks]
       )
     : channel
       ? await pool.query(
-          `SELECT channel,track,version_code,version_name,sha256,size_bytes,min_supported_version_code,published,published_at
+          `SELECT channel,track,version_code,version_name,sha256,size_bytes,min_supported_version_code,published,published_at,public_to_users
            FROM guardian_update_manifests WHERE channel=$1 ORDER BY track,version_code DESC LIMIT 100`,
           [channel]
         )
       : await pool.query(
-          `SELECT channel,track,version_code,version_name,sha256,size_bytes,min_supported_version_code,published,published_at
+          `SELECT channel,track,version_code,version_name,sha256,size_bytes,min_supported_version_code,published,published_at,public_to_users
            FROM guardian_update_manifests ORDER BY channel,track,version_code DESC LIMIT 100`
         );
   return { updates: result.rows };
