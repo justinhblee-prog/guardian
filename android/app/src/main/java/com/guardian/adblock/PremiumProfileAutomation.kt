@@ -66,7 +66,6 @@ internal object PremiumProfileAutomationPolicy {
 
     fun shouldMonitorNetworkAutomation(
         networkAutomationEnabled: Boolean,
-        batteryAutomationEnabled: Boolean,
         entitled: Boolean
     ): Boolean = networkAutomationEnabled && entitled
 
