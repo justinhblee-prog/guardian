@@ -2001,6 +2001,19 @@ class MainActivity : Activity() {
             }
             if (selectedUpdateChannel == "DEV") loadTrackVersions(selectedUpdateTrack)
         }
+        if (!developmentBuild && stableUpdaterEnabled) {
+            trackSelector.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    val selected = GuardianUpdateTrack.all.getOrElse(position) { GuardianUpdateTrack.FREE }
+                    getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE).edit()
+                        .putString("guardian_update_track_v1", selected.name).apply()
+                    downloaded = null
+                    setUpdateActionState(installButton, false)
+                    feedback.text = "${selected.name} 업데이트 권한으로 다시 확인해 주세요."
+                }
+            }
+        }
         if (developmentBuild || stableUpdaterEnabled) {
             channelSelector.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
                 override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
