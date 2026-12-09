@@ -3300,7 +3300,7 @@ class MainActivity : Activity() {
                         val customerEmail = item.optString("customer_email")
                         val emailStatus = item.optString("email_delivery_status", "not_sent")
                         val keyAvailable = item.optBoolean("key_available", false)
-                        val expires = if (rawExpires.startsWith("9999-")) "영구" else rawExpires.ifBlank { "만료 정보 없음" }
+                        val expires = if (item.isNull("expires_at") || rawExpires.startsWith("9999-")) "영구" else rawExpires.ifBlank { "만료 정보 없음" }
                         val deliveryLabel = when (emailStatus) {
                             "sent" -> "발송 완료"
                             "failed" -> "발송 실패"
