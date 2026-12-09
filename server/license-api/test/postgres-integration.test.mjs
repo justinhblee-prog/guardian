@@ -96,9 +96,9 @@ if (!databaseUrl) {
       Buffer.from(token.signature, 'base64')
     ), true);
     assert.ok(token.payload.startsWith(["tokenVersion=1", "product=guardian", "entitlement=pro"].join(String.fromCharCode(10))));
-    const issuedAt = Number(/^issuedAt=(\\d+)$/m.exec(token.payload)?.[1]);
-    const expiresAt = Number(/^expiresAt=(\\d+)$/m.exec(token.payload)?.[1]);
-    const licenseExpiresAt = Number(/^licenseExpiresAt=(\\d+)$/m.exec(token.payload)?.[1]);
+    const issuedAt = Number(/^issuedAt=(\d+)$/m.exec(token.payload)?.[1]);
+    const expiresAt = Number(/^expiresAt=(\d+)$/m.exec(token.payload)?.[1]);
+    const licenseExpiresAt = Number(/^licenseExpiresAt=(\d+)$/m.exec(token.payload)?.[1]);
     assert.equal(token.expiresIn, expiresAt - issuedAt);
     assert.ok(token.expiresIn > 0 && token.expiresIn <= 24 * 60 * 60);
     assert.ok(Number.isFinite(licenseExpiresAt) && licenseExpiresAt >= expiresAt);
