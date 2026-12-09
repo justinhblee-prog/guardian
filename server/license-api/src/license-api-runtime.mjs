@@ -1239,8 +1239,9 @@ function parseSignedEntitlementHeader(req) {
     if (values.has(key)) throw Object.assign(new Error('라이선스 권한 정보가 중복되었습니다.'), { status: 401 });
     values.set(key, line.slice(index + 1));
   }
-  const required = ['tokenVersion','product','entitlement','issuedAt','expiresAt','licenseExpiresAt','licenseRef','deviceBinding'];
-  if (required.some(key => !values.has(key)) || values.size !== required.length) {
+  const required = ['tokenVersion','product','entitlement','issuedAt','expiresAt','licenseRef','deviceBinding'];
+  if (required.some(key => !values.has(key)) ||
+      [...values.keys()].some(key => !required.includes(key) && key !== 'licenseExpiresAt')) {
     throw Object.assign(new Error('라이선스 권한 정보 항목이 누락되었습니다.'), { status: 401 });
   }
   const signature = Buffer.from(signatureHeader, 'base64');
@@ -1255,7 +1256,7 @@ async function requirePaidUpdateEntitlement(req) {
   const now = Math.floor(Date.now() / 1000);
   const issuedAt = Number(values.get('issuedAt'));
   const expiresAt = Number(values.get('expiresAt'));
-  const licenseExpiresAt = Number(values.get('licenseExpiresAt'));
+  const licenseExpiresAt = values.has('licenseExpiresAt') ? Number(values.get('licenseExpiresAt')) : null;
   const licenseRef = values.get('licenseRef');
   const deviceBinding = values.get('deviceBinding');
   if (values.get('tokenVersion') !== '1' ||
@@ -1264,7 +1265,7 @@ async function requirePaidUpdateEntitlement(req) {
       !Number.isSafeInteger(issuedAt) || issuedAt <= 0 || issuedAt > now + 300 ||
       !Number.isSafeInteger(expiresAt) || expiresAt <= now ||
       expiresAt <= issuedAt || expiresAt - issuedAt > TOKEN_TTL_SECONDS ||
-      !Number.isSafeInteger(licenseExpiresAt) || licenseExpiresAt < expiresAt ||
+      (licenseExpiresAt !== null && (!Number.isSafeInteger(licenseExpiresAt) || licenseExpiresAt < expiresAt)) ||
       !/^[a-zA-Z0-9._-]{8,128}$/.test(licenseRef) ||
       !/^[a-fA-F0-9]{64}$/.test(deviceBinding)) {
     throw Object.assign(new Error('라이선스 권한이 만료되었거나 유효하지 않습니다.'), { status: 403 });
@@ -1286,7 +1287,8 @@ async function requirePaidUpdateEntitlement(req) {
   );
   if (!active.rowCount) throw Object.assign(new Error('이 기기에 활성화된 유료 라이선스가 없습니다.'), { status: 403 });
   const databaseExpiry = Math.floor(new Date(active.rows[0].expires_at).getTime() / 1000);
-  if (!Number.isFinite(databaseExpiry) || databaseExpiry <= now || databaseExpiry !== licenseExpiresAt) {
+  if (!Number.isFinite(databaseExpiry) || databaseExpiry <= now ||
+      (licenseExpiresAt !== null && databaseExpiry !== licenseExpiresAt)) {
     throw Object.assign(new Error('서버의 라이선스 만료 정보와 권한 토큰이 일치하지 않습니다.'), { status: 403 });
   }
 }
