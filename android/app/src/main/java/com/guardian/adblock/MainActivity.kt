@@ -3227,12 +3227,56 @@ class MainActivity : Activity() {
                         val devices = item.optInt("active_devices", 0)
                         val maxDevices = item.optInt("max_devices", 0)
                         val rawExpires = item.optString("expires_at")
+                        val customerEmail = item.optString("customer_email")
+                        val emailStatus = item.optString("email_delivery_status", "not_sent")
+                        val keyAvailable = item.optBoolean("key_available", false)
                         val expires = if (rawExpires.startsWith("9999-")) "영구" else rawExpires.ifBlank { "만료 정보 없음" }
+                        val deliveryLabel = when (emailStatus) {
+                            "sent" -> "발송 완료"
+                            "failed" -> "발송 실패"
+                            else -> "미발송"
+                        }
                         container.addView(card(panel, 11).apply {
                             orientation = LinearLayout.VERTICAL
                             setPadding(dp(12), dp(11), dp(12), dp(11))
                             addView(text(ref + " · " + state, 12f, white, true))
                             addView(text("등록 기기 " + devices + "/" + maxDevices + " · 만료 " + expires, 10f, muted, false).withTop(5))
+                            addView(text("수신 이메일 " + customerEmail.ifBlank { "미등록" } + " · " + deliveryLabel, 10f, muted, false).withTop(5))
+                            if (keyAvailable && customerEmail.isNotBlank() && id.isNotBlank()) {
+                                addView(Button(this@MainActivity).apply {
+                                    text = if (emailStatus == "sent") "라이선스 이메일 재발송" else "라이선스 이메일 발송"
+                                    isAllCaps = false
+                                    setTextColor(white)
+                                    background = shape(panel2, 9)
+                                    setOnClickListener {
+                                        isEnabled = false
+                                        feedback?.text = "라이선스 이메일을 발송하고 있습니다."
+                                        Thread({
+                                            try {
+                                                val result = GuardianAdminApiClient.sendLicenseEmail(this@MainActivity, id)
+                                                runOnUiThread {
+                                                    val sent = result.optBoolean("emailSent", false)
+                                                    feedback?.text = if (sent) {
+                                                        "라이선스 이메일 발송 완료 · " + result.optString("recipient", customerEmail)
+                                                    } else {
+                                                        "라이선스 이메일 발송 실패 · " + result.optString("emailDeliveryError", "서버 발송 상태를 확인하세요.")
+                                                    }
+                                                    loadAdminLicenses(container, feedback)
+                                                }
+                                            } catch (error: Exception) {
+                                                runOnUiThread {
+                                                    feedback?.text = "라이선스 이메일 발송 실패: " + SafeFailureSummary.describeForOperation(error, "이메일 발송 중 예기치 않은 오류가 발생했습니다")
+                                                    isEnabled = true
+                                                }
+                                            }
+                                        }, "guardian-license-email").start()
+                                    }
+                                }, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(8) })
+                            } else if (customerEmail.isBlank()) {
+                                addView(text("이메일 주소가 등록되지 않아 재발송할 수 없습니다.", 10f, muted, false).withTop(5))
+                            } else if (!keyAvailable) {
+                                addView(text("보안상 저장된 발급 키가 없어 재발송할 수 없습니다.", 10f, muted, false).withTop(5))
+                            }
                             if (state != "revoked" && id.isNotBlank()) {
                                 addView(Button(this@MainActivity).apply {
                                     text = "라이선스 정지"

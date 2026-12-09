@@ -58,6 +58,14 @@ internal object GuardianAdminApiClient {
         return request(context, "POST", "/v1/admin/licenses", body)
     }
 
+    internal fun licenseEmailPath(licenseId: String): String {
+        require(licenseId.matches(Regex("[0-9a-fA-F-]{36}"))) { "라이선스 식별자가 올바르지 않습니다." }
+        return "/v1/admin/licenses/$licenseId/email"
+    }
+
+    fun sendLicenseEmail(context: Context, licenseId: String): JSONObject =
+        request(context, "POST", licenseEmailPath(licenseId), JSONObject())
+
     fun revokeLicense(context: Context, licenseId: String) {
         require(licenseId.matches(Regex("[0-9a-fA-F-]{36}"))) { "라이선스 식별자가 올바르지 않습니다." }
         request(context, "POST", "/v1/admin/licenses/$licenseId/revoke", JSONObject())
