@@ -111,6 +111,6 @@ test('keeps pull-request validation independent from the not-yet-created public 
 test('checks verifier code from the exact workflow commit and isolates static assets from workflow files', async () => {
   const workflow = await readFile(new URL('../.github/workflows/filter-cloud-origin.yml', import.meta.url), 'utf8');
   assert.equal((workflow.match(/ref: \$\{\{ github\.sha \}\}/g) || []).length, 2);
-  assert.match(workflow, /sparse-checkout:[\\s\\S]*guardian-filter-public-key\\.x509\\.b64[\\s\\S]*\\*\\.manifest[\\s\\S]*\\*\\.sig[\\s\\S]*filters\\//);
+  assert.match(workflow, /sparse-checkout:[\s\S]*guardian-filter-public-key\\.x509\\.b64[\s\S]*\\*\\.manifest[\s\S]*\\*\\.sig[\s\S]*filters\\//);
   assert.match(workflow, /sparse-checkout-cone-mode: false/);
 });
