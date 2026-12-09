@@ -55,7 +55,7 @@ internal object PremiumProfileAutomationPolicy {
         if (batteryAutomationEnabled && charging) {
             return PremiumSecurityProfilePolicy.find("strict")
         }
-        if (networkAutomationEnabled) {
+        if (networkAutomationEnabled && isMetered != null) {
             return decisionForNetwork(isMetered)?.profile
         }
         if (batteryAutomationEnabled) {
