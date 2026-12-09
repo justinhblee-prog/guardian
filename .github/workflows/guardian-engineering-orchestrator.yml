@@ -176,7 +176,23 @@ jobs:
           ruby - <<'RUBY'
           require 'yaml'
           require 'open3'
-          workflow = YAML.load_file('.github/workflows/android-apk.yml', aliases: true)
+          workflow_path = '.github/workflows/android-apk.yml'
+          workflow_text = File.read(workflow_path)
+          begin
+            workflow = YAML.safe_load(workflow_text, aliases: true)
+          rescue Psych::SyntaxError => error
+            lines = workflow_text.lines
+            warn "Android APK workflow YAML parse error: line=#{error.line} column=#{error.column} problem=#{error.problem} context=#{error.context}"
+            warn lines[[error.line - 3, 0].max, 7].each_with_index.map { |line, index| "#{[error.line - 2, 1].max + index}: #{line}" }.join
+            base_text = IO.popen(['git', 'show', 'origin/main:.github/workflows/android-apk.yml'], &:read)
+            begin
+              YAML.safe_load(base_text, aliases: true)
+              warn 'Base main Android APK workflow YAML parses successfully.'
+            rescue Psych::SyntaxError => base_error
+              warn "Base main Android APK workflow also fails YAML parsing: #{base_error.message}"
+            end
+            raise
+          end
           workflow.fetch('jobs').each do |job_name, job|
             Array(job['steps']).each_with_index do |step, index|
               script = step['run']
