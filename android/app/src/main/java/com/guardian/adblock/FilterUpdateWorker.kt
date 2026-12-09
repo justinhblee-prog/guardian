@@ -63,7 +63,7 @@ class FilterUpdateWorker(
                     FilterListManager.updateGuardianCore(applicationContext)
                     prefs.edit().remove(FilterListManager.KEY_GUARDIAN_CORE_LAST_ERROR).apply()
                 } catch (e: Exception) {
-                    optionalFailure = optionalFailure || FilterUpdatePolicy.shouldRetryFailedUpdate(guardianCoreCacheReady)
+                    optionalFailure = FilterUpdatePolicy.accumulateRetryNeeded(optionalFailure, guardianCoreCacheReady)
                     prefs.edit().putString(
                         FilterListManager.KEY_GUARDIAN_CORE_LAST_ERROR,
                         SafeFailureSummary.codeFor(e)
@@ -81,7 +81,7 @@ class FilterUpdateWorker(
                     FilterListManager.updateSecurity(applicationContext)
                     prefs.edit().remove(FilterListManager.KEY_SECURITY_LAST_ERROR).apply()
                 } catch (e: Exception) {
-                    optionalFailure = FilterUpdatePolicy.shouldRetryFailedUpdate(securityCacheReady)
+                    optionalFailure = FilterUpdatePolicy.accumulateRetryNeeded(optionalFailure, securityCacheReady)
                     val editor = prefs.edit().putString(
                         FilterListManager.KEY_SECURITY_LAST_ERROR,
                         SafeFailureSummary.codeFor(e)
@@ -103,7 +103,7 @@ class FilterUpdateWorker(
                     FilterListManager.updateAndroidAds(applicationContext)
                     prefs.edit().remove(FilterListManager.KEY_ANDROID_ADS_LAST_ERROR).apply()
                 } catch (e: Exception) {
-                    optionalFailure = optionalFailure || FilterUpdatePolicy.shouldRetryFailedUpdate(androidAdsCacheReady)
+                    optionalFailure = FilterUpdatePolicy.accumulateRetryNeeded(optionalFailure, androidAdsCacheReady)
                     val editor = prefs.edit().putString(
                         FilterListManager.KEY_ANDROID_ADS_LAST_ERROR,
                         SafeFailureSummary.codeFor(e)
@@ -156,6 +156,10 @@ internal object FilterUpdatePolicy {
 
     /** Retry a failed refresh only when a previously trusted generation can be preserved. */
     fun shouldRetryFailedUpdate(hadValidCache: Boolean): Boolean = hadValidCache
+
+    /** Accumulate retry requests without letting a later source erase an earlier failure. */
+    fun accumulateRetryNeeded(currentRetryNeeded: Boolean, hadValidCache: Boolean): Boolean =
+        currentRetryNeeded || shouldRetryFailedUpdate(hadValidCache)
 
     /** Preserve the last failure until a due refresh actually succeeds. */
     fun shouldClearBaseError(updateWasDue: Boolean, updateSucceeded: Boolean): Boolean =
