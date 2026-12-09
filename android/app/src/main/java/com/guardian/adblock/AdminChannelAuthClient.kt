@@ -28,6 +28,67 @@ internal object AdminChannelAuthClient {
     internal fun isValidTokenFormat(token: String): Boolean =
         token.length in 32..MAX_TOKEN_LENGTH && token.none { it.isWhitespace() }
 
+    internal fun isValidStoredSessionToken(token: String): Boolean =
+        token.length in 32..16_384 && token.none { it.isWhitespace() }
+
+    /**
+     * A locally encrypted token is only a credential candidate, not proof of an
+     * active administrator session. Refresh Neon Auth when possible, then ask the
+     * license API to verify the token and its administrator channel on every UI
+     * reconstruction. A rejected token is preserved so diagnosis/logout remains
+     * explicit; no license state is changed here.
+     */
+    fun verifyStoredSession(context: Context): Boolean {
+        val storedToken = loadToken(context) ?: return false
+        if (!isValidStoredSessionToken(storedToken)) return false
+        val token = currentAccessToken(context, storedToken)
+        if (!isValidStoredSessionToken(token)) return false
+        val base = LicenseApiClient.configuredBaseUrl(context)
+        require(base.isNotBlank()) { "운영 라이선스 서버 주소가 설정되지 않았습니다." }
+        val endpoint = URL(parseLicenseApiBaseUrl(base).toExternalForm().trimEnd('/') + "/v1/admin/auth/verify")
+        val connection = (endpoint.openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 10_000
+            readTimeout = 10_000
+            instanceFollowRedirects = false
+            setRequestProperty("Authorization", "Bearer $token")
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("Cache-Control", "no-store")
+            setRequestProperty("User-Agent", "Guardian-AdBlock-Android")
+        }
+        try {
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val bytes = stream?.use { input ->
+                val output = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(1024)
+                var total = 0
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    require(total <= 4096) { "관리자 인증 서버 응답이 너무 큽니다." }
+                    output.write(buffer, 0, count)
+                }
+                output.toByteArray()
+            } ?: ByteArray(0)
+            if (status == 401 || status == 403) return false
+            if (status != 200) {
+                val message = runCatching {
+                    JSONObject(decodeLicenseApiResponseUtf8(bytes)).optString("error")
+                }.getOrDefault("").ifBlank { "관리자 인증 서버 오류입니다. (HTTP $status)" }
+                throw GuardianAdminApiException(status, message)
+            }
+            val response = JSONObject(decodeLicenseApiResponseUtf8(bytes))
+            return response.optBoolean("authenticated", false) &&
+                response.optJSONArray("channels")?.let { channels ->
+                    (0 until channels.length()).any { channels.optString(it) == "admin" }
+                } == true
+        } finally {
+            connection.disconnect()
+        }
+    }
+
     /** Headers for a native client. Deliberately omit Origin/Referer: Managed Auth
      * validates any supplied browser origin against its trusted-origin allowlist.
      */
