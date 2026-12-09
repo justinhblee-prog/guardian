@@ -182,6 +182,41 @@ raise SystemExit(1)' "$wanted" <<<"$xml")" || {
   adb_cmd shell input tap "$x" "$y"
 }
 
+# Tap an actual DocumentsUI directory row by its stable item_root container,
+# not the center of a nested text label. This avoids tapping decorative text
+# while the system picker is still transitioning between directory views.
+tap_documentsui_folder() {
+  local wanted="$1"
+  local xml bounds
+  xml="$(dump_ui_hierarchy /sdcard/guardian-documentsui-folder.xml)"
+  bounds="$(python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+parents={child: parent for parent in root.iter() for child in parent}
+for node in root.iter("node"):
+    if node.attrib.get("text","").strip() != sys.argv[1]:
+        continue
+    if node.attrib.get("visible-to-user","true") != "true":
+        continue
+    target=parents.get(node)
+    while target is not None:
+        if (target.attrib.get("resource-id")=="com.google.android.documentsui:id/item_root"
+            and target.attrib.get("clickable")=="true"
+            and target.attrib.get("enabled")=="true"):
+            parts=target.attrib.get("bounds","").strip("[]").split("][")
+            if len(parts)==2:
+                x1,y1=map(int,parts[0].split(",")); x2,y2=map(int,parts[1].split(","))
+                print((x1+x2)//2,(y1+y2)//2)
+                raise SystemExit(0)
+        target=parents.get(target)
+raise SystemExit(1)' "$wanted" <<<"$xml")" || {
+    echo "Could not locate a clickable DocumentsUI directory row: $wanted"
+    echo "$xml"
+    return 1
+  }
+  read -r x y <<<"$bounds"
+  adb_cmd shell input tap "$x" "$y"
+}
+
 # The current Android navigation has five primary destinations. Older
 # published APKs still expose Filter and App Exclusions as direct bottom tabs.
 # This script first exercises the previously published APK during upgrade E2E,
@@ -1619,9 +1654,9 @@ if [[ "$documents_root_ready" -ne 1 ]]; then
   exit 1
 fi
 if grep -Fq 'text="Documents"' <<<"$apk_tree_documents_xml"; then
-  tap_text "Documents"
+  tap_documentsui_folder "Documents"
 else
-  tap_text "문서"
+  tap_documentsui_folder "문서"
 fi
 scan_folder_ready=0
 for attempt in $(seq 1 10); do
@@ -1638,7 +1673,7 @@ if [[ "$scan_folder_ready" -ne 1 ]]; then
   echo "$apk_tree_scan_folder_xml"
   exit 1
 fi
-tap_text "GuardianScan"
+tap_documentsui_folder "GuardianScan"
 folder_grant_ready=0
 for attempt in $(seq 1 10); do
   adb_cmd shell uiautomator dump /sdcard/guardian-apk-tree-folder.xml >/dev/null 2>&1
