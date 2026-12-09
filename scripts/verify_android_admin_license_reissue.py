@@ -50,8 +50,8 @@ require(r'val lifetime = planSpinner\.selectedItemPosition == 4', activity,
         "lifetime selection uses the no-expiry value")
 require(r'val days = if \(lifetime\) 0', activity,
         "lifetime selection sends zero days rather than a fabricated expiry")
-require(r'LicenseApiClient\.status\(this@MainActivity\)', activity,
-        "Premium page queries the server license expiry instead of showing token expiry")
-require(r'status\.isNull\("expiresAt"\)', activity,
-        "Premium page displays perpetual expiry as lifetime")
+require(r'entitlement\.licenseExpiresAt >= 253402300799L', activity,
+        "Premium page uses the signed perpetual expiry sentinel instead of the 24-hour token expiry")
+require(r'if \(expiry == "영구"\) "라이선스 유효 기간 · 영구"', activity,
+        "Premium page displays the perpetual license as lifetime")
 print("PASS: Android admin license reissue contract")
