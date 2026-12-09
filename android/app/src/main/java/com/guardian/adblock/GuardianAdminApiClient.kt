@@ -22,8 +22,10 @@ internal object GuardianAdminApiClient {
         token.length in 32..16_384 && token.none { it.isWhitespace() }
 
     internal fun isValidIssueParameters(validDays: Int, maxDevices: Int, planCode: String): Boolean {
-        if (validDays !in 1..36_500 || maxDevices !in 1..20) return false
-        val expectedDays = mapOf("short_7d" to 7, "monthly_30d" to 30, "quarterly_90d" to 90, "annual_365d" to 365, "lifetime" to 36500)[planCode]
+        if (maxDevices !in 1..20) return false
+        if (planCode == "lifetime") return validDays == 0 || validDays == 36500
+        if (validDays !in 1..36_500) return false
+        val expectedDays = mapOf("short_7d" to 7, "monthly_30d" to 30, "quarterly_90d" to 90, "annual_365d" to 365)[planCode]
         return if (planCode == "custom") true else expectedDays == validDays
     }
 
@@ -65,6 +67,11 @@ internal object GuardianAdminApiClient {
 
     fun sendLicenseEmail(context: Context, licenseId: String): JSONObject =
         request(context, "POST", licenseEmailPath(licenseId), JSONObject())
+
+    fun reissueLicense(context: Context, licenseId: String): JSONObject {
+        require(licenseId.matches(Regex("[0-9a-fA-F-]{36}"))) { "라이선스 식별자가 올바르지 않습니다." }
+        return request(context, "POST", "/v1/admin/licenses/$licenseId/reissue", JSONObject())
+    }
 
     fun revokeLicense(context: Context, licenseId: String) {
         require(licenseId.matches(Regex("[0-9a-fA-F-]{36}"))) { "라이선스 식별자가 올바르지 않습니다." }
