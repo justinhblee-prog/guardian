@@ -275,7 +275,7 @@ object FilterListManager {
                 runCatching { hasCachedSecurityList(context) }.getOrDefault(false)) {
                 add(SECURITY_CACHE_FILE)
             }
-            if (prefs.getBoolean(KEY_ANDROID_ADS_ENABLED, true) &&
+            if (prefs.getBoolean(KEY_ANDROID_ADS_ENABLED, false) &&
                 runCatching { hasCachedAndroidAdsList(context) }.getOrDefault(false)) {
                 add(ANDROID_ADS_CACHE_FILE)
             }
