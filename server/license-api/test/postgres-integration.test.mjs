@@ -270,8 +270,12 @@ if (!databaseUrl) {
     });
     assert.equal(activation.status, 200);
 
-    const reissueResponse = await post(`/v1/admin/licenses/${encodeURIComponent(oldId)}/reissue`, {}, adminHeaders);
-    assert.equal(reissueResponse.status, 200);
+    const reissueResponses = await Promise.all([
+      post(`/v1/admin/licenses/${encodeURIComponent(oldId)}/reissue`, {}, adminHeaders),
+      post(`/v1/admin/licenses/${encodeURIComponent(oldId)}/reissue`, {}, adminHeaders)
+    ]);
+    assert.deepEqual(reissueResponses.map(response => response.status).sort(), [200, 409]);
+    const reissueResponse = reissueResponses.find(response => response.status === 200);
     const reissued = await reissueResponse.json();
     assert.match(reissued.licenseKey, /^GDN-(?:[A-F0-9]{8}-){5}[A-F0-9]{8}$/);
     assert.notEqual(reissued.licenseKey, oldKey);
