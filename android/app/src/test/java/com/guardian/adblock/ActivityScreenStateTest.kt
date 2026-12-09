@@ -25,10 +25,16 @@ class ActivityScreenStateTest {
     @Test fun savedActivityStateTakesPrecedenceOverPersistedTab() {
         assertEquals("protection", ActivityScreenState.restoreTab("protection", "activity"))
     }
+
     @Test fun restoresSettingsSubpagesAfterConfigurationChange() {
         assertEquals("settings-general", ActivityScreenState.restoreTab("settings-general"))
         assertEquals("settings-support", ActivityScreenState.restoreTab("settings-support"))
         assertEquals("settings-info", ActivityScreenState.restoreTab("settings-info"))
     }
 
+    @Test fun premiumActivationRequestFocusesItsInputOnlyOnPremiumScreen() {
+        assertEquals(true, ActivityScreenState.shouldFocusLicenseActivation("premium", true))
+        assertEquals(false, ActivityScreenState.shouldFocusLicenseActivation("settings-general", true))
+        assertEquals(false, ActivityScreenState.shouldFocusLicenseActivation("premium", false))
+    }
 }
