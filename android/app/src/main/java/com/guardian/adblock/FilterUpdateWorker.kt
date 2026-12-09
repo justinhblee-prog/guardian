@@ -191,7 +191,7 @@ internal object FilterUpdatePolicy {
     fun shouldDisableOptionalFilter(
         wasEnabled: Boolean,
         hadValidCache: Boolean,
-        userExplicitlySelected: Boolean
+        userExplicitlySelected: Boolean = false
     ): Boolean = wasEnabled && !hadValidCache && !userExplicitlySelected
 
     /** Retry an optional-source failure only when a trusted cached generation can be preserved. */
