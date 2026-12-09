@@ -117,8 +117,11 @@ internal object GuardianChannelUpdateManager {
 
     internal fun isPrivateUpdateDownloadUrl(address: String, apiBase: URL): Boolean = runCatching {
         val uri = java.net.URI(address)
+        // Object storage may use a separate host from the API. The URL is
+        // issued only after server-side authorization; APK SHA-256 and signer
+        // are verified again before installation.
         uri.scheme.equals("https", true) &&
-            uri.host.equals(apiBase.host, true) &&
+            !uri.host.isNullOrBlank() &&
             uri.userInfo == null && uri.fragment == null &&
             uri.path.isNotBlank()
     }.getOrDefault(false)
