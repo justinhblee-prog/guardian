@@ -47,14 +47,14 @@ test('Android admin API client validates the license id and calls the reissue en
 });
 
 test('Android admin UI confirms reissue, reveals and copies the replacement key, and refreshes licenses', () => {
-  assert.match(activity, /라이선스 재발급 및 이메일 전송/);
-  assert.match(activity, /새 키를 고객 이메일로 전송하고 기존 키를 정지합니다/);
-  assert.match(activity, /text = key; textSize = 15f/);
+  assert.match(activity, /라이선스 키 재발급/);
+  assert.match(activity, /새 키를 발급하고 기존 키를 즉시 정지합니다/);
+  assert.match(activity, /setMessage\(key \+ /);
   assert.match(activity, /ClipData\.newPlainText\("Guardian license key", key\)/);
-  assert.match(activity, /loadAdminLicenses\(container, feedback, statusMessage\)/);
-  assert.match(activity, /val emailSent = result\.optBoolean\("emailSent"\)/);
-  assert.match(activity, /재발급 완료 · 이메일 전송 실패/);
-  assert.match(activity, /아래 키를 복사해 고객에게 안전하게 전달/);
+  assert.match(activity, /loadAdminLicenses\(container, feedback\)/);
+  assert.match(activity, /val sent = result\.optBoolean\("emailSent", false\)/);
+  assert.match(activity, /새 라이선스 발급 완료 · 이메일 발송 실패/);
+  assert.match(activity, /아래 키를 복사해 안전하게 전달/);
 });
 
 test('initial issue UI displays the key and reports the actual email delivery result', () => {
