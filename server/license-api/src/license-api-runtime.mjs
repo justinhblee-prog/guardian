@@ -1203,13 +1203,13 @@ async function publishUpdate(body, req) {
        signer_sha256=EXCLUDED.signer_sha256,size_bytes=EXCLUDED.size_bytes,
        min_supported_version_code=EXCLUDED.min_supported_version_code,
        release_notes=EXCLUDED.release_notes,published=true,published_at=now()
-     RETURNING channel,version_code,version_name,sha256,signer_sha256,size_bytes,min_supported_version_code,release_notes,published_at`,
+     RETURNING channel,track,version_code,version_name,sha256,signer_sha256,size_bytes,min_supported_version_code,release_notes,published_at`,
     [metadata.channel, metadata.track, metadata.versionCode, metadata.versionName, expectedKey, metadata.sha256,
       metadata.signerSha256, metadata.sizeBytes, metadata.minSupportedVersionCode, metadata.releaseNotes]
   );
   const row = result.rows[0];
   return { update: {
-    channel: row.channel, versionCode: row.version_code, versionName: row.version_name,
+    channel: row.channel, track: row.track, versionCode: row.version_code, versionName: row.version_name,
     sha256: row.sha256, signerSha256: row.signer_sha256, sizeBytes: Number(row.size_bytes),
     minSupportedVersionCode: row.min_supported_version_code,
     releaseNotes: row.release_notes, publishedAt: row.published_at
