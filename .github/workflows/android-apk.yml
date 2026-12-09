@@ -817,7 +817,9 @@ jobs:
           exit 1
 
       - name: Publish development APK update release
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.filter_distribution.outputs.ready == 'true'
+        # Track manifests require the matching Neon schema/API migration. Keep
+        # publication manual so a main push cannot target an older production API.
+        if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && steps.filter_distribution.outputs.ready == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
