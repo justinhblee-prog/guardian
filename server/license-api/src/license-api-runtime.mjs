@@ -11,6 +11,14 @@ import {
   validateDeviceBinding, verifyLicenseKey
 } from './license-core.mjs';
 
+function validateUpdateTrack(track) {
+  const normalized = String(track || '').toUpperCase();
+  if (normalized === 'FREE') return 'FREE';
+  // LICENSE and PREMIUM are legacy names for the single PAID entitlement.
+  if (['PAID', 'LICENSE', 'PREMIUM'].includes(normalized)) return 'PAID';
+  throw Object.assign(new Error('업데이트 제품 구분이 올바르지 않습니다.'), { status: 400 });
+}
+
 export function parseRequestedUpdateVersion(requestUrl) {
   const parsed = new URL(requestUrl || '/', 'http://localhost');
   const requestedVersion = parsed.searchParams.get('versionCode');
@@ -1105,13 +1113,6 @@ async function revokeLicense(id, req) {
     throw Object.assign(new Error('업데이트 채널이 올바르지 않습니다.'), { status: 400 });
   }
   return channel;
-}
-function validateUpdateTrack(track) {
-  const normalized = String(track || '').toUpperCase();
-  if (normalized === 'FREE') return 'FREE';
-  // LICENSE and PREMIUM are legacy names for the single PAID entitlement.
-  if (['PAID', 'LICENSE', 'PREMIUM'].includes(normalized)) return 'PAID';
-  throw Object.assign(new Error('업데이트 제품 구분이 올바르지 않습니다.'), { status: 400 });
 }
 function validateUpdateMetadata(body) {
   const channel = validateUpdateChannel(body.channel);
