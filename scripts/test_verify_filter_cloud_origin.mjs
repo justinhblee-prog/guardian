@@ -108,8 +108,9 @@ test('keeps pull-request validation independent from the not-yet-created public 
   assert.match(workflow, /verify-public-filter-origin:\s*\n\s+name: Verify signed public filter assets\s*\n\s+if: github\.event_name != 'pull_request'/);
 });
 
-test('checks verifier code from the PR merge commit or main, never from the static-data branch', async () => {
+test('checks verifier code from the exact workflow commit and isolates static assets from workflow files', async () => {
   const workflow = await readFile(new URL('../.github/workflows/filter-cloud-origin.yml', import.meta.url), 'utf8');
-  assert.match(workflow, /ref: \$\{\{ github\.event_name == 'pull_request' && github\.sha \|\| 'main' \}\}/);
-  assert.match(workflow, /ref: main[\s\S]*?ref: guardian-filter-data/);
+  assert.equal((workflow.match(/ref: \$\{\{ github\.sha \}\}/g) || []).length, 2);
+  assert.match(workflow, /sparse-checkout:[\\s\\S]*guardian-filter-public-key\\.x509\\.b64[\\s\\S]*\\*\\.manifest[\\s\\S]*\\*\\.sig[\\s\\S]*filters\\//);
+  assert.match(workflow, /sparse-checkout-cone-mode: false/);
 });
