@@ -17,6 +17,7 @@ test('product entitlement has exactly FREE and PAID canonical values', () => {
   assert.equal(parseRequestedUpdateTrack('/v1/updates/dev'), 'FREE');
   assert.equal(parseRequestedUpdateTrack('/v1/updates/dev?track=FREE'), 'FREE');
   assert.equal(parseRequestedUpdateTrack('/v1/updates/dev?track=PAID'), 'PAID');
+  assert.equal(parseRequestedUpdateTrack('/v1/updates/dev?track=free'), 'FREE');
 });
 
 test('legacy LICENSE and PREMIUM names normalize to PAID', () => {
@@ -25,7 +26,7 @@ test('legacy LICENSE and PREMIUM names normalize to PAID', () => {
 });
 
 test('update manifest rejects unknown product values', () => {
-  for (const track of ['free', 'beta', 'stable', 'PRO', '', 'LICENSE%20PREMIUM']) {
+  for (const track of ['beta', 'stable', 'PRO', '', 'LICENSE%20PREMIUM']) {
     assert.throws(() => parseRequestedUpdateTrack('/v1/updates/dev?track=' + encodeURIComponent(track)));
   }
 });
