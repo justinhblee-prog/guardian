@@ -1637,7 +1637,7 @@ root=ET.fromstring(sys.stdin.read())
 nodes=list(root.iter("node"))
 selected=any(node.attrib.get("content-desc") in {"전체 메뉴","필터 규칙","설정"}
              and node.attrib.get("selected")=="true" for node in nodes)
-filter_editor=any(node.attrib.get("text","")=="허용 도메인" for node in nodes)
+filter_editor=any(node.attrib.get("text","").strip() in {"차단 도메인","허용 도메인"} for node in nodes)
 domain=sys.argv[1]
 draft=any(domain in node.attrib.get("text","") for node in nodes)
 if not (selected and filter_editor and draft):
