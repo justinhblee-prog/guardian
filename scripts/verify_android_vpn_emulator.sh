@@ -2051,7 +2051,26 @@ echo "Private updater correctly hides version selection and install actions befo
 # already be expanded while the OTP controls remain below the viewport.
 # Never use scroll_to_text here: it taps the matching clickable header and can
 # collapse the accordion instead of merely revealing its children.
+# The authentication accordion is below the expanded updater content and
+# may be outside the current viewport. Reveal its header in the right detail
+# pane before attempting to tap it; otherwise the hidden-header state is
+# mistaken for a missing OTP UI and no scroll is ever initiated.
 auth_xml="$(dump_ui_hierarchy /sdcard/guardian-admin-otp-controls.xml)"
+auth_header_visible=0
+for attempt in $(seq 1 10); do
+  if grep -Eq '비공개 업데이터 채널 인증 (펼치기|접기)' <<<"$auth_xml"; then
+    auth_header_visible=1
+    break
+  fi
+  adb_cmd shell input swipe 600 1500 600 650 600
+  sleep 0.4
+  auth_xml="$(dump_ui_hierarchy /sdcard/guardian-admin-otp-controls.xml)"
+done
+if [[ "$auth_header_visible" -ne 1 ]]; then
+  echo "Could not reveal the private updater authentication accordion header in Settings > General."
+  echo "$auth_xml"
+  exit 1
+fi
 if grep -Fq '비공개 업데이터 채널 인증 펼치기' <<<"$auth_xml"; then
   tap_content_description "비공개 업데이터 채널 인증 펼치기"
 fi
