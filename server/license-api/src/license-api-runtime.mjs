@@ -1503,7 +1503,7 @@ async function listAdminUpdates(req, channel = null, track = null) {
       result = r.rowCount ? { status: r.rows[0].status, expiresAt: r.rows[0].expires_at, licenseRef: r.rows[0].license_ref } : { status: 'free' };
     } else if (/^\/v1\/admin\/licenses\/[^/]+\/email$/.test(url.pathname)) {
       result = await deliverIssuedLicenseEmail(url.pathname.split('/')[4], req);
-    } else if (/^\\/v1\\/admin\\/licenses\\/[^/]+\\/reissue$/.test(url.pathname)) {
+    } else if (/^\/v1\/admin\/licenses\/[^/]+\/reissue$/.test(url.pathname)) {
       result = await reissueLicense(url.pathname.split('/')[4], req);
     } else if (url.pathname === '/v1/admin/licenses' ) result = await createLicense({ ...body, req });
     else if (url.pathname.startsWith('/v1/admin/licenses/') && url.pathname.endsWith('/revoke')) {
