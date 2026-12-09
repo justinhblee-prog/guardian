@@ -21,6 +21,22 @@ class FilterUpdatePolicyTest {
         ))
     }
 
+    @Test fun explicitlySelectedOptionalFilterRetriesItsFirstFailedDownload() {
+        assertTrue(FilterUpdatePolicy.accumulateRetryNeeded(
+            retryAlreadyNeeded = false,
+            sourceFailedWithCache = false,
+            userExplicitlySelected = true
+        ))
+    }
+
+    @Test fun implicitOptionalFilterWithoutCacheDoesNotRetryAfterFailClosed() {
+        assertFalse(FilterUpdatePolicy.accumulateRetryNeeded(
+            retryAlreadyNeeded = false,
+            sourceFailedWithCache = false,
+            userExplicitlySelected = false
+        ))
+    }
+
     @Test fun validCachedOptionalFilterIsNeverDisabledByRefreshFailure() {
         assertFalse(FilterUpdatePolicy.shouldDisableOptionalFilter(
             wasEnabled = true,
