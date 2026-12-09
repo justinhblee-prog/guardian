@@ -450,8 +450,12 @@ if (!databaseUrl) {
       assert.equal((await entitledStable.json()).update.versionName, '0.8.76');
 
       // NULL expiry is a valid lifetime entitlement; only its signed device token expires.
-      const lifetimeLicense = await issue(1);
-      await pool.query('UPDATE licenses SET expires_at=NULL WHERE id=$1', [lifetimeLicense.license.id]);
+      const lifetimeIssueResponse = await post('/v1/admin/licenses', {
+        planCode: 'lifetime', validDays: 36500, maxDevices: 1
+      }, adminHeaders);
+      assert.equal(lifetimeIssueResponse.status, 200);
+      const lifetimeLicense = await lifetimeIssueResponse.json();
+      assert.ok(new Date(lifetimeLicense.license.expires_at).getUTCFullYear() >= 9999);
       const lifetimeDevice = 'f'.repeat(64);
       const lifetimeActivation = await post('/v1/licenses/activate', {
         licenseKey: lifetimeLicense.licenseKey, deviceBinding: lifetimeDevice, appVersion: 'lifetime-entitlement'
@@ -459,7 +463,7 @@ if (!databaseUrl) {
       assert.equal(lifetimeActivation.status, 200);
       const lifetimeToken = await lifetimeActivation.json();
       assertSignedToken(lifetimeToken);
-      assert.doesNotMatch(lifetimeToken.payload, /^licenseExpiresAt=/m);
+      assert.match(lifetimeToken.payload, /^licenseExpiresAt=\d+$/m);
       const lifetimeStatus = await post('/v1/licenses/status', {
         deviceBinding: lifetimeDevice, licenseRef: lifetimeToken.licenseRef
       });
