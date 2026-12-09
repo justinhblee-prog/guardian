@@ -18,18 +18,18 @@ import java.nio.charset.CodingErrorAction
  * If the key is missing or malformed, activation must fail locally before HTTP.
  */
 internal fun validateLicensePublicKeyConfiguration(encoded: String) {
-    require(encoded.isNotBlank()) { "라이선스 검증 공개키가 앱에 설정되지 않았습니다. 운영 공개키를 포함해 앱을 다시 빌드하세요." }
+    if (encoded.isBlank()) throw LicenseApiConfigurationException()
     val bytes = try {
         java.util.Base64.getDecoder().decode(encoded)
     } catch (error: IllegalArgumentException) {
-        throw IllegalArgumentException("라이선스 검증 공개키 인코딩이 올바르지 않습니다.", error)
+        throw LicenseApiConfigurationException(error)
     }
     val key = try {
         KeyFactory.getInstance("RSA").generatePublic(X509EncodedKeySpec(bytes)) as? RSAPublicKey
     } catch (error: Exception) {
-        throw IllegalArgumentException("라이선스 검증 공개키 형식이 올바르지 않습니다.", error)
-    } ?: throw IllegalArgumentException("라이선스 검증 공개키는 RSA 키여야 합니다.")
-    require(key.modulus.bitLength() >= 2048) { "라이선스 검증 공개키는 RSA 2048비트 이상이어야 합니다." }
+        throw LicenseApiConfigurationException(error)
+    } ?: throw LicenseApiConfigurationException()
+    if (key.modulus.bitLength() < 2048) throw LicenseApiConfigurationException()
 }
 
 internal fun isLicensePublicKeyConfigurationValid(encoded: String): Boolean =
@@ -47,18 +47,20 @@ internal fun isActiveLicenseStatus(status: String): Boolean =
 /** Parse only an HTTPS origin; API paths are appended from fixed internal constants. */
 internal fun parseLicenseApiBaseUrl(value: String): URL {
     val base = value.trim()
-    require(base.isNotBlank()) { "라이선스 API 주소가 앱 빌드에 설정되지 않았습니다." }
-    val parsed = URL(base)
-    require(
-        parsed.protocol.equals("https", ignoreCase = true) &&
+    if (base.isBlank()) throw LicenseApiConfigurationException()
+    val parsed = try {
+        URL(base)
+    } catch (error: Exception) {
+        throw LicenseApiConfigurationException(error)
+    }
+    if (!(parsed.protocol.equals("https", ignoreCase = true) &&
             parsed.host.isNotBlank() &&
             parsed.userInfo == null &&
             parsed.query == null &&
             parsed.ref == null &&
             (parsed.path.isEmpty() || parsed.path == "/") &&
-            (parsed.port == -1 || parsed.port in 1..65535)
-    ) {
-        "라이선스 API 주소는 경로·인증 정보·쿼리·fragment가 없는 HTTPS origin이어야 합니다."
+            (parsed.port == -1 || parsed.port in 1..65535))) {
+        throw LicenseApiConfigurationException()
     }
     return URL(parsed.protocol, parsed.host, parsed.port, "")
 }
@@ -72,7 +74,7 @@ internal fun decodeLicenseApiResponseUtf8(bytes: ByteArray): String =
             .decode(ByteBuffer.wrap(bytes))
             .toString()
     } catch (_: java.nio.charset.CharacterCodingException) {
-        throw IllegalArgumentException("라이선스 API 응답이 올바른 UTF-8이 아닙니다.")
+        throw LicenseApiResponseException()
     }
 
 /** HTTP failures retain their status so background work can distinguish retryable outages. */
@@ -86,6 +88,18 @@ internal class LicenseApiException(
     /** A 403 from refresh means the server no longer grants this device an entitlement. */
     val invalidatesEntitlement: Boolean
         get() = statusCode == 403
+}
+
+internal data class SignedLicenseTokenResponse(val payload: String, val signature: String)
+
+/** The API contract is a flat JSON object containing the exact signed payload and signature. */
+internal fun parseSignedLicenseTokenResponse(response: JSONObject): SignedLicenseTokenResponse {
+    val payload = response.opt("payload") as? String
+    val signature = response.opt("signature") as? String
+    if (payload.isNullOrBlank() || signature.isNullOrBlank()) {
+        throw LicenseApiResponseException()
+    }
+    return SignedLicenseTokenResponse(payload, signature)
 }
 
 /** HTTPS-only client for the Guardian license service. Call from a worker thread. */
@@ -270,16 +284,19 @@ internal object LicenseApiClient {
         context: Context,
         response: JSONObject
     ): LicenseEntitlementVerifier.Entitlement {
-        val payload = response.optString("payload")
-        val signature = response.optString("signature")
-        require(payload.isNotBlank() && signature.isNotBlank()) {
-            "서버 응답에 서명된 라이선스 토큰이 없습니다."
+        val token = parseSignedLicenseTokenResponse(response)
+        validateLicensePublicKeyConfiguration(BuildConfig.LICENSE_PUBLIC_KEY)
+        return try {
+            LicenseEntitlementStore.save(
+                context,
+                token.payload.toByteArray(Charsets.UTF_8),
+                token.signature
+            )
+        } catch (error: LicenseTokenSignatureException) {
+            throw error
+        } catch (error: IllegalArgumentException) {
+            throw LicenseTokenPayloadException(error)
         }
-        return LicenseEntitlementStore.save(
-            context,
-            payload.toByteArray(Charsets.UTF_8),
-            signature
-        )
     }
 
     private fun post(context: Context, path: String, body: JSONObject): JSONObject {
@@ -311,7 +328,11 @@ internal object LicenseApiClient {
                 }
                 throw LicenseApiException(code, message)
             }
-            return JSONObject(responseText)
+            return try {
+                JSONObject(responseText)
+            } catch (error: Exception) {
+                throw LicenseApiResponseException(error)
+            }
         } finally {
             connection.disconnect()
         }
@@ -323,8 +344,8 @@ internal object LicenseApiClient {
         while (true) {
             val count = input.read(buffer)
             if (count < 0) break
-            require(output.size() + count <= MAX_RESPONSE_BYTES) {
-                "라이선스 서버 응답 크기가 제한을 초과했습니다."
+            if (output.size() + count > MAX_RESPONSE_BYTES) {
+                throw LicenseApiResponseException()
             }
             output.write(buffer, 0, count)
         }
