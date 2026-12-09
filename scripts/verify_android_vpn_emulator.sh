@@ -2013,15 +2013,23 @@ updater_expanded=0
 for attempt in $(seq 1 8); do
   sleep 0.5
   updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates.xml)"
-  if grep -Fq '프로그램 업데이트 확인 접기' <<<"$updates_xml" ||
-     grep -Fq '관리자 인증 후 사용할 수 있습니다.' <<<"$updates_xml"; then
+  if grep -Fq '프로그램 업데이트 확인 접기' <<<"$updates_xml"; then
     updater_expanded=1
-    break
-  fi
-  if grep -Fq '프로그램 업데이트 확인 펼치기' <<<"$updates_xml"; then
+  elif grep -Fq '프로그램 업데이트 확인 펼치기' <<<"$updates_xml"; then
     tap_content_description "프로그램 업데이트 확인 펼치기"
   fi
+  if grep -Fq '관리자 인증 후 사용할 수 있습니다.' <<<"$updates_xml"; then
+    break
+  fi
+  if [[ "$updater_expanded" -eq 1 ]]; then
+    # The updater sits inside the right-hand Settings detail ScrollView.
+    # Its header can be visible at the bottom while expanded controls remain
+    # clipped below the viewport. Scroll that pane (not the left category rail)
+    # until the administrator gate is actually rendered in the hierarchy.
+    adb_cmd shell input swipe 950 1550 950 850 450
+  fi
 done
+updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates.xml)"
 if [[ "$updater_expanded" -ne 1 ]] ||
    ! grep -Fq '관리자 인증 후 사용할 수 있습니다.' <<<"$updates_xml"; then
   echo "The unauthenticated updater did not expose its administrator-authentication gate after the accordion was expanded."
