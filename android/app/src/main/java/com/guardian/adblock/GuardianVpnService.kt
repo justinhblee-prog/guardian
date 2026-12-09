@@ -1147,18 +1147,20 @@ class GuardianVpnService : VpnService() {
             minimumRuleCounts.add(0)
         }
 
-        // The bundled first-party rules above remain the minimum protection.
-        // A fresh separately signed Guardian core feed is an optional expansion
-        // and never depends on third-party redistribution approvals.
-        val guardianCoreReady = runCatching {
-            FilterListManager.hasCachedGuardianCoreList(this)
-        }.getOrDefault(false)
-        if (guardianCoreReady) {
+        // Guardian-authored rules are an independently published signed feed.
+        // They supplement, never replace, the bundled baseline and do not depend
+        // on redistribution approval for any third-party list.
+        val signedFilterBaseUrl = FilterDistributionSettings.configuredGuardianOwnedBaseUrl(this)
+        val signedFilterPublicKey = BuildConfig.FIRST_PARTY_FILTER_PUBLIC_KEY
+        if (signedFilterBaseUrl.isNotBlank() && signedFilterPublicKey.isNotBlank()) {
+            val guardianBaseReady = runCatching {
+                FilterListManager.hasCachedGuardianBaseList(this)
+            }.getOrDefault(false)
             addOptionalCache(
-                "Guardian 기본 규칙",
-                FilterListManager.GUARDIAN_CORE_CACHE_FILE,
-                FilterListManager.MIN_GUARDIAN_CORE_BLOCKS,
-                true
+                "Guardian 자체 규칙",
+                "guardian_base_filter.txt",
+                FilterListManager.MIN_GUARDIAN_BASE_BLOCKS,
+                guardianBaseReady
             )
         }
 
