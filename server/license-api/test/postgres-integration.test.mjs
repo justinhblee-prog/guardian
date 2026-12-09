@@ -449,6 +449,35 @@ if (!databaseUrl) {
       assert.equal(entitledStable.status, 200);
       assert.equal((await entitledStable.json()).update.versionName, '0.8.76');
 
+      // NULL expiry is a valid lifetime entitlement; only its signed device token expires.
+      const lifetimeLicense = await issue(1);
+      await pool.query('UPDATE licenses SET expires_at=NULL WHERE id=$1', [lifetimeLicense.license.id]);
+      const lifetimeDevice = 'f'.repeat(64);
+      const lifetimeActivation = await post('/v1/licenses/activate', {
+        licenseKey: lifetimeLicense.licenseKey, deviceBinding: lifetimeDevice, appVersion: 'lifetime-entitlement'
+      });
+      assert.equal(lifetimeActivation.status, 200);
+      const lifetimeToken = await lifetimeActivation.json();
+      assertSignedToken(lifetimeToken);
+      assert.doesNotMatch(lifetimeToken.payload, /^licenseExpiresAt=/m);
+      const lifetimeStatus = await post('/v1/licenses/status', {
+        deviceBinding: lifetimeDevice, licenseRef: lifetimeToken.licenseRef
+      });
+      assert.equal((await lifetimeStatus.json()).status, 'active');
+      const lifetimeRefresh = await post('/v1/licenses/refresh', {
+        deviceBinding: lifetimeDevice, licenseRef: lifetimeToken.licenseRef
+      });
+      assert.equal(lifetimeRefresh.status, 200);
+      const lifetimeRefreshedToken = await lifetimeRefresh.json();
+      const lifetimePaidUpdate = await fetch(`${baseUrl}/v1/updates/stable?track=PAID`, {
+        headers: {
+          'x-guardian-entitlement-payload': Buffer.from(lifetimeRefreshedToken.payload, 'utf8').toString('base64'),
+          'x-guardian-entitlement-signature': lifetimeRefreshedToken.signature
+        }
+      });
+      assert.equal(lifetimePaidUpdate.status, 200);
+      assert.equal((await lifetimePaidUpdate.json()).update.versionName, '0.8.76');
+
       await pool.query(
         "UPDATE licenses SET expires_at=now()-interval '1 second' WHERE license_ref=$1",
         [entitlement.licenseRef]
