@@ -42,7 +42,7 @@ class FilterUpdateWorker(
                             FilterListManager.KEY_GUARDIAN_BASE_LAST_ERROR,
                             SafeFailureSummary.codeFor(error)
                         ).apply()
-                        optionalFailure = FilterUpdatePolicy.accumulateRetryNeeded(optionalFailure, guardianBaseCacheReady)
+                        optionalFailure = FilterUpdatePolicy.accumulateRetryNeeded(optionalFailure, sourceWasEnabled = true)
                         android.util.Log.w(
                             "Guardian",
                             "Guardian-owned signed filter refresh failed: ${SafeFailureSummary.codeFor(error)}"
@@ -71,7 +71,7 @@ class FilterUpdateWorker(
                         FilterListManager.KEY_LAST_ERROR,
                         SafeFailureSummary.codeFor(error)
                     ).apply()
-                    optionalFailure = FilterUpdatePolicy.accumulateRetryNeeded(optionalFailure, baseCacheReady)
+                    optionalFailure = FilterUpdatePolicy.accumulateRetryNeeded(optionalFailure, sourceWasEnabled = true)
                     android.util.Log.w(
                         "Guardian",
                         "Selected community filter refresh failed: ${SafeFailureSummary.codeFor(error)}"
@@ -95,21 +95,12 @@ class FilterUpdateWorker(
                 } catch (e: Exception) {
                     optionalFailure = FilterUpdatePolicy.accumulateRetryNeeded(
                         optionalFailure,
-                        securityCacheReady,
-                        prefs.getBoolean("security_filter_user_choice_v1", false)
+                        sourceWasEnabled = securityEnabled
                     )
-                    val editor = prefs.edit().putString(
+                    prefs.edit().putString(
                         FilterListManager.KEY_SECURITY_LAST_ERROR,
                         SafeFailureSummary.codeFor(e)
-                    )
-                    if (FilterUpdatePolicy.shouldDisableOptionalFilter(
-                            securityEnabled,
-                            securityCacheReady,
-                            prefs.getBoolean("security_filter_user_choice_v1", false)
-                        )) {
-                        editor.putBoolean(FilterListManager.KEY_SECURITY_ENABLED, false)
-                    }
-                    editor.apply()
+                    ).apply()
                 }
             }
             val androidAdsEnabled = prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false)
@@ -125,21 +116,12 @@ class FilterUpdateWorker(
                 } catch (e: Exception) {
                     optionalFailure = FilterUpdatePolicy.accumulateRetryNeeded(
                         optionalFailure,
-                        androidAdsCacheReady,
-                        prefs.getBoolean("android_ads_filter_user_choice_v1", false)
+                        sourceWasEnabled = androidAdsEnabled
                     )
-                    val editor = prefs.edit().putString(
+                    prefs.edit().putString(
                         FilterListManager.KEY_ANDROID_ADS_LAST_ERROR,
                         SafeFailureSummary.codeFor(e)
-                    )
-                    if (FilterUpdatePolicy.shouldDisableOptionalFilter(
-                            androidAdsEnabled,
-                            androidAdsCacheReady,
-                            prefs.getBoolean("android_ads_filter_user_choice_v1", false)
-                        )) {
-                        editor.putBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false)
-                    }
-                    editor.apply()
+                    ).apply()
                 }
             }
 
@@ -187,26 +169,14 @@ class FilterUpdateWorker(
 
 /** Pure per-source refresh policy, also used to verify retry behavior. */
 internal object FilterUpdatePolicy {
-    /** Keep an explicitly selected optional source enabled while its first trusted cache is fetched. */
-    fun shouldDisableOptionalFilter(
-        wasEnabled: Boolean,
-        hadValidCache: Boolean,
-        userExplicitlySelected: Boolean = false
-    ): Boolean = wasEnabled && !hadValidCache && !userExplicitlySelected
-
-    /** Retry an optional-source failure only when a trusted cached generation can be preserved. */
-    fun shouldRetryFailedUpdate(
-        hadValidCache: Boolean,
-        userExplicitlySelected: Boolean = false
-    ): Boolean = hadValidCache || userExplicitlySelected
-
-    /** Keep retry requests from independent optional sources cumulative. */
+    /**
+     * A refresh failure must never rewrite the user's enabled/disabled preference.
+     * The caller invokes this only for a source that is currently enabled and due.
+     */
     fun accumulateRetryNeeded(
         retryAlreadyNeeded: Boolean,
-        sourceFailedWithCache: Boolean,
-        userExplicitlySelected: Boolean = false
-    ): Boolean = retryAlreadyNeeded ||
-        shouldRetryFailedUpdate(sourceFailedWithCache, userExplicitlySelected)
+        sourceWasEnabled: Boolean
+    ): Boolean = retryAlreadyNeeded || sourceWasEnabled
 
     /** Preserve the last failure until a due refresh actually succeeds. */
     fun shouldClearBaseError(updateWasDue: Boolean, updateSucceeded: Boolean): Boolean =
