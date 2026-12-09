@@ -2003,6 +2003,10 @@ if ! grep -Fq '프로그램 업데이트 확인 펼치기' <<<"$general_xml"; th
 fi
 tap_content_description "프로그램 업데이트 확인 펼치기"
 sleep 1
+# The app-wide theme selector adds a settings card above this accordion.
+# Scroll the expanded details into the viewport before asserting its contents.
+scroll_to_text "프로그램 업데이트"
+sleep 1
 updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates.xml)"
 if ! grep -Fq '프로그램 업데이트' <<<"$updates_xml" ||
    ! grep -Fq '관리자 인증 후 사용할 수 있습니다.' <<<"$updates_xml"; then
