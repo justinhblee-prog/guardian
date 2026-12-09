@@ -3545,7 +3545,7 @@ class MainActivity : Activity() {
         }
         updateHeader.addView(text("프로그램 업데이트 확인", 15f, white, true), LinearLayout.LayoutParams(0, dp(44), 1f))
         val updateArrow = accordionArrow(false)
-        updateHeader.addView(updateArrow, LinearLayout.LayoutParams(dp(9), dp(9)).apply {
+        updateHeader.addView(updateArrow, LinearLayout.LayoutParams(dp(PremiumLicenseManagementUiPolicy.CHEVRON_SIZE_DP), dp(PremiumLicenseManagementUiPolicy.CHEVRON_SIZE_DP)).apply {
             marginStart = dp(8)
         })
         updateSection.addView(updateHeader)
