@@ -1511,6 +1511,7 @@ class MainActivity : Activity() {
                 it.isEnabled = true
             }
         ) { checked ->
+            if (syncingFilterOptions) return@protectionSwitchCard
             prefs.edit().putBoolean(FilterListManager.KEY_SECURITY_ENABLED, checked)
                 .putBoolean("security_filter_user_choice_v1", true).apply()
             if (checked && !FilterListManager.hasCachedSecurityList(this)) {
@@ -1532,6 +1533,7 @@ class MainActivity : Activity() {
                 it.isEnabled = true
             }
         ) { checked ->
+            if (syncingFilterOptions) return@protectionSwitchCard
             prefs.edit().putBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, checked).putBoolean("android_ads_filter_user_choice_v1", true).apply()
             if (checked && !FilterListManager.hasCachedAndroidAdsList(this)) {
                 feedback.text = "Android 광고 SDK 목록을 다운로드합니다."
