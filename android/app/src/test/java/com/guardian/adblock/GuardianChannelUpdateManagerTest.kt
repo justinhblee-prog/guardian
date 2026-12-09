@@ -30,8 +30,10 @@ class GuardianChannelUpdateManagerTest {
         )
     }
 
-    @Test fun rejectsDevAsPublicChannel() {
-        assertFalse(listOf("dev", "DEV", "preview").all { it == "beta" || it == "stable" })
-        assertTrue(listOf("beta", "stable").all { it == "beta" || it == "stable" })
+    @Test fun customerChannelsExcludeAdminOnlyDev() {
+        assertTrue(GuardianChannelUpdateManager.isSupportedCustomerChannel("beta"))
+        assertTrue(GuardianChannelUpdateManager.isSupportedCustomerChannel("stable"))
+        assertFalse(GuardianChannelUpdateManager.isSupportedCustomerChannel("dev"))
+        assertFalse(GuardianChannelUpdateManager.isSupportedCustomerChannel("preview"))
     }
 }
