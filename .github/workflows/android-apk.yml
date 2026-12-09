@@ -305,30 +305,40 @@ jobs:
           printf '%s' "$GUARDIAN_MANIFEST_PUBLIC_KEY" | base64 --decode > "$RUNNER_TEMP/guardian-filter-public.der"
           openssl pkey -pubin -inform DER -in "$RUNNER_TEMP/guardian-filter-public.der" -out "$RUNNER_TEMP/guardian-filter-public.pem"
           openssl pkey -pubin -in "$RUNNER_TEMP/guardian-filter-public.pem" -text -noout | grep -Eq 'Public-Key: \((2048|3072|4096) bit\)'
-          MANIFEST="$RUNNER_TEMP/adguard.manifest"
+          SOURCE_ID=""
+          MANIFEST=""
           HTTP_STATUS=""
-          for attempt in $(seq 1 30); do
-            HTTP_STATUS="$(curl --silent --output "$MANIFEST" --write-out '%{http_code}' --connect-timeout 10 --max-time 15 "$BASE/adguard.manifest?guardian_probe=$(date +%s)-$attempt" || true)"
-            if [[ "$HTTP_STATUS" == "200" ]]; then break; fi
-            sleep 10
+          for candidate in adguard guardian_core; do
+            candidate_manifest="$RUNNER_TEMP/$candidate.manifest"
+            for attempt in $(seq 1 30); do
+              HTTP_STATUS="$(curl --silent --output "$candidate_manifest" --write-out '%{http_code}' --connect-timeout 10 --max-time 15 "$BASE/$candidate.manifest?guardian_probe=$(date +%s)-$attempt" || true)"
+              if [[ "$HTTP_STATUS" == "200" || "$HTTP_STATUS" == "404" ]]; then break; fi
+              sleep 10
+            done
+            if [[ "$HTTP_STATUS" == "200" ]]; then
+              SOURCE_ID="$candidate"
+              MANIFEST="$candidate_manifest"
+              break
+            fi
           done
-          if [[ "$HTTP_STATUS" != "200" ]]; then
-            echo "::warning::Signed filter origin is not published (HTTP ${HTTP_STATUS:-no-response}). APK build and emulator checks will continue with bundled filters; development update publishing is blocked."
+          if [[ -z "$SOURCE_ID" ]]; then
+            echo "::warning::Neither an approved community manifest nor the Guardian first-party core manifest is published (last HTTP ${HTTP_STATUS:-no-response}). APK build and emulator checks will continue with bundled filters; development update publishing is blocked."
             echo "ready=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          SOURCE_ID="$(awk -F= '$1=="sourceId"{print $2}' "$MANIFEST")"
+          MANIFEST_SOURCE_ID="$(awk -F= '$1=="sourceId"{print $2}' "$MANIFEST")"
           VERSION="$(awk -F= '$1=="sourceVersion"{print $2}' "$MANIFEST")"
           GENERATED_AT="$(awk -F= '$1=="generatedAt"{print $2}' "$MANIFEST")"
           FILTER_URL="$(awk -F= '$1=="url"{sub(/^[^=]*=/,"");print}' "$MANIFEST")"
           EXPECTED_SHA="$(awk -F= '$1=="sha256"{print $2}' "$MANIFEST")"
-          [[ "$SOURCE_ID" == "adguard" && -n "$VERSION" && "$GENERATED_AT" =~ ^[1-9][0-9]{0,15}$ && "$FILTER_URL" == https://* && "$EXPECTED_SHA" =~ ^[a-fA-F0-9]{64}$ ]]
-          SIGNATURE="$RUNNER_TEMP/adguard.sig"
+          [[ "$MANIFEST_SOURCE_ID" == "$SOURCE_ID" && -n "$VERSION" && "$GENERATED_AT" =~ ^[1-9][0-9]{0,15}$ && "$FILTER_URL" == https://* && "$EXPECTED_SHA" =~ ^[a-fA-F0-9]{64}$ ]]
+          SIGNATURE="$RUNNER_TEMP/$SOURCE_ID.$VERSION.$GENERATED_AT.sig"
           curl --fail --silent --show-error "$BASE/$SOURCE_ID.$VERSION.$GENERATED_AT.sig" -o "$SIGNATURE"
           openssl dgst -sha256 -verify "$RUNNER_TEMP/guardian-filter-public.pem" -signature "$SIGNATURE" "$MANIFEST"
-          curl --fail --location --silent --show-error "$FILTER_URL" -o "$RUNNER_TEMP/adguard-filter.txt"
-          printf '%s  %s\n' "$EXPECTED_SHA" "$RUNNER_TEMP/adguard-filter.txt" | sha256sum --check --status
-          echo "Published filter manifest, RSA signature, and SHA-256 content digest are valid."
+          FILTER_FILE="$RUNNER_TEMP/$SOURCE_ID-filter.txt"
+          curl --fail --location --silent --show-error "$FILTER_URL" -o "$FILTER_FILE"
+          printf '%s  %s\n' "$EXPECTED_SHA" "$FILTER_FILE" | sha256sum --check --status
+          echo "Published signed filter source $SOURCE_ID: RSA signature and SHA-256 content digest are valid."
           echo "ready=true" >> "$GITHUB_OUTPUT"
 
       - name: Assemble current debug APK for build verification

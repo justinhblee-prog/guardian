@@ -19,3 +19,23 @@ test('daily filter publication is restricted to the protected main branch', () =
   assert.match(workflow, /paths:\s*\n\s+- '\.github\/workflows\/guardian-daily-filter-publish\.yml'/,
     'mainline publication is limited to changes in the filter publisher workflow and inputs');
 });
+
+
+test('first-party Guardian rules publish independently of third-party approvals', () => {
+  assert.ok(workflow.includes('shared/filter_rules.txt'),
+    'changes to Guardian-owned DNS rules must trigger the daily publisher');
+  assert.ok(workflow.includes('prepare-approved-sources.mjs'),
+    'third-party source approvals must be partitioned by the existing production gate');
+  assert.ok(workflow.includes('approved_count'),
+    'unapproved third-party feeds must be skipped without blocking first-party core publication');
+  assert.ok(workflow.includes('--source-id guardian_core'),
+    'the first-party baseline must have its own immutable signed manifest');
+  assert.ok(workflow.includes("const allowedIds = new Set([...sourceConfig.sources.map(source => source.id), 'guardian_core']);"),
+    'public payload validation must allow guardian_core plus approved third-party manifests only');
+  assert.ok(workflow.includes("if (!actualIds.includes('guardian_core'))"),
+    'the Guardian core manifest must remain mandatory');
+  assert.ok(workflow.includes('continue-on-error: true'),
+    'an approved community upstream outage must not block the first-party core publication');
+  assert.ok(workflow.includes('--minimum-rules 10'),
+    'the Guardian core source must enforce its minimum domain-rule threshold');
+});

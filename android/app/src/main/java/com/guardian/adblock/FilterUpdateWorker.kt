@@ -32,15 +32,44 @@ class FilterUpdateWorker(
                 baseCacheReady, FilterListManager.lastUpdatedAt(applicationContext), interval, now
             )
             var baseUpdateSucceeded = false
+            var baseRetryNeeded = false
             if (baseUpdateDue) {
-                FilterListManager.update(applicationContext)
-                baseUpdateSucceeded = true
+                try {
+                    FilterListManager.update(applicationContext)
+                    baseUpdateSucceeded = true
+                } catch (e: Exception) {
+                    // A signed first-party Guardian core feed can still refresh while
+                    // an unapproved/unavailable community feed is absent. Preserve any
+                    // trusted base cache and retry only when one already exists.
+                    prefs.edit().putString(
+                        FilterListManager.KEY_LAST_ERROR,
+                        SafeFailureSummary.codeFor(e)
+                    ).apply()
+                    baseRetryNeeded = FilterUpdatePolicy.shouldRetryFailedUpdate(baseCacheReady)
+                }
             }
             if (FilterUpdatePolicy.shouldClearBaseError(baseUpdateDue, baseUpdateSucceeded)) {
                 prefs.edit().remove(FilterListManager.KEY_LAST_ERROR).apply()
             }
 
-            var optionalFailure = false
+            var optionalFailure = baseRetryNeeded
+            val guardianCoreCacheReady = FilterListManager.hasCachedGuardianCoreList(applicationContext)
+            if (FilterListManager.isSignedDistributionConfigured(applicationContext) &&
+                (forceRefresh || FilterUpdatePolicy.isDue(
+                    guardianCoreCacheReady,
+                    FilterListManager.lastGuardianCoreUpdatedAt(applicationContext), interval, now
+                ))) {
+                try {
+                    FilterListManager.updateGuardianCore(applicationContext)
+                    prefs.edit().remove(FilterListManager.KEY_GUARDIAN_CORE_LAST_ERROR).apply()
+                } catch (e: Exception) {
+                    optionalFailure = FilterUpdatePolicy.accumulateRetryNeeded(optionalFailure, guardianCoreCacheReady)
+                    prefs.edit().putString(
+                        FilterListManager.KEY_GUARDIAN_CORE_LAST_ERROR,
+                        SafeFailureSummary.codeFor(e)
+                    ).apply()
+                }
+            }
             val securityEnabled = prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false)
             val securityCacheReady = FilterListManager.hasCachedSecurityList(applicationContext)
             if (securityEnabled &&
@@ -52,7 +81,7 @@ class FilterUpdateWorker(
                     FilterListManager.updateSecurity(applicationContext)
                     prefs.edit().remove(FilterListManager.KEY_SECURITY_LAST_ERROR).apply()
                 } catch (e: Exception) {
-                    optionalFailure = securityCacheReady
+                    optionalFailure = FilterUpdatePolicy.accumulateRetryNeeded(optionalFailure, securityCacheReady)
                     val editor = prefs.edit().putString(
                         FilterListManager.KEY_SECURITY_LAST_ERROR,
                         SafeFailureSummary.codeFor(e)
@@ -74,7 +103,7 @@ class FilterUpdateWorker(
                     FilterListManager.updateAndroidAds(applicationContext)
                     prefs.edit().remove(FilterListManager.KEY_ANDROID_ADS_LAST_ERROR).apply()
                 } catch (e: Exception) {
-                    optionalFailure = optionalFailure || androidAdsCacheReady
+                    optionalFailure = FilterUpdatePolicy.accumulateRetryNeeded(optionalFailure, androidAdsCacheReady)
                     val editor = prefs.edit().putString(
                         FilterListManager.KEY_ANDROID_ADS_LAST_ERROR,
                         SafeFailureSummary.codeFor(e)
@@ -124,6 +153,13 @@ internal object FilterUpdatePolicy {
     /** Disable an optional source only when its first download failed and no trusted cache exists. */
     fun shouldDisableOptionalFilter(wasEnabled: Boolean, hadValidCache: Boolean): Boolean =
         wasEnabled && !hadValidCache
+
+    /** Retry a failed refresh only when a previously trusted generation can be preserved. */
+    fun shouldRetryFailedUpdate(hadValidCache: Boolean): Boolean = hadValidCache
+
+    /** Accumulate retry requests without letting a later source erase an earlier failure. */
+    fun accumulateRetryNeeded(currentRetryNeeded: Boolean, hadValidCache: Boolean): Boolean =
+        currentRetryNeeded || shouldRetryFailedUpdate(hadValidCache)
 
     /** Preserve the last failure until a due refresh actually succeeds. */
     fun shouldClearBaseError(updateWasDue: Boolean, updateSucceeded: Boolean): Boolean =
