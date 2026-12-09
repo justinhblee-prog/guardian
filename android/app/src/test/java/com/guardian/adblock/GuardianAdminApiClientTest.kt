@@ -1,6 +1,8 @@
 package com.guardian.adblock
 
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -27,4 +29,20 @@ class GuardianAdminApiClientTest {
         assertFalse(GuardianAdminApiClient.isValidIssueParameters(365, 21, "annual_365d"))
         assertFalse(GuardianAdminApiClient.isValidIssueParameters(365, 3, "lifetime"))
     }
+    @Test fun licenseEmailPathTargetsTheExistingAdminDeliveryEndpoint() {
+        assertEquals(
+            "/v1/admin/licenses/12345678-1234-1234-1234-123456789abc/email",
+            GuardianAdminApiClient.licenseEmailPath("12345678-1234-1234-1234-123456789abc")
+        )
+    }
+
+    @Test fun licenseEmailPathRejectsMalformedIdsAndPathInjection() {
+        listOf("", "../licenses", "1234", "12345678-1234-1234-1234-123456789abc/revoke")
+            .forEach { id ->
+                assertThrows(IllegalArgumentException::class.java) {
+                    GuardianAdminApiClient.licenseEmailPath(id)
+                }
+            }
+    }
+
 }
