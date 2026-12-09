@@ -63,7 +63,7 @@ data class GuardianThemePalette(
                 panelElevated = 0xFFE8EDF3.toInt(),
                 inputSurface = 0xFFF0F3F7.toInt(),
                 inputStroke = 0xFFBEC9D6.toInt(),
-                selectionSurface = 0xFFE1F2EC.toInt(),
+                selectionSurface = 0xFF087F68.toInt(),
                 accent = 0xFF087F68.toInt(),
                 muted = 0xFF536171.toInt(),
                 text = 0xFF19232F.toInt(),
