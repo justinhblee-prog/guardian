@@ -863,13 +863,19 @@ jobs:
 
           case "$GUARDIAN_LICENSE_API_BASE_URL" in https://*) ;; *) echo "GUARDIAN_LICENSE_API_BASE_URL must use HTTPS"; exit 1 ;; esac
           API_BASE="${GUARDIAN_LICENSE_API_BASE_URL%/}"
-          python3 - "$MANIFEST" "$APK" "$GUARDIAN_VERSION_CODE" "$GUARDIAN_MIN_SUPPORTED_VERSION_CODE" > /tmp/guardian-dev-update-metadata.json <<'PY'
+          # One Guardian app, three independently selectable product update tracks.
+          # Each track gets its own manifest/object key even though this single-app
+          # build produces the same verified APK bytes for all three entitlements.
+          for TRACK in FREE LICENSE PREMIUM; do
+            echo "Publishing verified development APK to product track $TRACK."
+            python3 - "$MANIFEST" "$APK" "$GUARDIAN_VERSION_CODE" "$GUARDIAN_MIN_SUPPORTED_VERSION_CODE" "$TRACK" > "/tmp/guardian-dev-update-$TRACK.json" <<'PY'
           import hashlib, json, pathlib, sys
-          manifest_path, apk_path, version_code, min_supported = sys.argv[1:]
+          manifest_path, apk_path, version_code, min_supported, track = sys.argv[1:]
           manifest = json.loads(pathlib.Path(manifest_path).read_text(encoding="utf-8"))
           apk = pathlib.Path(apk_path)
           payload = {
               "channel": "dev",
+              "track": track,
               "versionCode": int(version_code),
               "versionName": manifest["versionName"],
               "sha256": hashlib.sha256(apk.read_bytes()).hexdigest(),
@@ -883,65 +889,67 @@ jobs:
           print(json.dumps(payload, separators=(",", ":")))
           PY
 
-          echo "Requesting private APK upload URL from Guardian API."
-          curl --silent --show-error --retry 2 --fail-with-body \
-            -H "Authorization: Bearer $GUARDIAN_UPDATE_OIDC_TOKEN" \
-            -H "Content-Type: application/json" \
-            --data-binary @/tmp/guardian-dev-update-metadata.json \
-            "$API_BASE/v1/admin/updates/upload-url" > /tmp/guardian-dev-upload.json
-          python3 - <<'PY'
-          import json, pathlib
-          response = json.loads(pathlib.Path("/tmp/guardian-dev-upload.json").read_text())
+            curl --silent --show-error --retry 2 --fail-with-body \
+              -H "Authorization: Bearer $GUARDIAN_UPDATE_OIDC_TOKEN" \
+              -H "Content-Type: application/json" \
+              --data-binary @"/tmp/guardian-dev-update-$TRACK.json" \
+              "$API_BASE/v1/admin/updates/upload-url" > "/tmp/guardian-$TRACK-upload.json"
+            python3 - "$TRACK" <<'PY'
+          import json, pathlib, sys
+          track = sys.argv[1]
+          response = json.loads(pathlib.Path(f"/tmp/guardian-{track}-upload.json").read_text())
           assert response.get("method") == "PUT", "Update API did not return a PUT upload URL."
           assert response.get("uploadUrl", "").startswith("https://"), "Update API returned a non-HTTPS upload URL."
-          assert response.get("objectKey", "").startswith("android/dev/"), "Update API returned an unexpected object key."
-          pathlib.Path("/tmp/guardian-dev-upload-url").write_text(response["uploadUrl"])
-          pathlib.Path("/tmp/guardian-dev-object-key").write_text(response["objectKey"])
+          assert response.get("objectKey", "").startswith(f"android/dev/{track.lower()}/"), "Update API returned an unexpected track object key."
+          pathlib.Path(f"/tmp/guardian-{track}-upload-url").write_text(response["uploadUrl"])
+          pathlib.Path(f"/tmp/guardian-{track}-object-key").write_text(response["objectKey"])
           PY
-          UPLOAD_URL="$(cat /tmp/guardian-dev-upload-url)"
-          OBJECT_KEY="$(cat /tmp/guardian-dev-object-key)"
-          echo "Uploading APK bytes to private object storage."
-          curl --silent --show-error --retry 2 --fail-with-body \
-            -X PUT -H "Content-Type: application/vnd.android.package-archive" \
-            --upload-file "$APK" "$UPLOAD_URL"
+            curl --silent --show-error --retry 2 --fail-with-body \
+              -X PUT -H "Content-Type: application/vnd.android.package-archive" \
+              --upload-file "$APK" "$(cat "/tmp/guardian-$TRACK-upload-url")"
 
-          python3 - "$OBJECT_KEY" <<'PY'
+            python3 - "$TRACK" <<'PY'
           import json, pathlib, sys
-          metadata = json.loads(pathlib.Path("/tmp/guardian-dev-update-metadata.json").read_text())
-          metadata["objectKey"] = sys.argv[1]
-          pathlib.Path("/tmp/guardian-dev-publish.json").write_text(json.dumps(metadata, separators=(",", ":")))
+          track = sys.argv[1]
+          metadata = json.loads(pathlib.Path(f"/tmp/guardian-dev-update-{track}.json").read_text())
+          metadata["objectKey"] = pathlib.Path(f"/tmp/guardian-{track}-object-key").read_text()
+          pathlib.Path(f"/tmp/guardian-{track}-publish.json").write_text(json.dumps(metadata, separators=(",", ":")))
           PY
-          echo "Publishing verified APK manifest to Guardian dev channel."
-          curl --silent --show-error --retry 2 --fail-with-body \
-            -H "Authorization: Bearer $GUARDIAN_UPDATE_OIDC_TOKEN" \
-            -H "Content-Type: application/json" \
-            --data-binary @/tmp/guardian-dev-publish.json \
-            "$API_BASE/v1/admin/updates/publish" > /tmp/guardian-dev-published.json
-          curl --fail --silent --show-error \
-            -H "Authorization: Bearer $GUARDIAN_UPDATE_OIDC_TOKEN" \
-            -H "Accept: application/json" \
-            "$API_BASE/v1/updates/dev" > /tmp/guardian-dev-channel-check.json
-          python3 - "$GUARDIAN_VERSION_CODE" "$GUARDIAN_VERSION_NAME" <<'PY'
+            curl --silent --show-error --retry 2 --fail-with-body \
+              -H "Authorization: Bearer $GUARDIAN_UPDATE_OIDC_TOKEN" \
+              -H "Content-Type: application/json" \
+              --data-binary @"/tmp/guardian-$TRACK-publish.json" \
+              "$API_BASE/v1/admin/updates/publish" > "/tmp/guardian-$TRACK-published.json"
+
+            curl --fail --silent --show-error \
+              -H "Authorization: Bearer $GUARDIAN_UPDATE_OIDC_TOKEN" \
+              -H "Accept: application/json" \
+              "$API_BASE/v1/updates/dev?track=$TRACK" > "/tmp/guardian-$TRACK-readback.json"
+            python3 - "$TRACK" "$GUARDIAN_VERSION_CODE" "$GUARDIAN_VERSION_NAME" <<'PY'
           import json, pathlib, sys
-          update = json.loads(pathlib.Path("/tmp/guardian-dev-channel-check.json").read_text()).get("update")
-          assert update, "Private dev channel returned no published update."
-          assert int(update["versionCode"]) == int(sys.argv[1]), "Private dev channel returned a different versionCode."
-          assert update["versionName"] == sys.argv[2], "Private dev channel returned a different versionName."
-          assert update.get("apkUrl", "").startswith("https://"), "Private dev channel did not return a signed HTTPS APK URL."
-          pathlib.Path("/tmp/guardian-dev-readback-url").write_text(update["apkUrl"])
-          print("Private dev channel publish and authenticated manifest read-back verified.")
+          track, expected_code, expected_name = sys.argv[1:]
+          update = json.loads(pathlib.Path(f"/tmp/guardian-{track}-readback.json").read_text()).get("update")
+          assert update, f"{track} track returned no published update."
+          assert update["track"] == track, f"{track} track returned a different track."
+          assert int(update["versionCode"]) == int(expected_code), f"{track} track returned a different versionCode."
+          assert update["versionName"] == expected_name, f"{track} track returned a different versionName."
+          assert update.get("apkUrl", "").startswith("https://"), f"{track} track did not return a signed HTTPS APK URL."
+          pathlib.Path(f"/tmp/guardian-{track}-readback-url").write_text(update["apkUrl"])
           PY
-          curl --fail --silent --show-error --retry 2 \
-            "$(cat /tmp/guardian-dev-readback-url)" \
-            --output /tmp/guardian-dev-readback.apk
-          python3 - "$APK" /tmp/guardian-dev-readback.apk <<'PY'
+            curl --fail --silent --show-error --retry 2 \
+              "$(cat "/tmp/guardian-$TRACK-readback-url")" \
+              --output "/tmp/guardian-$TRACK-readback.apk"
+            python3 - "$APK" "/tmp/guardian-$TRACK-readback.apk" "$TRACK" <<'PY'
           import hashlib, pathlib, sys
           source = pathlib.Path(sys.argv[1]).read_bytes()
           downloaded = pathlib.Path(sys.argv[2]).read_bytes()
-          assert len(downloaded) == len(source), "Private channel APK read-back size mismatch."
-          assert hashlib.sha256(downloaded).digest() == hashlib.sha256(source).digest(), "Private channel APK read-back SHA-256 mismatch."
-          print("Private object storage upload/download round-trip verified against the built APK.")
+          track = sys.argv[3]
+          assert len(downloaded) == len(source), f"{track} track APK read-back size mismatch."
+          assert hashlib.sha256(downloaded).digest() == hashlib.sha256(source).digest(), f"{track} track APK read-back SHA-256 mismatch."
+          print(f"{track} track private storage round-trip verified.")
           PY
+          done
+          echo "FREE, LICENSE and PREMIUM update manifests are independently published and verified."
 
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" "release/guardian-android-dev.apk" "$MANIFEST" --repo "$GITHUB_REPOSITORY" --clobber
