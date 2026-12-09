@@ -989,7 +989,7 @@ class MainActivity : Activity() {
             text = "보호 시작"
             isAllCaps = false
             textSize = 16f
-            setTextColor(Color.WHITE)
+            setTextColor(bg)
             background = shape(homeOrange, 28)
             minHeight = dp(58)
             contentDescription = "DNS 보호 시작 또는 중지"
@@ -5029,7 +5029,7 @@ class MainActivity : Activity() {
             contentDescription = "앱별 보호 제외 변경사항 저장"
             isAllCaps = false
             textSize = 14f
-            setTextColor(Color.WHITE)
+            setTextColor(bg)
             minHeight = dp(50)
             background = shape(accent, 12)
             isEnabled = false
