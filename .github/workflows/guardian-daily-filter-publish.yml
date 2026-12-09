@@ -9,6 +9,7 @@ on:
     paths:
       - '.github/workflows/guardian-daily-filter-publish.yml'
       - 'server/filter-distribution/**'
+      - 'shared/filter_rules.txt'
   push:
     branches: [main]
     paths:
@@ -16,6 +17,7 @@ on:
       - 'server/filter-distribution/scripts/publish-manifest.mjs'
       - 'server/filter-distribution/scripts/verify-production-approvals.mjs'
       - 'server/filter-distribution/sources.example.json'
+      - 'shared/filter_rules.txt'
 
 permissions:
   contents: read
@@ -38,6 +40,8 @@ jobs:
           node --check server/filter-distribution/scripts/update-filters.mjs
           node --check server/filter-distribution/scripts/publish-manifest.mjs
           node --check server/filter-distribution/scripts/verify-production-approvals.mjs
+          node --check server/filter-distribution/scripts/prepare-approved-sources.mjs
+          node --check server/filter-distribution/scripts/prune-unapproved-filter-artifacts.mjs
           cd server/filter-distribution
           npm test
 
@@ -69,14 +73,21 @@ jobs:
           node --input-type=module <<'NODE'
           const raw = process.env.FILTER_SOURCES_JSON;
           const key = process.env.FILTER_SIGNING_PRIVATE_KEY;
-          if (!raw) throw new Error('Missing repository variable GUARDIAN_FILTER_SOURCES_JSON.');
           if (!key?.trim()) throw new Error('Missing repository secret GUARDIAN_FILTER_SIGNING_PRIVATE_KEY.');
           if (!process.env.FILTER_EXPECTED_PUBLIC_KEY?.trim()) throw new Error('Missing GUARDIAN_MANIFEST_PUBLIC_KEY repository secret or variable.');
-          const config = JSON.parse(raw);
-          if (!Array.isArray(config.sources) || config.sources.length === 0) {
-            throw new Error('GUARDIAN_FILTER_SOURCES_JSON must contain a non-empty sources array.');
+          let config = { sources: [] };
+          if (raw?.trim()) {
+            try {
+              config = JSON.parse(raw);
+            } catch {
+              console.log('::warning::Third-party source JSON is malformed; it will be skipped. Guardian first-party rules can still be signed and published.');
+            }
           }
-          console.log('Cloud configuration present; source count:', config.sources.length);
+          if (!config || typeof config !== 'object' || !Array.isArray(config.sources)) {
+            console.log('::warning::Third-party source JSON has no valid sources array; it will be skipped.');
+            config = { sources: [] };
+          }
+          console.log('Cloud signing configuration present; configured third-party sources:', config.sources.length);
           NODE
 
       - name: Prepare existing public origin as publisher baseline
@@ -110,7 +121,18 @@ jobs:
           node --input-type=module <<'NODE'
           import { createPrivateKey, createPublicKey } from 'node:crypto';
           import { mkdir, writeFile } from 'node:fs/promises';
-          const supplied = JSON.parse(process.env.FILTER_SOURCES_JSON);
+          let supplied = { sources: [] };
+          if (process.env.FILTER_SOURCES_JSON?.trim()) {
+            try {
+              supplied = JSON.parse(process.env.FILTER_SOURCES_JSON);
+            } catch {
+              console.log('::warning::Invalid third-party source JSON; publishing only Guardian-owned core rules.');
+            }
+          }
+          if (!supplied || typeof supplied !== 'object' || !Array.isArray(supplied.sources)) {
+            console.log('::warning::Invalid third-party source config shape; publishing only Guardian-owned core rules.');
+            supplied = { sources: [] };
+          }
           const config = {
             baseUrl: 'https://raw.githubusercontent.com/justinhblee-prog/guardian/guardian-filter-data/',
             outputDir: 'dist',
@@ -131,14 +153,34 @@ jobs:
           console.log('Source configuration and matching public key prepared.');
           NODE
 
-      - name: Enforce third-party redistribution approvals
-        run: node server/filter-distribution/scripts/verify-production-approvals.mjs server/filter-distribution/sources.json
+      - name: Select third-party sources with complete rights and provenance evidence
+        id: approved_sources
+        run: node server/filter-distribution/scripts/prepare-approved-sources.mjs server/filter-distribution/sources.json server/filter-distribution/approved-sources.json
 
-      - name: Collect upstream filters, validate and sign manifests
+      - name: Remove previously published sources without current approval
+        run: node server/filter-distribution/scripts/prune-unapproved-filter-artifacts.mjs server/filter-distribution/approved-sources.json server/filter-distribution/dist
+
+      - name: Collect only fully approved third-party filters
+        if: steps.approved_sources.outputs.approved_count != '0'
+        continue-on-error: true
         working-directory: server/filter-distribution
         env:
           GUARDIAN_FILTER_SIGNING_PRIVATE_KEY: ${{ secrets.GUARDIAN_FILTER_SIGNING_PRIVATE_KEY }}
-        run: npm run update -- ./sources.json
+        run: npm run update -- ./approved-sources.json
+
+      - name: Publish Guardian-owned first-party baseline
+        working-directory: server/filter-distribution
+        env:
+          GUARDIAN_FILTER_SIGNING_PRIVATE_KEY: ${{ secrets.GUARDIAN_FILTER_SIGNING_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          node scripts/publish-manifest.mjs \
+            --source-id guardian_core \
+            --source-version "core-${GITHUB_RUN_ID}" \
+            --input ../../shared/filter_rules.txt \
+            --base-url 'https://raw.githubusercontent.com/justinhblee-prog/guardian/guardian-filter-data/' \
+            --minimum-rules 10 \
+            --output-dir ./dist
 
       - name: Verify complete public payload before publishing
         working-directory: server/filter-distribution
@@ -153,13 +195,16 @@ jobs:
           const publicKey = createPublicKey({ key: Buffer.from(keyText, 'base64'), format: 'der', type: 'spki' });
           const names = await readdir(root);
           const manifests = names.filter(name => name.endsWith('.manifest'));
-          const sourceConfig = JSON.parse(await readFile('sources.json', 'utf8'));
-          const expectedIds = sourceConfig.sources.map(source => source.id).sort();
-          const actualIds = manifests.map(name => name.slice(0, -'.manifest'.length)).sort();
-          if (JSON.stringify(actualIds) !== JSON.stringify(expectedIds)) {
-            throw new Error(`Published manifest set does not match configured sources. Expected: ${expectedIds.join(', ')}; actual: ${actualIds.join(', ')}.`);
+          const sourceConfig = JSON.parse(await readFile('approved-sources.json', 'utf8'));
+          const allowedIds = new Set([...sourceConfig.sources.map(source => source.id), 'guardian_core']);
+          const actualIds = manifests.map(name => name.slice(0, -'.manifest'.length));
+          if (!actualIds.includes('guardian_core')) {
+            throw new Error('The signed Guardian first-party core manifest is required.');
           }
-          if (!manifests.length) throw new Error('No manifests generated.');
+          const unexpectedIds = actualIds.filter(id => !allowedIds.has(id));
+          if (unexpectedIds.length) {
+            throw new Error('The public origin contains unapproved filter manifests: ' + unexpectedIds.join(', '));
+          }
           for (const name of manifests) {
             const bytes = await readFile(path.join(root, name));
             const fields = Object.fromEntries(bytes.toString('utf8').trim().split(/\r?\n/).map(line => {
@@ -175,7 +220,15 @@ jobs:
             if (!verify('RSA-SHA256', bytes, publicKey, signature)) throw new Error('RSA signature failed: ' + id);
             const filter = await readFile(filterName);
             if (createHash('sha256').update(filter).digest('hex') !== fields.sha256) throw new Error('SHA-256 failed: ' + id);
-            console.log('PASS', id, fields.sourceVersion, filter.length, 'bytes');
+            const ruleCount = filter.toString('utf8').split(/\r?\n/).filter(line => {
+              const value = line.trim();
+              return value.startsWith('block=') || value.startsWith('||') ||
+                value.startsWith('0.0.0.0 ') || value.startsWith('127.0.0.1 ');
+            }).length;
+            if (ruleCount < Number(fields.minimumRules)) {
+              throw new Error('Minimum rule count failed: ' + id + ' (' + ruleCount + '/' + fields.minimumRules + ').');
+            }
+            console.log('PASS', id, fields.sourceVersion, filter.length, 'bytes', ruleCount, 'rules');
           }
           NODE
 
@@ -201,5 +254,5 @@ jobs:
       - name: Remove temporary signing and source material
         if: always()
         run: |
-          rm -f server/filter-distribution/sources.json
+          rm -f server/filter-distribution/sources.json server/filter-distribution/approved-sources.json
           rm -rf server/filter-distribution/.guardian-filter-update
