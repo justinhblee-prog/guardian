@@ -19,6 +19,9 @@ export async function verifyFilterCloudOrigin(rootDirectory = process.cwd()) {
     const entries = await readdir(dir, { withFileTypes: true });
     const files = [];
     for (const entry of entries) {
+      // A Git checkout contains repository metadata that is not part of the
+      // published static origin. Never scan it as a public asset.
+      if (!prefix && entry.name === '.git') continue;
       const relative = prefix ? prefix + '/' + entry.name : entry.name;
       const absolute = path.join(dir, entry.name);
       const info = await lstat(absolute);
