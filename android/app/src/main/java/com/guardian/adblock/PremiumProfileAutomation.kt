@@ -96,8 +96,8 @@ internal object PremiumProfileAutomationManager {
 
     /**
      * Metered networks use the light community DNS list; validated unmetered
-     * networks use balanced. Malware/phishing and Android app-ad protection
-     * remain enabled in both automatic modes.
+     * networks use balanced. Automatic profile changes preserve the user's
+     * independent malware/phishing and Android app-ad filter selections.
      */
     fun applyForNetwork(context: Context, isMetered: Boolean?): Boolean {
         val appContext = context.applicationContext
