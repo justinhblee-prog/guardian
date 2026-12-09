@@ -57,7 +57,7 @@ const RATE_LIMITED_PATHS = new Set([
   '/v1/licenses/activate', '/v1/licenses/refresh', '/v1/licenses/deactivate',
   '/v1/licenses/status', '/v1/licenses/applications', '/v1/licenses/applications/status', '/v1/licenses/applications/acknowledge',
   '/v1/admin/licenses/applications', '/v1/admin/licenses/applications/*/approve', '/v1/admin/licenses/applications/*/reject',
-  '/v1/admin/licenses', '/v1/admin/licenses/*/key', '/v1/admin/licenses/*/email', '/v1/admin/events', '/v1/admin/customers',
+  '/v1/admin/licenses', '/v1/admin/licenses/*/key', '/v1/admin/licenses/*/email', '/v1/admin/licenses/*/reissue', '/v1/admin/events', '/v1/admin/customers',
   '/v1/support/tickets', '/v1/admin/support/tickets', '/v1/support/tickets/lookup',
   '/v1/updates/stable', '/v1/updates/beta', '/v1/updates/dev',
   '/v1/admin/auth/verify', '/v1/admin/auth/request-code', '/v1/admin/auth/verify-code', '/v1/admin/auth/neon-session', '/v1/admin/auth/logout', '/v1/admin/updates', '/v1/admin/updates/upload-url', '/v1/admin/updates/publish'
@@ -735,6 +735,55 @@ async function deliverIssuedLicenseEmail(id, req) {
     await pool.query("INSERT INTO license_events(license_id,event_type,actor,metadata) VALUES($1,'email_failed','admin',$2::jsonb)", [licenseId, JSON.stringify({ recipient: customer.email || null, reason: failure, actor: req.guardianAdminEmail || 'admin' })]);
     return { emailSent: false, recipient: customer.email || null, deliveryStatus: 'failed', emailDeliveryError: failure };
   }
+}
+
+async function reissueLicense(id, req) {
+  requireEnv(); requireAdmin(req);
+  const licenseId = validateUuid(id, '라이선스 ID');
+  const client = await pool.connect();
+  let committed = false;
+  try {
+    await client.query('BEGIN');
+    const found = await client.query(`SELECT l.*,c.name AS customer_name,c.email AS customer_email
+      FROM licenses l LEFT JOIN customers c ON c.id=l.customer_id WHERE l.id=$1 FOR UPDATE OF l`, [licenseId]);
+    if (!found.rowCount) throw Object.assign(new Error('라이선스를 찾을 수 없습니다.'), { status: 404 });
+    const previous = found.rows[0];
+    if (previous.status !== 'active' || (previous.expires_at != null && new Date(previous.expires_at).getTime() <= Date.now())) {
+      throw Object.assign(new Error('활성 상태이며 만료되지 않은 라이선스만 재발급할 수 있습니다.'), { status: 409 });
+    }
+    const customer = { name: previous.customer_name || '', email: previous.customer_email || '' };
+    if (!customer.email) throw Object.assign(new Error('기존 라이선스에 고객 이메일이 등록되어 있지 않습니다.'), { status: 409 });
+    const key = newLicenseKey(), hashed = await hashLicenseKey(key, LOOKUP_SECRET);
+    const encrypted = encryptIssuedLicenseKey(key), ref = randomUUID();
+    const replacement = await client.query(`INSERT INTO licenses
+      (license_ref,product_id,customer_id,order_ref,key_salt,key_hash,key_lookup,expires_at,max_devices,key_ciphertext,key_iv,key_tag,email_delivery_status)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'not_sent')
+      RETURNING id,license_ref,status,expires_at,max_devices,created_at`,
+      [ref, previous.product_id, previous.customer_id, previous.order_ref, hashed.saltHex, hashed.hashHex,
+       hashed.keyLookup, previous.expires_at, previous.max_devices, encrypted.ciphertext, encrypted.iv, encrypted.tag]);
+    await client.query("UPDATE licenses SET status='revoked',revoked_at=now() WHERE id=$1 AND status='active'", [licenseId]);
+    await client.query('UPDATE activations SET deactivated_at=now() WHERE license_id=$1 AND deactivated_at IS NULL', [licenseId]);
+    await recordEvent(client, licenseId, 'reissued', 'admin', { replacementLicenseRef: ref, recipient: customer.email });
+    await recordEvent(client, replacement.rows[0].id, 'issued', 'admin', { source: 'admin_reissue', previousLicenseRef: previous.license_ref, recipient: customer.email });
+    await client.query('COMMIT');
+    committed = true;
+    let emailSent = false, emailDeliveryError = null;
+    try {
+      await sendLicenseKeyEmail(customer, key, ref, replacement.rows[0].expires_at);
+      emailSent = true;
+      await pool.query("UPDATE licenses SET email_delivery_status='sent',email_last_sent_at=now(),email_last_error=NULL WHERE id=$1", [replacement.rows[0].id]);
+      await pool.query("INSERT INTO license_events(license_id,event_type,actor,metadata) VALUES($1,'email_sent','admin',$2::jsonb)", [replacement.rows[0].id, JSON.stringify({ recipient: customer.email, source: 'admin_reissue' })]);
+    } catch (error) {
+      emailDeliveryError = error?.status === 503 ? 'smtp_not_configured' : 'email_delivery_failed';
+      await pool.query("UPDATE licenses SET email_delivery_status='failed',email_last_error=$2 WHERE id=$1", [replacement.rows[0].id, emailDeliveryError]);
+      await pool.query("INSERT INTO license_events(license_id,event_type,actor,metadata) VALUES($1,'email_failed','admin',$2::jsonb)", [replacement.rows[0].id, JSON.stringify({ recipient: customer.email, reason: emailDeliveryError, source: 'admin_reissue' })]);
+    }
+    return { license: replacement.rows[0], licenseKey: key, emailSent, recipient: customer.email,
+      ...(emailDeliveryError ? { emailDeliveryError } : {}) };
+  } catch (error) {
+    if (!committed) await client.query('ROLLBACK');
+    throw error;
+  } finally { client.release(); }
 }
 
 function applicationTokenHash(token) {
@@ -1543,6 +1592,8 @@ async function listAdminUpdates(req, channel = null, track = null) {
            AND l.status='active' AND l.expires_at>now()
          LIMIT 1`, [device, licenseRef]);
       result = r.rowCount ? { status: r.rows[0].status, expiresAt: r.rows[0].expires_at, licenseRef: r.rows[0].license_ref } : { status: 'free' };
+    } else if (/^\/v1\/admin\/licenses\/[^/]+\/reissue$/.test(url.pathname)) {
+      result = await reissueLicense(url.pathname.split('/')[4], req);
     } else if (/^\/v1\/admin\/licenses\/[^/]+\/email$/.test(url.pathname)) {
       result = await deliverIssuedLicenseEmail(url.pathname.split('/')[4], req);
     } else if (url.pathname === '/v1/admin/licenses' ) result = await createLicense({ ...body, req });
