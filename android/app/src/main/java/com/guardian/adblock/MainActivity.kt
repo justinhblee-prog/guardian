@@ -2499,6 +2499,8 @@ class MainActivity : Activity() {
                         setSingleLine(true)
                         setTextColor(white)
                         setHintTextColor(muted)
+                        setPadding(dp(12), dp(10), dp(12), dp(10))
+                        background = shape(inputSurface, 10).apply { setStroke(dp(1), inputStroke) }
                     }
                     AlertDialog.Builder(this@MainActivity)
                         .setTitle("검사할 URL 입력")
@@ -3792,7 +3794,7 @@ class MainActivity : Activity() {
             setSingleLine(true)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             setPadding(dp(13), dp(12), dp(13), dp(12))
-            background = shape(panel2, 12)
+            background = shape(inputSurface, 12).apply { setStroke(dp(1), inputStroke) }
             setText(currentTlsHost)
             visibility = if (currentTransport == "dot" || currentTransport == "doh") View.VISIBLE else View.GONE
         }
@@ -3867,7 +3869,7 @@ class MainActivity : Activity() {
             setSingleLine(true)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             setPadding(dp(13), dp(12), dp(13), dp(12))
-            background = shape(panel2, 12)
+            background = shape(inputSurface, 12).apply { setStroke(dp(1), inputStroke) }
             if (knownDnsOptions.none { it.second == currentDns }) setText(currentDns)
         }
         dnsSection.addView(customDnsInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
@@ -4083,7 +4085,7 @@ class MainActivity : Activity() {
             setTextColor(white)
             textSize = 13f
             setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = shape(panel2, 10)
+            background = shape(inputSurface, 10).apply { setStroke(dp(1), inputStroke) }
             if (multiline) {
                 minLines = 4
                 maxLines = 7
@@ -4663,7 +4665,7 @@ class MainActivity : Activity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(8), dp(12), dp(8))
-            background = shape(panel2, 10)
+            background = shape(inputSurface, 10).apply { setStroke(dp(1), inputStroke) }
         }
         val appList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val inventorySummary = text("설치 앱 목록을 불러오는 중…", 11f, muted, false)
@@ -4964,7 +4966,7 @@ class MainActivity : Activity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(15), dp(12), dp(15), dp(12))
-            background = shape(panel2, 12).apply { setStroke(dp(1), accent) }
+            background = shape(inputSurface, 12).apply { setStroke(dp(1), accent) }
             if (Build.VERSION.SDK_INT >= 29) {
                 textCursorDrawable = GradientDrawable().apply {
                     setColor(accent)
@@ -5852,7 +5854,7 @@ class MainActivity : Activity() {
         setSingleLine(false)
         minLines = 3
         setPadding(dp(13), dp(13), dp(13), dp(13))
-        background = shape(panel2, 13)
+        background = shape(inputSurface, 13).apply { setStroke(dp(1), inputStroke) }
     }
 
     private fun editorHeight() = LinearLayout.LayoutParams(-1, dp(120))
