@@ -1,5 +1,6 @@
 package com.guardian.adblock
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -27,6 +28,21 @@ class GuardianChannelUpdateManagerTest {
             GuardianChannelUpdateManager.isPrivateUpdateDownloadUrl(
                 "https://storage.example/bucket/object#fragment", api
             )
+        )
+    }
+
+    @Test fun selectedVersionIsIncludedForBetaAndStableManifestRequests() {
+        assertEquals(
+            "/v1/updates/beta?track=PAID&versionCode=4123",
+            GuardianChannelUpdateManager.buildManifestPath("beta", GuardianUpdateTrack.PAID, 4123)
+        )
+        assertEquals(
+            "/v1/updates/stable?track=FREE&versionCode=4124",
+            GuardianChannelUpdateManager.buildManifestPath("stable", GuardianUpdateTrack.FREE, 4124)
+        )
+        assertEquals(
+            "/v1/updates/stable?track=FREE",
+            GuardianChannelUpdateManager.buildManifestPath("stable", GuardianUpdateTrack.FREE, null)
         )
     }
 

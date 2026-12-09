@@ -93,11 +93,7 @@ internal object GuardianChannelUpdateManager {
             "현재 설치 버전보다 높은 버전만 선택할 수 있습니다."
         }
         val base = parseLicenseApiBaseUrl(LicenseApiClient.configuredBaseUrl(context))
-        val query = buildList {
-            add("track=" + track.name)
-            selectedVersionCode?.let { add("versionCode=$it") }
-        }.joinToString("&")
-        val endpoint = URL(base, "/v1/updates/$channel?$query")
+        val endpoint = URL(base, buildManifestPath(channel, track, selectedVersionCode))
         val connection = (endpoint.openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 12_000
@@ -191,6 +187,18 @@ internal object GuardianChannelUpdateManager {
             apkUrl = apkUrl,
             notes = update.optString("releaseNotes").take(3000)
         )
+    }
+
+    internal fun buildManifestPath(
+        channel: String,
+        track: GuardianUpdateTrack,
+        selectedVersionCode: Int?
+    ): String {
+        val query = buildList {
+            add("track=" + track.name)
+            selectedVersionCode?.let { add("versionCode=$it") }
+        }.joinToString("&")
+        return "/v1/updates/$channel?$query"
     }
 
     internal fun isSupportedCustomerChannel(channel: String): Boolean =
