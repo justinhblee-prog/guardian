@@ -1877,7 +1877,7 @@ class MainActivity : Activity() {
                 val selectedChannel = channelSelector.selectedItem?.toString()?.uppercase()
                     ?: if (developmentBuild) "DEV" else "STABLE"
                 val selectedTrack = GuardianUpdateTrack.all.getOrNull(trackSelector.selectedItemPosition) ?: GuardianUpdateTrack.FREE
-                val selectedVersionCode = if (selectedChannel == "DEV") (versionSelector.selectedItem as? GuardianDevUpdateVersion)?.versionCode else null
+                val selectedVersionCode = if (developmentBuild) (versionSelector.selectedItem as? GuardianDevUpdateVersion)?.versionCode else null
                 feedback.text = when (selectedChannel) {
                     "DEV" -> if (selectedVersionCode == null) "${selectedTrack.name} DEV 최신 버전을 확인합니다…" else "${selectedTrack.name} DEV 선택 버전을 확인합니다…"
                     "BETA" -> "${selectedTrack.name} BETA 공개 업데이트를 확인합니다…"
@@ -1962,7 +1962,12 @@ class MainActivity : Activity() {
                 feedback.text = "${track.label} 배포 목록을 조회합니다."
                 thread(name = "guardian-update-track-${track.name.lowercase()}") {
                     try {
-                        val versions = DevUpdateManager.listAvailableVersions(this@MainActivity, track).take(3)
+                        val selectedChannel = channelSelector.selectedItem?.toString()?.lowercase() ?: "dev"
+                        val versions = if (selectedChannel == "dev") {
+                            DevUpdateManager.listAvailableVersions(this@MainActivity, track).take(3)
+                        } else {
+                            GuardianChannelUpdateManager.listAvailableVersions(this@MainActivity, selectedChannel, track)
+                        }
                         runOnUiThread {
                             if (generation != versionLoadGeneration ||
                                 GuardianUpdateTrack.all.getOrNull(trackSelector.selectedItemPosition) != track
@@ -1998,10 +2003,10 @@ class MainActivity : Activity() {
                         .putString("guardian_update_track_v1", selected.name).apply()
                     downloaded = null
                     setUpdateActionState(installButton, false)
-                    if (channelSelector.selectedItem?.toString() == "DEV") loadTrackVersions(selected)
+                    loadTrackVersions(selected)
                 }
             }
-            if (selectedUpdateChannel == "DEV") loadTrackVersions(selectedUpdateTrack)
+            loadTrackVersions(selectedUpdateTrack)
         }
         if (!developmentBuild && stableUpdaterEnabled) {
             trackSelector.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
@@ -2023,15 +2028,15 @@ class MainActivity : Activity() {
                     val selected = updateChannels.getOrElse(position) { if (developmentBuild) "DEV" else "STABLE" }
                     getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE).edit()
                         .putString("guardian_update_channel_v1", selected).apply()
-                    versionSelectorLabel.visibility = if (selected == "DEV" && developmentBuild) View.VISIBLE else View.GONE
-                    versionSelector.visibility = if (selected == "DEV" && developmentBuild) View.VISIBLE else View.GONE
-                    if (selected == "DEV" && developmentBuild) {
+                    versionSelectorLabel.visibility = if (developmentBuild) View.VISIBLE else View.GONE
+                    versionSelector.visibility = if (developmentBuild) View.VISIBLE else View.GONE
+                    if (developmentBuild) {
                         val track = GuardianUpdateTrack.all.getOrElse(trackSelector.selectedItemPosition) { GuardianUpdateTrack.FREE }
                         loadTrackVersionsAction?.invoke(track)
                     } else {
                         versionSelector.isEnabled = false
-                        setUpdateActionState(checkButton, developmentBuild || stableUpdaterEnabled)
-                        feedback.text = if (selected == "BETA") "관리자가 공개 승인한 BETA 업데이트를 확인할 수 있습니다." else "정식 STABLE 업데이트를 확인할 수 있습니다."
+                        setUpdateActionState(checkButton, stableUpdaterEnabled)
+                        feedback.text = if (selected == "BETA") "관리자가 공개 승인한 BETA 업데이트를 확인합니다." else "정식 STABLE 업데이트를 확인합니다."
                     }
                 }
             }
