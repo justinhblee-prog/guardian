@@ -1877,7 +1877,7 @@ class MainActivity : Activity() {
                 val selectedChannel = channelSelector.selectedItem?.toString()?.uppercase()
                     ?: if (developmentBuild) "DEV" else "STABLE"
                 val selectedTrack = GuardianUpdateTrack.all.getOrNull(trackSelector.selectedItemPosition) ?: GuardianUpdateTrack.FREE
-                val selectedVersionCode = if (developmentBuild && versionSelector.isVisible) (versionSelector.selectedItem as? GuardianDevUpdateVersion)?.versionCode else null
+                val selectedVersionCode = if (developmentBuild && versionSelector.visibility == View.VISIBLE) (versionSelector.selectedItem as? GuardianDevUpdateVersion)?.versionCode else null
                 feedback.text = when (selectedChannel) {
                     "DEV" -> if (selectedVersionCode == null) "${selectedTrack.name} DEV 최신 버전을 확인합니다…" else "${selectedTrack.name} DEV 선택 버전을 확인합니다…"
                     "BETA" -> "${selectedTrack.name} BETA 공개 업데이트를 확인합니다…"
