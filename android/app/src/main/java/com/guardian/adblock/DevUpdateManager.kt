@@ -39,6 +39,9 @@ internal object DevUpdateManager {
     internal fun isNewerMatchingRelease(installedVersionCode: Int, tagVersion: Int, manifestVersionCode: Int): Boolean =
         tagVersion > installedVersionCode && manifestVersionCode == tagVersion
 
+    internal fun isUpdateForTrack(trackName: String?, selectedTrack: GuardianUpdateTrack): Boolean =
+        GuardianUpdateTrack.fromName(trackName ?: "FREE") == selectedTrack
+
     internal fun isSelectableDevVersion(
         channel: String,
         published: Boolean,
@@ -100,7 +103,7 @@ internal object DevUpdateManager {
         val updates = JSONObject(responseBody).optJSONArray("updates") ?: return emptyList()
         return (0 until updates.length()).mapNotNull { index ->
             val item = updates.optJSONObject(index) ?: return@mapNotNull null
-            if (GuardianUpdateTrack.fromName(item.optString("track", "FREE")) != track) return@mapNotNull null
+            if (!isUpdateForTrack(item.optString("track", "FREE"), track)) return@mapNotNull null
             val code = item.optInt("version_code", item.optInt("versionCode", 0))
             val name = item.optString("version_name", item.optString("versionName"))
             if (!isSelectableDevVersion(
