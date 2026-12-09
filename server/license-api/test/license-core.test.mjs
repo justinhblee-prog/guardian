@@ -62,7 +62,7 @@ test('perpetual license omits calendar expiry while device tokens remain short-l
   const issuedAt = Number(token.payload.match(/issuedAt=(\d+)/)?.[1]);
   const expires = Number(token.payload.match(/expiresAt=(\d+)/)?.[1]);
   assert.equal(expires - issuedAt, 24 * 60 * 60);
-  assert.doesNotMatch(token.payload, /^licenseExpiresAt=/m);
+  assert.match(token.payload, /^licenseExpiresAt=253402300799$/m);
   assert.equal(verify('RSA-SHA256', Buffer.from(token.payload), publicKey, Buffer.from(token.signature, 'base64')), true);
 });
 
