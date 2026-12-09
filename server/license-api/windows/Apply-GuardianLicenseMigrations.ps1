@@ -45,7 +45,8 @@ try {
         'migrations/007_admin_email_otp_sessions.sql',
         'migrations/008_default_license_device_cap.sql',
         'migrations/009_license_applications.sql',
-        'migrations/011_issued_license_key_delivery.sql'
+        'migrations/011_issued_license_key_delivery.sql',
+        'migrations/012_update_product_tracks.sql'
     )
     $OutputEncoding = [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
     foreach ($relativePath in $migrationFiles) {
@@ -62,6 +63,10 @@ try {
     }
 
     $keyStorageCheck = & $docker compose --env-file $paths.LicenseEnv exec -T db psql -X -A -t -U guardian -d guardian -c "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='licenses' AND column_name IN ('key_ciphertext','key_iv','key_tag','email_delivery_status','email_last_sent_at','email_last_error');"
+    $updateTrackCheck = & $docker compose --env-file $paths.LicenseEnv exec -T db psql -X -A -t -U guardian -d guardian -c "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='guardian_update_manifests' AND column_name='track';"
+    if ($LASTEXITCODE -ne 0 -or ($updateTrackCheck -join '').Trim() -ne '1') {
+        throw 'FREE / LICENSE / PREMIUM 업데이트 트랙 컬럼 검증 실패'
+    }
     if ($LASTEXITCODE -ne 0 -or ($keyStorageCheck -join '').Trim() -ne '6') {
         throw '발급 키 암호화 저장 및 이메일 이력 컬럼 검증 실패'
     }
