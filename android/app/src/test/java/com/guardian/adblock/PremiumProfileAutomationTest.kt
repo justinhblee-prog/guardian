@@ -107,9 +107,9 @@ class PremiumProfileAutomationTest {
         )
     }
 
-    @Test fun networkAutomationRequiresEntitlementAndDoesNotCompeteWithBatteryAutomation() {
+    @Test fun networkAutomationRequiresEntitlementAndCanRunAlongsideBatteryAutomation() {
         assertTrue(PremiumProfileAutomationPolicy.shouldMonitorNetworkAutomation(true, false, true))
-        assertFalse(PremiumProfileAutomationPolicy.shouldMonitorNetworkAutomation(true, true, true))
+        assertTrue(PremiumProfileAutomationPolicy.shouldMonitorNetworkAutomation(true, true, true))
         assertFalse(PremiumProfileAutomationPolicy.shouldMonitorNetworkAutomation(true, false, false))
         assertFalse(PremiumProfileAutomationPolicy.shouldMonitorNetworkAutomation(false, false, true))
     }
