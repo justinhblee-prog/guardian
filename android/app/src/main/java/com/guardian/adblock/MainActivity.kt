@@ -3300,7 +3300,19 @@ class MainActivity : Activity() {
                                                             feedback?.text = if (sent) {
                                                                 "새 라이선스 발급 및 이메일 발송 완료 · " + result.optString("recipient", customerEmail)
                                                             } else {
-                                                                "새 라이선스 발급 완료 · 이메일 발송 실패 (" + result.optString("emailDeliveryError", "확인 필요") + ") · 키: " + key
+                                                                "새 라이선스 발급 완료 · 이메일 발송 실패 (" + result.optString("emailDeliveryError", "확인 필요") + ")"
+                                                            }
+                                                            if (key.isNotBlank()) {
+                                                                AlertDialog.Builder(this@MainActivity)
+                                                                    .setTitle("새 라이선스 키")
+                                                                    .setMessage(key + "\\n\\n" + if (sent) "고객 이메일로 발송했습니다." else "이메일 발송에 실패했습니다. 아래 키를 복사해 안전하게 전달해 주세요.")
+                                                                    .setPositiveButton("키 복사") { _, _ ->
+                                                                        val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                                                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Guardian license key", key))
+                                                                        Toast.makeText(this@MainActivity, "새 라이선스 키를 복사했습니다.", Toast.LENGTH_SHORT).show()
+                                                                    }
+                                                                    .setNegativeButton("닫기", null)
+                                                                    .show()
                                                             }
                                                             loadAdminLicenses(container, feedback)
                                                         }
