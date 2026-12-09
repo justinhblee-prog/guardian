@@ -50,7 +50,7 @@ test('signed entitlement is capped at 24 hours even for a long-lived license', (
 });
 
 
-test('perpetual license omits calendar expiry while device tokens remain short-lived', () => {
+test('perpetual license carries the display sentinel while device tokens remain short-lived', () => {
   const now = 1_800_000_000_000;
   const token = issueEntitlementToken({
     licenseRef: '12345678-abcd',
