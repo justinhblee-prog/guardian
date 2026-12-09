@@ -358,6 +358,39 @@ if (!databaseUrl) {
 
       const paidStableWithoutEntitlement = await fetch(`${baseUrl}/v1/updates/stable?track=PAID`);
       assert.equal(paidStableWithoutEntitlement.status, 401);
+
+      const paidStableMetadata = {
+        ...metadata,
+        channel: 'stable',
+        track: 'PAID',
+        versionName: '0.8.76',
+        releaseNotes: 'paid stable entitlement test'
+      };
+      const paidUpload = await post('/v1/admin/updates/upload-url', paidStableMetadata, adminHeaders);
+      assert.equal(paidUpload.status, 200);
+      const paidUploadInfo = await paidUpload.json();
+      const paidPublished = await post('/v1/admin/updates/publish', {
+        ...paidStableMetadata, objectKey: paidUploadInfo.objectKey
+      }, adminHeaders);
+      assert.equal(paidPublished.status, 200);
+
+      const issuedForUpdate = await issue(1);
+      const deviceBinding = 'a'.repeat(64);
+      const activated = await post('/v1/licenses/activate', {
+        licenseKey: issuedForUpdate.licenseKey,
+        deviceBinding,
+        appVersion: '0.8.76'
+      });
+      assert.equal(activated.status, 200);
+      const entitlement = await activated.json();
+      const entitledStable = await fetch(`${baseUrl}/v1/updates/stable?track=PAID`, {
+        headers: {
+          'x-guardian-entitlement-payload': Buffer.from(entitlement.payload, 'utf8').toString('base64'),
+          'x-guardian-entitlement-signature': entitlement.signature
+        }
+      });
+      assert.equal(entitledStable.status, 200);
+      assert.equal((await entitledStable.json()).update.versionName, '0.8.76');
       for (const track of ['FREE', 'PAID']) {
         const listed = await fetch(`${baseUrl}/v1/admin/updates?channel=dev&track=${track}`, { headers: adminHeaders });
         assert.equal(listed.status, 200);
