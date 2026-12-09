@@ -1314,7 +1314,7 @@ class MainActivity : Activity() {
             }
             val baseCacheReady = runCatching { FilterListManager.hasCachedList(this) }.getOrNull()
             val securityEnabled = prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false)
-            val androidAdsEnabled = prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, true)
+            val androidAdsEnabled = prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false)
             val securityCacheReady = runCatching { FilterListManager.hasCachedSecurityList(this) }.getOrNull()
             val androidAdsCacheReady = runCatching { FilterListManager.hasCachedAndroidAdsList(this) }.getOrNull()
             val intervalMs = FilterUpdateScheduler.normalizeInterval(
@@ -1604,8 +1604,12 @@ class MainActivity : Activity() {
         }
         onToggleCreated?.invoke(toggle)
         row.addView(toggle, LinearLayout.LayoutParams(dp(58), dp(42)))
+        row.isClickable = true
+        row.setOnClickListener { toggle.isChecked = !toggle.isChecked }
         card.addView(row)
         card.addView(text(description, 10f, muted, false).withTop(4))
+        card.isClickable = true
+        card.setOnClickListener { toggle.isChecked = !toggle.isChecked }
         return card
     }
 
@@ -2429,9 +2433,7 @@ class MainActivity : Activity() {
                         val enabled = !profilePrefs.getBoolean(GuardianVpnService.KEY_AUTO_CONTEXT_PROFILE, false)
                         val saved = profilePrefs.edit()
                             .putBoolean(GuardianVpnService.KEY_AUTO_CONTEXT_PROFILE, enabled)
-                            .putBoolean(PremiumProfileAutomationManager.KEY_ENABLED, false)
                             .remove("premium_auto_context_profile_applied")
-                            .remove(PremiumProfileAutomationManager.KEY_LAST_NETWORK_CLASS)
                             .commit()
                         if (!saved) {
                             Toast.makeText(this@MainActivity, "상황별 자동 전환 설정을 저장하지 못했습니다.", Toast.LENGTH_LONG).show()
@@ -2463,10 +2465,7 @@ class MainActivity : Activity() {
                     setOnClickListener {
                         val enabled = !profilePrefs.getBoolean(PremiumProfileAutomationManager.KEY_ENABLED, false)
                         val editor = profilePrefs.edit().putBoolean(PremiumProfileAutomationManager.KEY_ENABLED, enabled)
-                        if (enabled) {
-                            editor.putBoolean(GuardianVpnService.KEY_AUTO_CONTEXT_PROFILE, false)
-                                .remove("premium_auto_context_profile_applied")
-                        } else {
+                        if (!enabled) {
                             editor.remove(PremiumProfileAutomationManager.KEY_LAST_NETWORK_CLASS)
                         }
                         if (!editor.commit()) {
@@ -5730,6 +5729,7 @@ class MainActivity : Activity() {
             // active it remains tappable and stops protection instead of looking
             // disabled. Only suppress taps while an automatic recovery is running.
             startButton?.isEnabled = !recoveryPending
+            startButton?.setTextColor(if (active || compatibilityPaused) white else bg)
             startButton?.background = shape(
                 if (active || compatibilityPaused) panel2 else accent, 28
             )
