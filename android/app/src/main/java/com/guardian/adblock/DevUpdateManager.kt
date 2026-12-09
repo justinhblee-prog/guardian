@@ -50,12 +50,15 @@ internal object DevUpdateManager {
         minSupportedVersionCode <= installedVersionCode &&
         versionName.matches(Regex("[0-9]+\\.[0-9]+\\.[0-9]+-dev"))
 
-    fun listAvailableVersions(context: Context): List<GuardianDevUpdateVersion> {
+    fun listAvailableVersions(
+        context: Context,
+        track: GuardianUpdateTrack = GuardianUpdateTrack.FREE
+    ): List<GuardianDevUpdateVersion> {
         val base = LicenseApiClient.configuredBaseUrl(context).trim()
         require(base.isNotBlank()) { "개발 업데이트 서버 주소가 설정되지 않았습니다." }
         val token = AdminChannelAuthClient.loadToken(context) ?: throw AdminChannelAuthenticationRequiredException()
         val activeToken = AdminChannelAuthClient.currentAccessToken(context, token)
-        val endpoint = URL(parseLicenseApiBaseUrl(base).toExternalForm().trimEnd('/') + "/v1/admin/updates?channel=dev")
+        val endpoint = URL(parseLicenseApiBaseUrl(base).toExternalForm().trimEnd('/') + "/v1/admin/updates?channel=dev&track=" + track.name)
         val connection = (endpoint.openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 12_000
@@ -86,13 +89,18 @@ internal object DevUpdateManager {
         } finally {
             connection.disconnect()
         }
-        return parseAvailableVersions(response.toString(), BuildConfig.VERSION_CODE)
+        return parseAvailableVersions(response.toString(), BuildConfig.VERSION_CODE, track)
     }
 
-    internal fun parseAvailableVersions(responseBody: String, installedVersionCode: Int): List<GuardianDevUpdateVersion> {
+    internal fun parseAvailableVersions(
+        responseBody: String,
+        installedVersionCode: Int,
+        track: GuardianUpdateTrack = GuardianUpdateTrack.FREE
+    ): List<GuardianDevUpdateVersion> {
         val updates = JSONObject(responseBody).optJSONArray("updates") ?: return emptyList()
         return (0 until updates.length()).mapNotNull { index ->
             val item = updates.optJSONObject(index) ?: return@mapNotNull null
+            if (GuardianUpdateTrack.fromName(item.optString("track", "FREE")) != track) return@mapNotNull null
             val code = item.optInt("version_code", item.optInt("versionCode", 0))
             val name = item.optString("version_name", item.optString("versionName"))
             if (!isSelectableDevVersion(
@@ -104,7 +112,11 @@ internal object DevUpdateManager {
         }.sortedByDescending { it.versionCode }
     }
 
-    fun checkForUpdate(context: Context, selectedVersionCode: Int? = null): GuardianDevUpdate? {
+    fun checkForUpdate(
+        context: Context,
+        selectedVersionCode: Int? = null,
+        track: GuardianUpdateTrack = GuardianUpdateTrack.FREE
+    ): GuardianDevUpdate? {
         val base = LicenseApiClient.configuredBaseUrl(context).trim()
         require(base.isNotBlank()) { "개발 업데이트 서버 주소가 설정되지 않았습니다. 관리자 서버 설정을 확인하세요." }
         val token = AdminChannelAuthClient.loadToken(context)
@@ -114,8 +126,11 @@ internal object DevUpdateManager {
         require(selectedVersionCode == null || selectedVersionCode > BuildConfig.VERSION_CODE) {
             "현재 설치 버전보다 높은 버전만 선택할 수 있습니다."
         }
-        val versionQuery = selectedVersionCode?.let { "?versionCode=$it" }.orEmpty()
-        val endpoint = URL("$apiBase/v1/updates/dev$versionQuery")
+        val query = buildList {
+            add("track=" + track.name)
+            selectedVersionCode?.let { add("versionCode=" + it) }
+        }.joinToString("&")
+        val endpoint = URL("$apiBase/v1/updates/dev?$query")
         val connection = (endpoint.openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 12000
@@ -150,6 +165,7 @@ internal object DevUpdateManager {
         }
         val update = JSONObject(body).optJSONObject("update") ?: return null
         if (update.optString("channel") != "dev") return null
+        if (GuardianUpdateTrack.fromName(update.optString("track", "FREE")) != track) return null
         if (update.optString("packageName", PACKAGE_NAME) != PACKAGE_NAME) return null
         val versionCode = update.optInt("versionCode", 0)
         if (!isNewerMatchingRelease(BuildConfig.VERSION_CODE, versionCode, versionCode)) return null
