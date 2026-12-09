@@ -128,16 +128,8 @@ internal object PremiumProfileAutomationManager {
         val current = FilterListManager.selectedProfile(appContext)
         val currentSecurityEnabled = prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false)
         val currentAndroidAdsEnabled = prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false)
-        val targetSecurityEnabled = OptionalFilterProfilePolicy.resolve(
-            targetProfile.securityFilterEnabled,
-            currentSecurityEnabled,
-            prefs.getBoolean("security_filter_user_choice_v1", false)
-        )
-        val targetAndroidAdsEnabled = OptionalFilterProfilePolicy.resolve(
-            targetProfile.androidAdsFilterEnabled,
-            currentAndroidAdsEnabled,
-            prefs.getBoolean("android_ads_filter_user_choice_v1", false)
-        )
+        val targetSecurityEnabled = OptionalFilterProfilePolicy.preserveForAutomaticChange(currentSecurityEnabled)
+        val targetAndroidAdsEnabled = OptionalFilterProfilePolicy.preserveForAutomaticChange(currentAndroidAdsEnabled)
         val networkClass = when (isMetered) {
             true -> "metered"
             false -> "unmetered"
