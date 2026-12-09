@@ -949,11 +949,12 @@ async function reviewLicenseApplication(id, body, req, decision) {
       await client.query('COMMIT');
       return { application: updated.rows[0] };
     }
-    const planDurations = { monthly_30d: 30, quarterly_90d: 90, annual_365d: 365, short_7d: 7, lifetime: 36500 };
+    const planDurations = { monthly_30d: 30, quarterly_90d: 90, annual_365d: 365, short_7d: 7, lifetime: 0 };
     const planCode = typeof body.planCode === 'string' ? body.planCode : 'annual_365d';
     const days = Number.isInteger(body.validDays) ? body.validDays : planDurations[planCode];
     const maxDevices = Number.isInteger(body.maxDevices) ? body.maxDevices : 1;
-    if (!Object.hasOwn(planDurations, planCode) || days !== planDurations[planCode] ||
+    if (!Object.hasOwn(planDurations, planCode) ||
+        (planCode === 'lifetime' ? days !== 0 : days !== planDurations[planCode]) ||
         maxDevices < 1 || maxDevices > 20) {
       throw Object.assign(new Error('승인할 요금제 또는 기기 수가 올바르지 않습니다.'), { status: 400 });
     }
@@ -973,7 +974,7 @@ async function reviewLicenseApplication(id, body, req, decision) {
     const issued = await client.query(
       `INSERT INTO licenses(license_ref,product_id,customer_id,order_ref,key_salt,key_hash,key_lookup,expires_at,max_devices,key_ciphertext,key_iv,key_tag,email_delivery_status)
        VALUES($1,$2,$3,$4,$5,$6,$7,
-         CASE WHEN $8::text='lifetime' THEN TIMESTAMPTZ '9999-12-31 23:59:59.999+00'
+         CASE WHEN $8::text='lifetime' THEN NULL
               ELSE now()+($9::int * interval '1 day') END,$10,$11,$12,$13,'not_sent')
        RETURNING id,license_ref,status,expires_at,max_devices,created_at`,
       [licenseRef, product.rows[0].id, saved.rows[0].id, application.order_ref,
@@ -1036,12 +1037,13 @@ async function createLicense(body) {
   }
   const maxDevices = Number.isInteger(body.maxDevices) ? body.maxDevices : 3;
   const days = Number.isInteger(body.validDays) ? body.validDays : 365;
-  const planDurations = { monthly_30d: 30, quarterly_90d: 90, annual_365d: 365, short_7d: 7, lifetime: 36500 };
+  const planDurations = { monthly_30d: 30, quarterly_90d: 90, annual_365d: 365, short_7d: 7, lifetime: 0 };
   const planCode = typeof body.planCode === 'string' ? body.planCode : 'custom';
   const expectedDays = planDurations[planCode];
+  const lifetime = planCode === 'lifetime';
   if (!['custom', ...Object.keys(planDurations)].includes(planCode) ||
-      (expectedDays !== undefined && days !== expectedDays) ||
-      maxDevices < 1 || maxDevices > 20 || days < 1 || days > 36500) {
+      (lifetime ? days !== 0 : ((expectedDays !== undefined && days !== expectedDays) || days < 1 || days > 36500)) ||
+      maxDevices < 1 || maxDevices > 20) {
     throw Object.assign(new Error('기기 수 또는 유효 기간 설정이 범위를 벗어났습니다.'), { status: 400 });
   }
   const key = newLicenseKey();
@@ -1067,7 +1069,7 @@ async function createLicense(body) {
     const inserted = await client.query(
       `INSERT INTO licenses(license_ref,product_id,customer_id,order_ref,key_salt,key_hash,key_lookup,expires_at,max_devices,key_ciphertext,key_iv,key_tag,email_delivery_status)
        VALUES($1,$2,$3,$4,$5,$6,$7,
-         CASE WHEN $8::text='lifetime' THEN TIMESTAMPTZ '9999-12-31 23:59:59.999+00'
+         CASE WHEN $8::text='lifetime' THEN NULL
               ELSE now()+($9::int * interval '1 day') END,$10,$11,$12,$13,'not_sent')
        RETURNING id,license_ref,status,expires_at,max_devices,created_at`,
       [ref, product.rows[0].id, customerId, customer?.orderRef || null, hashed.saltHex, hashed.hashHex, hashed.keyLookup, planCode, days, maxDevices, encryptedKey.ciphertext, encryptedKey.iv, encryptedKey.tag]
