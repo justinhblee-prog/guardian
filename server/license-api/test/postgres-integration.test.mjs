@@ -305,18 +305,23 @@ if (!databaseUrl) {
       return originalFetch(input, init);
     };
     try {
-      const upload = await post('/v1/admin/updates/upload-url', metadata, adminHeaders);
-      assert.equal(upload.status, 200);
-      const uploadInfo = await upload.json();
-      assert.equal(uploadInfo.method, 'PUT');
-      assert.equal(new URL(uploadInfo.uploadUrl).searchParams.get('X-Amz-Expires'), '600');
-      assert.match(uploadInfo.objectKey, /^android\/dev\/876-[a-f0-9]{64}\.apk$/);
+      for (const track of ['FREE', 'LICENSE', 'PREMIUM']) {
+        const trackMetadata = { ...metadata, track };
+        const upload = await post('/v1/admin/updates/upload-url', trackMetadata, adminHeaders);
+        assert.equal(upload.status, 200);
+        const uploadInfo = await upload.json();
+        assert.equal(uploadInfo.method, 'PUT');
+        assert.equal(new URL(uploadInfo.uploadUrl).searchParams.get('X-Amz-Expires'), '600');
+        assert.match(uploadInfo.objectKey, new RegExp('^android/dev/' + track.toLowerCase() + '/876-[a-f0-9]{64}\\.apk$'));
 
-      const published = await post('/v1/admin/updates/publish', {
-        ...metadata, objectKey: uploadInfo.objectKey
-      }, adminHeaders);
-      assert.equal(published.status, 200);
-      assert.equal((await published.json()).update.versionCode, 876);
+        const published = await post('/v1/admin/updates/publish', {
+          ...trackMetadata, objectKey: uploadInfo.objectKey
+        }, adminHeaders);
+        assert.equal(published.status, 200);
+        const publishedUpdate = (await published.json()).update;
+        assert.equal(publishedUpdate.versionCode, 876);
+        assert.equal(publishedUpdate.track, track);
+      }
 
       const publicStable = await fetch(`${baseUrl}/v1/updates/stable`);
       assert.equal(publicStable.status, 200);
@@ -324,11 +329,14 @@ if (!databaseUrl) {
 
       const privateWithoutToken = await fetch(`${baseUrl}/v1/updates/dev`);
       assert.equal(privateWithoutToken.status, 401);
-      const privateWithToken = await fetch(`${baseUrl}/v1/updates/dev`, { headers: adminHeaders });
-      assert.equal(privateWithToken.status, 200);
-      const privateUpdate = (await privateWithToken.json()).update;
-      assert.equal(privateUpdate.versionCode, 876);
-      assert.equal(new URL(privateUpdate.apkUrl).searchParams.get('X-Amz-Expires'), '300');
+      for (const track of ['FREE', 'LICENSE', 'PREMIUM']) {
+        const privateWithToken = await fetch(`${baseUrl}/v1/updates/dev?track=${track}`, { headers: adminHeaders });
+        assert.equal(privateWithToken.status, 200);
+        const privateUpdate = (await privateWithToken.json()).update;
+        assert.equal(privateUpdate.versionCode, 876);
+        assert.equal(privateUpdate.track, track);
+        assert.equal(new URL(privateUpdate.apkUrl).searchParams.get('X-Amz-Expires'), '300');
+      }
     } finally {
       globalThis.fetch = originalFetch;
     }
