@@ -20,7 +20,7 @@ internal object GuardianChannelUpdateManager {
         track: GuardianUpdateTrack = GuardianUpdateTrack.FREE,
         selectedVersionCode: Int? = null
     ): GuardianStableUpdate? {
-        require(channel == "beta" || channel == "stable") {
+        require(isSupportedCustomerChannel(channel)) {
             "일반 사용자 업데이트 채널은 BETA 또는 STABLE만 선택할 수 있습니다."
         }
         require(selectedVersionCode == null || selectedVersionCode > BuildConfig.VERSION_CODE) {
@@ -114,6 +114,9 @@ internal object GuardianChannelUpdateManager {
             notes = update.optString("releaseNotes").take(3000)
         )
     }
+
+    internal fun isSupportedCustomerChannel(channel: String): Boolean =
+        channel == "beta" || channel == "stable"
 
     internal fun isPrivateUpdateDownloadUrl(address: String, apiBase: URL): Boolean = runCatching {
         val uri = java.net.URI(address)
