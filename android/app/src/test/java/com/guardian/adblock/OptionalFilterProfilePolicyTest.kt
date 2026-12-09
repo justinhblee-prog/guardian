@@ -14,4 +14,9 @@ class OptionalFilterProfilePolicyTest {
         assertFalse(OptionalFilterProfilePolicy.resolve(true, false, true))
         assertTrue(OptionalFilterProfilePolicy.resolve(false, true, true))
     }
+
+    @Test fun automaticProfileChangesPreserveBothOptionalFilterStates() {
+        assertFalse(OptionalFilterProfilePolicy.preserveForAutomaticChange(false))
+        assertTrue(OptionalFilterProfilePolicy.preserveForAutomaticChange(true))
+    }
 }
