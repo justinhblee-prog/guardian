@@ -481,8 +481,9 @@ if (!databaseUrl) {
       const lifetimeStatus = await post('/v1/licenses/status', {
         deviceBinding: lifetimeDevice, licenseRef: lifetimeToken.licenseRef
       });
-      assert.equal((await lifetimeStatus.json()).status, 'active');
-      assert.equal((await lifetimeStatus.clone().json()).expiresAt, null);
+      const lifetimeStatusBody = await lifetimeStatus.json();
+      assert.equal(lifetimeStatusBody.status, 'active');
+      assert.equal(lifetimeStatusBody.expiresAt, null);
       const lifetimeRefresh = await post('/v1/licenses/refresh', {
         deviceBinding: lifetimeDevice, licenseRef: lifetimeToken.licenseRef
       });
