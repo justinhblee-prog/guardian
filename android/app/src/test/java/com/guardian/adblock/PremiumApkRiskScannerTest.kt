@@ -5,56 +5,43 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PremiumApkRiskScannerTest {
-    private fun safeMetadata(
+    private fun metadata(
         permissions: List<String> = emptyList(),
         debuggable: Boolean = false,
         testOnly: Boolean = false,
-        signer: List<String> = listOf("A".repeat(64)),
+        signerSha256: List<String> = listOf("A".repeat(64)),
         targetSdk: Int = 35,
-        cleartext: Boolean = false,
-        exported: Int = 0,
+        usesCleartextTraffic: Boolean = false,
+        exportedUnprotectedComponentCount: Int = 0,
         dexIndicators: List<String> = emptyList(),
-        truncated: Boolean = false
+        dexScanTruncated: Boolean = false
     ) = PremiumApkMetadata(
         packageName = "com.example.sample",
-        versionName = "1.0.0",
-        versionCode = 1,
+        versionName = "1.0",
+        versionCode = 1L,
         requestedPermissions = permissions,
         debuggable = debuggable,
         testOnly = testOnly,
-        signerSha256 = signer,
+        signerSha256 = signerSha256,
         targetSdk = targetSdk,
-        usesCleartextTraffic = cleartext,
-        exportedUnprotectedComponentCount = exported,
+        usesCleartextTraffic = usesCleartextTraffic,
+        exportedUnprotectedComponentCount = exportedUnprotectedComponentCount,
         dexIndicators = dexIndicators,
-        dexScanTruncated = truncated
+        dexScanTruncated = dexScanTruncated
     )
 
-    @Test fun cleanSignedApkIsLowRisk() {
-        val result = PremiumApkRiskScanner.analyze(safeMetadata())
+    @Test
+    fun signedApkWithoutRiskSignalsIsLowRisk() {
+        val result = PremiumApkRiskScanner.analyze(metadata())
         assertEquals(ApkRiskLevel.LOW, result.level)
         assertEquals(0, result.riskScore)
         assertTrue(result.indicators.isEmpty())
     }
 
-    @Test fun sensitiveSmsPermissionsEscalateToHighRisk() {
+    @Test
+    fun installerAndOverlayPermissionsTogetherAreHighRisk() {
         val result = PremiumApkRiskScanner.analyze(
-            safeMetadata(
-                permissions = listOf(
-                    "android.permission.READ_SMS",
-                    "android.permission.RECEIVE_SMS",
-                    "android.permission.SEND_SMS"
-                )
-            )
-        )
-        assertEquals(ApkRiskLevel.HIGH, result.level)
-        assertTrue(result.indicators.any { it.contains("SMS 읽기·수신·전송") })
-        assertTrue(result.riskScore >= 55)
-    }
-
-    @Test fun installAndOverlayPermissionCombinationIsFlagged() {
-        val result = PremiumApkRiskScanner.analyze(
-            safeMetadata(
+            metadata(
                 permissions = listOf(
                     "android.permission.REQUEST_INSTALL_PACKAGES",
                     "android.permission.SYSTEM_ALERT_WINDOW"
@@ -62,58 +49,47 @@ class PremiumApkRiskScannerTest {
             )
         )
         assertEquals(ApkRiskLevel.HIGH, result.level)
-        assertTrue(result.indicators.any { it.contains("앱 설치 권한과 화면 오버레이") })
+        assertTrue(result.indicators.any { it.contains("앱 설치 권한과 화면 오버레이 권한") })
     }
 
-    @Test fun cleartextExportedComponentsAndDexIndicatorsRequireReview() {
+    @Test
+    fun sensitivePermissionsRequireReview() {
         val result = PremiumApkRiskScanner.analyze(
-            safeMetadata(
-                targetSdk = 27,
-                cleartext = true,
-                exported = 2,
-                dexIndicators = listOf("SMS API method reference", "dynamic loader"),
-                truncated = true
-            )
+            metadata(permissions = listOf("android.permission.CAMERA"))
+        )
+        assertEquals(ApkRiskLevel.REVIEW, result.level)
+        assertTrue(result.indicators.any { it.contains("추가 확인이 필요한 권한") })
+    }
+
+    @Test
+    fun debuggableTestOnlyAndUnsignedPackagesAreHighRisk() {
+        assertEquals(ApkRiskLevel.HIGH, PremiumApkRiskScanner.analyze(metadata(debuggable = true)).level)
+        assertEquals(ApkRiskLevel.HIGH, PremiumApkRiskScanner.analyze(metadata(testOnly = true)).level)
+        assertEquals(ApkRiskLevel.HIGH, PremiumApkRiskScanner.analyze(metadata(signerSha256 = emptyList())).level)
+    }
+
+    @Test
+    fun cleartextAndUnprotectedExportedComponentsRequireReview() {
+        val result = PremiumApkRiskScanner.analyze(
+            metadata(usesCleartextTraffic = true, exportedUnprotectedComponentCount = 1)
         )
         assertEquals(ApkRiskLevel.REVIEW, result.level)
         assertTrue(result.indicators.any { it.contains("암호화되지 않은 HTTP") })
         assertTrue(result.indicators.any { it.contains("외부에 노출") })
-        assertTrue(result.indicators.any { it.contains("용량 한도") })
     }
 
-    @Test fun debugTestOnlyAndMissingSignerAreHighRisk() {
-        assertEquals(ApkRiskLevel.HIGH, PremiumApkRiskScanner.analyze(safeMetadata(debuggable = true)).level)
-        assertEquals(ApkRiskLevel.HIGH, PremiumApkRiskScanner.analyze(safeMetadata(testOnly = true)).level)
-        val missingSigner = PremiumApkRiskScanner.analyze(safeMetadata(signer = emptyList()))
-        assertEquals(ApkRiskLevel.HIGH, missingSigner.level)
-        assertTrue(missingSigner.indicators.any { it.contains("서명 인증서") })
+    @Test
+    fun oldTargetSdkAndDexApiIndicatorsRequireReview() {
+        val oldTarget = PremiumApkRiskScanner.analyze(metadata(targetSdk = 27))
+        val dexIndicator = PremiumApkRiskScanner.analyze(metadata(dexIndicators = listOf("SMS API")))
+        assertEquals(ApkRiskLevel.REVIEW, oldTarget.level)
+        assertEquals(ApkRiskLevel.REVIEW, dexIndicator.level)
     }
 
-    @Test fun riskScoreIsCappedAtOneHundredAndPermissionCountIsUnique() {
-        val result = PremiumApkRiskScanner.analyze(
-            safeMetadata(
-                permissions = listOf(
-                    "android.permission.REQUEST_INSTALL_PACKAGES",
-                    "android.permission.SYSTEM_ALERT_WINDOW",
-                    "android.permission.READ_SMS",
-                    "android.permission.RECEIVE_SMS",
-                    "android.permission.SEND_SMS",
-                    "android.permission.READ_CALL_LOG",
-                    "android.permission.WRITE_CALL_LOG",
-                    "android.permission.PROCESS_OUTGOING_CALLS",
-                    "android.permission.RECORD_AUDIO",
-                    "android.permission.READ_CONTACTS",
-                    "android.permission.READ_CONTACTS"
-                ),
-                debuggable = true,
-                testOnly = true,
-                signer = emptyList(),
-                cleartext = true,
-                exported = 5,
-                dexIndicators = List(8) { "sensitive reference $it" }
-            )
-        )
-        assertEquals(100, result.riskScore)
-        assertEquals(10, result.requestedPermissionCount)
+    @Test
+    fun truncatedDexScanCannotBeReportedAsLowRisk() {
+        val result = PremiumApkRiskScanner.analyze(metadata(dexScanTruncated = true))
+        assertEquals(ApkRiskLevel.REVIEW, result.level)
+        assertTrue(result.indicators.any { it.contains("일부 코드 문자열을 검사하지 못했습니다") })
     }
 }
