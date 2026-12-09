@@ -98,13 +98,17 @@ class FilterUpdateWorker(
                         FilterListManager.KEY_SECURITY_LAST_ERROR,
                         SafeFailureSummary.codeFor(e)
                     )
-                    if (FilterUpdatePolicy.shouldDisableOptionalFilter(securityEnabled, securityCacheReady)) {
+                    if (FilterUpdatePolicy.shouldDisableOptionalFilter(
+                            securityEnabled,
+                            securityCacheReady,
+                            prefs.getBoolean("security_filter_user_choice_v1", false)
+                        )) {
                         editor.putBoolean(FilterListManager.KEY_SECURITY_ENABLED, false)
                     }
                     editor.apply()
                 }
             }
-            val androidAdsEnabled = prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, true)
+            val androidAdsEnabled = prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false)
             val androidAdsCacheReady = FilterListManager.hasCachedAndroidAdsList(applicationContext)
             if (androidAdsEnabled &&
                 (forceRefresh || FilterUpdatePolicy.isDue(
@@ -120,7 +124,11 @@ class FilterUpdateWorker(
                         FilterListManager.KEY_ANDROID_ADS_LAST_ERROR,
                         SafeFailureSummary.codeFor(e)
                     )
-                    if (FilterUpdatePolicy.shouldDisableOptionalFilter(androidAdsEnabled, androidAdsCacheReady)) {
+                    if (FilterUpdatePolicy.shouldDisableOptionalFilter(
+                            androidAdsEnabled,
+                            androidAdsCacheReady,
+                            prefs.getBoolean("android_ads_filter_user_choice_v1", false)
+                        )) {
                         editor.putBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false)
                     }
                     editor.apply()
@@ -171,9 +179,12 @@ class FilterUpdateWorker(
 
 /** Pure per-source refresh policy, also used to verify retry behavior. */
 internal object FilterUpdatePolicy {
-    /** Disable an optional source only when its first download failed and no trusted cache exists. */
-    fun shouldDisableOptionalFilter(wasEnabled: Boolean, hadValidCache: Boolean): Boolean =
-        wasEnabled && !hadValidCache
+    /** Keep an explicitly selected optional source enabled while its first trusted cache is fetched. */
+    fun shouldDisableOptionalFilter(
+        wasEnabled: Boolean,
+        hadValidCache: Boolean,
+        userExplicitlySelected: Boolean
+    ): Boolean = wasEnabled && !hadValidCache && !userExplicitlySelected
 
     /** Retry an optional-source failure only when a trusted cached generation can be preserved. */
     fun shouldRetryFailedUpdate(hadValidCache: Boolean): Boolean = hadValidCache
