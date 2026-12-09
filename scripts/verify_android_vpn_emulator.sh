@@ -2026,7 +2026,10 @@ for attempt in $(seq 1 8); do
     # Its header can be visible at the bottom while expanded controls remain
     # clipped below the viewport. Scroll that pane (not the left category rail)
     # until the administrator gate is actually rendered in the hierarchy.
-    adb_cmd shell input swipe 950 1550 950 850 450
+    # Swipe through the center of the detail pane, away from the clipped
+    # first-step button at the bottom edge. This lets the parent Settings
+    # ScrollView receive the gesture and reveal the second OTP action.
+    adb_cmd shell input swipe 600 1500 600 650 600
   fi
 done
 updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates.xml)"
