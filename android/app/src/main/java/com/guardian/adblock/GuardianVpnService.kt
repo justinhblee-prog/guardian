@@ -1212,7 +1212,7 @@ class GuardianVpnService : VpnService() {
             )
         }
 
-        val androidAdsEnabled = prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, true)
+        val androidAdsEnabled = prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false)
         if (androidAdsEnabled) {
             val androidAdsReady = runCatching {
                 FilterListManager.hasCachedAndroidAdsList(this)
