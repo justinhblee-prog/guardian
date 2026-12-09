@@ -989,7 +989,7 @@ class MainActivity : Activity() {
             text = "보호 시작"
             isAllCaps = false
             textSize = 16f
-            setTextColor(Color.WHITE)
+            setTextColor(bg)
             background = shape(homeOrange, 28)
             minHeight = dp(58)
             contentDescription = "DNS 보호 시작 또는 중지"
@@ -1736,12 +1736,15 @@ class MainActivity : Activity() {
             12f, Color.WHITE, false
         ).withTop(12) as TextView
         body.addView(feedback)
-        val versionSelector = Spinner(this)
+        val versionSelector = Spinner(this).apply {
+            background = shape(inputSurface, 10)
+            setPopupBackgroundDrawable(shape(panel, 10))
+        }
         if (developmentBuild) {
             body.addView(text("설치 버전 선택", 13f, white, true).withTop(14))
             versionSelector.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("버전 목록 조회 중…"))
             versionSelector.isEnabled = false
-            body.addView(versionSelector, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(6) })
+            body.addView(withDropdownChevron(versionSelector), LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(6) })
         }
         var downloaded: File? = null
         fun setUpdateActionState(button: Button, enabled: Boolean) {
@@ -1857,7 +1860,7 @@ class MainActivity : Activity() {
                                 return (super.getView(position, convertView, parent) as TextView).apply {
                                     setTextColor(Color.WHITE)
                                     textSize = 13f
-                                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                                    setPadding(dp(12), dp(10), dp(42), dp(10))
                                     background = shape(panel2, 10)
                                 }
                             }
@@ -2349,86 +2352,118 @@ class MainActivity : Activity() {
                 GuardianVpnService.KEY_AUTO_CONTEXT_PROFILE, false
             )
             val canAutoContext = proActive && entitlement != null
-            addView(Button(this@MainActivity).apply {
-                text = when { !canAutoContext -> "자동 상황별 전환: PRO 필요"; autoContextEnabled -> "자동 상황별 전환: 켬"; else -> "자동 상황별 전환: 끔" }
-                isAllCaps = false
-                textSize = 12f
-                isEnabled = canAutoContext
-                alpha = if (canAutoContext) 1f else 0.55f
-                setTextColor(if (canAutoContext && autoContextEnabled) bg else white)
-                background = shape(if (canAutoContext && autoContextEnabled) accent else panel, 10)
-                setOnClickListener {
-                    val enabled = !profilePrefs.getBoolean(
-                        GuardianVpnService.KEY_AUTO_CONTEXT_PROFILE, false
-                    )
-                    profilePrefs.edit()
-                        .putBoolean(GuardianVpnService.KEY_AUTO_CONTEXT_PROFILE, enabled)
-                        .putBoolean(PremiumProfileAutomationManager.KEY_ENABLED, false)
-                        .remove("premium_auto_context_profile_applied")
-                        .remove(PremiumProfileAutomationManager.KEY_LAST_NETWORK_CLASS)
-                        .apply()
-                    if (GuardianVpnService.isTunnelActive()) {
-                        startService(Intent(this@MainActivity, GuardianVpnService::class.java).apply {
-                            action = GuardianVpnService.ACTION_CONTEXT_PROFILE_REFRESH
-                        })
-                    }
-                    showTab("premium")
-                }
-            }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(9) })
-            addView(text(
-                "자동 전환은 충전 중 강력, 일반 사용 중 균형, 절전 모드 또는 배터리 20% 이하에서 가벼움 프로필을 적용합니다. 유효한 PRO 라이선스가 필요하며 VPN 보호가 실행 중일 때 적용됩니다.",
-                10f, muted, false
-            ).withTop(6))
             val networkAutomationEnabled = profilePrefs.getBoolean(
                 PremiumProfileAutomationManager.KEY_ENABLED, false
             )
             val canNetworkAutomation = (proActive && entitlement != null) || developmentPreview
-            addView(Button(this@MainActivity).apply {
-                text = when {
-                    !canNetworkAutomation -> "네트워크 자동 전환: PRO 필요"
-                    networkAutomationEnabled -> "네트워크 자동 전환: 켬"
-                    else -> "네트워크 자동 전환: 끔"
+            lateinit var autoContextButton: Button
+            lateinit var networkAutomationButton: Button
+            lateinit var profileRow: LinearLayout
+
+            fun refreshAutomationControls() {
+                val contextOn = profilePrefs.getBoolean(GuardianVpnService.KEY_AUTO_CONTEXT_PROFILE, false)
+                val networkOn = profilePrefs.getBoolean(PremiumProfileAutomationManager.KEY_ENABLED, false)
+                autoContextButton.text = when {
+                    !canAutoContext -> "PRO 라이선스 필요"
+                    contextOn -> "켬"
+                    else -> "끔"
                 }
-                contentDescription = "네트워크 상태별 보안 프로필 자동 전환"
-                isAllCaps = false
-                textSize = 12f
-                isEnabled = canNetworkAutomation
-                alpha = if (canNetworkAutomation) 1f else 0.55f
-                setTextColor(if (canNetworkAutomation && networkAutomationEnabled) bg else white)
-                background = shape(if (canNetworkAutomation && networkAutomationEnabled) accent else panel, 10)
-                setOnClickListener {
-                    val enabled = !profilePrefs.getBoolean(
-                        PremiumProfileAutomationManager.KEY_ENABLED, false
-                    )
-                    val editor = profilePrefs.edit()
-                        .putBoolean(PremiumProfileAutomationManager.KEY_ENABLED, enabled)
-                    if (enabled) {
-                        editor.putBoolean(GuardianVpnService.KEY_AUTO_CONTEXT_PROFILE, false)
+                autoContextButton.setTextColor(if (canAutoContext && contextOn) bg else white)
+                autoContextButton.background = shape(if (canAutoContext && contextOn) accent else panel, 10)
+                autoContextButton.isEnabled = canAutoContext
+                autoContextButton.alpha = if (canAutoContext) 1f else 0.55f
+                networkAutomationButton.text = when {
+                    !canNetworkAutomation -> "PRO 라이선스 필요"
+                    networkOn -> "켬"
+                    else -> "끔"
+                }
+                networkAutomationButton.setTextColor(if (canNetworkAutomation && networkOn) bg else white)
+                networkAutomationButton.background = shape(if (canNetworkAutomation && networkOn) accent else panel, 10)
+                networkAutomationButton.isEnabled = canNetworkAutomation
+                networkAutomationButton.alpha = if (canNetworkAutomation) 1f else 0.55f
+                for (index in 0 until profileRow.childCount) {
+                    profileRow.getChildAt(index).isEnabled = !contextOn && !networkOn
+                    profileRow.getChildAt(index).alpha = if (contextOn || networkOn) 0.55f else 1f
+                }
+            }
+
+            val contextCard = card(panel2, 12).apply {
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                addView(text("전원·배터리 상태별 자동 전환", 13f, white, true))
+                addView(text(
+                    "충전 중에는 강력, 일반 사용 중에는 균형, 절전 모드 또는 배터리 20% 이하에서는 가벼움 프로필을 적용합니다. VPN 보호가 실행 중일 때 동작합니다.",
+                    10f, muted, false
+                ).withTop(5))
+                autoContextButton = Button(this@MainActivity).apply {
+                    isAllCaps = false
+                    textSize = 12f
+                    setOnClickListener {
+                        val enabled = !profilePrefs.getBoolean(GuardianVpnService.KEY_AUTO_CONTEXT_PROFILE, false)
+                        val saved = profilePrefs.edit()
+                            .putBoolean(GuardianVpnService.KEY_AUTO_CONTEXT_PROFILE, enabled)
+                            .putBoolean(PremiumProfileAutomationManager.KEY_ENABLED, false)
                             .remove("premium_auto_context_profile_applied")
-                    } else {
-                        editor.remove(PremiumProfileAutomationManager.KEY_LAST_NETWORK_CLASS)
+                            .remove(PremiumProfileAutomationManager.KEY_LAST_NETWORK_CLASS)
+                            .commit()
+                        if (!saved) {
+                            Toast.makeText(this@MainActivity, "상황별 자동 전환 설정을 저장하지 못했습니다.", Toast.LENGTH_LONG).show()
+                            return@setOnClickListener
+                        }
+                        if (GuardianVpnService.isTunnelActive()) {
+                            startService(Intent(this@MainActivity, GuardianVpnService::class.java).apply {
+                                action = GuardianVpnService.ACTION_CONTEXT_PROFILE_REFRESH
+                            })
+                        }
+                        refreshAutomationControls()
                     }
-                    if (!editor.commit()) {
-                        Toast.makeText(this@MainActivity, "네트워크 자동 전환 설정을 저장하지 못했습니다.", Toast.LENGTH_LONG).show()
-                        return@setOnClickListener
-                    }
-                    if (GuardianVpnService.isTunnelActive()) {
-                        startService(Intent(this@MainActivity, GuardianVpnService::class.java).apply {
-                            action = GuardianVpnService.ACTION_RELOAD_RULES
-                        })
-                    }
-                    showTab("premium")
                 }
-            }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
-            addView(text(
-                "검증된 종량제 연결에서는 가벼움, 비종량제 연결에서는 균형 프로필을 적용합니다. 네트워크 상태가 불명확하면 변경하지 않습니다. 악성코드·피싱과 Android 앱 광고 보호는 계속 유지됩니다. 켜져 있는 동안 수동 프로필보다 우선하며 배터리 자동 전환과 동시에 실행하지 않습니다.",
-                10f, muted, false
-            ).withTop(6))
-            val profileRow = LinearLayout(this@MainActivity).apply {
+                addView(autoContextButton, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
+            }
+            addView(contextCard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+
+            val networkCard = card(panel2, 12).apply {
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                addView(text("네트워크 요금제별 자동 전환", 13f, white, true))
+                addView(text(
+                    "종량제 연결에서는 가벼움, 비종량제 연결에서는 균형 프로필을 적용합니다. 상태가 불명확하면 변경하지 않으며 보안 필터는 계속 유지됩니다.",
+                    10f, muted, false
+                ).withTop(5))
+                networkAutomationButton = Button(this@MainActivity).apply {
+                    contentDescription = "네트워크 상태별 보안 프로필 자동 전환"
+                    isAllCaps = false
+                    textSize = 12f
+                    setOnClickListener {
+                        val enabled = !profilePrefs.getBoolean(PremiumProfileAutomationManager.KEY_ENABLED, false)
+                        val editor = profilePrefs.edit().putBoolean(PremiumProfileAutomationManager.KEY_ENABLED, enabled)
+                        if (enabled) {
+                            editor.putBoolean(GuardianVpnService.KEY_AUTO_CONTEXT_PROFILE, false)
+                                .remove("premium_auto_context_profile_applied")
+                        } else {
+                            editor.remove(PremiumProfileAutomationManager.KEY_LAST_NETWORK_CLASS)
+                        }
+                        if (!editor.commit()) {
+                            Toast.makeText(this@MainActivity, "네트워크 자동 전환 설정을 저장하지 못했습니다.", Toast.LENGTH_LONG).show()
+                            return@setOnClickListener
+                        }
+                        if (GuardianVpnService.isTunnelActive()) {
+                            startService(Intent(this@MainActivity, GuardianVpnService::class.java).apply {
+                                action = GuardianVpnService.ACTION_RELOAD_RULES
+                            })
+                        }
+                        refreshAutomationControls()
+                    }
+                }
+                addView(networkAutomationButton, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
+            }
+            addView(networkCard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+
+            profileRow = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
             }
             premiumProfileButtons = profileRow
+            addView(text("수동 보안 프로필 선택", 13f, white, true).withTop(12))
+            addView(text("자동 전환을 모두 끄면 여기에서 직접 프로필을 선택할 수 있습니다.", 10f, muted, false).withTop(3))
             PremiumSecurityProfilePolicy.profiles.forEach { profile ->
                 profileRow.addView(Button(this@MainActivity).apply {
                     text = profile.label
@@ -2470,9 +2505,10 @@ class MainActivity : Activity() {
             }
             addView(profileRow, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
             addView(text(
-                "참고: 프로필은 DNS 기반 필터 설정을 묶어 적용합니다. 자동 전환은 기기의 전원·배터리 상태를 기준으로 동작하며 앱별 트래픽 전체 검사는 수행하지 않습니다.",
+                "프로필은 DNS 필터 목록과 보안·앱 광고 보호 설정을 함께 적용합니다. 자동 전환은 기기의 DNS 필터 정책만 바꾸며 앱별 트래픽 전체를 검사하지 않습니다.",
                 10f, muted, false
             ).withTop(8))
+            refreshAutomationControls()
 
         }.withTop(14))
 
@@ -2496,6 +2532,8 @@ class MainActivity : Activity() {
                         setSingleLine(true)
                         setTextColor(white)
                         setHintTextColor(muted)
+                        setPadding(dp(12), dp(10), dp(12), dp(10))
+                        background = shape(inputSurface, 10).apply { setStroke(dp(1), inputStroke) }
                     }
                     AlertDialog.Builder(this@MainActivity)
                         .setTitle("검사할 URL 입력")
@@ -2897,7 +2935,7 @@ class MainActivity : Activity() {
                         (super.getView(position, convertView, parent) as TextView).apply {
                             setTextColor(white)
                             textSize = 13f
-                            setPadding(dp(12), 0, dp(12), 0)
+                            setPadding(dp(12), 0, dp(42), 0)
                         }
 
                     override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View =
@@ -2919,7 +2957,7 @@ class MainActivity : Activity() {
             }
             val devicesInput = field("최대 등록 기기 수 (1~20대)", InputType.TYPE_CLASS_NUMBER).apply { setText("3") }
             addView(text("라이선스 기간", 12f, white, true).withTop(12))
-            addView(planSpinner, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(5) })
+            addView(withDropdownChevron(planSpinner), LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(5) })
             addView(daysInput, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(7) })
             addView(text("기기 수 제한", 11f, muted, false).withTop(8))
             addView(devicesInput, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(5) })
@@ -3545,7 +3583,7 @@ class MainActivity : Activity() {
         }
         updateHeader.addView(text("프로그램 업데이트 확인", 15f, white, true), LinearLayout.LayoutParams(0, dp(44), 1f))
         val updateArrow = accordionArrow(false)
-        updateHeader.addView(updateArrow, LinearLayout.LayoutParams(dp(9), dp(9)).apply {
+        updateHeader.addView(updateArrow, LinearLayout.LayoutParams(dp(PremiumLicenseManagementUiPolicy.CHEVRON_SIZE_DP), dp(PremiumLicenseManagementUiPolicy.CHEVRON_SIZE_DP)).apply {
             marginStart = dp(8)
         })
         updateSection.addView(updateHeader)
@@ -3752,7 +3790,7 @@ class MainActivity : Activity() {
         }
         dnsSection.addView(card(panel, 14).apply {
             setPadding(dp(12), dp(5), dp(12), dp(5))
-            addView(dnsSpinner)
+            addView(withDropdownChevron(dnsSpinner))
         }.withTop(10))
         val transportOptions = listOf(
             "UDP · 일반 DNS/53" to "udp",
@@ -3774,7 +3812,7 @@ class MainActivity : Activity() {
         dnsSection.addView(text("암호화 DNS · 업스트림 전송 방식", 15f, white, true).withTop(16))
         dnsSection.addView(card(panel, 14).apply {
             setPadding(dp(12), dp(5), dp(12), dp(5))
-            addView(transportSpinner)
+            addView(withDropdownChevron(transportSpinner))
         }.withTop(8))
 
         val currentTlsHost = dnsPrefs.getString(
@@ -3789,7 +3827,7 @@ class MainActivity : Activity() {
             setSingleLine(true)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             setPadding(dp(13), dp(12), dp(13), dp(12))
-            background = shape(panel2, 12)
+            background = shape(inputSurface, 12).apply { setStroke(dp(1), inputStroke) }
             setText(currentTlsHost)
             visibility = if (currentTransport == "dot" || currentTransport == "doh") View.VISIBLE else View.GONE
         }
@@ -3864,7 +3902,7 @@ class MainActivity : Activity() {
             setSingleLine(true)
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             setPadding(dp(13), dp(12), dp(13), dp(12))
-            background = shape(panel2, 12)
+            background = shape(inputSurface, 12).apply { setStroke(dp(1), inputStroke) }
             if (knownDnsOptions.none { it.second == currentDns }) setText(currentDns)
         }
         dnsSection.addView(customDnsInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
@@ -4080,7 +4118,7 @@ class MainActivity : Activity() {
             setTextColor(white)
             textSize = 13f
             setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = shape(panel2, 10)
+            background = shape(inputSurface, 10).apply { setStroke(dp(1), inputStroke) }
             if (multiline) {
                 minLines = 4
                 maxLines = 7
@@ -4095,7 +4133,7 @@ class MainActivity : Activity() {
         val email = field("관리자 연락용 이메일 (선택)")
         val message = field("문의 또는 의견을 자세히 입력하세요 (10~5,000자)", true)
         form.addView(text("문의 유형", 11f, muted, true))
-        form.addView(category, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(5) })
+        form.addView(withDropdownChevron(category), LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(5) })
         form.addView(subject, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(9) })
         form.addView(email, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
         form.addView(text("이메일은 관리자 연락처 참고용입니다. 자동 이메일 알림은 아직 지원하지 않으며, 앱 내 답변 확인에는 이메일이 필요하지 않습니다.", 10f, muted, false).withTop(4))
@@ -4302,7 +4340,6 @@ class MainActivity : Activity() {
         val prefs = getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE)
         val autoUpdateCheck = CheckBox(this).apply {
             applyToggleTint(this)
-            applyToggleTint(this)
             text = "백그라운드에서 필터 자동 업데이트"
             textSize = 12f
             setTextColor(white)
@@ -4343,13 +4380,12 @@ class MainActivity : Activity() {
                 FilterUpdateScheduler.sync(this@MainActivity)
             }
         }
-        options.addView(intervalSpinner)
+        options.addView(withDropdownChevron(intervalSpinner))
         options.addView(text(
             "설정한 주기에 따라 백그라운드에서 네트워크 연결 시 자동 갱신합니다. 앱 실행 시에도 만료된 목록을 확인합니다.",
             10f, muted, false
         ).withTop(3))
         val securityCheck = CheckBox(this).apply {
-            applyToggleTint(this)
             applyToggleTint(this)
             text = "악성코드·피싱 보호 (HaGeZi Threat Intelligence · 전체 사용자)"
             textSize = 12f
@@ -4372,7 +4408,6 @@ class MainActivity : Activity() {
         securityFilterCheckBox = securityCheck
         options.addView(securityCheck)
         val androidAdsCheck = CheckBox(this).apply {
-            applyToggleTint(this)
             applyToggleTint(this)
             text = "Android 앱 광고 SDK 차단 (AWAvenue Ads Rule)"
             textSize = 12f
@@ -4403,7 +4438,6 @@ class MainActivity : Activity() {
             10f, muted, false
         ).withTop(2))
         val directDnsCheck = CheckBox(this).apply {
-            applyToggleTint(this)
             applyToggleTint(this)
             text = "공용 DNS 직접 질의 포착 (고급 · 일부 비DNS 연결 영향 가능)"
             textSize = 12f
@@ -4461,7 +4495,7 @@ class MainActivity : Activity() {
                 startFilterUpdate()
             }
         }
-        wrapper.addView(profileSpinner)
+        wrapper.addView(withDropdownChevron(profileSpinner))
         wrapper.addView(text(
             "강력한 프로필은 차단 범위가 넓지만 일부 정상 서비스가 차단될 수 있습니다.",
             10f, muted, false
@@ -4516,6 +4550,9 @@ class MainActivity : Activity() {
         })
 
         val pauseSwitch = Switch(this).apply {
+            val toggleStates = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+            thumbTintList = ColorStateList(toggleStates, intArrayOf(accent, muted))
+            trackTintList = ColorStateList(toggleStates, intArrayOf(Color.rgb(38, 112, 92), Color.rgb(78, 91, 112)))
             text = "선택 앱 실행 중 VPN 전체 일시중지"
             contentDescription = "선택 앱 실행 중 VPN 자동 일시중지"
             setTextColor(white)
@@ -4660,7 +4697,7 @@ class MainActivity : Activity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(12), dp(8), dp(12), dp(8))
-            background = shape(panel2, 10)
+            background = shape(inputSurface, 10).apply { setStroke(dp(1), inputStroke) }
         }
         val appList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val inventorySummary = text("설치 앱 목록을 불러오는 중…", 11f, muted, false)
@@ -4961,7 +4998,7 @@ class MainActivity : Activity() {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(15), dp(12), dp(15), dp(12))
-            background = shape(panel2, 12).apply { setStroke(dp(1), accent) }
+            background = shape(inputSurface, 12).apply { setStroke(dp(1), accent) }
             if (Build.VERSION.SDK_INT >= 29) {
                 textCursorDrawable = GradientDrawable().apply {
                     setColor(accent)
@@ -5026,7 +5063,7 @@ class MainActivity : Activity() {
             contentDescription = "앱별 보호 제외 변경사항 저장"
             isAllCaps = false
             textSize = 14f
-            setTextColor(Color.WHITE)
+            setTextColor(bg)
             minHeight = dp(50)
             background = shape(accent, 12)
             isEnabled = false
@@ -5708,6 +5745,24 @@ class MainActivity : Activity() {
         )
     }
 
+    private fun withDropdownChevron(spinner: Spinner): FrameLayout = FrameLayout(this).apply {
+        spinner.setPadding(spinner.paddingLeft, spinner.paddingTop, dp(42), spinner.paddingBottom)
+        addView(spinner, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        addView(TextView(this@MainActivity).apply {
+            text = "▾"
+            textSize = 16f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(accent)
+            isClickable = false
+            isFocusable = false
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }, FrameLayout.LayoutParams(dp(42), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END or Gravity.CENTER_VERTICAL))
+    }
+
     private fun darkSpinnerAdapter(items: List<String>): ArrayAdapter<String> =
         object : ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, items) {
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
@@ -5831,7 +5886,7 @@ class MainActivity : Activity() {
         setSingleLine(false)
         minLines = 3
         setPadding(dp(13), dp(13), dp(13), dp(13))
-        background = shape(panel2, 13)
+        background = shape(inputSurface, 13).apply { setStroke(dp(1), inputStroke) }
     }
 
     private fun editorHeight() = LinearLayout.LayoutParams(-1, dp(120))
