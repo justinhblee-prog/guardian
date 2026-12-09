@@ -164,15 +164,11 @@ class GuardianVpnService : VpnService() {
         if (prefs.getString(KEY_AUTO_CONTEXT_PROFILE_APPLIED, null) == selected.key &&
             FilterListManager.selectedProfile(this).key == selected.filterProfileKey
         ) return
-        val securityEnabled = OptionalFilterProfilePolicy.resolve(
-            selected.securityFilterEnabled,
-            prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false),
-            prefs.getBoolean("security_filter_user_choice_v1", false)
+        val securityEnabled = OptionalFilterProfilePolicy.preserveForAutomaticChange(
+            prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false)
         )
-        val androidAdsEnabled = OptionalFilterProfilePolicy.resolve(
-            selected.androidAdsFilterEnabled,
-            prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false),
-            prefs.getBoolean("android_ads_filter_user_choice_v1", false)
+        val androidAdsEnabled = OptionalFilterProfilePolicy.preserveForAutomaticChange(
+            prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false)
         )
         prefs.edit()
             .putString(FilterListManager.KEY_FILTER_PROFILE, selected.filterProfileKey)
