@@ -3373,7 +3373,7 @@ class MainActivity : Activity() {
                                                             if (key.isNotBlank()) {
                                                                 AlertDialog.Builder(this@MainActivity)
                                                                     .setTitle("새 라이선스 키")
-                                                                    .setMessage(key + "\\n\\n" + if (sent) "고객 이메일로 발송했습니다." else "이메일 발송에 실패했습니다. 아래 키를 복사해 안전하게 전달해 주세요.")
+                                                                    .setMessage(key + "\n\n" + if (sent) "고객 이메일로 발송했습니다." else "이메일 발송에 실패했습니다. 아래 키를 복사해 안전하게 전달해 주세요.")
                                                                     .setPositiveButton("키 복사") { _, _ ->
                                                                         val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
                                                                         clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Guardian license key", key))
