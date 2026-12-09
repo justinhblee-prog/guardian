@@ -1860,7 +1860,7 @@ class MainActivity : Activity() {
             alpha = 0.88f
         }
         val checkButton = Button(this).apply {
-            text = if (developmentBuild) "개발 업데이트 확인" else "정식 업데이트 확인"
+            text = "업데이트 확인"
             isAllCaps = false
             val actionButton = this
             setTextColor(bg)
