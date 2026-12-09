@@ -102,7 +102,8 @@ if (!databaseUrl) {
     assert.equal(token.expiresIn, expiresAt - issuedAt);
     assert.ok(token.expiresIn > 0 && token.expiresIn <= 24 * 60 * 60);
     if (expectedLicenseExpiresAt === null) {
-      assert.equal(licenseExpiryClaim, null, 'perpetual license must not carry a calendar expiry claim');
+      assert.ok(licenseExpiryClaim, 'perpetual license must carry the shared display sentinel');
+      assert.equal(Number(licenseExpiryClaim[1]), 253402300799);
     } else {
       assert.ok(licenseExpiryClaim, 'dated license must carry its independent calendar expiry');
       const licenseExpiresAt = Number(licenseExpiryClaim[1]);
