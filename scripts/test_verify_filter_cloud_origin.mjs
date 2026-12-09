@@ -93,6 +93,14 @@ test('rejects duplicate manifest fields and future timestamps', async (t) => {
   });
 });
 
+test('ignores Git checkout metadata while verifying only public cloud assets', async () => {
+  await withFixture({}, async ({ root }) => {
+    await mkdir(path.join(root, '.git'), { recursive: true });
+    await writeFile(path.join(root, '.git', 'FETCH_HEAD'), 'local checkout metadata');
+    await assert.doesNotReject(() => verifyFilterCloudOrigin(root));
+  });
+});
+
 test('rejects unexpected files and symlinks in the public cloud tree', async () => {
   await withFixture({ extraFile: true }, async ({ root }) => {
     await assert.rejects(() => verifyFilterCloudOrigin(root), /Unexpected cloud file/);
