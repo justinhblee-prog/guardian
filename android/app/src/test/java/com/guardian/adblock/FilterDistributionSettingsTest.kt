@@ -13,6 +13,54 @@ class FilterDistributionSettingsTest {
     }
 
     @Test
+    fun firstPartySignedFeedDoesNotEnableCommunitySignedDelivery() {
+        assertEquals(
+            false,
+            FilterDistributionSettings.requiresSignedDeliveryForSource(
+                guardianOwnedSource = false,
+                communityBaseUrl = "",
+                communityPublicKey = "",
+                guardianBaseUrl = "https://raw.githubusercontent.com/guardian/guardian-filter-data",
+                guardianPublicKey = "first-party-key"
+            )
+        )
+        assertEquals(
+            true,
+            FilterDistributionSettings.requiresSignedDeliveryForSource(
+                guardianOwnedSource = true,
+                communityBaseUrl = "",
+                communityPublicKey = "",
+                guardianBaseUrl = "https://raw.githubusercontent.com/guardian/guardian-filter-data",
+                guardianPublicKey = "first-party-key"
+            )
+        )
+    }
+
+    @Test
+    fun communitySignedFeedDoesNotEnableGuardianOwnedSignedDelivery() {
+        assertEquals(
+            true,
+            FilterDistributionSettings.requiresSignedDeliveryForSource(
+                guardianOwnedSource = false,
+                communityBaseUrl = "https://filters.example.com",
+                communityPublicKey = "community-key",
+                guardianBaseUrl = "",
+                guardianPublicKey = ""
+            )
+        )
+        assertEquals(
+            false,
+            FilterDistributionSettings.requiresSignedDeliveryForSource(
+                guardianOwnedSource = true,
+                communityBaseUrl = "https://filters.example.com",
+                communityPublicKey = "community-key",
+                guardianBaseUrl = "",
+                guardianPublicKey = ""
+            )
+        )
+    }
+
+    @Test
     fun acceptsHttpsOriginAndOptionalPathPrefix() {
         assertEquals(
             "https://filters.example.com",

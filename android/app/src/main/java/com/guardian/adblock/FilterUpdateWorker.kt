@@ -16,11 +16,41 @@ class FilterUpdateWorker(
         val forceRefresh = inputData.getBoolean(KEY_FORCE_REFRESH, false)
         if (!forceRefresh && !prefs.getBoolean(FilterListManager.KEY_AUTO_UPDATE, true)) return Result.success()
 
+        var guardianBaseUpdated = false
         return try {
             val now = System.currentTimeMillis()
             val interval = FilterUpdateScheduler.normalizeInterval(
                 prefs.getLong(FilterListManager.KEY_UPDATE_INTERVAL_MS, FilterUpdateScheduler.DEFAULT_INTERVAL_MS)
             )
+            var optionalFailure = false
+            val manifestBaseUrl = FilterDistributionSettings.configuredGuardianOwnedBaseUrl(applicationContext)
+            val manifestPublicKey = BuildConfig.FIRST_PARTY_FILTER_PUBLIC_KEY
+            if (manifestBaseUrl.isNotBlank() && manifestPublicKey.isNotBlank()) {
+                val guardianBaseCacheReady = FilterListManager.hasCachedGuardianBaseList(applicationContext)
+                if (forceRefresh || FilterUpdatePolicy.isDue(
+                    guardianBaseCacheReady,
+                    FilterListManager.lastGuardianBaseUpdatedAt(applicationContext),
+                    interval,
+                    now
+                )) {
+                    try {
+                        FilterListManager.updateGuardianBase(applicationContext)
+                        guardianBaseUpdated = true
+                        prefs.edit().remove(FilterListManager.KEY_GUARDIAN_BASE_LAST_ERROR).apply()
+                    } catch (error: Exception) {
+                        prefs.edit().putString(
+                            FilterListManager.KEY_GUARDIAN_BASE_LAST_ERROR,
+                            SafeFailureSummary.codeFor(error)
+                        ).apply()
+                        optionalFailure = FilterUpdatePolicy.accumulateRetryNeeded(optionalFailure, guardianBaseCacheReady)
+                        android.util.Log.w(
+                            "Guardian",
+                            "Guardian-owned signed filter refresh failed: ${SafeFailureSummary.codeFor(error)}"
+                        )
+                    }
+                }
+            }
+
             val selectedProfile = FilterListManager.selectedProfile(applicationContext)
             val cachedProfile = FilterListManager.cachedProfile(applicationContext)
             val baseCacheReady = FilterListManager.hasCachedList(applicationContext) &&
@@ -32,44 +62,26 @@ class FilterUpdateWorker(
                 baseCacheReady, FilterListManager.lastUpdatedAt(applicationContext), interval, now
             )
             var baseUpdateSucceeded = false
-            var baseRetryNeeded = false
             if (baseUpdateDue) {
                 try {
                     FilterListManager.update(applicationContext)
                     baseUpdateSucceeded = true
-                } catch (e: Exception) {
-                    // A signed first-party Guardian core feed can still refresh while
-                    // an unapproved/unavailable community feed is absent. Preserve any
-                    // trusted base cache and retry only when one already exists.
+                } catch (error: Exception) {
                     prefs.edit().putString(
                         FilterListManager.KEY_LAST_ERROR,
-                        SafeFailureSummary.codeFor(e)
+                        SafeFailureSummary.codeFor(error)
                     ).apply()
-                    baseRetryNeeded = FilterUpdatePolicy.shouldRetryFailedUpdate(baseCacheReady)
+                    optionalFailure = FilterUpdatePolicy.accumulateRetryNeeded(optionalFailure, baseCacheReady)
+                    android.util.Log.w(
+                        "Guardian",
+                        "Selected community filter refresh failed: ${SafeFailureSummary.codeFor(error)}"
+                    )
                 }
             }
             if (FilterUpdatePolicy.shouldClearBaseError(baseUpdateDue, baseUpdateSucceeded)) {
                 prefs.edit().remove(FilterListManager.KEY_LAST_ERROR).apply()
             }
 
-            var optionalFailure = baseRetryNeeded
-            val guardianCoreCacheReady = FilterListManager.hasCachedGuardianCoreList(applicationContext)
-            if (FilterListManager.isSignedDistributionConfigured(applicationContext) &&
-                (forceRefresh || FilterUpdatePolicy.isDue(
-                    guardianCoreCacheReady,
-                    FilterListManager.lastGuardianCoreUpdatedAt(applicationContext), interval, now
-                ))) {
-                try {
-                    FilterListManager.updateGuardianCore(applicationContext)
-                    prefs.edit().remove(FilterListManager.KEY_GUARDIAN_CORE_LAST_ERROR).apply()
-                } catch (e: Exception) {
-                    optionalFailure = FilterUpdatePolicy.accumulateRetryNeeded(optionalFailure, guardianCoreCacheReady)
-                    prefs.edit().putString(
-                        FilterListManager.KEY_GUARDIAN_CORE_LAST_ERROR,
-                        SafeFailureSummary.codeFor(e)
-                    ).apply()
-                }
-            }
             val securityEnabled = prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false)
             val securityCacheReady = FilterListManager.hasCachedSecurityList(applicationContext)
             if (securityEnabled &&
@@ -131,6 +143,15 @@ class FilterUpdateWorker(
             if (optionalFailure) Result.retry() else Result.success()
         } catch (e: Exception) {
             android.util.Log.e("Guardian", "Scheduled filter update failed: ${SafeFailureSummary.codeFor(e)}; causeTypes=${SafeFailureSummary.diagnosticTypeChain(e)}")
+            if (guardianBaseUpdated && ProtectionState.isActive(
+                prefs.getBoolean(GuardianVpnService.KEY_ACTIVE, false),
+                GuardianVpnService.isTunnelActive()
+            )) {
+                applicationContext.startService(
+                    Intent(applicationContext, GuardianVpnService::class.java)
+                        .setAction(GuardianVpnService.ACTION_RELOAD_RULES)
+                )
+            }
             prefs.edit().putString(
                 FilterListManager.KEY_LAST_ERROR,
                 SafeFailureSummary.codeFor(e)
@@ -154,12 +175,12 @@ internal object FilterUpdatePolicy {
     fun shouldDisableOptionalFilter(wasEnabled: Boolean, hadValidCache: Boolean): Boolean =
         wasEnabled && !hadValidCache
 
-    /** Retry a failed refresh only when a previously trusted generation can be preserved. */
+    /** Retry an optional-source failure only when a trusted cached generation can be preserved. */
     fun shouldRetryFailedUpdate(hadValidCache: Boolean): Boolean = hadValidCache
 
-    /** Accumulate retry requests without letting a later source erase an earlier failure. */
-    fun accumulateRetryNeeded(currentRetryNeeded: Boolean, hadValidCache: Boolean): Boolean =
-        currentRetryNeeded || shouldRetryFailedUpdate(hadValidCache)
+    /** Keep retry requests from independent optional sources cumulative. */
+    fun accumulateRetryNeeded(retryAlreadyNeeded: Boolean, sourceFailedWithCache: Boolean): Boolean =
+        retryAlreadyNeeded || shouldRetryFailedUpdate(sourceFailedWithCache)
 
     /** Preserve the last failure until a due refresh actually succeeds. */
     fun shouldClearBaseError(updateWasDue: Boolean, updateSucceeded: Boolean): Boolean =

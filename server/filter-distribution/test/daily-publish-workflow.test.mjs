@@ -16,8 +16,12 @@ test('daily filter publication is restricted to the protected main branch', () =
   assert.doesNotMatch(publishJob, /github\.event_name != 'pull_request'/);
   assert.match(workflow, /push:\s*\n\s+branches: \[main\]/,
     'only main pushes may trigger a publication');
-  assert.match(workflow, /paths:\s*\n\s+- '\.github\/workflows\/guardian-daily-filter-publish\.yml'/,
-    'mainline publication is limited to changes in the filter publisher workflow and inputs');
+  assert.match(workflow, /paths:\s*\n\s+- 'server\/filter-distribution\/scripts\/update-filters\.mjs'/,
+    'third-party publication is limited to the upstream updater and production publisher inputs');
+  assert.doesNotMatch(workflow, /server\/filter-distribution\/scripts\/\*\*/,
+    'first-party publisher changes must not trigger the third-party redistribution workflow');
+  assert.doesNotMatch(workflow, /guardian-first-party-filter-publish\.yml/,
+    'first-party workflow changes must not start third-party publication');
 });
 
 

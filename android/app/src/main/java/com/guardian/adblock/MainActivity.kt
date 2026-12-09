@@ -288,9 +288,16 @@ class MainActivity : Activity() {
                 val initialMainMissing = !FilterListManager.hasCachedList(this)
                 val initialSecurityMissing = securityEnabled && !FilterListManager.hasCachedSecurityList(this)
                 val initialAndroidAdsMissing = androidAdsEnabled && !FilterListManager.hasCachedAndroidAdsList(this)
+                val signedFilterConfigured = FilterDistributionSettings.configuredGuardianOwnedBaseUrl(this).isNotBlank() &&
+                    BuildConfig.FIRST_PARTY_FILTER_PUBLIC_KEY.isNotBlank()
+                val initialGuardianBaseMissing = signedFilterConfigured &&
+                    !FilterListManager.hasCachedGuardianBaseList(this)
+                val guardianBaseStale = signedFilterConfigured &&
+                    (initialGuardianBaseMissing ||
+                        System.currentTimeMillis() - FilterListManager.lastGuardianBaseUpdatedAt(this) >= updateInterval)
                 val scheduledRefreshDue = autoUpdate && (
                     System.currentTimeMillis() - lastUpdate >= updateInterval ||
-                        securityStale || androidAdsStale || profileChanged
+                        securityStale || androidAdsStale || guardianBaseStale || profileChanged
                     )
                 val needsUpdate = FilterStartupPolicy.shouldRefresh(
                     mainCacheMissing = initialMainMissing,
@@ -298,12 +305,13 @@ class MainActivity : Activity() {
                     securityEnabled = securityEnabled,
                     androidAdsCacheMissing = initialAndroidAdsMissing,
                     androidAdsEnabled = androidAdsEnabled,
-                    scheduledRefreshDue = scheduledRefreshDue
+                    scheduledRefreshDue = scheduledRefreshDue || initialGuardianBaseMissing
                 )
                 android.util.Log.i(
                     "Guardian",
                     "Startup filter readiness: mainMissing=$initialMainMissing securityMissing=$initialSecurityMissing " +
-                        "androidAdsMissing=$initialAndroidAdsMissing autoUpdate=$autoUpdate scheduledDue=$scheduledRefreshDue"
+                        "androidAdsMissing=$initialAndroidAdsMissing guardianBaseMissing=$initialGuardianBaseMissing " +
+                        "autoUpdate=$autoUpdate scheduledDue=$scheduledRefreshDue"
                 )
                 if (needsUpdate) runOnUiThread {
                     if (!isFinishing && !isDestroyed) {
@@ -5215,25 +5223,30 @@ class MainActivity : Activity() {
         val securityOn = prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false)
         val androidAdsOn = prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, true)
         val androidAdsCount = FilterListManager.cachedAndroidAdsBlockCount(this)
+        val guardianBaseCount = if (FilterListManager.hasCachedGuardianBaseList(this)) {
+            FilterListManager.cachedGuardianBaseBlockCount(this)
+        } else 0
         val ignored = FilterListManager.cachedIgnoredCount(this)
         val securityIgnored = if (securityOn) FilterListManager.cachedSecurityIgnoredCount(this) else 0
         val androidAdsIgnored = if (androidAdsOn) FilterListManager.cachedAndroidAdsIgnoredCount(this) else 0
         val lastError = prefs.getString(FilterListManager.KEY_LAST_ERROR, null)
         val securityError = if (securityOn) prefs.getString(FilterListManager.KEY_SECURITY_LAST_ERROR, null) else null
         val androidAdsError = if (androidAdsOn) prefs.getString(FilterListManager.KEY_ANDROID_ADS_LAST_ERROR, null) else null
+        val guardianBaseError = prefs.getString(FilterListManager.KEY_GUARDIAN_BASE_LAST_ERROR, null)
         val selectedProfile = FilterListManager.selectedProfile(this)
         val cachedProfile = FilterListManager.cachedProfile(this)
         val profileLabel = if (FilterListManager.hasCachedList(this) && selectedProfile.key != cachedProfile.key) {
             "선택: ${selectedProfile.label} · 적용 중: ${cachedProfile.label}"
         } else selectedProfile.label
-        val summary = "$profileLabel · 광고·추적 ${count}개 · 보안 ${if (securityOn) securityCount else 0}개 · 앱 광고 ${if (androidAdsOn) androidAdsCount else 0}개 · 미지원 규칙 ${ignored + securityIgnored + androidAdsIgnored}개 제외 · 업데이트: $time"
+        val summary = "$profileLabel · 광고·추적 ${count}개 · 보안 ${if (securityOn) securityCount else 0}개 · 앱 광고 ${if (androidAdsOn) androidAdsCount else 0}개 · Guardian 자체 ${guardianBaseCount}개 · 미지원 규칙 ${ignored + securityIgnored + androidAdsIgnored}개 제외 · 업데이트: $time"
         val signedManifestStatus = FilterListManager.signedManifestStatus(this)
         return listOfNotNull(
             summary,
             signedManifestStatus,
             lastError?.takeIf { it.isNotBlank() }?.let { "광고 필터 업데이트 실패(이전 목록 유지): ${SafeFailureSummary.describeCode(it)}" },
             securityError?.takeIf { it.isNotBlank() }?.let { "보안 필터 업데이트 실패(이전 목록 유지): ${SafeFailureSummary.describeCode(it)}" },
-            androidAdsError?.takeIf { it.isNotBlank() }?.let { "Android 앱 광고 필터 업데이트 실패(이전 목록 유지): ${SafeFailureSummary.describeCode(it)}" }
+            androidAdsError?.takeIf { it.isNotBlank() }?.let { "Android 앱 광고 필터 업데이트 실패(이전 목록 유지): ${SafeFailureSummary.describeCode(it)}" },
+            guardianBaseError?.takeIf { it.isNotBlank() }?.let { "Guardian 자체 필터 업데이트 실패(기존 규칙 유지): ${SafeFailureSummary.describeCode(it)}" }
         ).joinToString(" · ")
     }
 
@@ -5259,16 +5272,48 @@ class MainActivity : Activity() {
         androidAdsFilterSwitch?.isEnabled = false
         securityFilterCheckBox?.isEnabled = false
         androidAdsFilterCheckBox?.isEnabled = false
-        setFilterUpdateStatus("${FilterListManager.selectedProfile(this).label} 목록을 내려받아 규칙을 검증합니다.")
+        setFilterUpdateStatus("${FilterListManager.selectedProfile(this).label} 및 Guardian 자체 규칙을 내려받아 검증합니다.")
         android.util.Log.i("Guardian", "Starting filter update for ${FilterListManager.selectedProfile(this).key}")
         thread(name = "guardian-filter-update") {
             val hadPreviousMainCache = try { FilterListManager.hasCachedList(this) } catch (_: Exception) { false }
+            val guardianBaseConfigured = FilterDistributionSettings.configuredGuardianOwnedBaseUrl(this).isNotBlank() &&
+                BuildConfig.FIRST_PARTY_FILTER_PUBLIC_KEY.isNotBlank()
+            var guardianBaseResult: FilterListManager.UpdateResult? = null
+            var guardianBaseFailureCode: String? = null
+            if (guardianBaseConfigured) {
+                try {
+                    guardianBaseResult = FilterListManager.updateGuardianBase(this)
+                    getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE).edit()
+                        .remove(FilterListManager.KEY_GUARDIAN_BASE_LAST_ERROR).apply()
+                    android.util.Log.i(
+                        "Guardian",
+                        "Guardian-owned signed filter updated: ${guardianBaseResult?.blocked} rules"
+                    )
+                } catch (error: Exception) {
+                    guardianBaseFailureCode = SafeFailureSummary.codeFor(error)
+                    getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE).edit()
+                        .putString(FilterListManager.KEY_GUARDIAN_BASE_LAST_ERROR, guardianBaseFailureCode).apply()
+                    android.util.Log.w(
+                        "Guardian",
+                        "Guardian-owned signed filter update failed: $guardianBaseFailureCode"
+                    )
+                }
+            }
+            var baseFailureCode: String? = null
             try {
-                android.util.Log.i("Guardian", "Base filter update request entered")
-                val result = FilterListManager.update(this)
-                android.util.Log.i("Guardian", "Base filter downloaded: ${result.blocked} rules, ${result.bytes} bytes")
                 val prefs = getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE)
-                prefs.edit().remove(FilterListManager.KEY_LAST_ERROR).apply()
+                android.util.Log.i("Guardian", "Base filter update request entered")
+                val result = try {
+                    FilterListManager.update(this).also {
+                        prefs.edit().remove(FilterListManager.KEY_LAST_ERROR).apply()
+                        android.util.Log.i("Guardian", "Base filter downloaded: ${it.blocked} rules, ${it.bytes} bytes")
+                    }
+                } catch (error: Exception) {
+                    baseFailureCode = SafeFailureSummary.codeFor(error)
+                    prefs.edit().putString(FilterListManager.KEY_LAST_ERROR, baseFailureCode).apply()
+                    android.util.Log.w("Guardian", "Selected community filter unavailable: $baseFailureCode")
+                    null
+                }
                 val securityWasEnabled = prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false)
                 val androidAdsWasEnabled = prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, true)
                 val securityWasCached = FilterListManager.hasCachedSecurityList(this)
@@ -5338,8 +5383,20 @@ class MainActivity : Activity() {
                     val androidAdsMessage = if (androidAdsWasEnabled) {
                         if (androidAdsResult != null) " · Android 앱 광고 ${androidAdsResult.blocked}개" else if (androidAdsWasCached) " · 앱 광고 필터 업데이트 실패(이전 목록 유지)" else " · 앱 광고 필터 다운로드 실패(캐시 없음 · 자동 비활성화)"
                     } else ""
+                    val guardianBaseMessage = when {
+                        guardianBaseResult != null -> " · Guardian 자체 ${guardianBaseResult?.blocked ?: 0}개 서명 적용"
+                        guardianBaseFailureCode != null -> " · Guardian 자체 규칙 갱신 실패(${SafeFailureSummary.describeCode(guardianBaseFailureCode!!)})"
+                        else -> ""
+                    }
+                    val selectedLabel = FilterListManager.selectedProfile(this).label
+                    val mainMessage = if (result != null) {
+                        "$selectedLabel · 광고·추적 ${result.blocked}개 · 미지원 ${result.ignored}개 제외 · ${result.bytes / 1024}KB"
+                    } else {
+                        val cacheMessage = if (hadPreviousMainCache) "이전 정상 목록 유지" else "앱 내 기본 규칙 유지"
+                        "$selectedLabel 업데이트 실패(${SafeFailureSummary.describeCode(baseFailureCode ?: "UNKNOWN")}) · $cacheMessage"
+                    }
                     val signedStatus = FilterListManager.signedManifestStatus(this)?.let { " · $it" } ?: ""
-                    setFilterUpdateStatus("${FilterListManager.selectedProfile(this).label} · 광고·추적 ${result.blocked}개 · 미지원 ${result.ignored}개 제외${securityMessage}${androidAdsMessage} · ${result.bytes / 1024}KB$signedStatus")
+                    setFilterUpdateStatus("$mainMessage${securityMessage}${androidAdsMessage}${guardianBaseMessage}$signedStatus")
                     filterUpdateButton?.text = "필터 목록 업데이트"
                     filterUpdateButton?.isEnabled = true
                     homeFilterUpdateButton?.text = "필터 목록 업데이트"
@@ -5352,15 +5409,32 @@ class MainActivity : Activity() {
             } catch (e: Exception) {
                 android.util.Log.e("Guardian", "Base filter update failed: ${SafeFailureSummary.codeFor(e)}; causeTypes=${SafeFailureSummary.diagnosticTypeChain(e)}")
                 filterUpdateRunning.set(false)
-                getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE).edit()
+                val failurePrefs = getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE)
+                failurePrefs.edit()
                     .putString(FilterListManager.KEY_LAST_ERROR, SafeFailureSummary.codeFor(e)).apply()
+                val protectionActive = ProtectionState.isActive(
+                    failurePrefs.getBoolean(GuardianVpnService.KEY_ACTIVE, false),
+                    GuardianVpnService.isTunnelActive()
+                )
+                if (guardianBaseResult != null && protectionActive) {
+                    failurePrefs.edit().remove(GuardianVpnService.KEY_FILTER_READINESS).apply()
+                    startService(
+                        Intent(this, GuardianVpnService::class.java)
+                            .setAction(GuardianVpnService.ACTION_RELOAD_RULES)
+                    )
+                }
                 runOnUiThread {
                     val cacheMessage = if (hadPreviousMainCache) {
                         "이전 정상 필터를 계속 사용합니다."
                     } else {
                         "앱 내 기본 DNS 규칙으로 보호를 시작할 수 있지만, 추가 광고·추적 필터는 다운로드 후 적용됩니다."
                     }
-                    setFilterUpdateStatus("업데이트 실패: ${SafeFailureSummary.describe(e)} · $cacheMessage")
+                    val guardianBaseMessage = when {
+                        guardianBaseResult != null -> " Guardian 자체 규칙 ${guardianBaseResult?.blocked ?: 0}개는 서명 검증 후 적용했습니다."
+                        guardianBaseFailureCode != null -> " Guardian 자체 규칙 갱신도 실패했습니다(${SafeFailureSummary.describeCode(guardianBaseFailureCode!!)})."
+                        else -> ""
+                    }
+                    setFilterUpdateStatus("업데이트 실패: ${SafeFailureSummary.describe(e)} · $cacheMessage$guardianBaseMessage")
                     filterUpdateButton?.text = "다시 시도"
                     filterUpdateButton?.isEnabled = true
                     homeFilterUpdateButton?.text = "다시 시도"

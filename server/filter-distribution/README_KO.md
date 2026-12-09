@@ -45,6 +45,21 @@ Linux cron 예시는 다음과 같습니다.
 
 이 자동 수집 방식은 필터 파일을 가져오고 서명하는 단계까지 자동화합니다. 실제 인터넷 배포 서버 반영은 별도의 안전한 배포 절차로 `dist/` 산출물을 복사해야 합니다. 개인키를 운영 웹 서버나 Android 앱에 복사하지 마세요.
 
+## 2-B. Guardian 자체 필터 독립 배포
+
+제3자 필터의 재배포 승인 절차와 분리해 Guardian이 직접 작성·관리하는 기본 DNS 규칙을 별도로 서명 배포합니다.
+
+- 원본: 저장소의 `shared/filter_rules.txt`
+- 형식: Guardian이 직접 작성한 `block=도메인` 또는 `allow=도메인` 규칙만 허용합니다. 외부 목록 URL, include 지시자, wildcard 및 중복 규칙은 거부합니다.
+- sourceId: `guardian_base`
+- 최소 차단 규칙: 10개
+- 자동화: `.github/workflows/guardian-first-party-filter-publish.yml`
+- 공개 manifest: `https://raw.githubusercontent.com/justinhblee-prog/guardian/guardian-filter-data/guardian_base.manifest`
+
+이 workflow는 `GUARDIAN_FILTER_SOURCES_JSON`이나 제3자 재배포 승인 플래그를 사용하지 않습니다. 대신 기존 필터 서명 개인키 `GUARDIAN_FILTER_SIGNING_PRIVATE_KEY`와 Android 앱에 고정된 공개키 `GUARDIAN_MANIFEST_PUBLIC_KEY`만 사용하며, 공개키 일치·RSA-SHA256 manifest 서명·필터 SHA-256을 게시 전 다시 확인합니다. 기존 `guardian-filter-data` 브랜치의 다른 산출물은 유지하고 Guardian 자체 파일만 추가/갱신합니다.
+
+Android 앱은 이 feed를 독립적인 선택형 확장 규칙으로 내려받아 서명과 해시를 검증한 뒤 적용합니다. 앱에 포함된 기본 규칙은 계속 오프라인 시작용으로 유지됩니다. 이 독립 배포는 AdGuard, 1Hosts, OISD, HaGeZi, AWAvenue 등 제3자 source의 재배포 권한을 승인하거나 그 source manifest가 게시되었다는 의미가 아닙니다. 해당 source들은 기존 법무/출처 증빙 gate를 각각 통과해야 합니다.
+
 ## 2. 필터 파일 준비 및 manifest 서명
 
 필터 파일은 HTTPS upstream에서 별도 검토·다운로드한 UTF-8 원본이어야 합니다. 예:
@@ -136,18 +151,3 @@ Publisher는 동일 output 디렉터리에서 source별 배타적 lock 파일(`.
 GitHub 정적 원본은 공개 저장소의 공개 파일입니다. 필터 목록이 공개되어도 괜찮다는 전제에서만 사용하세요. 라이선스 API는 계속 노트북에서 실행하고 Tailscale Serve를 통해 tailnet 내부에만 공개합니다. 필터 업데이트 다운로드는 노트북이 꺼져 있어도 가능하지만 새 필터 수집·서명·게시 작업은 노트북이 켜져 있어야 합니다.
 
 `.github/workflows/filter-cloud-origin.yml`은 `guardian-filter-data` 브랜치에 게시된 각 manifest의 RSA 서명, SHA-256, 파일 경로와 공개 파일 허용 목록을 자동 검증합니다. 실제 클라우드 최초 게시 및 모바일 실기기 다운로드 검증은 노트북의 DPAPI 키와 GitHub 쓰기 인증으로 게시한 후 별도로 확인해야 합니다.
-
-
-## Guardian 자체 기본 필터와 제3자 필터의 분리 게시
-
-`guardian_core`는 Guardian 저장소의 `shared/filter_rules.txt`에서 생성하는 자사 기본 규칙입니다. 이 source는 제3자 필터의 재배포 승인 대상과 분리하여 같은 서명 키로 별도 manifest에 서명합니다.
-
-- source ID: `guardian_core`
-- 원본: `shared/filter_rules.txt`
-- manifest: `guardian_core.manifest`
-- 최소 유효 차단 규칙: 10개
-- 버전: GitHub Actions 실행 ID를 사용한 불변 `core-<run-id>`
-
-Android는 기본 내장 규칙을 항상 먼저 적용하고, 공개 원본에서 `guardian_core` manifest·서명·SHA-256 검증에 성공한 경우에만 이 자사 규칙 캐시를 추가합니다. 제3자 AdGuard/1Hosts/OISD/HaGeZi/AWAvenue source는 별도 권리·출처 검증을 계속 거칩니다. 승인을 통과하지 못한 제3자 source는 다운로드·서명하지 않고 게시 원본에 남아 있던 현재 manifest, signature, 필터 폴더도 제거합니다. 기존 승인을 임의로 만들어 내거나 `redistributionApproved`를 자동 변경하지 않습니다.
-
-따라서 제3자 재배포 승인 준비가 끝나지 않아도 Guardian 자체 기본 규칙을 서명 배포할 수 있지만, 이것이 제3자 필터까지 게시되었다는 뜻은 아닙니다. 실제 자동 배포 완료는 main 브랜치 실행, `guardian-filter-data` 공개 manifest 접근, Android 다운로드·서명 검증까지 별도로 확인해야 합니다.

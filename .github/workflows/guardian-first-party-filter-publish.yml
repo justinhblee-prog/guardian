@@ -1,0 +1,152 @@
+name: Guardian First-Party Signed Filter Publish
+
+on:
+  schedule:
+    - cron: '15 19 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'shared/filter_rules.txt'
+      - 'server/filter-distribution/scripts/publish-first-party.mjs'
+      - 'server/filter-distribution/scripts/publish-manifest.mjs'
+      - 'server/filter-distribution/test/first-party-publish.test.mjs'
+      - '.github/workflows/guardian-first-party-filter-publish.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: guardian-first-party-filter-publish
+  cancel-in-progress: false
+
+jobs:
+  validate-and-publish:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout Guardian source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Validate local publisher and regression tests
+        working-directory: server/filter-distribution
+        run: |
+          node --check scripts/publish-first-party.mjs
+          npm test
+
+      - name: Prepare signed public origin without changing third-party sources
+        id: origin
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          origin="$RUNNER_TEMP/guardian-first-party-origin"
+          dist="$GITHUB_WORKSPACE/server/filter-distribution/dist"
+          mkdir -p "$origin" "$dist"
+          git -C "$origin" init
+          git -C "$origin" remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+
+          set +e
+          git -C "$origin" ls-remote --exit-code --heads origin refs/heads/guardian-filter-data >/dev/null 2>&1
+          branch_status=$?
+          set -e
+          if [[ "$branch_status" -eq 0 ]]; then
+            git -C "$origin" fetch --no-tags origin refs/heads/guardian-filter-data
+            git -C "$origin" checkout -B guardian-filter-data FETCH_HEAD
+            cp -a "$origin/." "$dist/"
+            rm -rf "$dist/.git"
+            echo "Existing signed origin retained as the anti-rollback and preservation baseline."
+          elif [[ "$branch_status" -eq 2 ]]; then
+            git -C "$origin" checkout --orphan guardian-filter-data
+            echo "Signed origin does not exist; first-party publication will create it."
+          else
+            echo "Could not inspect guardian-filter-data branch (GitHub API/network/auth failure)." >&2
+            exit "$branch_status"
+          fi
+
+      - name: Build and sign Guardian-authored DNS rules
+        env:
+          GUARDIAN_FILTER_SIGNING_PRIVATE_KEY: ${{ secrets.GUARDIAN_FILTER_SIGNING_PRIVATE_KEY }}
+          GUARDIAN_MANIFEST_PUBLIC_KEY: ${{ vars.GUARDIAN_MANIFEST_PUBLIC_KEY || secrets.GUARDIAN_MANIFEST_PUBLIC_KEY }}
+          GITHUB_SHA: ${{ github.sha }}
+          GUARDIAN_FILTER_OUTPUT_DIR: server/filter-distribution/dist
+        run: node server/filter-distribution/scripts/publish-first-party.mjs
+
+      - name: Verify signature, immutable payload hash and expected public key
+        env:
+          GUARDIAN_MANIFEST_PUBLIC_KEY: ${{ vars.GUARDIAN_MANIFEST_PUBLIC_KEY || secrets.GUARDIAN_MANIFEST_PUBLIC_KEY }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import { createHash, createPublicKey, verify } from 'node:crypto';
+          import { readFile } from 'node:fs/promises';
+          import path from 'node:path';
+          const root = 'server/filter-distribution/dist';
+          const expected = process.env.GUARDIAN_MANIFEST_PUBLIC_KEY?.trim().replace(/\s+/g, '');
+          if (!expected) throw new Error('GUARDIAN_MANIFEST_PUBLIC_KEY is missing.');
+          const actual = (await readFile(path.join(root, 'guardian-filter-public-key.x509.b64'), 'ascii')).trim();
+          if (actual !== expected) throw new Error('Published public key does not match the Android pinned key.');
+          const publicKey = createPublicKey({ key: Buffer.from(actual, 'base64'), format: 'der', type: 'spki' });
+          const bytes = await readFile(path.join(root, 'guardian_base.manifest'));
+          const fields = Object.fromEntries(bytes.toString('utf8').trim().split(/\r?\n/).map(line => {
+            const separator = line.indexOf('=');
+            if (separator < 1) throw new Error('Malformed Guardian manifest.');
+            return [line.slice(0, separator), line.slice(separator + 1)];
+          }));
+          if (fields.sourceId !== 'guardian_base' || Number(fields.minimumRules) < 10 ||
+              !/^[a-f0-9]{64}$/.test(fields.sha256) ||
+              !/^guardian-[a-f0-9]{12}$/.test(fields.sourceVersion)) {
+            throw new Error('Guardian manifest metadata failed validation.');
+          }
+          const signaturePath = path.join(root, `guardian_base.${fields.sourceVersion}.${fields.generatedAt}.sig`);
+          const signature = Buffer.from((await readFile(signaturePath, 'ascii')).trim(), 'base64');
+          if (!verify('RSA-SHA256', bytes, publicKey, signature)) throw new Error('Guardian manifest RSA-SHA256 signature failed.');
+          const filterPath = path.join(root, 'filters', 'guardian_base', `${fields.sourceVersion}.txt`);
+          const filterBytes = await readFile(filterPath);
+          if (createHash('sha256').update(filterBytes).digest('hex') !== fields.sha256) {
+            throw new Error('Guardian filter SHA-256 does not match its manifest.');
+          }
+          const rules = filterBytes.toString('utf8').split(/\r?\n/).filter(line => /^block=/i.test(line.trim())).length;
+          if (rules < 10) throw new Error(`Guardian filter has only ${rules} block rules.`);
+          console.log(`PASS guardian_base ${fields.sourceVersion} ${rules} rules ${filterBytes.length} bytes`);
+          NODE
+
+      - name: Publish immutable first-party assets to guardian-filter-data
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          origin="$RUNNER_TEMP/guardian-first-party-origin"
+          dist="$GITHUB_WORKSPACE/server/filter-distribution/dist"
+          cp -a "$dist/." "$origin/"
+          git -C "$origin" config user.name "Guardian First-Party Filter Publisher"
+          git -C "$origin" config user.email "guardian-filter-publisher@users.noreply.github.com"
+          git -C "$origin" add --all
+          if git -C "$origin" diff --cached --quiet; then
+            echo "First-party filter origin already matches the validated publication."
+            exit 0
+          fi
+          git -C "$origin" commit -m "Publish Guardian-owned signed DNS rules $(date -u +%Y-%m-%d)"
+          git -C "$origin" push origin HEAD:refs/heads/guardian-filter-data
+          echo "Guardian-owned signed filter publication completed."
+          echo "Manifest: https://raw.githubusercontent.com/justinhblee-prog/guardian/guardian-filter-data/guardian_base.manifest" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove temporary signing material
+        if: always()
+        run: |
+          rm -rf "$RUNNER_TEMP/guardian-first-party-origin"
+          rm -rf server/filter-distribution/.guardian-filter-update
+          rm -f server/filter-distribution/sources.json

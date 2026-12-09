@@ -308,7 +308,7 @@ jobs:
           SOURCE_ID=""
           MANIFEST=""
           HTTP_STATUS=""
-          for candidate in adguard guardian_core; do
+          for candidate in adguard guardian_base; do
             candidate_manifest="$RUNNER_TEMP/$candidate.manifest"
             for attempt in $(seq 1 30); do
               HTTP_STATUS="$(curl --silent --output "$candidate_manifest" --write-out '%{http_code}' --connect-timeout 10 --max-time 15 "$BASE/$candidate.manifest?guardian_probe=$(date +%s)-$attempt" || true)"
@@ -354,12 +354,16 @@ jobs:
           # reaches its VPN/DNS acceptance checks.
           GUARDIAN_MANIFEST_BASE_URL: ${{ steps.filter_distribution.outputs.ready == 'true' && (vars.GUARDIAN_MANIFEST_BASE_URL || 'https://raw.githubusercontent.com/justinhblee-prog/guardian/guardian-filter-data') || '' }}
           GUARDIAN_MANIFEST_PUBLIC_KEY: ${{ steps.filter_distribution.outputs.ready == 'true' && (vars.GUARDIAN_MANIFEST_PUBLIC_KEY || secrets.GUARDIAN_MANIFEST_PUBLIC_KEY) || '' }}
+          GUARDIAN_FIRST_PARTY_FILTER_BASE_URL: ${{ steps.filter_distribution.outputs.ready == 'true' && (vars.GUARDIAN_MANIFEST_BASE_URL || 'https://raw.githubusercontent.com/justinhblee-prog/guardian/guardian-filter-data') || '' }}
+          GUARDIAN_FIRST_PARTY_FILTER_PUBLIC_KEY: ${{ steps.filter_distribution.outputs.ready == 'true' && (vars.GUARDIAN_MANIFEST_PUBLIC_KEY || secrets.GUARDIAN_MANIFEST_PUBLIC_KEY) || '' }}
         run: |
           set -euo pipefail
           echo "License API URL configured: $([[ -n "$GUARDIAN_LICENSE_API_BASE_URL" ]] && echo yes || echo no)"
           echo "License public key configured: $([[ -n "$GUARDIAN_LICENSE_PUBLIC_KEY" ]] && echo yes || echo no)"
           echo "Signed filter URL configured: $([[ -n "$GUARDIAN_MANIFEST_BASE_URL" ]] && echo yes || echo no)"
           echo "Signed filter public key configured: $([[ -n "$GUARDIAN_MANIFEST_PUBLIC_KEY" ]] && echo yes || echo no)"
+          echo "Guardian-owned signed filter URL configured: $([[ -n "$GUARDIAN_FIRST_PARTY_FILTER_BASE_URL" ]] && echo yes || echo no)"
+          echo "Guardian-owned signed filter public key configured: $([[ -n "$GUARDIAN_FIRST_PARTY_FILTER_PUBLIC_KEY" ]] && echo yes || echo no)"
           gradle -p android --no-daemon assembleDebug
 
       - name: Verify bundled DNS filter library inside APK
