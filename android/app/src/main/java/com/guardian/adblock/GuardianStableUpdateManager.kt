@@ -14,6 +14,18 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 
+internal data class GuardianStableUpdateVersion(
+    val versionName: String,
+    val versionCode: Int,
+    val releaseNotes: String,
+    val publishedAt: String,
+    val sha256: String,
+    val signerSha256: String,
+    val apkUrl: String
+) {
+    override fun toString(): String = "$versionName  ·  #$versionCode"
+}
+
 internal data class GuardianStableUpdate(
     val versionName: String, val versionCode: Int, val sha256: String,
     val signerSha256: String, val apkUrl: String, val notes: String
@@ -26,16 +38,16 @@ internal object GuardianStableUpdateManager {
     private const val PACKAGE_NAME = "com.guardian.adblock"
     private const val MAX_APK_BYTES = 150L * 1024L * 1024L
 
-    fun checkForUpdate(): GuardianStableUpdate? {
+    fun listAvailableVersions(): List<GuardianStableUpdateVersion> {
         val releases = JSONArray(readHttps(RELEASES_URL, 2 * 1024 * 1024))
+        val versions = mutableListOf<GuardianStableUpdateVersion>()
         for (index in 0 until releases.length()) {
             val release = releases.getJSONObject(index)
             val tag = release.optString("tag_name")
             if (!GuardianStableUpdatePolicy.isStableRelease(
                     release.optBoolean("draft", true), release.optBoolean("prerelease", false), tag
                 )) continue
-            val assets = release.optJSONArray("assets")
-                ?: error("최신 정식 Release에 업데이트 자산 목록이 없습니다.")
+            val assets = release.optJSONArray("assets") ?: continue
             var manifestUrl: String? = null
             var apkUrl: String? = null
             for (assetIndex in 0 until assets.length()) {
@@ -45,12 +57,9 @@ internal object GuardianStableUpdateManager {
                     APK_ASSET -> apkUrl = asset.optString("browser_download_url")
                 }
             }
-            require(!manifestUrl.isNullOrBlank() && !apkUrl.isNullOrBlank()) {
-                "최신 정식 Release에 guardian-android.json 또는 guardian-android.apk가 없습니다."
-            }
+            if (manifestUrl.isNullOrBlank() || apkUrl.isNullOrBlank()) continue
             require(isGuardianReleaseAssetUrl(manifestUrl)) { "정식 업데이트 manifest 주소가 Guardian 공식 GitHub Release가 아닙니다." }
             require(isGuardianReleaseAssetUrl(apkUrl)) { "정식 APK 주소가 Guardian 공식 GitHub Release가 아닙니다." }
-
             val manifest = JSONObject(readHttps(manifestUrl, 64 * 1024))
             require(manifest.optInt("manifestVersion", 0) == 1) { "지원하지 않는 정식 업데이트 manifest 버전입니다." }
             require(manifest.optString("packageName") == PACKAGE_NAME) { "정식 업데이트 manifest의 패키지 ID가 Guardian과 다릅니다." }
@@ -59,15 +68,27 @@ internal object GuardianStableUpdateManager {
             require(versionName.matches(Regex("^[0-9]+\\.[0-9]+\\.[0-9]+$")) && versionCode > 0) {
                 "정식 업데이트 버전 정보가 올바르지 않습니다."
             }
-            if (!GuardianStableUpdatePolicy.isNewerVersion(BuildConfig.VERSION_CODE, versionCode)) return null
             require(tag == "v$versionName") { "정식 Release 태그와 manifest 버전이 일치하지 않습니다." }
+            if (!GuardianStableUpdatePolicy.isNewerVersion(BuildConfig.VERSION_CODE, versionCode)) continue
             val digest = manifest.optString("sha256").lowercase()
             val signer = manifest.optString("signerSha256").lowercase()
             require(GuardianStableUpdatePolicy.isSha256(digest)) { "정식 업데이트 SHA-256 형식이 올바르지 않습니다." }
             require(GuardianStableUpdatePolicy.isSha256(signer)) { "정식 업데이트 서명 지문 형식이 올바르지 않습니다." }
-            return GuardianStableUpdate(versionName, versionCode, digest, signer, apkUrl, release.optString("body").take(3000))
+            versions += GuardianStableUpdateVersion(
+                versionName, versionCode, release.optString("body").take(3000),
+                release.optString("published_at"), digest, signer, apkUrl
+            )
         }
-        return null
+        return versions.sortedByDescending { it.versionCode }
+    }
+
+    fun checkForUpdate(selectedVersionCode: Int? = null): GuardianStableUpdate? {
+        val versions = listAvailableVersions()
+        val selected = if (selectedVersionCode == null) versions.firstOrNull()
+            else versions.firstOrNull { it.versionCode == selectedVersionCode }
+        return selected?.let {
+            GuardianStableUpdate(it.versionName, it.versionCode, it.sha256, it.signerSha256, it.apkUrl, it.releaseNotes)
+        }
     }
 
     fun download(context: Context, update: GuardianStableUpdate): File {
