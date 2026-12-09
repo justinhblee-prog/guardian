@@ -150,6 +150,17 @@ jobs:
             keystore_validation && first_secret_write && keystore_validation < first_secret_write
           RUBY
 
+      - name: Validate two-tier update publishing contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -F 'for TRACK in FREE PAID; do' .github/workflows/android-apk.yml
+          grep -F 'FREE and PAID update manifests are independently published and verified.' .github/workflows/android-apk.yml
+          if grep -F 'for TRACK in FREE LICENSE PREMIUM; do' .github/workflows/android-apk.yml; then
+            echo 'Legacy three-track publishing loop must not return.'
+            exit 1
+          fi
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -865,10 +876,10 @@ jobs:
 
           case "$GUARDIAN_LICENSE_API_BASE_URL" in https://*) ;; *) echo "GUARDIAN_LICENSE_API_BASE_URL must use HTTPS"; exit 1 ;; esac
           API_BASE="${GUARDIAN_LICENSE_API_BASE_URL%/}"
-          # One Guardian app, three independently selectable product update tracks.
-          # Each track gets its own manifest/object key even though this single-app
-          # build produces the same verified APK bytes for all three entitlements.
-          for TRACK in FREE LICENSE PREMIUM; do
+          # One Guardian app, two independently selectable product entitlements.
+          # FREE and PAID each get their own manifest/object key while sharing
+          # the exact same APK bytes for this single-app build.
+          for TRACK in FREE PAID; do
             echo "Publishing verified development APK to product track $TRACK."
             python3 - "$MANIFEST" "$APK" "$GUARDIAN_VERSION_CODE" "$GUARDIAN_MIN_SUPPORTED_VERSION_CODE" "$TRACK" > "/tmp/guardian-dev-update-$TRACK.json" <<'PY'
           import hashlib, json, pathlib, sys
@@ -951,7 +962,7 @@ jobs:
           print(f"{track} track private storage round-trip verified.")
           PY
           done
-          echo "FREE, LICENSE and PREMIUM update manifests are independently published and verified."
+          echo "FREE and PAID update manifests are independently published and verified."
 
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" "release/guardian-android-dev.apk" "$MANIFEST" --repo "$GITHUB_REPOSITORY" --clobber
