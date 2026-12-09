@@ -16,26 +16,10 @@ test('daily filter publication is restricted to the protected main branch', () =
   assert.doesNotMatch(publishJob, /github\.event_name != 'pull_request'/);
   assert.match(workflow, /push:\s*\n\s+branches: \[main\]/,
     'only main pushes may trigger a publication');
-  assert.match(workflow, /paths:\s*\n\s+- '\.github\/workflows\/guardian-daily-filter-publish\.yml'/,
-    'mainline publication is limited to changes in the filter publisher workflow and inputs');
-});
-
-
-test('first-party Guardian rules publish independently of third-party approvals', () => {
-  assert.ok(workflow.includes('shared/filter_rules.txt'),
-    'changes to Guardian-owned DNS rules must trigger the daily publisher');
-  assert.ok(workflow.includes('prepare-approved-sources.mjs'),
-    'third-party source approvals must be partitioned by the existing production gate');
-  assert.ok(workflow.includes('approved_count'),
-    'unapproved third-party feeds must be skipped without blocking first-party core publication');
-  assert.ok(workflow.includes('--source-id guardian_core'),
-    'the first-party baseline must have its own immutable signed manifest');
-  assert.ok(workflow.includes("const allowedIds = new Set([...sourceConfig.sources.map(source => source.id), 'guardian_core']);"),
-    'public payload validation must allow guardian_core plus approved third-party manifests only');
-  assert.ok(workflow.includes("if (!actualIds.includes('guardian_core'))"),
-    'the Guardian core manifest must remain mandatory');
-  assert.ok(workflow.includes('continue-on-error: true'),
-    'an approved community upstream outage must not block the first-party core publication');
-  assert.ok(workflow.includes('--minimum-rules 10'),
-    'the Guardian core source must enforce its minimum domain-rule threshold');
+  assert.match(workflow, /paths:\s*\n\s+- 'server\/filter-distribution\/scripts\/update-filters\.mjs'/,
+    'third-party publication is limited to the upstream updater and production publisher inputs');
+  assert.doesNotMatch(workflow, /server\/filter-distribution\/scripts\/\*\*/,
+    'first-party publisher changes must not trigger the third-party redistribution workflow');
+  assert.doesNotMatch(workflow, /guardian-first-party-filter-publish\.yml/,
+    'first-party workflow changes must not start third-party publication');
 });
