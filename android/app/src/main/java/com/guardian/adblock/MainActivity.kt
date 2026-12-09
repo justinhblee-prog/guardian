@@ -1253,7 +1253,7 @@ class MainActivity : Activity() {
         body.addView(Button(this).apply {
             text = "개인정보 제외 진단 정보 복사"
             isAllCaps = false
-            setTextColor(Color.WHITE)
+            setTextColor(white)
             background = shape(panel2, 12)
             setOnClickListener { copySupportDiagnostics(this) }
         }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(14) })
@@ -1739,7 +1739,7 @@ class MainActivity : Activity() {
                 body.addView(text(
                     "기존 관리자 인증 정보를 읽지 못했습니다. 저장된 암호화 정보는 삭제하지 않았습니다. " +
                         SafeFailureSummary.describeForOperation(error, "관리자 인증 저장 정보를 확인할 수 없습니다"),
-                    12f, Color.WHITE, false
+                    12f, white, false
                 ).withTop(12))
                 return
             }
@@ -1757,7 +1757,7 @@ class MainActivity : Activity() {
                 stableUpdaterEnabled -> "정식 업데이트 확인 전"
                 else -> "이 배포 유형에서는 인앱 업데이트가 비활성화되어 있습니다."
             },
-            12f, Color.WHITE, false
+            12f, white, false
         ).withTop(12) as TextView
         body.addView(feedback)
         val versionSelector = Spinner(this).apply {
@@ -1966,11 +1966,11 @@ class MainActivity : Activity() {
         val adminEmailInput = EditText(this).apply {
             hint = "1단계 · 관리자 이메일을 입력하세요"
             setHintTextColor(Color.rgb(105, 119, 132))
-            setTextColor(Color.rgb(25, 39, 52))
+            setTextColor(if (guardianTheme == GuardianTheme.BLACK) white else Color.rgb(25, 39, 52))
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
             isSingleLine = true
             setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = shape(Color.rgb(242, 247, 251), 10)
+            background = shape(if (guardianTheme == GuardianTheme.BLACK) inputSurface else Color.rgb(242, 247, 251), 10)
             contentDescription = "관리자 이메일 입력란"
         }
         privateChannelAuth.addView(adminEmailInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
@@ -1999,7 +1999,7 @@ class MainActivity : Activity() {
         val sendAdminOtpButton = Button(this).apply {
             text = "1. 이메일로 관리자 로그인 코드 받기"
             isAllCaps = false
-            setTextColor(Color.WHITE)
+            setTextColor(white)
             background = shape(panel, 12)
             setOnClickListener {
                 val email = adminEmailInput.text?.toString()?.trim().orEmpty()
@@ -4082,13 +4082,14 @@ class MainActivity : Activity() {
             "라이선스 관리자에게 기존 기기 등록 해제 또는 키 상태 확인을 요청하세요. 만료·정지된 키는 서버 정책에 따라 갱신 또는 재발급이 필요할 수 있습니다."
         )
 
-        // Low-contrast, warm neutral colors based on the supplied FAQ reference.
-        val faqSurface = Color.rgb(250, 244, 245)
-        val faqCard = Color.rgb(239, 234, 238)
-        val faqHeader = Color.rgb(211, 209, 219)
-        val faqText = Color.rgb(43, 41, 46) // near-black: never use white on the pale FAQ header
-        val faqAnswer = Color.rgb(78, 73, 77)
-        val faqArrow = Color.rgb(39, 52, 70)
+        // Preserve the existing FAQ reference palette in Guardian mode and
+        // switch the FAQ surfaces with the selected app-wide theme.
+        val faqSurface = if (guardianTheme == GuardianTheme.BLACK) bg else Color.rgb(250, 244, 245)
+        val faqCard = if (guardianTheme == GuardianTheme.BLACK) panel else Color.rgb(239, 234, 238)
+        val faqHeader = if (guardianTheme == GuardianTheme.BLACK) panel2 else Color.rgb(211, 209, 219)
+        val faqText = if (guardianTheme == GuardianTheme.BLACK) white else Color.rgb(43, 41, 46)
+        val faqAnswer = if (guardianTheme == GuardianTheme.BLACK) muted else Color.rgb(78, 73, 77)
+        val faqArrow = if (guardianTheme == GuardianTheme.BLACK) white else Color.rgb(39, 52, 70)
         fun faqChevronButton(label: String, description: String, size: Int = 34): TextView =
             text(label, 20f, faqArrow, true).apply {
                 gravity = Gravity.CENTER
@@ -4132,8 +4133,8 @@ class MainActivity : Activity() {
                 contentDescription = "$question 답변 펼치기"
             }
             header.addView(text(question, 14f, faqText, true).apply {
-                setTextColor(Color.rgb(43, 41, 46))
-                setLinkTextColor(Color.rgb(43, 41, 46))
+                setTextColor(faqText)
+                setLinkTextColor(faqText)
             }, LinearLayout.LayoutParams(0, -2, 1f).apply {
                 topMargin = dp(7)
                 bottomMargin = dp(7)
@@ -4142,7 +4143,7 @@ class MainActivity : Activity() {
             header.addView(arrow, LinearLayout.LayoutParams(dp(34), dp(36)))
             item.addView(header)
             val answer = text(answers[index], 13f, faqAnswer, false).apply {
-                setTextColor(Color.rgb(78, 73, 77))
+                setTextColor(faqAnswer)
                 visibility = View.GONE
                 alpha = 0f
                 setPadding(dp(8), dp(11), dp(8), dp(9))
@@ -4342,7 +4343,7 @@ class MainActivity : Activity() {
         val nav = LinearLayout(this).apply {
             orientation = if (asRail) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setBackgroundColor(Color.rgb(15, 23, 39))
+            setBackgroundColor(panel)
             setPadding(if (asRail) dp(7) else dp(5), dp(8), if (asRail) dp(7) else dp(5), dp(8))
         }
         val items = GuardianNavigation.primaryItems.map { Triple(it.id, it.icon, it.label) }
@@ -4355,7 +4356,7 @@ class MainActivity : Activity() {
                 contentDescription = label
                 isSelected = active
                 setOnClickListener { navigateToTab(id) }
-                if (active) background = shape(Color.rgb(31, 54, 76), 14)
+                if (active) background = shape(panel2, 14)
             }
             item.addView(text(icon, if (asRail) 24f else 23f, if (active) accent else muted, true).apply { gravity = Gravity.CENTER })
             item.addView(text(label, if (asRail) 11f else 11f, if (active) white else muted, active).apply { gravity = Gravity.CENTER; setPadding(0, dp(2), 0, 0) })
