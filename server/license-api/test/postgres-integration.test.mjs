@@ -252,6 +252,59 @@ if (!databaseUrl) {
     assert.deepEqual(events.rows.map(row => row.event_type), ['email_sent', 'email_sent', 'key_viewed']);
   });
 
+  test('admin reissue atomically revokes the old license, deactivates devices and emails a replacement key', async () => {
+    const email = `license-reissue-${randomUUID()}@example.test`;
+    const issuedResponse = await post('/v1/admin/licenses', {
+      validDays: 30,
+      maxDevices: 2,
+      customer: { name: 'Reissue Integration Customer', email, orderRef: 'ORDER-REISSUE' }
+    }, adminHeaders);
+    assert.equal(issuedResponse.status, 200);
+    const issued = await issuedResponse.json();
+    const oldKey = issued.licenseKey;
+    const oldId = issued.license.id;
+    const device = 'c'.repeat(64);
+
+    const activation = await post('/v1/licenses/activate', {
+      licenseKey: oldKey, deviceBinding: device, appVersion: 'reissue-integration-test'
+    });
+    assert.equal(activation.status, 200);
+
+    const reissueResponse = await post(`/v1/admin/licenses/${encodeURIComponent(oldId)}/reissue`, {}, adminHeaders);
+    assert.equal(reissueResponse.status, 200);
+    const reissued = await reissueResponse.json();
+    assert.match(reissued.licenseKey, /^GDN-(?:[A-F0-9]{8}-){5}[A-F0-9]{8}$/);
+    assert.notEqual(reissued.licenseKey, oldKey);
+    assert.equal(reissued.emailSent, true);
+    assert.equal(reissued.recipient, email);
+    assert.equal(reissued.license.status, 'active');
+    assert.equal(new Date(reissued.license.expires_at).getTime(), new Date(issued.license.expires_at).getTime());
+
+    const rows = await pool.query(
+      'SELECT id,status,expires_at,key_hash,key_ciphertext,email_delivery_status FROM licenses WHERE id=ANY($1::uuid[]) ORDER BY created_at',
+      [[oldId, reissued.license.id]]
+    );
+    assert.equal(rows.rowCount, 2);
+    assert.equal(rows.rows.find(row => row.id === oldId).status, 'revoked');
+    assert.equal(rows.rows.find(row => row.id === reissued.license.id).status, 'active');
+    assert.ok(rows.rows.find(row => row.id === reissued.license.id).key_ciphertext);
+    assert.equal(rows.rows.find(row => row.id === reissued.license.id).email_delivery_status, 'sent');
+
+    const oldActivation = await pool.query(
+      'SELECT deactivated_at FROM activations WHERE license_id=$1 AND device_binding=$2',
+      [oldId, device]
+    );
+    assert.equal(oldActivation.rowCount, 1);
+    assert.ok(oldActivation.rows[0].deactivated_at);
+
+    const events = await pool.query(
+      "SELECT event_type FROM license_events WHERE license_id=ANY($1::uuid[]) AND event_type IN ('reissued','issued','email_sent') ORDER BY event_type",
+      [[oldId, reissued.license.id]]
+    );
+    assert.ok(events.rows.some(row => row.event_type === 'reissued'));
+    assert.ok(events.rows.some(row => row.event_type === 'email_sent'));
+  });
+
   test('database pool applies bounded connection, statement and transaction timeouts', () => {
     assert.equal(apiPool.options.max, 10);
     assert.equal(apiPool.options.connectionTimeoutMillis, 5_000);
