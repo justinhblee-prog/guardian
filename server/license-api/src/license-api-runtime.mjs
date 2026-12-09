@@ -21,6 +21,15 @@ export function parseRequestedUpdateVersion(requestUrl) {
   return Number(requestedVersion);
 }
 
+export function parseRequestedUpdateTrack(requestUrl) {
+  const parsed = new URL(requestUrl || '/', 'http://localhost');
+  const track = parsed.searchParams.has('track') ? parsed.searchParams.get('track') : 'FREE';
+  if (!['FREE', 'LICENSE', 'PREMIUM'].includes(track)) {
+    throw Object.assign(new Error('업데이트 제품 트랙이 올바르지 않습니다.'), { status: 400 });
+  }
+  return track;
+}
+
 export function createLicenseApiRuntime(environment = process.env, options = {}) {
 const { Pool } = pg;
 const mailer = options.nodemailer ?? nodemailer;
@@ -1100,8 +1109,15 @@ async function revokeLicense(id, req) {
   }
   return channel;
 }
+function validateUpdateTrack(track) {
+  if (!['FREE', 'LICENSE', 'PREMIUM'].includes(track)) {
+    throw Object.assign(new Error('업데이트 제품 트랙이 올바르지 않습니다.'), { status: 400 });
+  }
+  return track;
+}
 function validateUpdateMetadata(body) {
   const channel = validateUpdateChannel(body.channel);
+  const track = validateUpdateTrack(String(body.track || 'FREE').toUpperCase());
   const versionCode = Number(body.versionCode);
   const versionName = String(body.versionName || '');
   const sha256 = String(body.sha256 || '').toLowerCase();
@@ -1121,7 +1137,7 @@ function validateUpdateMetadata(body) {
     throw Object.assign(new Error('채널과 버전 이름이 일치하지 않습니다.'), { status: 400 });
   }
   return {
-    channel, versionCode, versionName, sha256, signerSha256, sizeBytes,
+    channel, track, versionCode, versionName, sha256, signerSha256, sizeBytes,
     minSupportedVersionCode,
     releaseNotes: typeof body.releaseNotes === 'string' ? body.releaseNotes.slice(0, 4000) : ''
   };
@@ -1130,7 +1146,7 @@ async function createUpdateUploadUrl(body, req) {
   requireDatabase();
   requireAdmin(req);
   const metadata = validateUpdateMetadata(body);
-  const objectKey = 'android/' + metadata.channel + '/' + metadata.versionCode + '-' + metadata.sha256 + '.apk';
+  const objectKey = 'android/' + metadata.channel + '/' + metadata.track.toLowerCase() + '/' + metadata.versionCode + '-' + metadata.sha256 + '.apk';
   const signed = createPresignedObjectUrl({
     method: 'PUT', bucket: 'guardian-private-updates', objectKey,
     expiresInSeconds: 600, contentType: 'application/vnd.android.package-archive'
@@ -1141,7 +1157,7 @@ async function publishUpdate(body, req) {
   requireDatabase();
   requireAdmin(req);
   const metadata = validateUpdateMetadata(body);
-  const expectedKey = 'android/' + metadata.channel + '/' + metadata.versionCode + '-' + metadata.sha256 + '.apk';
+  const expectedKey = 'android/' + metadata.channel + '/' + metadata.track.toLowerCase() + '/' + metadata.versionCode + '-' + metadata.sha256 + '.apk';
   if (body.objectKey !== expectedKey) {
     throw Object.assign(new Error('업데이트 저장소 객체 키가 메타데이터와 일치하지 않습니다.'), { status: 400 });
   }
@@ -1180,20 +1196,20 @@ async function publishUpdate(body, req) {
   }
   const result = await pool.query(
     `INSERT INTO guardian_update_manifests
-      (channel,version_code,version_name,object_key,sha256,signer_sha256,size_bytes,min_supported_version_code,release_notes,published,published_at)
-     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,true,now())
-     ON CONFLICT(channel,version_code) DO UPDATE SET
+      (channel,track,version_code,version_name,object_key,sha256,signer_sha256,size_bytes,min_supported_version_code,release_notes,published,published_at)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,true,now())
+     ON CONFLICT(channel,track,version_code) DO UPDATE SET
        version_name=EXCLUDED.version_name,object_key=EXCLUDED.object_key,sha256=EXCLUDED.sha256,
        signer_sha256=EXCLUDED.signer_sha256,size_bytes=EXCLUDED.size_bytes,
        min_supported_version_code=EXCLUDED.min_supported_version_code,
        release_notes=EXCLUDED.release_notes,published=true,published_at=now()
-     RETURNING channel,version_code,version_name,sha256,signer_sha256,size_bytes,min_supported_version_code,release_notes,published_at`,
-    [metadata.channel, metadata.versionCode, metadata.versionName, expectedKey, metadata.sha256,
+     RETURNING channel,track,version_code,version_name,sha256,signer_sha256,size_bytes,min_supported_version_code,release_notes,published_at`,
+    [metadata.channel, metadata.track, metadata.versionCode, metadata.versionName, expectedKey, metadata.sha256,
       metadata.signerSha256, metadata.sizeBytes, metadata.minSupportedVersionCode, metadata.releaseNotes]
   );
   const row = result.rows[0];
   return { update: {
-    channel: row.channel, versionCode: row.version_code, versionName: row.version_name,
+    channel: row.channel, track: row.track, versionCode: row.version_code, versionName: row.version_name,
     sha256: row.sha256, signerSha256: row.signer_sha256, sizeBytes: Number(row.size_bytes),
     minSupportedVersionCode: row.min_supported_version_code,
     releaseNotes: row.release_notes, publishedAt: row.published_at
@@ -1208,24 +1224,25 @@ async function getUpdateManifest(channel, req) {
     requireAdmin(req);
   }
   const requestedVersion = parseRequestedUpdateVersion(req.url);
+  const track = parseRequestedUpdateTrack(req.url);
   let result;
   if (requestedVersion !== null) {
     result = await pool.query(
-      `SELECT channel,version_code,version_name,object_key,sha256,signer_sha256,size_bytes,
+      `SELECT channel,track,version_code,version_name,object_key,sha256,signer_sha256,size_bytes,
          min_supported_version_code,release_notes,published_at
        FROM guardian_update_manifests
-       WHERE channel=$1 AND version_code=$2 AND published=true
+       WHERE channel=$1 AND track=$2 AND version_code=$3 AND published=true
        LIMIT 1`,
-      [channel, requestedVersion]
+      [channel, track, requestedVersion]
     );
   } else {
     result = await pool.query(
-      `SELECT channel,version_code,version_name,object_key,sha256,signer_sha256,size_bytes,
+      `SELECT channel,track,version_code,version_name,object_key,sha256,signer_sha256,size_bytes,
          min_supported_version_code,release_notes,published_at
        FROM guardian_update_manifests
-       WHERE channel=$1 AND published=true
+       WHERE channel=$1 AND track=$2 AND published=true
        ORDER BY version_code DESC LIMIT 1`,
-      [channel]
+      [channel, track]
     );
   }
   if (!result.rowCount) return { update: null };
@@ -1236,27 +1253,34 @@ async function getUpdateManifest(channel, req) {
   });
   return {
     update: {
-      channel: row.channel, versionCode: row.version_code, versionName: row.version_name,
+      channel: row.channel, track: row.track, versionCode: row.version_code, versionName: row.version_name,
       sha256: row.sha256, signerSha256: row.signer_sha256, sizeBytes: Number(row.size_bytes),
       minSupportedVersionCode: row.min_supported_version_code,
       releaseNotes: row.release_notes, apkUrl: signed.url, urlExpiresAt: signed.expiresAt
     }
   };
 }
-async function listAdminUpdates(req, channel = null) {
+async function listAdminUpdates(req, channel = null, track = null) {
   requireDatabase();
   requireAdmin(req);
   if (channel !== null) validateUpdateChannel(channel);
-  const result = channel
+  if (track !== null) validateUpdateTrack(track);
+  const result = channel && track
     ? await pool.query(
-        `SELECT channel,version_code,version_name,sha256,size_bytes,min_supported_version_code,published,published_at
-         FROM guardian_update_manifests WHERE channel=$1 ORDER BY version_code DESC LIMIT 100`,
-        [channel]
+        `SELECT channel,track,version_code,version_name,sha256,size_bytes,min_supported_version_code,published,published_at
+         FROM guardian_update_manifests WHERE channel=$1 AND track=$2 ORDER BY version_code DESC LIMIT 100`,
+        [channel, track]
       )
-    : await pool.query(
-        `SELECT channel,version_code,version_name,sha256,size_bytes,min_supported_version_code,published,published_at
-         FROM guardian_update_manifests ORDER BY channel,version_code DESC LIMIT 100`
-      );
+    : channel
+      ? await pool.query(
+          `SELECT channel,track,version_code,version_name,sha256,size_bytes,min_supported_version_code,published,published_at
+           FROM guardian_update_manifests WHERE channel=$1 ORDER BY track,version_code DESC LIMIT 100`,
+          [channel]
+        )
+      : await pool.query(
+          `SELECT channel,track,version_code,version_name,sha256,size_bytes,min_supported_version_code,published,published_at
+           FROM guardian_update_manifests ORDER BY channel,track,version_code DESC LIMIT 100`
+        );
   return { updates: result.rows };
 }
 
@@ -1381,7 +1405,8 @@ async function listAdminUpdates(req, channel = null) {
       return json(res, 200, await getUpdateManifest(updateChannelMatch[1], req));
     }
     if (req.method === 'GET' && url.pathname === '/v1/admin/updates') {
-      return json(res, 200, await listAdminUpdates(req, url.searchParams.get('channel')));
+      const track = url.searchParams.has('track') ? validateUpdateTrack(url.searchParams.get('track')) : null;
+      return json(res, 200, await listAdminUpdates(req, url.searchParams.get('channel'), track));
     }
     if (req.method === 'GET' && url.pathname === '/v1/admin/licenses/applications') return json(res, 200, await listLicenseApplications(req));
     if (req.method === 'GET' && url.pathname === '/v1/admin/licenses') return json(res, 200, await listLicenses(req));
