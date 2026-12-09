@@ -54,4 +54,6 @@ require(r'entitlement\.licenseExpiresAt >= 253402300799L', activity,
         "Premium page uses the signed perpetual expiry sentinel instead of the 24-hour token expiry")
 require(r'if \(expiry == "영구"\) "라이선스 유효 기간 · 영구"', activity,
         "Premium page displays the perpetual license as lifetime")
+require(r'item\.isNull\("expires_at"\)', activity,
+        "Android admin license list displays a NULL database expiry as 영구")
 print("PASS: Android admin license reissue contract")
