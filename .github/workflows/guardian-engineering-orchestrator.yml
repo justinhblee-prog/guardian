@@ -170,6 +170,26 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      - name: Parse Android APK workflow and lint every embedded Bash script
+        shell: bash
+        run: |
+          ruby - <<'RUBY'
+          require 'yaml'
+          require 'open3'
+          workflow = YAML.load_file('.github/workflows/android-apk.yml', aliases: true)
+          workflow.fetch('jobs').each do |job_name, job|
+            Array(job['steps']).each_with_index do |step, index|
+              script = step['run']
+              next unless script.is_a?(String)
+              shell = step['shell'] || 'bash'
+              next unless shell.to_s.include?('bash')
+              _output, status = Open3.capture2e('bash', '-n', stdin_data: script)
+              abort "Invalid Bash syntax in Android APK workflow job=#{job_name} step=#{index + 1} name=#{step['name'] || '(unnamed)'}" unless status.success?
+            end
+          end
+          puts 'Android APK workflow YAML and embedded Bash scripts are syntactically valid.'
+          RUBY
+
       - name: Check whitespace and conflict markers
         shell: bash
         run: |
