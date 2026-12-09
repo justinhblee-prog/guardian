@@ -24,10 +24,7 @@ export function parseRequestedUpdateVersion(requestUrl) {
 export function parseRequestedUpdateTrack(requestUrl) {
   const parsed = new URL(requestUrl || '/', 'http://localhost');
   const track = parsed.searchParams.has('track') ? parsed.searchParams.get('track') : 'FREE';
-  if (!['FREE', 'LICENSE', 'PREMIUM'].includes(track)) {
-    throw Object.assign(new Error('업데이트 제품 트랙이 올바르지 않습니다.'), { status: 400 });
-  }
-  return track;
+  return validateUpdateTrack(track);
 }
 
 export function createLicenseApiRuntime(environment = process.env, options = {}) {
@@ -1110,10 +1107,11 @@ async function revokeLicense(id, req) {
   return channel;
 }
 function validateUpdateTrack(track) {
-  if (!['FREE', 'LICENSE', 'PREMIUM'].includes(track)) {
-    throw Object.assign(new Error('업데이트 제품 트랙이 올바르지 않습니다.'), { status: 400 });
-  }
-  return track;
+  const normalized = String(track || '').toUpperCase();
+  if (normalized === 'FREE') return 'FREE';
+  // LICENSE and PREMIUM are legacy names for the single PAID entitlement.
+  if (['PAID', 'LICENSE', 'PREMIUM'].includes(normalized)) return 'PAID';
+  throw Object.assign(new Error('업데이트 제품 구분이 올바르지 않습니다.'), { status: 400 });
 }
 function validateUpdateMetadata(body) {
   const channel = validateUpdateChannel(body.channel);
