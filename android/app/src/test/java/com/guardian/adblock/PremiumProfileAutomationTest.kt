@@ -108,16 +108,15 @@ class PremiumProfileAutomationTest {
     }
 
     @Test fun networkAutomationRequiresEntitlementAndCanRunAlongsideBatteryAutomation() {
-        assertTrue(PremiumProfileAutomationPolicy.shouldMonitorNetworkAutomation(true, false, true))
-        assertTrue(PremiumProfileAutomationPolicy.shouldMonitorNetworkAutomation(true, true, true))
-        assertFalse(PremiumProfileAutomationPolicy.shouldMonitorNetworkAutomation(true, false, false))
-        assertFalse(PremiumProfileAutomationPolicy.shouldMonitorNetworkAutomation(false, false, true))
+        assertTrue(PremiumProfileAutomationPolicy.shouldMonitorNetworkAutomation(true, true))
+        assertTrue(PremiumProfileAutomationPolicy.shouldMonitorNetworkAutomation(true, true))
+        assertFalse(PremiumProfileAutomationPolicy.shouldMonitorNetworkAutomation(true, false))
+        assertFalse(PremiumProfileAutomationPolicy.shouldMonitorNetworkAutomation(false, true))
     }
 
     @Test fun batteryAndNetworkAutomationCanBothRemainEnabled() {
         assertTrue(PremiumProfileAutomationPolicy.shouldMonitorNetworkAutomation(
             networkAutomationEnabled = true,
-            batteryAutomationEnabled = true,
             entitled = true
         ))
     }
