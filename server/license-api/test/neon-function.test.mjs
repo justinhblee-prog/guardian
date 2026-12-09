@@ -91,3 +91,25 @@ test('Neon Function refuses administrator email OTP until database and SMTP conf
   }));
   assert.equal(response.status, 503);
 });
+
+test('Neon Function requires a strong administrator OTP HMAC secret even when SMTP is configured', async () => {
+  for (const authSecret of [undefined, 'too-short']) {
+    const environment = {
+      NODE_ENV: 'test',
+      DATABASE_URL: 'postgres://guardian-test/guardian',
+      GUARDIAN_ADMIN_EMAIL: 'admin@example.com',
+      GUARDIAN_ADMIN_SMTP_HOST: 'smtp.example.com',
+      GUARDIAN_ADMIN_SMTP_USER: 'guardian@example.com',
+      GUARDIAN_ADMIN_SMTP_PASS: 'test-only-password',
+      GUARDIAN_ADMIN_SMTP_FROM: 'guardian@example.com'
+    };
+    if (authSecret !== undefined) environment.GUARDIAN_ADMIN_AUTH_SECRET = authSecret;
+    const configuredHandler = createNeonLicenseHandler(environment);
+    const response = await configuredHandler.fetch(new Request('https://guardian.example/v1/admin/auth/request-code', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email: 'admin@example.com' })
+    }));
+    assert.equal(response.status, 503);
+  }
+});
