@@ -1925,6 +1925,7 @@ class MainActivity : Activity() {
             var versionLoadGeneration = 0
             fun loadTrackVersions(track: GuardianUpdateTrack) {
                 val generation = ++versionLoadGeneration
+                setUpdateActionState(checkButton, false)
                 versionSelector.adapter = updateSpinnerAdapter(listOf("${track.name} 버전 조회 중…"))
                 versionSelector.isEnabled = false
                 feedback.text = "${track.label} 배포 목록을 조회합니다."
@@ -5485,10 +5486,10 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     syncFilterOptionControls()
                     val securityMessage = if (securityWasEnabled) {
-                        if (securityResult != null) " · 보안 ${securityResult.blocked}개" else if (securityWasCached) " · 보안 업데이트 실패(이전 목록 유지)" else " · 보안 목록 다운로드 실패(캐시 없음 · 자동 비활성화)"
+                        if (securityResult != null) " · 보안 ${securityResult.blocked}개" else if (securityWasCached) " · 보안 업데이트 실패(이전 목록 유지)" else " · 보안 목록 다운로드 실패(캐시 없음 · 선택 상태 유지)"
                     } else ""
                     val androidAdsMessage = if (androidAdsWasEnabled) {
-                        if (androidAdsResult != null) " · Android 앱 광고 ${androidAdsResult.blocked}개" else if (androidAdsWasCached) " · 앱 광고 필터 업데이트 실패(이전 목록 유지)" else " · 앱 광고 필터 다운로드 실패(캐시 없음 · 자동 비활성화)"
+                        if (androidAdsResult != null) " · Android 앱 광고 ${androidAdsResult.blocked}개" else if (androidAdsWasCached) " · 앱 광고 필터 업데이트 실패(이전 목록 유지)" else " · 앱 광고 필터 다운로드 실패(캐시 없음 · 선택 상태 유지)"
                     } else ""
                     val guardianBaseMessage = when {
                         guardianBaseResult != null -> " · Guardian 자체 ${guardianBaseResult?.blocked ?: 0}개 서명 적용"
