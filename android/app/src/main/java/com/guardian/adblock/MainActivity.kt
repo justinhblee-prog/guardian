@@ -137,23 +137,39 @@ class MainActivity : Activity() {
         }
     }
 
-    private val bg = Color.rgb(10, 16, 30)
-    private val panel = Color.rgb(20, 29, 48)
-    private val panel2 = Color.rgb(27, 39, 61)
-    // Inputs and selectors sit one visual step above their cards so editable values are obvious.
-    private val inputSurface = Color.rgb(39, 56, 81)
-    private val inputStroke = Color.rgb(75, 96, 126)
-    private val accent = Color.rgb(72, 220, 174)
-    private val muted = Color.rgb(151, 166, 190)
-    private val white = Color.rgb(241, 246, 255)
-    private val red = Color.rgb(255, 112, 125)
+    private val guardianTheme: GuardianTheme
+        get() = GuardianTheme.fromStoredName(
+            getSharedPreferences(GuardianTheme.PREFERENCES, MODE_PRIVATE)
+                .getString(GuardianTheme.KEY_SELECTED, GuardianTheme.GUARDIAN.storageName)
+        )
+    private val palette: GuardianThemePalette
+        get() = GuardianThemePalette.forTheme(guardianTheme)
+    private val bg: Int get() = palette.background
+    private val panel: Int get() = palette.panel
+    private val panel2: Int get() = palette.panelElevated
+    // Inputs and selectors use a distinct surface in every theme.
+    private val inputSurface: Int get() = palette.inputSurface
+    private val inputStroke: Int get() = palette.inputStroke
+    private val accent: Int get() = palette.accent
+    private val muted: Int get() = palette.muted
+    private val white: Int get() = palette.text
+    private val red: Int get() = palette.danger
+
+    private fun applyWindowTheme() {
+        window.statusBarColor = bg
+        window.navigationBarColor = bg
+        window.decorView.systemUiVisibility = if (guardianTheme == GuardianTheme.WHITE) {
+            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or
+                (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR else 0)
+        } else {
+            0
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = bg
-        window.navigationBarColor = bg
+        applyWindowTheme()
         window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        window.decorView.systemUiVisibility = 0
         val persistedTab = getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE)
             .getString(PREF_LAST_SELECTED_TAB, null)
         val restoredTab = ActivityScreenState.restoreTab(
@@ -3574,9 +3590,63 @@ class MainActivity : Activity() {
         body.addView(settingsAccordion("PRO 라이선스 활성화", licenseContent, focusLicenseActivationOnBuild).withTop(10))
     }
 
+    private fun buildThemeSelector(): View {
+        val section = card(panel, 14).apply {
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            addView(text("앱 테마", 15f, white, true))
+            addView(text("원하는 화면 색상을 선택하세요. 선택 즉시 전체 화면에 적용됩니다.", 11f, muted, false).withTop(4))
+        }
+        GuardianTheme.values().forEach { option ->
+            val selected = guardianTheme == option
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                isClickable = true
+                isFocusable = true
+                contentDescription = "${option.label} 테마 선택"
+                background = shape(if (selected) panel2 else panel, 10)
+                setPadding(dp(12), dp(7), dp(12), dp(7))
+            }
+            val marker = text(if (selected) "●" else "○", 18f, if (selected) accent else muted, true)
+            row.addView(marker, LinearLayout.LayoutParams(dp(30), dp(36)))
+            val description = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(text(option.label, 14f, white, true))
+                addView(text(option.description, 10f, muted, false).withTop(2))
+            }
+            row.addView(description, LinearLayout.LayoutParams(0, -2, 1f))
+            val preview = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                background = shape(option.previewBackground, 8)
+                setPadding(dp(5), dp(5), dp(5), dp(5))
+                addView(View(this@MainActivity).apply {
+                    setBackgroundColor(option.previewText)
+                }, LinearLayout.LayoutParams(dp(12), dp(12)))
+                addView(View(this@MainActivity).apply {
+                    setBackgroundColor(option.previewAccent)
+                }, LinearLayout.LayoutParams(dp(12), dp(12)).apply { marginStart = dp(4) })
+            }
+            row.addView(preview)
+            row.setOnClickListener {
+                if (guardianTheme != option) {
+                    val previousScroll = contentScrollView?.scrollY ?: 0
+                    getSharedPreferences(GuardianTheme.PREFERENCES, MODE_PRIVATE).edit()
+                        .putString(GuardianTheme.KEY_SELECTED, option.storageName)
+                        .apply()
+                    applyWindowTheme()
+                    showTab(currentTab)
+                    contentScrollView?.post { contentScrollView?.scrollTo(0, previousScroll) }
+                }
+            }
+            section.addView(row, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(7) })
+        }
+        return section
+    }
+
     private fun buildSettingsGeneral(body: LinearLayout) {
         body.addView(text("일반", 25f, white, true))
         body.addView(text("Guardian 앱 업데이트와 운영 서버 연결을 관리합니다.", 13f, muted, false).withTop(5))
+        body.addView(buildThemeSelector().withTop(14))
         val updateSection = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = shape(panel, 14)
