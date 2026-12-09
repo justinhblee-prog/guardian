@@ -13,7 +13,7 @@ class PremiumLicenseManagementUiPolicyTest {
     }
 
     @Test fun rightChevronIsApproximatelyOneQuarterOfPreviousControlSize() {
-        assertEquals(9, PremiumLicenseManagementUiPolicy.CHEVRON_SIZE_DP)
-        assertEquals(5f, PremiumLicenseManagementUiPolicy.CHEVRON_TEXT_SP)
+        assertEquals(18, PremiumLicenseManagementUiPolicy.CHEVRON_SIZE_DP)
+        assertEquals(12f, PremiumLicenseManagementUiPolicy.CHEVRON_TEXT_SP)
     }
 }
