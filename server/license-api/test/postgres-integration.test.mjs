@@ -305,7 +305,7 @@ if (!databaseUrl) {
       return originalFetch(input, init);
     };
     try {
-      for (const track of ['FREE', 'LICENSE', 'PREMIUM']) {
+      for (const track of ['FREE', 'PAID']) {
         const trackMetadata = { ...metadata, track };
         const upload = await post('/v1/admin/updates/upload-url', trackMetadata, adminHeaders);
         assert.equal(upload.status, 200);
@@ -329,7 +329,7 @@ if (!databaseUrl) {
 
       const privateWithoutToken = await fetch(`${baseUrl}/v1/updates/dev`);
       assert.equal(privateWithoutToken.status, 401);
-      for (const track of ['FREE', 'LICENSE', 'PREMIUM']) {
+      for (const track of ['FREE', 'PAID']) {
         const listed = await fetch(`${baseUrl}/v1/admin/updates?channel=dev&track=${track}`, { headers: adminHeaders });
         assert.equal(listed.status, 200);
         const listedUpdates = (await listed.json()).updates;
