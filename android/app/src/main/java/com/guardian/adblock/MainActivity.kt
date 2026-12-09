@@ -232,12 +232,13 @@ class MainActivity : Activity() {
         }
         requestNotificationPermissionIfNeeded()
         val filterPrefs = getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE)
-        // One-time migration: turn on the Android app-ad SDK list for existing
-        // installations too, not just fresh installs whose preference is absent.
-        if (!filterPrefs.getBoolean("android_ads_default_enabled_v1", false)) {
+        // Optional Android app-ad SDK filtering is opt-in. Older builds enabled
+        // it by default; migrate that implicit default to off unless the user
+        // has explicitly changed this option in the current preference model.
+        if (!filterPrefs.getBoolean("android_ads_default_off_v1", false)) {
             filterPrefs.edit()
-                .putBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, true)
-                .putBoolean("android_ads_default_enabled_v1", true)
+                .putBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false)
+                .putBoolean("android_ads_default_off_v1", true)
                 .apply()
         }
         // Temporary rollout: enable the malware/phishing list for existing and
@@ -296,7 +297,7 @@ class MainActivity : Activity() {
                     !FilterListManager.hasCachedSecurityList(this) ||
                         System.currentTimeMillis() - FilterListManager.lastSecurityUpdatedAt(this) >= updateInterval
                     )
-                val androidAdsEnabled = filterPrefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, true)
+                val androidAdsEnabled = filterPrefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false)
                 val androidAdsStale = androidAdsEnabled && (
                     !FilterListManager.hasCachedAndroidAdsList(this) ||
                         System.currentTimeMillis() - FilterListManager.lastAndroidAdsUpdatedAt(this) >= updateInterval
@@ -1522,13 +1523,13 @@ class MainActivity : Activity() {
         body.addView(protectionSwitchCard(
             "Android 앱 광고 SDK 필터",
             "AWAvenue 목록으로 알려진 앱 광고 SDK 도메인을 추가 차단합니다. 모든 앱 내부 광고를 제거하는 기능은 아닙니다.",
-            prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, true),
+            prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false),
             onToggleCreated = {
                 androidAdsFilterSwitch = it
                 it.isEnabled = !filterUpdateRunning.get()
             }
         ) { checked ->
-            prefs.edit().putBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, checked).apply()
+            prefs.edit().putBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, checked).putBoolean("android_ads_filter_user_choice_v1", true).apply()
             if (checked && !FilterListManager.hasCachedAndroidAdsList(this)) {
                 feedback.text = "Android 광고 SDK 목록을 다운로드합니다."
                 startFilterUpdate()
@@ -1619,7 +1620,7 @@ class MainActivity : Activity() {
         syncingFilterOptions = true
         try {
             val securityEnabled = prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false)
-            val androidAdsEnabled = prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, true)
+            val androidAdsEnabled = prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false)
             securityFilterSwitch?.isChecked = securityEnabled
             securityFilterCheckBox?.isChecked = securityEnabled
             androidAdsFilterSwitch?.isChecked = androidAdsEnabled
@@ -2366,7 +2367,7 @@ class MainActivity : Activity() {
         val currentSecurityProfile = PremiumSecurityProfilePolicy.profileForFilterSettings(
             FilterListManager.selectedProfile(this).key,
             profilePrefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false),
-            profilePrefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, true)
+            profilePrefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false)
         )
         body.addView(card(panel, 16).apply {
             setPadding(dp(15), dp(15), dp(15), dp(15))
@@ -2777,7 +2778,7 @@ class MainActivity : Activity() {
         val selected = PremiumSecurityProfilePolicy.profileForFilterSettings(
             FilterListManager.selectedProfile(this).key,
             prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false),
-            prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, true)
+            prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false)
         )
         premiumProfileStatusValue?.text = "현재 설정: ${selected?.label ?: "직접 설정"}"
         val row = premiumProfileButtons ?: return
@@ -4412,7 +4413,7 @@ class MainActivity : Activity() {
             FilterListManager.cachedProfile(this).key,
             prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false),
             FilterListManager.hasCachedSecurityList(this),
-            prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, true),
+            prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false),
             FilterListManager.hasCachedAndroidAdsList(this)
         )
     }
@@ -4494,10 +4495,10 @@ class MainActivity : Activity() {
             text = "Android 앱 광고 SDK 차단 (AWAvenue Ads Rule)"
             textSize = 12f
             setTextColor(white)
-            isChecked = prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, true)
+            isChecked = prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false)
             setOnCheckedChangeListener { _, checked ->
                 if (syncingFilterOptions) return@setOnCheckedChangeListener
-                prefs.edit().putBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, checked).apply()
+                prefs.edit().putBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, checked).putBoolean("android_ads_filter_user_choice_v1", true).apply()
                 if (checked && !FilterListManager.hasCachedAndroidAdsList(this@MainActivity)) {
                     filterStatusText?.text = "Android 앱 광고 SDK 필터를 다운로드합니다."
                     startFilterUpdate()
@@ -5295,7 +5296,7 @@ class MainActivity : Activity() {
         val securityCount = FilterListManager.cachedSecurityBlockCount(this)
         val prefs = getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE)
         val securityOn = prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false)
-        val androidAdsOn = prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, true)
+        val androidAdsOn = prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false)
         val androidAdsCount = FilterListManager.cachedAndroidAdsBlockCount(this)
         val guardianBaseCount = if (FilterListManager.hasCachedGuardianBaseList(this)) {
             FilterListManager.cachedGuardianBaseBlockCount(this)
@@ -5389,7 +5390,7 @@ class MainActivity : Activity() {
                     null
                 }
                 val securityWasEnabled = prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false)
-                val androidAdsWasEnabled = prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, true)
+                val androidAdsWasEnabled = prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false)
                 val securityWasCached = FilterListManager.hasCachedSecurityList(this)
                 val androidAdsWasCached = FilterListManager.hasCachedAndroidAdsList(this)
                 val securityResult = if (securityWasEnabled) {
@@ -5576,7 +5577,7 @@ class MainActivity : Activity() {
                 if (prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false) &&
                     !runCatching { FilterListManager.hasCachedSecurityList(this) }.getOrDefault(false)
                 ) unavailable.add("악성코드·피싱")
-                if (prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, true) &&
+                if (prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false) &&
                     !runCatching { FilterListManager.hasCachedAndroidAdsList(this) }.getOrDefault(false)
                 ) unavailable.add("Android 앱 광고")
                 val notice = if (unavailable.isEmpty()) null else
