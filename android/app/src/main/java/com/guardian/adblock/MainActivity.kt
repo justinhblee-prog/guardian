@@ -1736,7 +1736,10 @@ class MainActivity : Activity() {
             12f, Color.WHITE, false
         ).withTop(12) as TextView
         body.addView(feedback)
-        val versionSelector = Spinner(this)
+        val versionSelector = Spinner(this).apply {
+            background = shape(inputSurface, 10)
+            setPopupBackgroundDrawable(shape(panel, 10))
+        }
         if (developmentBuild) {
             body.addView(text("설치 버전 선택", 13f, white, true).withTop(14))
             versionSelector.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("버전 목록 조회 중…"))
@@ -1857,7 +1860,7 @@ class MainActivity : Activity() {
                                 return (super.getView(position, convertView, parent) as TextView).apply {
                                     setTextColor(Color.WHITE)
                                     textSize = 13f
-                                    setPadding(dp(12), dp(10), dp(12), dp(10))
+                                    setPadding(dp(12), dp(10), dp(42), dp(10))
                                     background = shape(panel2, 10)
                                 }
                             }
