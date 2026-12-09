@@ -57,7 +57,7 @@ test('Neon Auth discovery endpoint exposes only the public base URL', async () =
   });
   const response = await handleFetchRequest(new Request('https://guardian.test/v1/admin/auth/config'), runtime);
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { enabled: true, authBaseUrl });
+  assert.deepEqual(await response.json(), { enabled: true, authBaseUrl, adminEmail: null });
 });
 
 test('Neon Auth administrator JWT passes the protected verify endpoint with a live admin role', async () => {
