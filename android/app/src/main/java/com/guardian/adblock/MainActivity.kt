@@ -2101,10 +2101,42 @@ class MainActivity : Activity() {
             adminAuthButton.visibility = View.GONE
             adminLogoutButton?.visibility = View.GONE
         } else if (hasStoredToken) {
+            // Do not treat encrypted local storage as proof of server authorization.
+            // Keep admin-only actions locked until the live API confirms the role.
             adminEmailInput.visibility = View.GONE
             adminOtpInput.visibility = View.GONE
             sendAdminOtpButton.visibility = View.GONE
             adminAuthButton.visibility = View.GONE
+            adminLogoutButton?.visibility = View.GONE
+            adminAuthStatus.text = "저장된 관리자 세션의 서버 권한을 확인하고 있습니다."
+            Thread({
+                try {
+                    val verified = AdminChannelAuthClient.verifyStoredSession(this@MainActivity)
+                    runOnUiThread {
+                        if (verified) {
+                            adminAuthStatus.text = "관리자 인증 완료 · 서버에서 관리자 권한을 확인했습니다."
+                            adminLogoutButton?.visibility = View.VISIBLE
+                        } else {
+                            adminAuthStatus.text = "저장된 관리자 세션이 만료되었거나 관리자 권한이 없습니다. 다시 인증해 주세요."
+                            adminEmailInput.visibility = View.VISIBLE
+                            adminOtpInput.visibility = View.VISIBLE
+                            sendAdminOtpButton.visibility = View.VISIBLE
+                            adminAuthButton.visibility = View.VISIBLE
+                            adminLogoutButton?.visibility = View.GONE
+                        }
+                    }
+                } catch (error: Exception) {
+                    runOnUiThread {
+                        adminAuthStatus.text = "서버에서 관리자 인증 상태를 확인하지 못했습니다. 연결을 확인한 뒤 다시 로그인할 수 있습니다. " +
+                            SafeFailureSummary.describeForOperation(error, "관리자 인증 상태 확인 실패")
+                        adminEmailInput.visibility = View.VISIBLE
+                        adminOtpInput.visibility = View.VISIBLE
+                        sendAdminOtpButton.visibility = View.VISIBLE
+                        adminAuthButton.visibility = View.VISIBLE
+                        adminLogoutButton?.visibility = View.GONE
+                    }
+                }
+            }, "guardian-admin-session-verify").start()
         }
         privateChannelAuth.addView(adminLogoutButton, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(6) })
 
