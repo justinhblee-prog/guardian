@@ -2001,16 +2001,30 @@ if ! grep -Fq '프로그램 업데이트 확인 펼치기' <<<"$general_xml"; th
   echo "$general_xml"
   exit 1
 fi
-tap_content_description "프로그램 업데이트 확인 펼치기"
-sleep 1
-# The app-wide theme selector adds a settings card above this accordion.
-# Scroll the expanded details into the viewport before asserting its contents.
-scroll_to_text "프로그램 업데이트"
-sleep 1
+# Expand the updater accordion and verify its state before inspecting the
+# nested controls. Do not use scroll_to_text here: that helper may tap a
+# matching heading while bringing it into view, which can collapse the same
+# accordion and create a false authentication-gate failure.
 updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates.xml)"
-if ! grep -Fq '프로그램 업데이트' <<<"$updates_xml" ||
+if grep -Fq '프로그램 업데이트 확인 펼치기' <<<"$updates_xml"; then
+  tap_content_description "프로그램 업데이트 확인 펼치기"
+fi
+updater_expanded=0
+for attempt in $(seq 1 8); do
+  sleep 0.5
+  updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates.xml)"
+  if grep -Fq '프로그램 업데이트 확인 접기' <<<"$updates_xml" ||
+     grep -Fq '관리자 인증 후 사용할 수 있습니다.' <<<"$updates_xml"; then
+    updater_expanded=1
+    break
+  fi
+  if grep -Fq '프로그램 업데이트 확인 펼치기' <<<"$updates_xml"; then
+    tap_content_description "프로그램 업데이트 확인 펼치기"
+  fi
+done
+if [[ "$updater_expanded" -ne 1 ]] ||
    ! grep -Fq '관리자 인증 후 사용할 수 있습니다.' <<<"$updates_xml"; then
-  echo "The unauthenticated updater did not show its explicit administrator-authentication gate."
+  echo "The unauthenticated updater did not expose its administrator-authentication gate after the accordion was expanded."
   echo "$updates_xml"
   exit 1
 fi
