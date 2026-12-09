@@ -108,6 +108,7 @@ class MainActivity : Activity() {
     private var companyLogoBitmap: android.graphics.Bitmap? = null
     private var contentScrollView: ScrollView? = null
     private var focusLicenseActivationOnBuild = false
+    private var focusLicenseManagementOnBuild = false
     private var licenseKeyInput: EditText? = null
     private val filterUpdateRunning = AtomicBoolean(false)
     private val startupFilterCheckStarted = AtomicBoolean(false)
@@ -675,6 +676,7 @@ class MainActivity : Activity() {
     private fun showTab(
         tab: String,
         focusLicenseActivation: Boolean = false,
+        focusLicenseManagement: Boolean = false,
         focusAppExclusions: Boolean = false
     ) {
         currentTab = tab
@@ -682,6 +684,7 @@ class MainActivity : Activity() {
             .putString(PREF_LAST_SELECTED_TAB, tab)
             .apply()
         focusLicenseActivationOnBuild = focusLicenseActivation && tab == "premium"
+        focusLicenseManagementOnBuild = focusLicenseManagement && tab == "premium"
         focusAppExclusionsOnBuild = focusAppExclusions && tab == "settings"
         licenseKeyInput = null
         startButton = null
@@ -2180,7 +2183,8 @@ class MainActivity : Activity() {
                 setTextColor(bg)
                 background = shape(accent, 12)
                 setOnClickListener {
-                    showTab("premium", focusLicenseActivation = !proActive)
+                    if (proActive) showTab("premium", focusLicenseManagement = true)
+                    else showTab("premium", focusLicenseActivation = true)
                 }
             }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(16) })
         }.withTop(16))
@@ -3139,7 +3143,7 @@ class MainActivity : Activity() {
 
     private fun accordionArrow(expanded: Boolean): TextView = TextView(this).apply {
         text = if (expanded) "⌃" else "⌄"
-        textSize = 20f
+        textSize = PremiumLicenseManagementUiPolicy.CHEVRON_TEXT_SP
         typeface = Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
         setTextColor(Color.rgb(39, 52, 70))
@@ -3171,7 +3175,7 @@ class MainActivity : Activity() {
         }
         header.addView(text(title, 14f, white, true), LinearLayout.LayoutParams(0, dp(44), 1f))
         val arrow = accordionArrow(initiallyExpanded)
-        header.addView(arrow, LinearLayout.LayoutParams(dp(34), dp(36)))
+        header.addView(arrow, LinearLayout.LayoutParams(dp(PremiumLicenseManagementUiPolicy.CHEVRON_SIZE_DP), dp(PremiumLicenseManagementUiPolicy.CHEVRON_SIZE_DP)))
         val details = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             visibility = if (initiallyExpanded) View.VISIBLE else View.GONE
@@ -3274,7 +3278,14 @@ class MainActivity : Activity() {
                     }
                 }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
             }.withTop(12))
-            body.addView(settingsAccordion("PRO 라이선스 관리", licenseContent).withTop(10))
+            body.addView(settingsAccordion(
+                "PRO 라이선스 관리",
+                licenseContent,
+                initiallyExpanded = PremiumLicenseManagementUiPolicy.shouldExpandManagement(
+                    isProActive = verifiedLicense != null,
+                    requestedByUser = focusLicenseManagementOnBuild
+                )
+            ).withTop(10))
             return
         }
 
@@ -3534,7 +3545,7 @@ class MainActivity : Activity() {
         }
         updateHeader.addView(text("프로그램 업데이트 확인", 15f, white, true), LinearLayout.LayoutParams(0, dp(44), 1f))
         val updateArrow = accordionArrow(false)
-        updateHeader.addView(updateArrow, LinearLayout.LayoutParams(dp(34), dp(36)).apply {
+        updateHeader.addView(updateArrow, LinearLayout.LayoutParams(dp(9), dp(9)).apply {
             marginStart = dp(8)
         })
         updateSection.addView(updateHeader)
