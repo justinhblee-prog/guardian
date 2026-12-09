@@ -1200,29 +1200,32 @@ class GuardianVpnService : VpnService() {
         )
 
         val securityEnabled = prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false)
-        if (securityEnabled) {
-            val securityReady = runCatching {
-                FilterListManager.hasCachedSecurityList(this)
-            }.getOrDefault(false)
-            addOptionalCache(
-                "보안",
-                "hagezi_threat_intelligence.txt",
-                FilterListManager.MIN_SECURITY_BLOCKS,
-                securityReady
-            )
-        }
-
         val androidAdsEnabled = prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false)
-        if (androidAdsEnabled) {
-            val androidAdsReady = runCatching {
-                FilterListManager.hasCachedAndroidAdsList(this)
-            }.getOrDefault(false)
-            addOptionalCache(
-                "Android 앱 광고",
-                "awavenue_android_ads.txt",
-                FilterListManager.MIN_ANDROID_ADS_BLOCKS,
-                androidAdsReady
-            )
+        OptionalFilterSourceSelection.enabledSources(securityEnabled, androidAdsEnabled).forEach { source ->
+            when (source) {
+                OptionalFilterSource.SECURITY -> {
+                    val securityReady = runCatching {
+                        FilterListManager.hasCachedSecurityList(this)
+                    }.getOrDefault(false)
+                    addOptionalCache(
+                        "보안",
+                        "hagezi_threat_intelligence.txt",
+                        FilterListManager.MIN_SECURITY_BLOCKS,
+                        securityReady
+                    )
+                }
+                OptionalFilterSource.ANDROID_ADS -> {
+                    val androidAdsReady = runCatching {
+                        FilterListManager.hasCachedAndroidAdsList(this)
+                    }.getOrDefault(false)
+                    addOptionalCache(
+                        "Android 앱 광고",
+                        "awavenue_android_ads.txt",
+                        FilterListManager.MIN_ANDROID_ADS_BLOCKS,
+                        androidAdsReady
+                    )
+                }
+            }
         }
 
         val userBlock = prefs.getString(KEY_USER_BLOCK, "").orEmpty().lineSequence()
