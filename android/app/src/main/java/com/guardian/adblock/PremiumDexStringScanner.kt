@@ -7,13 +7,12 @@ import java.util.zip.ZipFile
 internal data class PremiumDexScanResult(
     val indicators: List<String>,
     val scannedBytes: Long,
-    val truncated: Boolean,
-    val methodReferenceCount: Int = 0
+    val truncated: Boolean
 )
 
 /**
- * Bounded offline DEX string and method-table triage. API references are indicators only:
- * this does not decompile methods, resolve call paths, or execute APK code.
+ * Bounded offline DEX string triage. API references are indicators only:
+ * this does not disassemble methods, resolve call paths, or execute APK code.
  */
 internal object PremiumDexStringScanner {
     private const val MAX_TOTAL_BYTES = 32L * 1024L * 1024L
@@ -38,7 +37,6 @@ internal object PremiumDexStringScanner {
         val found = linkedSetOf<String>()
         var total = 0L
         var truncated = false
-        var methodReferenceCount = 0
         ZipFile(apkFile).use { zip ->
             val dexEntries = zip.entries().asSequence()
                 .filter { !it.isDirectory && it.name.matches(Regex("classes(\\d*)\\.dex")) }
@@ -63,22 +61,17 @@ internal object PremiumDexStringScanner {
                     if (remaining == 0L && input.read() >= 0) entryTruncated = true
                 }
                 total += output.size()
-                val dexBytes = output.toByteArray()
-                found += scanBytesForTest(dexBytes)
-                val methodScan = PremiumDexMethodReferenceScanner.scan(dexBytes)
-                methodReferenceCount += methodScan.methodReferenceCount
-                found += methodScan.indicators
-                if (methodScan.truncated) truncated = true
+                found += scanBytes(output.toByteArray())
                 if (entryTruncated) {
                     truncated = true
                     if (total >= MAX_TOTAL_BYTES) break
                 }
             }
         }
-        return PremiumDexScanResult(found.toList(), total, truncated, methodReferenceCount)
+        return PremiumDexScanResult(found.toList(), total, truncated)
     }
 
-    internal fun scanBytesForTest(bytes: ByteArray): List<String> {
+    internal fun scanBytes(bytes: ByteArray): List<String> {
         val text = String(bytes, Charsets.ISO_8859_1)
         return markers.filter { text.contains(it.needle) }.map { it.label }
     }
