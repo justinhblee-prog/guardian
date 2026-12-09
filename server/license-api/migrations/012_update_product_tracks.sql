@@ -6,6 +6,9 @@ ALTER TABLE guardian_update_manifests
   DROP CONSTRAINT IF EXISTS guardian_update_manifests_channel_version_code_key;
 
 ALTER TABLE guardian_update_manifests
+  DROP CONSTRAINT IF EXISTS guardian_update_manifests_channel_track_version_code_key;
+
+ALTER TABLE guardian_update_manifests
   ADD CONSTRAINT guardian_update_manifests_channel_track_version_code_key
   UNIQUE (channel, track, version_code);
 
