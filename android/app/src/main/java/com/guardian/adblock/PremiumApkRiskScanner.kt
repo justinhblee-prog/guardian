@@ -27,7 +27,7 @@ internal data class PremiumApkRiskResult(
     val riskScore: Int
 )
 
-/** Offline APK manifest/signing and bounded DEX string/method-reference triage. */
+/** Offline APK manifest/signing and bounded DEX-string triage. */
 internal object PremiumApkRiskScanner {
     private val highRiskPermissions = setOf(
         "android.permission.REQUEST_INSTALL_PACKAGES",
@@ -97,11 +97,13 @@ internal object PremiumApkRiskScanner {
             score += 10
         }
         if (metadata.dexIndicators.isNotEmpty()) {
-            indicators += metadata.dexIndicators.map { "DEX 정적 분석 신호: $it" }
+            indicators += metadata.dexIndicators.map { "DEX 코드 문자열 참조: $it" }
             score += (metadata.dexIndicators.size * 8).coerceAtMost(24)
         }
         if (metadata.dexScanTruncated) {
             indicators += "DEX 검사 용량 한도에 도달해 일부 코드 문자열을 검사하지 못했습니다."
+            // An incomplete scan must never be presented as a clean LOW result.
+            score += 7
         }
         if (metadata.debuggable) {
             indicators += "디버그 가능한 APK로 표시되어 있습니다."
