@@ -27,6 +27,17 @@ class GuardianThemeTest {
         assertEquals(0xFFFFFFFF.toInt(), GuardianThemePalette.forTheme(GuardianTheme.WHITE).panel)
     }
 
+    @Test fun selectedSettingsSurfaceIsThemeAwareAndReadable() {
+        val white = GuardianThemePalette.forTheme(GuardianTheme.WHITE)
+        val black = GuardianThemePalette.forTheme(GuardianTheme.BLACK)
+        val guardian = GuardianThemePalette.forTheme(GuardianTheme.GUARDIAN)
+        assertEquals(0xFFE1F2EC.toInt(), white.selectionSurface)
+        assertEquals(0xFF202020.toInt(), black.selectionSurface)
+        assertEquals(0xFF275352.toInt(), guardian.selectionSurface)
+        assertNotEquals(white.selectionSurface, white.background)
+        assertNotEquals(white.selectionSurface, white.text)
+    }
+
     @Test fun guardianPalettePreservesCurrentBrandColors() {
         val palette = GuardianThemePalette.forTheme(GuardianTheme.GUARDIAN)
         assertEquals(0xFF0A101E.toInt(), palette.background)

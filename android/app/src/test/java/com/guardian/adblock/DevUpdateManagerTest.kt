@@ -34,6 +34,16 @@ class DevUpdateManagerTest {
         assertFalse(DevUpdateManager.isSelectableDevVersion("dev", true, 3997, "0.7.88-dev", 54, 55))
     }
 
+    @Test fun matchesEachUpdateOnlyToItsSelectedProductTrack() {
+        assertTrue(DevUpdateManager.isUpdateForTrack("FREE", GuardianUpdateTrack.FREE))
+        assertFalse(DevUpdateManager.isUpdateForTrack("LICENSE", GuardianUpdateTrack.FREE))
+        assertTrue(DevUpdateManager.isUpdateForTrack("LICENSE", GuardianUpdateTrack.LICENSE))
+        assertFalse(DevUpdateManager.isUpdateForTrack("PREMIUM", GuardianUpdateTrack.LICENSE))
+        assertTrue(DevUpdateManager.isUpdateForTrack("PREMIUM", GuardianUpdateTrack.PREMIUM))
+        assertFalse(DevUpdateManager.isUpdateForTrack("FREE", GuardianUpdateTrack.PREMIUM))
+        assertTrue(DevUpdateManager.isUpdateForTrack(null, GuardianUpdateTrack.FREE))
+    }
+
     @Test fun acceptsOnlyCredentialFreeHttpsDownloadUrls() {
         assertTrue(DevUpdateManager.isSecureDownloadUrl(
             "https://storage.example.com/guardian/dev.apk?signature=short-lived"

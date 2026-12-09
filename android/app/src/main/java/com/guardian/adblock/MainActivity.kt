@@ -242,13 +242,14 @@ class MainActivity : Activity() {
             }
             migration.putBoolean("android_ads_default_off_v1", true).apply()
         }
-        // Temporary rollout: enable the malware/phishing list for existing and
-        // new installations. Its cache is fetched by the startup update check.
+        // Keep the initial security-filter default, but never overwrite a user's
+        // explicit choice on a later Activity/process start.
         if (!filterPrefs.getBoolean("security_filter_default_enabled_v1", false)) {
-            filterPrefs.edit()
-                .putBoolean(FilterListManager.KEY_SECURITY_ENABLED, true)
-                .putBoolean("security_filter_default_enabled_v1", true)
-                .apply()
+            val migration = filterPrefs.edit()
+            if (!filterPrefs.getBoolean("security_filter_user_choice_v1", false)) {
+                migration.putBoolean(FilterListManager.KEY_SECURITY_ENABLED, true)
+            }
+            migration.putBoolean("security_filter_default_enabled_v1", true).apply()
         }
         // Enable recurring filter refresh by default. Preserve an explicit user
         // choice made in Protection settings; migrate installations that only
@@ -1075,7 +1076,7 @@ class MainActivity : Activity() {
             setPadding(dp(15), dp(14), dp(15), dp(14))
             addView(text("보호 범위", 14f, white, true))
             addView(text("IPv4 / IPv6 · UDP/53 + TCP/53 DNS", 12f, muted, false).withTop(8))
-            addView(text("앱 자체 DoH/DoT 요청은 가로채 차단하지 않습니다. 다만 아래 설정에서 Guardian의 DNS 업스트림 전송을 DoH/DoT로 암호화할 수 있습니다.", 11f, muted, false).withTop(6))
+            addView(text("Guardian 자체 DNS 업스트림은 DoT/DoH 암호화 전송을 지원합니다. 다른 앱이 직접 보내는 DoH/DoT 우회 요청은 복호화·도메인 검사를 하지 않습니다.", 11f, muted, false).withTop(6))
         })
         val privateDns = privateDnsCompatibilityStatus()
         right.addView(card(homePanel, 14).apply {
@@ -1507,10 +1508,11 @@ class MainActivity : Activity() {
             prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false),
             onToggleCreated = {
                 securityFilterSwitch = it
-                it.isEnabled = !filterUpdateRunning.get()
+                it.isEnabled = true
             }
         ) { checked ->
-            prefs.edit().putBoolean(FilterListManager.KEY_SECURITY_ENABLED, checked).apply()
+            prefs.edit().putBoolean(FilterListManager.KEY_SECURITY_ENABLED, checked)
+                .putBoolean("security_filter_user_choice_v1", true).apply()
             if (checked && !FilterListManager.hasCachedSecurityList(this)) {
                 feedback.text = "보안 필터 목록을 다운로드합니다."
                 startFilterUpdate()
@@ -1527,7 +1529,7 @@ class MainActivity : Activity() {
             prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false),
             onToggleCreated = {
                 androidAdsFilterSwitch = it
-                it.isEnabled = !filterUpdateRunning.get()
+                it.isEnabled = true
             }
         ) { checked ->
             prefs.edit().putBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, checked).putBoolean("android_ads_filter_user_choice_v1", true).apply()
@@ -1780,31 +1782,61 @@ class MainActivity : Activity() {
             12f, white, false
         ).withTop(12) as TextView
         body.addView(feedback)
+        fun updateSpinnerAdapter(items: List<Any>): ArrayAdapter<Any> =
+            object : ArrayAdapter<Any>(this, android.R.layout.simple_spinner_item, items) {
+                override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                    return (super.getView(position, convertView, parent) as TextView).apply {
+                        setTextColor(white)
+                        textSize = 13f
+                        setPadding(dp(12), dp(10), dp(42), dp(10))
+                        background = shape(inputSurface, 10)
+                    }
+                }
+                override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
+                    return (super.getDropDownView(position, convertView, parent) as TextView).apply {
+                        setTextColor(white)
+                        textSize = 13f
+                        setPadding(dp(14), dp(12), dp(14), dp(12))
+                        background = shape(panel, 0)
+                    }
+                }
+            }
+        val trackSelector = Spinner(this).apply {
+            background = shape(inputSurface, 10)
+            setPopupBackgroundDrawable(shape(panel, 10))
+            adapter = updateSpinnerAdapter(GuardianUpdateTrack.all.map { it.label as Any })
+        }
+        val selectedUpdateTrack = GuardianUpdateTrack.fromName(
+            getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE).getString("guardian_update_track_v1", "FREE")
+        )
+        trackSelector.setSelection(GuardianUpdateTrack.all.indexOf(selectedUpdateTrack).coerceAtLeast(0))
         val versionSelector = Spinner(this).apply {
             background = shape(inputSurface, 10)
             setPopupBackgroundDrawable(shape(panel, 10))
+            adapter = updateSpinnerAdapter(listOf("버전 목록 조회 중…"))
+            isEnabled = false
         }
         if (developmentBuild) {
-            body.addView(text("설치 버전 선택", 13f, white, true).withTop(14))
-            versionSelector.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, listOf("버전 목록 조회 중…"))
-            versionSelector.isEnabled = false
+            body.addView(text("설치 대상 선택", 13f, white, true).withTop(14))
+            body.addView(withDropdownChevron(trackSelector), LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(6) })
+            body.addView(text("설치 버전 선택", 13f, white, true).withTop(10))
             body.addView(withDropdownChevron(versionSelector), LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(6) })
         }
         var downloaded: File? = null
         fun setUpdateActionState(button: Button, enabled: Boolean) {
             button.isEnabled = enabled
             button.alpha = if (enabled) 1f else 0.88f
-            button.setTextColor(if (enabled) bg else Color.rgb(190, 201, 216))
+            button.setTextColor(if (enabled) bg else muted)
             button.background = shape(if (enabled) accent else panel2, 12).apply {
-                if (!enabled) setStroke(dp(1), Color.rgb(79, 96, 116))
+                if (!enabled) setStroke(dp(1), inputStroke)
             }
         }
         val installButton = Button(this).apply {
             text = "업데이트 설치"
             isAllCaps = false
             isEnabled = false
-            setTextColor(Color.rgb(190, 201, 216))
-            background = shape(panel2, 12).apply { setStroke(dp(1), Color.rgb(79, 96, 116)) }
+            setTextColor(muted)
+            background = shape(panel2, 12).apply { setStroke(dp(1), inputStroke) }
             alpha = 0.88f
         }
         val checkButton = Button(this).apply {
@@ -1822,15 +1854,18 @@ class MainActivity : Activity() {
                 setUpdateActionState(actionButton, false)
                 setUpdateActionState(installButton, false)
                 downloaded = null
+                val selectedTrack = if (developmentBuild) {
+                    GuardianUpdateTrack.all.getOrNull(trackSelector.selectedItemPosition) ?: GuardianUpdateTrack.FREE
+                } else GuardianUpdateTrack.FREE
                 val selectedVersionCode = if (developmentBuild) (versionSelector.selectedItem as? GuardianDevUpdateVersion)?.versionCode else null
                 feedback.text = if (developmentBuild) {
-                    if (selectedVersionCode == null) "선택 가능한 버전이 없어 최신 개발 릴리스를 직접 확인합니다…" else "선택한 개발 릴리스 확인 중…"
+                    if (selectedVersionCode == null) "${selectedTrack.name} 트랙의 최신 개발 릴리스를 확인합니다…" else "${selectedTrack.name} 트랙의 선택 버전 확인 중…"
                 } else "공식 정식 릴리스 확인 중…"
                 thread(name = "guardian-app-update-menu") {
                     try {
                         if (developmentBuild) {
                             android.util.Log.i("GuardianDevUpdate", "Manual dev update request started")
-                            val update = DevUpdateManager.checkForUpdate(this@MainActivity, selectedVersionCode)
+                            val update = DevUpdateManager.checkForUpdate(this@MainActivity, selectedVersionCode, selectedTrack)
                             android.util.Log.i(
                                 "GuardianDevUpdate",
                                 "Manual dev update response: result=${if (update == null) "up_to_date" else "update_available"} versionCode=${update?.versionCode ?: BuildConfig.VERSION_CODE}"
@@ -1890,52 +1925,52 @@ class MainActivity : Activity() {
         body.addView(checkButton, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(14) })
         if (developmentBuild) {
             setUpdateActionState(checkButton, false)
-            thread(name = "guardian-dev-update-version-list") {
-                try {
-                    val versions = DevUpdateManager.listAvailableVersions(this@MainActivity)
-                    runOnUiThread {
-                        val versionItems: List<Any> = if (versions.isEmpty()) listOf("설치 가능한 새 버전 없음") else versions
-                        versionSelector.adapter = object : ArrayAdapter<Any>(
-                            this@MainActivity,
-                            android.R.layout.simple_spinner_item,
-                            versionItems
-                        ) {
-                            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-                                return (super.getView(position, convertView, parent) as TextView).apply {
-                                    setTextColor(white)
-                                    textSize = 13f
-                                    setPadding(dp(12), dp(10), dp(42), dp(10))
-                                    background = shape(panel2, 10)
-                                }
-                            }
-
-                            override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
-                                return (super.getDropDownView(position, convertView, parent) as TextView).apply {
-                                    setTextColor(white)
-                                    textSize = 13f
-                                    setPadding(dp(14), dp(12), dp(14), dp(12))
-                                    background = shape(panel, 0)
-                                }
+            var versionLoadGeneration = 0
+            fun loadTrackVersions(track: GuardianUpdateTrack) {
+                val generation = ++versionLoadGeneration
+                setUpdateActionState(checkButton, false)
+                versionSelector.adapter = updateSpinnerAdapter(listOf("${track.name} 버전 조회 중…"))
+                versionSelector.isEnabled = false
+                feedback.text = "${track.label} 배포 목록을 조회합니다."
+                thread(name = "guardian-update-track-${track.name.lowercase()}") {
+                    try {
+                        val versions = DevUpdateManager.listAvailableVersions(this@MainActivity, track).take(3)
+                        runOnUiThread {
+                            if (generation != versionLoadGeneration ||
+                                GuardianUpdateTrack.all.getOrNull(trackSelector.selectedItemPosition) != track
+                            ) return@runOnUiThread
+                            val items: List<Any> = if (versions.isEmpty()) listOf("선택 가능한 새 버전 없음") else versions
+                            versionSelector.adapter = updateSpinnerAdapter(items)
+                            versionSelector.isEnabled = versions.isNotEmpty()
+                            setUpdateActionState(checkButton, true)
+                            feedback.text = if (versions.isEmpty()) {
+                                "${track.name} 트랙에 설치 가능한 새 버전이 없습니다. 트랙 선택과 최신 버전 확인은 계속 사용할 수 있습니다."
+                            } else {
+                                "${track.name} 트랙 · 최신 설치 가능 버전 ${versions.size}개를 표시합니다."
                             }
                         }
-                        versionSelector.isEnabled = versions.isNotEmpty()
-                        // Keep manual check available even when the selectable list is empty:
-                        // the latest endpoint can still answer whether a newer release appeared.
-                        setUpdateActionState(checkButton, true)
-                        feedback.text = if (versions.isEmpty()) {
-                            "선택 가능한 새 버전 없음 · ‘개발 업데이트 확인’으로 최신 릴리스를 직접 조회할 수 있습니다."
-                        } else "관리자 인증됨 · 설치할 개발 버전을 선택하거나 최신 버전을 확인하세요."
-                    }
-                } catch (error: Exception) {
-                    runOnUiThread {
-                        versionSelector.adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, listOf("버전 목록 조회 실패"))
-                        versionSelector.isEnabled = false
-                        feedback.text = "버전 목록 조회 실패: " + SafeFailureSummary.describeForOperation(error, "개발 버전 목록 조회 중 예기치 않은 오류가 발생했습니다") +
-                            " · ‘개발 업데이트 확인’으로 최신 버전을 직접 조회할 수 있습니다."
-                        setUpdateActionState(checkButton, true)
+                    } catch (error: Exception) {
+                        runOnUiThread {
+                            if (generation != versionLoadGeneration) return@runOnUiThread
+                            versionSelector.adapter = updateSpinnerAdapter(listOf("버전 목록 조회 실패"))
+                            versionSelector.isEnabled = false
+                            feedback.text = "${track.name} 버전 목록 조회 실패: " +
+                                SafeFailureSummary.describeForOperation(error, "개발 버전 목록 조회 중 예기치 않은 오류가 발생했습니다")
+                            setUpdateActionState(checkButton, true)
+                        }
                     }
                 }
             }
+            trackSelector.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    val selected = GuardianUpdateTrack.all.getOrElse(position) { GuardianUpdateTrack.FREE }
+                    getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE).edit()
+                        .putString("guardian_update_track_v1", selected.name).apply()
+                    loadTrackVersions(selected)
+                }
+            }
+            loadTrackVersions(selectedUpdateTrack)
         }
         installButton.setOnClickListener {
             val apk = downloaded ?: return@setOnClickListener
@@ -2549,12 +2584,26 @@ class MainActivity : Activity() {
                         10
                     )
                     setOnClickListener {
-                        profilePrefs.edit()
+                        val profileEditor = profilePrefs.edit()
                             .putString(FilterListManager.KEY_FILTER_PROFILE, profile.filterProfileKey)
-                            .putBoolean(FilterListManager.KEY_SECURITY_ENABLED, profile.securityFilterEnabled)
-                            .putBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, profile.androidAdsFilterEnabled)
                             .putString("premium_security_profile", profile.key)
-                            .apply()
+                        profileEditor.putBoolean(
+                            FilterListManager.KEY_SECURITY_ENABLED,
+                            OptionalFilterProfilePolicy.resolve(
+                                profile.securityFilterEnabled,
+                                profilePrefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false),
+                                profilePrefs.getBoolean("security_filter_user_choice_v1", false)
+                            )
+                        )
+                        profileEditor.putBoolean(
+                            FilterListManager.KEY_ANDROID_ADS_ENABLED,
+                            OptionalFilterProfilePolicy.resolve(
+                                profile.androidAdsFilterEnabled,
+                                profilePrefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false),
+                                profilePrefs.getBoolean("android_ads_filter_user_choice_v1", false)
+                            )
+                        )
+                        profileEditor.apply()
                         // Update the selected state in place. Rebuilding the Premium
                         // tab here via showTab() resets the ScrollView to the top and
                         // steals focus from the quick-apply profile row.
@@ -2758,7 +2807,7 @@ class MainActivity : Activity() {
         sections.forEach { (key, glyph, label) ->
             val active = key == selected
             rail.addView(card(
-                if (active) Color.rgb(39, 83, 82) else panel, 11
+                if (active) palette.selectionSurface else panel, 11
             ).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
@@ -4065,7 +4114,7 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
         // Keep the device-wide compatibility option ahead of the large installed-app
         // inventory so it remains discoverable without scrolling through every app.
-        dnsSection.addView(text("현재 DNS 필터는 UDP/53 및 TCP/53 요청을 처리합니다. 업스트림은 UDP/TCP, DNS-over-TLS 또는 DNS-over-HTTPS를 선택할 수 있습니다. 앱 자체 DoH/DoT 우회 요청, IPv6 확장 헤더·IP 조각화, 앱 내부 광고는 필터링하지 못할 수 있습니다.", 12f, muted, false).withTop(14))
+        dnsSection.addView(text("Guardian 자체 업스트림은 UDP/TCP, DNS-over-TLS(DoT), DNS-over-HTTPS(DoH)를 지원합니다. 다른 앱이 직접 전송하는 DoH/DoT 우회 요청과 IPv6 확장 헤더·IP 조각화, 앱 내부 광고는 필터링하지 못할 수 있습니다.", 12f, muted, false).withTop(14))
         body.addView(settingsAccordion("DNS 업스트림 서버 · 암호화 연결", dnsSection).withTop(10))
         buildCompatibilityPauseSection(body)
     }
@@ -4111,7 +4160,7 @@ class MainActivity : Activity() {
         val questions = arrayOf(
             "광고 차단이 되지 않아요",
             "VPN 보호가 연결되지 않아요",
-            "앱 자체 암호화 DNS(DoH/DoT)도 차단되나요?",
+            "다른 앱이 직접 보내는 암호화 DNS(DoH/DoT)도 차단되나요?",
             "특정 앱을 보호에서 제외하고 싶어요",
             "Samsung Wallet에서 VPN 경고가 나와요",
             "필터 업데이트는 어떻게 하나요?",
@@ -4119,9 +4168,9 @@ class MainActivity : Activity() {
             "기기 변경 또는 라이선스 만료"
         )
         val answers = arrayOf(
-            "Guardian은 DNS 기반 광고·추적 도메인을 차단합니다. 앱 내부 광고, 자체 DNS 암호화(DoH/DoT), 이미 내려받은 콘텐츠 광고는 차단되지 않을 수 있습니다. 먼저 홈에서 보호 상태가 '보호 중'인지 확인하고, 필터링에서 선택한 목록의 다운로드 완료 여부와 마지막 업데이트 시각을 확인하세요. 특정 도메인이 계속 표시되면 사용자 차단 규칙에 도메인을 추가한 뒤 보호 규칙을 다시 적용하세요.",
+            "Guardian은 DNS 기반 광고·추적 도메인을 차단합니다. 앱 내부 광고, 다른 앱이 직접 전송하는 암호화 DNS(DoH/DoT) 우회 요청, 이미 내려받은 콘텐츠 광고는 차단되지 않을 수 있습니다. Guardian 자체 업스트림은 설정에서 DoT/DoH 암호화 전송을 지원합니다. 먼저 홈에서 보호 상태가 '보호 중'인지 확인하고, 필터링에서 선택한 목록의 다운로드 완료 여부와 마지막 업데이트 시각을 확인하세요. 특정 도메인이 계속 표시되면 사용자 차단 규칙에 도메인을 추가한 뒤 보호 규칙을 다시 적용하세요.",
             "Android VPN 권한을 허용하고 다른 VPN 앱이 동시에 실행 중인지 확인하세요. 설정의 필터링에서 필터 다운로드가 진행 중인지 확인하고, 문제가 계속되면 보호 화면의 최근 오류 내용을 복사해 문의에 첨부하세요.",
-            "현재 Guardian은 UDP/53·TCP/53 DNS 요청을 필터링하며, Guardian 업스트림 연결은 설정에서 DoH/DoT로 암호화할 수 있습니다. 다른 앱이 HTTPS/TLS 안에 직접 보내는 DoH/DoT는 TLS 복호화 없이는 도메인을 읽을 수 없습니다. Guardian은 가짜 인증서를 설치하거나 TLS 통신을 중간에서 복호화하지 않기 때문에 해당 요청을 직접 필터링하지 않습니다.",
+            "Guardian 자체 DNS 업스트림은 설정에서 DNS-over-TLS(DoT) 또는 DNS-over-HTTPS(DoH)로 암호화 전송할 수 있습니다. 별도로 다른 앱이 자체 서버에 직접 보내는 DoH/DoT 요청은 Guardian VPN을 우회하거나 TLS 안에 들어 있으므로 도메인 복호화·필터링 대상이 아닙니다. Guardian은 가짜 인증서를 설치하거나 TLS 통신을 중간에서 복호화하지 않습니다.",
             "하단 앱 제외 메뉴에서 앱 이름 또는 패키지명을 검색하고 제외할 앱을 선택한 뒤 저장하세요. 저장 후 적용된 앱 수와 실패 수를 확인하세요.",
             "앱별 트래픽 제외와 기기 전체 VPN 연결 해제는 다릅니다. 금융 앱이 VPN 연결 자체를 감지하면 호환성 설정의 자동 일시중지를 사용할 수 있습니다. 이 기능이 동작하는 동안에는 다른 앱도 DNS 보호를 받지 못합니다.",
             "설정의 필터링에서 필터 업데이트를 실행할 수 있습니다. 자동 업데이트를 켜면 선택한 주기에 따라 네트워크 연결 시 갱신합니다. 업데이트 실패 시에는 마지막으로 정상 적용된 캐시가 유지됩니다.",
@@ -4519,7 +4568,8 @@ class MainActivity : Activity() {
             isChecked = prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false)
             setOnCheckedChangeListener { _, checked ->
                 if (syncingFilterOptions) return@setOnCheckedChangeListener
-                prefs.edit().putBoolean(FilterListManager.KEY_SECURITY_ENABLED, checked).apply()
+                prefs.edit().putBoolean(FilterListManager.KEY_SECURITY_ENABLED, checked)
+                    .putBoolean("security_filter_user_choice_v1", true).apply()
                 if (checked && !FilterListManager.hasCachedSecurityList(this@MainActivity)) {
                     filterStatusText?.text = "보안 필터 목록을 다운로드합니다."
                     startFilterUpdate()
@@ -4530,7 +4580,7 @@ class MainActivity : Activity() {
                 }
             }
         }
-        securityCheck.isEnabled = !filterUpdateRunning.get()
+        securityCheck.isEnabled = true
         securityFilterCheckBox = securityCheck
         options.addView(securityCheck)
         val androidAdsCheck = CheckBox(this).apply {
@@ -4556,7 +4606,7 @@ class MainActivity : Activity() {
                 }
             }
         }
-        androidAdsCheck.isEnabled = !filterUpdateRunning.get()
+        androidAdsCheck.isEnabled = true
         androidAdsFilterCheckBox = androidAdsCheck
         options.addView(androidAdsCheck)
         options.addView(text(
@@ -5383,13 +5433,9 @@ class MainActivity : Activity() {
         filterUpdateButton?.text = "필터 다운로드 및 검증 중…"
         homeFilterUpdateButton?.isEnabled = false
         homeFilterUpdateButton?.text = "필터 다운로드 및 검증 중…"
-        // Freeze optional-filter choices while their enabled/cache snapshot is
-        // being processed. Otherwise a user could enable a list mid-update,
-        // after the snapshot, leaving protection configured with no cache.
-        securityFilterSwitch?.isEnabled = false
-        androidAdsFilterSwitch?.isEnabled = false
-        securityFilterCheckBox?.isEnabled = false
-        androidAdsFilterCheckBox?.isEnabled = false
+        // Keep optional-filter choices interactive during downloads. The worker
+        // compares the latest user selection with its captured snapshot and
+        // schedules a follow-up pass if a choice changed mid-update.
         setFilterUpdateStatus("${FilterListManager.selectedProfile(this).label} 및 Guardian 자체 규칙을 내려받아 검증합니다.")
         android.util.Log.i("Guardian", "Starting filter update for ${FilterListManager.selectedProfile(this).key}")
         thread(name = "guardian-filter-update") {
@@ -5447,9 +5493,8 @@ class MainActivity : Activity() {
                             FilterListManager.KEY_SECURITY_LAST_ERROR,
                             SafeFailureSummary.codeFor(e)
                         )
-                        if (FilterUpdatePolicy.shouldDisableOptionalFilter(securityWasEnabled, securityWasCached)) {
-                            editor.putBoolean(FilterListManager.KEY_SECURITY_ENABLED, false)
-                        }
+                        // Preserve the user's requested state. Missing cache is
+                        // reported as unavailable; it must not silently flip the switch.
                         editor.apply()
                         null
                     }
@@ -5465,8 +5510,8 @@ class MainActivity : Activity() {
                             FilterListManager.KEY_ANDROID_ADS_LAST_ERROR,
                             SafeFailureSummary.codeFor(e)
                         ).apply()
-                        if (!androidAdsWasCached) prefs.edit()
-                            .putBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false).apply()
+                        // Preserve the opt-in choice even when the list is temporarily
+                        // unavailable; status text reports the missing cache.
                         null
                     }
                 } else null
@@ -5485,21 +5530,18 @@ class MainActivity : Activity() {
                     "Guardian",
                     "Filter update completed; security=${securityResult != null}, androidAds=${androidAdsResult != null}"
                 )
+                val latestPrefs = getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE)
+                val optionalSelectionChanged =
+                    latestPrefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false) != securityWasEnabled ||
+                    latestPrefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false) != androidAdsWasEnabled
                 filterUpdateRunning.set(false)
                 runOnUiThread {
-                    if (securityWasEnabled && securityResult == null && !securityWasCached) {
-                        securityFilterSwitch?.isChecked = false
-                        securityFilterCheckBox?.isChecked = false
-                    }
-                    if (androidAdsWasEnabled && androidAdsResult == null && !androidAdsWasCached) {
-                        androidAdsFilterSwitch?.isChecked = false
-                        androidAdsFilterCheckBox?.isChecked = false
-                    }
+                    syncFilterOptionControls()
                     val securityMessage = if (securityWasEnabled) {
-                        if (securityResult != null) " · 보안 ${securityResult.blocked}개" else if (securityWasCached) " · 보안 업데이트 실패(이전 목록 유지)" else " · 보안 목록 다운로드 실패(캐시 없음 · 자동 비활성화)"
+                        if (securityResult != null) " · 보안 ${securityResult.blocked}개" else if (securityWasCached) " · 보안 업데이트 실패(이전 목록 유지)" else " · 보안 목록 다운로드 실패(캐시 없음 · 선택 상태 유지)"
                     } else ""
                     val androidAdsMessage = if (androidAdsWasEnabled) {
-                        if (androidAdsResult != null) " · Android 앱 광고 ${androidAdsResult.blocked}개" else if (androidAdsWasCached) " · 앱 광고 필터 업데이트 실패(이전 목록 유지)" else " · 앱 광고 필터 다운로드 실패(캐시 없음 · 자동 비활성화)"
+                        if (androidAdsResult != null) " · Android 앱 광고 ${androidAdsResult.blocked}개" else if (androidAdsWasCached) " · 앱 광고 필터 업데이트 실패(이전 목록 유지)" else " · 앱 광고 필터 다운로드 실패(캐시 없음 · 선택 상태 유지)"
                     } else ""
                     val guardianBaseMessage = when {
                         guardianBaseResult != null -> " · Guardian 자체 ${guardianBaseResult?.blocked ?: 0}개 서명 적용"
@@ -5523,6 +5565,10 @@ class MainActivity : Activity() {
                     androidAdsFilterSwitch?.isEnabled = true
                     securityFilterCheckBox?.isEnabled = true
                     androidAdsFilterCheckBox?.isEnabled = true
+                    if (optionalSelectionChanged && !isFinishing && !isDestroyed) {
+                        protectionFeedback?.text = "필터 선택이 다운로드 중 변경되어 최신 선택에 맞춰 다시 확인합니다."
+                        startFilterUpdate()
+                    }
                 }
             } catch (e: Exception) {
                 android.util.Log.e("Guardian", "Base filter update failed: ${SafeFailureSummary.codeFor(e)}; causeTypes=${SafeFailureSummary.diagnosticTypeChain(e)}")
@@ -5561,6 +5607,7 @@ class MainActivity : Activity() {
                     androidAdsFilterSwitch?.isEnabled = true
                     securityFilterCheckBox?.isEnabled = true
                     androidAdsFilterCheckBox?.isEnabled = true
+                    syncFilterOptionControls()
                 }
             }
         }

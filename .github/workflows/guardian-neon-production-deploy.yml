@@ -2,9 +2,6 @@ name: Guardian Neon Production License API Deploy
 
 "on":
   workflow_dispatch:
-  workflow_run:
-    workflows: ["Guardian License API"]
-    types: [completed]
 
 permissions:
   contents: read
@@ -18,7 +15,7 @@ jobs:
     name: Test, package and deploy Neon Function
     # Bind environment-scoped NEON_API_KEY secrets and deployment approvals.
     environment: production
-    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'workflow_run' && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -72,7 +69,7 @@ jobs:
             sleep 2
           done
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f schema.sql
-          for migration in migrations/002_shared_rate_limit_buckets.sql migrations/003_support_tickets.sql migrations/004_customers.sql migrations/005_shared_guardian_product.sql migrations/006_private_update_channels.sql migrations/007_admin_email_otp_sessions.sql migrations/008_default_license_device_cap.sql migrations/009_license_applications.sql migrations/011_issued_license_key_delivery.sql; do
+          for migration in migrations/002_shared_rate_limit_buckets.sql migrations/003_support_tickets.sql migrations/004_customers.sql migrations/005_shared_guardian_product.sql migrations/006_private_update_channels.sql migrations/007_admin_email_otp_sessions.sql migrations/008_default_license_device_cap.sql migrations/009_license_applications.sql migrations/011_issued_license_key_delivery.sql migrations/012_update_product_tracks.sql; do
             psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
           done
 
@@ -107,7 +104,7 @@ jobs:
           test "$(unzip -Z1 "$RUNNER_TEMP/guardianapi.zip" | tr -d '\r')" = 'index.mjs'
           echo "Neon ZIP contains exactly one bundled root entrypoint: index.mjs"
 
-      - name: Verify Neon database URL targets the selected project and branch, then apply migrations 006 through 011
+      - name: Verify Neon database URL targets the selected project and branch, then apply migrations 006 through 012
         env:
           NEON_DATABASE_URL: ${{ secrets.NEON_DATABASE_URL }}
           NEON_PROJECT_ID: wispy-surf-33052072
@@ -133,6 +130,9 @@ jobs:
           psql "$NEON_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/008_default_license_device_cap.sql
           psql "$NEON_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/009_license_applications.sql
           psql "$NEON_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/011_issued_license_key_delivery.sql
+          psql "$NEON_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/012_update_product_tracks.sql
+          track_column_count="$(psql "$NEON_DATABASE_URL" -X -A -t -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='guardian_update_manifests' AND column_name='track'")"
+          [[ "$track_column_count" == "1" ]] || { echo "::error::FREE/LICENSE/PREMIUM update track migration verification failed."; exit 1; }
 
       - name: Deploy to Neon and verify live readiness
         env:
