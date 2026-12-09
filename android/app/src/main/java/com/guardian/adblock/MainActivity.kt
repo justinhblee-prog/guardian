@@ -1886,7 +1886,7 @@ class MainActivity : Activity() {
                         ) {
                             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
                                 return (super.getView(position, convertView, parent) as TextView).apply {
-                                    setTextColor(Color.WHITE)
+                                    setTextColor(white)
                                     textSize = 13f
                                     setPadding(dp(12), dp(10), dp(42), dp(10))
                                     background = shape(panel2, 10)
@@ -1895,7 +1895,7 @@ class MainActivity : Activity() {
 
                             override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
                                 return (super.getDropDownView(position, convertView, parent) as TextView).apply {
-                                    setTextColor(Color.WHITE)
+                                    setTextColor(white)
                                     textSize = 13f
                                     setPadding(dp(14), dp(12), dp(14), dp(12))
                                     background = shape(panel, 0)
@@ -1965,7 +1965,7 @@ class MainActivity : Activity() {
         privateChannelAuth.addView(text("관리자 이메일 인증", 16f, white, true))
         privateChannelAuth.addView(text(
             "아래 순서대로 진행하세요. 이메일로 일회용 코드를 받은 다음, 코드를 입력해 관리자 권한을 확인합니다.",
-            12f, Color.WHITE, false
+            12f, white, false
         ).withTop(5))
         val adminEmailInput = EditText(this).apply {
             hint = "1단계 · 관리자 이메일을 입력하세요"
@@ -2076,7 +2076,7 @@ class MainActivity : Activity() {
         adminLogoutButton = Button(this).apply {
             text = "관리자 인증 해제"
             isAllCaps = false
-            setTextColor(Color.WHITE)
+            setTextColor(white)
             background = shape(panel, 12)
             visibility = if (hasStoredToken && sessionReadError == null) View.VISIBLE else View.GONE
             setOnClickListener {
@@ -3134,7 +3134,7 @@ class MainActivity : Activity() {
                                 addView(Button(this@MainActivity).apply {
                                     text = "라이선스 정지"
                                     isAllCaps = false
-                                    setTextColor(Color.WHITE)
+                                    setTextColor(white)
                                     background = shape(panel2, 9)
                                     setOnClickListener {
                                         AlertDialog.Builder(this@MainActivity)
@@ -5887,10 +5887,10 @@ class MainActivity : Activity() {
     }
 
     private fun applyAppSelectionTint(toggle: CompoundButton) {
-        // Unchecked selection boxes must remain clearly visible on dark cards.
+        // Unchecked selection boxes must remain visible on light and dark cards.
         toggle.buttonTintList = ColorStateList(
             arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
-            intArrayOf(accent, Color.WHITE)
+            intArrayOf(accent, inputStroke)
         )
     }
 
