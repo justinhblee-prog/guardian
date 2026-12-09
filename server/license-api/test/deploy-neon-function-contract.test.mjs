@@ -37,5 +37,6 @@ test('production workflow bootstraps a stable OTP secret without rotating an exi
 test('Neon deployment helper refuses to replace an unhealthy Function and preserves unrelated secrets', () => {
   assert.ok(deploy.includes('refusing a replacement deployment'));
   assert.ok(deploy.includes('database, storage, private signing and Neon Auth secrets remain untouched'));
-  assert.ok(deploy.includes('The replacement deployment'));
+  assert.ok(deploy.includes('expectedReadyStatus = 200'));
+  assert.ok(deploy.includes('licenseSigningPublicKeySha256'));
 });
