@@ -3163,7 +3163,7 @@ class MainActivity : Activity() {
             planSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                 override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
                 override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
-                    val fixed = listOf(7, 30, 90, 365, 36500).getOrNull(position)
+                    val fixed = listOf(7, 30, 90, 365, 0).getOrNull(position)
                     if (fixed != null) daysInput.setText(fixed.toString())
                     daysInput.isEnabled = position == 5
                     daysInput.alpha = if (position == 5) 1f else 0.65f
@@ -3200,10 +3200,12 @@ class MainActivity : Activity() {
                 setTextColor(bg)
                 background = shape(accent, 12)
                 setOnClickListener {
-                    val days = daysInput.text.toString().toIntOrNull()
+                    val lifetime = planSpinner.selectedItemPosition == 4
+                    val days = if (lifetime) 0 else daysInput.text.toString().toIntOrNull()
                     val devices = devicesInput.text.toString().toIntOrNull()
-                    if (days == null || days !in 1..36_500 || devices == null || devices !in 1..20) {
-                        feedback.text = "유효 기간은 1~36500일, 기기 수는 1~20대로 입력하세요."
+                    if (days == null || (!lifetime && days !in 1..36_500) ||
+                        (lifetime && days != 0) || devices == null || devices !in 1..20) {
+                        feedback.text = "기간은 7·30·90·365일, 영구 또는 직접 입력으로 선택하고 기기 수는 1~20대로 지정하세요."
                         return@setOnClickListener
                     }
                     val name = customerName.text.toString().trim()
