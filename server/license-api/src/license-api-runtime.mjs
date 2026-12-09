@@ -436,7 +436,7 @@ async function activate(body) {
     const found = await client.query(
       `SELECT l.*, p.code AS product_code, p.active AS product_active
        FROM licenses l JOIN products p ON p.id=l.product_id
-       WHERE l.key_lookup=$1 AND l.status='active' AND l.expires_at>now() AND p.active=true
+       WHERE l.key_lookup=$1 AND l.status='active' AND (l.expires_at IS NULL OR l.expires_at>now()) AND p.active=true
        FOR UPDATE OF l`, [candidate.keyLookup]
     );
     let license = null;
@@ -483,7 +483,7 @@ async function refresh(body) {
        SELECT l.* FROM licenses l JOIN activations a ON a.license_id=l.id
        JOIN products p ON p.id=l.product_id
        WHERE a.device_binding=$1 AND l.license_ref=$2 AND a.deactivated_at IS NULL
-       AND l.status='active' AND l.expires_at>now() AND p.active=true
+       AND l.status='active' AND (l.expires_at IS NULL OR l.expires_at>now()) AND p.active=true
        LIMIT 1 FOR UPDATE OF l, a`,
       [device, licenseRef]
     );
@@ -1114,7 +1114,7 @@ async function listCustomers(req, search = '') {
   const result = await pool.query(
     `SELECT c.id,c.name,c.email,c.created_at,c.updated_at,
        count(DISTINCT l.id)::int AS license_count,
-       count(DISTINCT l.id) FILTER (WHERE l.status='active' AND l.expires_at>now())::int AS active_licenses,
+       count(DISTINCT l.id) FILTER (WHERE l.status='active' AND (l.expires_at IS NULL OR l.expires_at>now()))::int AS active_licenses,
        max(l.created_at) AS last_license_issued
      FROM customers c LEFT JOIN licenses l ON l.customer_id=c.id
      WHERE ($1='' OR c.name ILIKE '%' || $1 || '%' OR c.email ILIKE '%' || $1 || '%')
@@ -1329,15 +1329,19 @@ async function requirePaidUpdateEntitlement(req) {
     `SELECT l.expires_at FROM licenses l
      JOIN activations a ON a.license_id=l.id
      JOIN products p ON p.id=l.product_id AND p.active=true
-     WHERE l.license_ref=$1 AND l.status='active' AND l.expires_at>now()
+     WHERE l.license_ref=$1 AND l.status='active' AND (l.expires_at IS NULL OR l.expires_at>now())
        AND a.device_binding=$2 AND a.deactivated_at IS NULL
      LIMIT 1`,
     [licenseRef, deviceBinding.toLowerCase()]
   );
   if (!active.rowCount) throw Object.assign(new Error('이 기기에 활성화된 유료 라이선스가 없습니다.'), { status: 403 });
-  const databaseExpiry = Math.floor(new Date(active.rows[0].expires_at).getTime() / 1000);
-  if (!Number.isFinite(databaseExpiry) || databaseExpiry <= now ||
-      (licenseExpiresAt !== null && databaseExpiry !== licenseExpiresAt)) {
+  const databaseLicenseExpiry = active.rows[0].expires_at == null
+    ? null
+    : Math.floor(new Date(active.rows[0].expires_at).getTime() / 1000);
+  if ((databaseLicenseExpiry === null) !== (licenseExpiresAt === null) ||
+      (databaseLicenseExpiry !== null &&
+        (!Number.isFinite(databaseLicenseExpiry) || databaseLicenseExpiry <= now ||
+          databaseLicenseExpiry !== licenseExpiresAt))) {
     throw Object.assign(new Error('서버의 라이선스 만료 정보와 권한 토큰이 일치하지 않습니다.'), { status: 403 });
   }
 }
@@ -1589,7 +1593,7 @@ async function listAdminUpdates(req, channel = null, track = null) {
          JOIN activations a ON a.license_id=l.id
          JOIN products p ON p.id=l.product_id AND p.active=true
          WHERE a.device_binding=$1 AND l.license_ref=$2 AND a.deactivated_at IS NULL
-           AND l.status='active' AND l.expires_at>now()
+           AND l.status='active' AND (l.expires_at IS NULL OR l.expires_at>now())
          LIMIT 1`, [device, licenseRef]);
       result = r.rowCount ? { status: r.rows[0].status, expiresAt: r.rows[0].expires_at, licenseRef: r.rows[0].license_ref } : { status: 'free' };
     } else if (/^\/v1\/admin\/licenses\/[^/]+\/reissue$/.test(url.pathname)) {
