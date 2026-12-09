@@ -1223,24 +1223,25 @@ async function getUpdateManifest(channel, req) {
   }
   const requestedVersion = parseRequestedUpdateVersion(req.url);
   const track = parseRequestedUpdateTrack(req.url);
+  const compatibleTracks = track === 'PAID' ? ['PAID', 'LICENSE', 'PREMIUM'] : ['FREE'];
   let result;
   if (requestedVersion !== null) {
     result = await pool.query(
       `SELECT channel,track,version_code,version_name,object_key,sha256,signer_sha256,size_bytes,
          min_supported_version_code,release_notes,published_at
        FROM guardian_update_manifests
-       WHERE channel=$1 AND track=$2 AND version_code=$3 AND published=true
+       WHERE channel=$1 AND track=ANY($2::text[]) AND version_code=$3 AND published=true
        LIMIT 1`,
-      [channel, track, requestedVersion]
+      [channel, compatibleTracks, requestedVersion]
     );
   } else {
     result = await pool.query(
       `SELECT channel,track,version_code,version_name,object_key,sha256,signer_sha256,size_bytes,
          min_supported_version_code,release_notes,published_at
        FROM guardian_update_manifests
-       WHERE channel=$1 AND track=$2 AND published=true
+       WHERE channel=$1 AND track=ANY($2::text[]) AND published=true
        ORDER BY version_code DESC LIMIT 1`,
-      [channel, track]
+      [channel, compatibleTracks]
     );
   }
   if (!result.rowCount) return { update: null };
@@ -1251,7 +1252,7 @@ async function getUpdateManifest(channel, req) {
   });
   return {
     update: {
-      channel: row.channel, track: row.track, versionCode: row.version_code, versionName: row.version_name,
+      channel: row.channel, track: validateUpdateTrack(row.track), versionCode: row.version_code, versionName: row.version_name,
       sha256: row.sha256, signerSha256: row.signer_sha256, sizeBytes: Number(row.size_bytes),
       minSupportedVersionCode: row.min_supported_version_code,
       releaseNotes: row.release_notes, apkUrl: signed.url, urlExpiresAt: signed.expiresAt
@@ -1263,11 +1264,12 @@ async function listAdminUpdates(req, channel = null, track = null) {
   requireAdmin(req);
   if (channel !== null) validateUpdateChannel(channel);
   if (track !== null) validateUpdateTrack(track);
+  const compatibleTracks = track === 'PAID' ? ['PAID', 'LICENSE', 'PREMIUM'] : track === 'FREE' ? ['FREE'] : null;
   const result = channel && track
     ? await pool.query(
         `SELECT channel,track,version_code,version_name,sha256,size_bytes,min_supported_version_code,published,published_at
-         FROM guardian_update_manifests WHERE channel=$1 AND track=$2 ORDER BY version_code DESC LIMIT 100`,
-        [channel, track]
+         FROM guardian_update_manifests WHERE channel=$1 AND track=ANY($2::text[]) ORDER BY version_code DESC LIMIT 100`,
+        [channel, compatibleTracks]
       )
     : channel
       ? await pool.query(
