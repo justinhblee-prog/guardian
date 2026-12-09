@@ -968,10 +968,10 @@ class MainActivity : Activity() {
     }
 
     private fun buildHome(body: LinearLayout) {
-        val homeBg = Color.rgb(29, 29, 29)
-        val homePanel = Color.rgb(57, 57, 57)
-        val homeGreen = Color.rgb(105, 179, 132)
-        val homeOrange = Color.rgb(244, 116, 74)
+        val homeBg = panel
+        val homePanel = panel2
+        val homeGreen = if (guardianTheme == GuardianTheme.GUARDIAN) Color.rgb(105, 179, 132) else accent
+        val homeOrange = if (guardianTheme == GuardianTheme.GUARDIAN) Color.rgb(244, 116, 74) else red
         val wideDashboard = ResponsiveLayoutPolicy.usesTwoColumnDashboard(resources.configuration.screenWidthDp)
 
         body.addView(text("보호 대시보드", 24f, white, true))
@@ -980,12 +980,16 @@ class MainActivity : Activity() {
         val hero = card(homeBg, 22).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(20), dp(20), dp(20))
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(Color.rgb(22, 38, 56), Color.rgb(34, 48, 64))
-            ).apply {
-                cornerRadius = dp(22).toFloat()
-                setStroke(dp(1), Color.rgb(65, 91, 116))
+            background = if (guardianTheme == GuardianTheme.GUARDIAN) {
+                GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(Color.rgb(22, 38, 56), Color.rgb(34, 48, 64))
+                ).apply {
+                    cornerRadius = dp(22).toFloat()
+                    setStroke(dp(1), Color.rgb(65, 91, 116))
+                }
+            } else {
+                shape(panel2, 22).apply { setStroke(dp(1), inputStroke) }
             }
         }
         val brandRow = LinearLayout(this).apply {
