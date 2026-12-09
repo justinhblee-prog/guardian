@@ -120,11 +120,13 @@ class PremiumProfileAutomationTest {
         ))
     }
 
-    @Test fun manualProfileSelectionDependsOnNetworkAutomationOnly() {
+    @Test fun manualProfileSelectionIsAvailableWhenNetworkAutomationIsOff() {
+        // Battery automation is independent and does not lock the manual selector.
         assertTrue(PremiumProfileAutomationPolicy.canManuallySelectProfile(networkAutomationEnabled = false))
+    }
+
+    @Test fun manualProfileSelectionIsBlockedWhenNetworkAutomationIsOn() {
         assertFalse(PremiumProfileAutomationPolicy.canManuallySelectProfile(networkAutomationEnabled = true))
-        // Battery automation remains independent and does not lock the manual selector.
-        assertTrue(PremiumProfileAutomationPolicy.canManuallySelectProfile(networkAutomationEnabled = false))
     }
 
     @Test fun batteryLowPowerTakesPrecedenceOverMeteredNetwork() {
