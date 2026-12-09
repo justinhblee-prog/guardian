@@ -2064,11 +2064,15 @@ for attempt in $(seq 1 10); do
   elif grep -Fq '비공개 업데이터 채널 인증 펼치기' <<<"$auth_xml"; then
     tap_content_description "비공개 업데이터 채널 인증 펼치기"
   fi
-  if grep -Fq '이메일 인증 코드 입력란' <<<"$auth_xml"; then
+  # The email/code fields can be present while the second OTP action is
+  # still clipped below the Settings detail viewport. Keep scrolling until
+  # both actions are actually exposed in the accessibility hierarchy.
+  if grep -Fq '이메일 인증 코드 입력란' <<<"$auth_xml" &&
+     grep -Fq '2. 인증 코드로 관리자 로그인' <<<"$auth_xml"; then
     break
   fi
   if [[ "$auth_expanded" -eq 1 ]]; then
-    adb_cmd shell input swipe 950 1550 950 850 450
+    adb_cmd shell input swipe 600 1500 600 650 600
   fi
 done
 auth_xml="$(dump_ui_hierarchy /sdcard/guardian-admin-otp-controls.xml)"
