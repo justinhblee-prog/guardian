@@ -2553,12 +2553,26 @@ class MainActivity : Activity() {
                         10
                     )
                     setOnClickListener {
-                        profilePrefs.edit()
+                        val profileEditor = profilePrefs.edit()
                             .putString(FilterListManager.KEY_FILTER_PROFILE, profile.filterProfileKey)
-                            .putBoolean(FilterListManager.KEY_SECURITY_ENABLED, profile.securityFilterEnabled)
-                            .putBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, profile.androidAdsFilterEnabled)
                             .putString("premium_security_profile", profile.key)
-                            .apply()
+                        profileEditor.putBoolean(
+                            FilterListManager.KEY_SECURITY_ENABLED,
+                            OptionalFilterProfilePolicy.resolve(
+                                profile.securityFilterEnabled,
+                                profilePrefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false),
+                                profilePrefs.getBoolean("security_filter_user_choice_v1", false)
+                            )
+                        )
+                        profileEditor.putBoolean(
+                            FilterListManager.KEY_ANDROID_ADS_ENABLED,
+                            OptionalFilterProfilePolicy.resolve(
+                                profile.androidAdsFilterEnabled,
+                                profilePrefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false),
+                                profilePrefs.getBoolean("android_ads_filter_user_choice_v1", false)
+                            )
+                        )
+                        profileEditor.apply()
                         // Update the selected state in place. Rebuilding the Premium
                         // tab here via showTab() resets the ScrollView to the top and
                         // steals focus from the quick-apply profile row.
