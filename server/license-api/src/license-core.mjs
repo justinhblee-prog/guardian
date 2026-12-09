@@ -46,9 +46,11 @@ export function issueEntitlementToken({
   if (!Number.isInteger(maxTtlSeconds) || maxTtlSeconds < 1) {
     throw new Error('토큰 최대 유효기간이 올바르지 않습니다.');
   }
-  // NULL expiry represents a lifetime license. The device token remains short-lived.
+  // NULL expiry represents a lifetime license. Use the shared year-9999
+  // sentinel in the signed claim so Android can display "영구"; the server
+  // still checks the authoritative NULL database expiry on every paid update.
   const licenseExpiry = expiresAt === null
-    ? Number.POSITIVE_INFINITY
+    ? 253402300799
     : Math.floor(new Date(expiresAt).getTime() / 1000);
   if (Number.isNaN(licenseExpiry) || licenseExpiry <= issued) {
     throw new Error('라이선스 만료 시각이 올바르지 않습니다.');
@@ -62,7 +64,7 @@ export function issueEntitlementToken({
     'product=guardian',
     'entitlement=pro',
     `issuedAt=${issued}`,
-    ...(Number.isFinite(licenseExpiry) ? [`licenseExpiresAt=${licenseExpiry}`] : []),
+    `licenseExpiresAt=${licenseExpiry}`,
     `expiresAt=${expiry}`,
     `licenseRef=${licenseRef}`,
     `deviceBinding=${device}`
