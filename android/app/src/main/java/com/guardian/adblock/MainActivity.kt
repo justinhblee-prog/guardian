@@ -3277,6 +3277,45 @@ class MainActivity : Activity() {
                             } else if (!keyAvailable) {
                                 addView(text("보안상 저장된 발급 키가 없어 재발송할 수 없습니다.", 10f, muted, false).withTop(5))
                             }
+                            if (state == "active" && id.isNotBlank() && customerEmail.isNotBlank()) {
+                                addView(Button(this@MainActivity).apply {
+                                    text = "라이선스 키 재발급"
+                                    isAllCaps = false
+                                    setTextColor(white)
+                                    background = shape(panel2, 9)
+                                    setOnClickListener {
+                                        AlertDialog.Builder(this@MainActivity)
+                                            .setTitle("라이선스 키 재발급")
+                                            .setMessage("새 키를 발급하고 기존 키를 즉시 정지합니다. 새 키는 등록된 고객 이메일로 발송됩니다. 계속하시겠습니까?")
+                                            .setNegativeButton("취소", null)
+                                            .setPositiveButton("재발급") { _, _ ->
+                                                isEnabled = false
+                                                feedback?.text = "기존 키를 정지하고 새 라이선스를 발급하고 있습니다."
+                                                Thread({
+                                                    try {
+                                                        val result = GuardianAdminApiClient.reissueLicense(this@MainActivity, id)
+                                                        runOnUiThread {
+                                                            val key = result.optString("licenseKey")
+                                                            val sent = result.optBoolean("emailSent", false)
+                                                            feedback?.text = if (sent) {
+                                                                "새 라이선스 발급 및 이메일 발송 완료 · " + result.optString("recipient", customerEmail)
+                                                            } else {
+                                                                "새 라이선스 발급 완료 · 이메일 발송 실패 (" + result.optString("emailDeliveryError", "확인 필요") + ") · 키: " + key
+                                                            }
+                                                            loadAdminLicenses(container, feedback)
+                                                        }
+                                                    } catch (error: Exception) {
+                                                        runOnUiThread {
+                                                            feedback?.text = "라이선스 재발급 실패: " + SafeFailureSummary.describeForOperation(error, "관리자 라이선스 재발급 중 예기치 않은 오류가 발생했습니다")
+                                                            isEnabled = true
+                                                        }
+                                                    }
+                                                }, "guardian-license-reissue").start()
+                                            }
+                                            .show()
+                                    }
+                                }, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(8) })
+                            }
                             if (state != "revoked" && id.isNotBlank()) {
                                 addView(Button(this@MainActivity).apply {
                                     text = "라이선스 정지"
