@@ -11,5 +11,8 @@
     "publish": "node scripts/publish-manifest.mjs",
     "test": "node --test",
     "update": "node scripts/update-filters.mjs"
+  },
+  "dependencies": {
+    "nodemailer": "^7.0.10"
   }
 }
