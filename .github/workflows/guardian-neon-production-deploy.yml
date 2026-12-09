@@ -112,7 +112,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ -z "${NEON_DATABASE_URL:-}" ]]; then
-            echo "::error::NEON_DATABASE_URL is required to apply and verify production migrations 006 through 011. Refusing to deploy an API that requires the missing license_applications table."
+            echo "::error::NEON_DATABASE_URL is required to apply and verify production migrations 006 through 013. Refusing to deploy an API that requires the missing license_applications and update visibility schema."
             exit 1
           fi
           if [[ -z "${NEON_PROJECT_ID:-}" || -z "${NEON_BRANCH_ID:-}" ]]; then
@@ -131,8 +131,11 @@ jobs:
           psql "$NEON_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/009_license_applications.sql
           psql "$NEON_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/011_issued_license_key_delivery.sql
           psql "$NEON_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/012_update_product_tracks.sql
+          psql "$NEON_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/013_public_beta_updates.sql
           track_column_count="$(psql "$NEON_DATABASE_URL" -X -A -t -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='guardian_update_manifests' AND column_name='track'")"
-          [[ "$track_column_count" == "1" ]] || { echo "::error::FREE/LICENSE/PREMIUM update track migration verification failed."; exit 1; }
+          beta_visibility_column_count="$(psql "$NEON_DATABASE_URL" -X -A -t -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='guardian_update_manifests' AND column_name='public_to_users'")"
+          paid_track_constraint_count="$(psql "$NEON_DATABASE_URL" -X -A -t -v ON_ERROR_STOP=1 -c "SELECT count(*) FROM pg_constraint WHERE conrelid='public.guardian_update_manifests'::regclass AND conname='guardian_update_manifests_track_check'")"
+          [[ "$track_column_count" == "1" && "$beta_visibility_column_count" == "1" && "$paid_track_constraint_count" == "1" ]] || { echo "::error::Update entitlement/public BETA schema verification failed."; exit 1; }
 
       - name: Deploy to Neon and verify live readiness
         env:
