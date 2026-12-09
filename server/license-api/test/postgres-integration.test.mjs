@@ -85,8 +85,10 @@ if (!databaseUrl) {
     assert.equal(response.status, 200);
     return response.json();
   };
-  const assertSignedToken = token => {
+  const assertSignedToken = (token, expectedLicenseExpiresAt = null) => {
     assert.equal(typeof token.payload, 'string');
+    assert.equal(typeof token.signature, 'string');
+    assert.equal(token.data, undefined, 'activation response must expose the signed token at the top level');
     assert.equal(verify(
       'RSA-SHA256',
       Buffer.from(token.payload, 'utf8'),
@@ -96,8 +98,14 @@ if (!databaseUrl) {
     assert.ok(token.payload.startsWith(["tokenVersion=1", "product=guardian", "entitlement=pro"].join(String.fromCharCode(10))));
     const issuedAt = Number(/^issuedAt=(\d+)$/m.exec(token.payload)?.[1]);
     const expiresAt = Number(/^expiresAt=(\d+)$/m.exec(token.payload)?.[1]);
+    const licenseExpiresAt = Number(/^licenseExpiresAt=(\d+)$/m.exec(token.payload)?.[1]);
     assert.equal(token.expiresIn, expiresAt - issuedAt);
     assert.ok(token.expiresIn > 0 && token.expiresIn <= 24 * 60 * 60);
+    assert.ok(Number.isFinite(licenseExpiresAt) && licenseExpiresAt >= expiresAt);
+    assert.ok(licenseExpiresAt > issuedAt, 'underlying license expiry must be separate from the short refresh-token expiry');
+    if (expectedLicenseExpiresAt) {
+      assert.equal(licenseExpiresAt, Math.floor(new Date(expectedLicenseExpiresAt).getTime() / 1000));
+    }
   };
 
   before(async () => {
@@ -1097,14 +1105,14 @@ if (!databaseUrl) {
       licenseKey: applicationStatus.licenseKey, deviceBinding: 'd'.repeat(64), appVersion: 'application-approval-test'
     });
     assert.equal(activation.status, 200);
-    assertSignedToken(await activation.json());
+    assertSignedToken(await activation.json(), approval.license.expires_at);
     // Replaying the same activation is safe and returns a fresh signed token
     // while the application receipt has not acknowledged successful storage.
     const retryActivation = await post('/v1/licenses/activate', {
       licenseKey: applicationStatus.licenseKey, deviceBinding: 'd'.repeat(64), appVersion: 'application-approval-retry'
     });
     assert.equal(retryActivation.status, 200);
-    assertSignedToken(await retryActivation.json());
+    assertSignedToken(await retryActivation.json(), approval.license.expires_at);
 
     // Activation may commit while its HTTP response is lost. Keep the key
     // recoverable until the app confirms its signed entitlement was persisted.
