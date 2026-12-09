@@ -23,4 +23,12 @@ class AdminChannelAuthClientTest {
         assertFalse(AdminChannelAuthClient.isValidTokenFormat("a".repeat(31) + " "))
         assertFalse(AdminChannelAuthClient.isValidTokenFormat(""))
     }
+
+    @Test fun storedSessionTokenValidationAllowsNeonJwtLengthButRejectsWhitespaceAndOversize() {
+        assertTrue(AdminChannelAuthClient.isValidStoredSessionToken("a".repeat(32)))
+        assertTrue(AdminChannelAuthClient.isValidStoredSessionToken("A9".repeat(8192)))
+        assertFalse(AdminChannelAuthClient.isValidStoredSessionToken("a".repeat(31)))
+        assertFalse(AdminChannelAuthClient.isValidStoredSessionToken("a".repeat(16_385)))
+        assertFalse(AdminChannelAuthClient.isValidStoredSessionToken("a".repeat(32) + " "))
+    }
 }
