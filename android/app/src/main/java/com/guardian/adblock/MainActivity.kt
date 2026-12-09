@@ -1838,7 +1838,7 @@ class MainActivity : Activity() {
             body.addView(withDropdownChevron(trackSelector), LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(6) })
             body.addView(versionSelectorLabel)
             body.addView(withDropdownChevron(versionSelector), LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(6) })
-            val showDevVersion = selectedUpdateChannel == "DEV"
+            val showDevVersion = developmentBuild
             versionSelectorLabel.visibility = if (showDevVersion) View.VISIBLE else View.GONE
             versionSelector.visibility = if (showDevVersion) View.VISIBLE else View.GONE
         }
