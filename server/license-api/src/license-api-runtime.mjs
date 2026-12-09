@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, createHmac, createPrivateKey, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, createPrivateKey, randomBytes, randomInt, randomUUID, timingSafeEqual, verify as rsaVerify } from 'node:crypto';
 import { verifyNeonAdminJwt } from './neon-admin-auth.mjs';
 import { resolveSmtpFrom } from '../scripts/smtp-sender.mjs';
 import nodemailer from 'nodemailer';
@@ -1213,6 +1213,77 @@ async function publishUpdate(body, req) {
     releaseNotes: row.release_notes, publishedAt: row.published_at
   } };
 }
+function parseSignedEntitlementHeader(req) {
+  const payloadHeader = req.headers['x-guardian-entitlement-payload'];
+  const signatureHeader = req.headers['x-guardian-entitlement-signature'];
+  if (typeof payloadHeader !== 'string' || typeof signatureHeader !== 'string') {
+    throw Object.assign(new Error('유료 업데이트에는 활성 라이선스 인증이 필요합니다.'), { status: 401 });
+  }
+  let payload;
+  try {
+    payload = Buffer.from(payloadHeader, 'base64');
+    if (!payload.length || payload.length > 4096 || payload.toString('base64') !== payloadHeader) throw new Error('invalid_payload_encoding');
+  } catch {
+    throw Object.assign(new Error('라이선스 권한 정보 형식이 올바르지 않습니다.'), { status: 401 });
+  }
+  const values = new Map();
+  const text = payload.toString('utf8');
+  if (text.includes('\\u0000')) throw Object.assign(new Error('라이선스 권한 정보가 올바르지 않습니다.'), { status: 401 });
+  for (const line of text.split('\\n')) {
+    const index = line.indexOf('=');
+    if (index < 1 || index === line.length - 1) throw Object.assign(new Error('라이선스 권한 정보가 올바르지 않습니다.'), { status: 401 });
+    const key = line.slice(0, index);
+    if (values.has(key)) throw Object.assign(new Error('라이선스 권한 정보가 중복되었습니다.'), { status: 401 });
+    values.set(key, line.slice(index + 1));
+  }
+  const required = ['tokenVersion','product','entitlement','issuedAt','expiresAt','licenseExpiresAt','licenseRef','deviceBinding'];
+  if (required.some(key => !values.has(key)) || values.size !== required.length) {
+    throw Object.assign(new Error('라이선스 권한 정보 항목이 누락되었습니다.'), { status: 401 });
+  }
+  const signature = Buffer.from(signatureHeader, 'base64');
+  if (!signature.length || signature.length > 1024 || signature.toString('base64') !== signatureHeader) {
+    throw Object.assign(new Error('라이선스 서명 형식이 올바르지 않습니다.'), { status: 401 });
+  }
+  return { payload, signature, values };
+}
+async function requirePaidUpdateEntitlement(req) {
+  requireEnv();
+  const { payload, signature, values } = parseSignedEntitlementHeader(req);
+  const now = Math.floor(Date.now() / 1000);
+  const issuedAt = Number(values.get('issuedAt'));
+  const expiresAt = Number(values.get('expiresAt'));
+  const licenseExpiresAt = Number(values.get('licenseExpiresAt'));
+  const licenseRef = values.get('licenseRef');
+  const deviceBinding = values.get('deviceBinding');
+  if (values.get('tokenVersion') !== '1' ||
+      !['guardian','guardian-android'].includes(values.get('product')) ||
+      values.get('entitlement') !== 'pro' ||
+      !Number.isSafeInteger(issuedAt) || issuedAt <= 0 || issuedAt > now + 300 ||
+      !Number.isSafeInteger(expiresAt) || expiresAt <= now ||
+      expiresAt <= issuedAt || expiresAt - issuedAt > TOKEN_TTL_SECONDS ||
+      !Number.isSafeInteger(licenseExpiresAt) || licenseExpiresAt < expiresAt ||
+      !/^[a-zA-Z0-9._-]{8,128}$/.test(licenseRef) ||
+      !/^[a-fA-F0-9]{64}$/.test(deviceBinding)) {
+    throw Object.assign(new Error('라이선스 권한이 만료되었거나 유효하지 않습니다.'), { status: 403 });
+  }
+  let publicKey;
+  try { publicKey = createPrivateKey(PRIVATE_KEY.replace(/\\n/g, '\\n')); }
+  catch { throw Object.assign(new Error('라이선스 서명 검증 설정이 올바르지 않습니다.'), { status: 503 }); }
+  const { createPublicKey } = await import('node:crypto');
+  if (!rsaVerify('RSA-SHA256', payload, createPublicKey(publicKey), signature)) {
+    throw Object.assign(new Error('라이선스 서명 검증에 실패했습니다.'), { status: 403 });
+  }
+  const active = await pool.query(
+    `SELECT 1 FROM licenses l
+     JOIN activations a ON a.license_id=l.id
+     JOIN products p ON p.id=l.product_id AND p.active=true
+     WHERE l.license_ref=$1 AND l.status='active' AND l.expires_at>now()
+       AND a.device_binding=$2 AND a.deactivated_at IS NULL
+     LIMIT 1`,
+    [licenseRef, deviceBinding.toLowerCase()]
+  );
+  if (!active.rowCount) throw Object.assign(new Error('이 기기에 활성화된 유료 라이선스가 없습니다.'), { status: 403 });
+}
 async function getUpdateManifest(channel, req) {
   validateUpdateChannel(channel);
   if (!pool) throw Object.assign(new Error('서버 데이터베이스가 구성되지 않았습니다.'), { status: 503 });
@@ -1223,6 +1294,7 @@ async function getUpdateManifest(channel, req) {
   }
   const requestedVersion = parseRequestedUpdateVersion(req.url);
   const track = parseRequestedUpdateTrack(req.url);
+  if (track === 'PAID') await requirePaidUpdateEntitlement(req);
   const compatibleTracks = track === 'PAID' ? ['PAID', 'LICENSE', 'PREMIUM'] : ['FREE'];
   let result;
   if (requestedVersion !== null) {
