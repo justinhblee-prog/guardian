@@ -979,7 +979,6 @@ class GuardianVpnService : VpnService() {
         val connectivity = getSystemService(ConnectivityManager::class.java) ?: return
         val shouldMonitor = PremiumProfileAutomationPolicy.shouldMonitorNetworkAutomation(
             networkAutomationEnabled = enabled,
-            batteryAutomationEnabled = batteryAutomationEnabled,
             entitled = entitled
         )
         if (!shouldMonitor) {
