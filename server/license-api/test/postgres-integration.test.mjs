@@ -85,7 +85,7 @@ if (!databaseUrl) {
     assert.equal(response.status, 200);
     return response.json();
   };
-  const assertSignedToken = (token, expectedLicenseExpiresAt = null) => {
+  const assertSignedToken = (token, expectedLicenseExpiresAt = undefined) => {
     assert.equal(typeof token.payload, 'string');
     assert.equal(typeof token.signature, 'string');
     assert.equal(token.data, undefined, 'activation response must expose the signed token at the top level');
@@ -98,13 +98,19 @@ if (!databaseUrl) {
     assert.ok(token.payload.startsWith(["tokenVersion=1", "product=guardian", "entitlement=pro"].join(String.fromCharCode(10))));
     const issuedAt = Number(/^issuedAt=(\d+)$/m.exec(token.payload)?.[1]);
     const expiresAt = Number(/^expiresAt=(\d+)$/m.exec(token.payload)?.[1]);
-    const licenseExpiresAt = Number(/^licenseExpiresAt=(\d+)$/m.exec(token.payload)?.[1]);
+    const licenseExpiryClaim = /^licenseExpiresAt=(\d+)$/m.exec(token.payload);
     assert.equal(token.expiresIn, expiresAt - issuedAt);
     assert.ok(token.expiresIn > 0 && token.expiresIn <= 24 * 60 * 60);
-    assert.ok(Number.isFinite(licenseExpiresAt) && licenseExpiresAt >= expiresAt);
-    assert.ok(licenseExpiresAt > issuedAt, 'underlying license expiry must be separate from the short refresh-token expiry');
-    if (expectedLicenseExpiresAt) {
-      assert.equal(licenseExpiresAt, Math.floor(new Date(expectedLicenseExpiresAt).getTime() / 1000));
+    if (expectedLicenseExpiresAt === null) {
+      assert.equal(licenseExpiryClaim, null, 'perpetual license must not carry a calendar expiry claim');
+    } else {
+      assert.ok(licenseExpiryClaim, 'dated license must carry its independent calendar expiry');
+      const licenseExpiresAt = Number(licenseExpiryClaim[1]);
+      assert.ok(Number.isFinite(licenseExpiresAt) && licenseExpiresAt >= expiresAt);
+      assert.ok(licenseExpiresAt > issuedAt, 'underlying license expiry must be separate from the short refresh-token expiry');
+      if (expectedLicenseExpiresAt !== undefined) {
+        assert.equal(licenseExpiresAt, Math.floor(new Date(expectedLicenseExpiresAt).getTime() / 1000));
+      }
     }
   };
 
@@ -459,28 +465,30 @@ if (!databaseUrl) {
 
       // NULL expiry is a valid lifetime entitlement; only its signed device token expires.
       const lifetimeIssueResponse = await post('/v1/admin/licenses', {
-        planCode: 'lifetime', validDays: 36500, maxDevices: 1
+        planCode: 'lifetime', validDays: 0, maxDevices: 1
       }, adminHeaders);
       assert.equal(lifetimeIssueResponse.status, 200);
       const lifetimeLicense = await lifetimeIssueResponse.json();
-      assert.ok(new Date(lifetimeLicense.license.expires_at).getUTCFullYear() >= 9999);
+      assert.equal(lifetimeLicense.license.expires_at, null);
       const lifetimeDevice = 'f'.repeat(64);
       const lifetimeActivation = await post('/v1/licenses/activate', {
         licenseKey: lifetimeLicense.licenseKey, deviceBinding: lifetimeDevice, appVersion: 'lifetime-entitlement'
       });
       assert.equal(lifetimeActivation.status, 200);
       const lifetimeToken = await lifetimeActivation.json();
-      assertSignedToken(lifetimeToken);
+      assertSignedToken(lifetimeToken, null);
       assert.match(lifetimeToken.payload, /^licenseExpiresAt=\d+$/m);
       const lifetimeStatus = await post('/v1/licenses/status', {
         deviceBinding: lifetimeDevice, licenseRef: lifetimeToken.licenseRef
       });
       assert.equal((await lifetimeStatus.json()).status, 'active');
+      assert.equal((await lifetimeStatus.clone().json()).expiresAt, null);
       const lifetimeRefresh = await post('/v1/licenses/refresh', {
         deviceBinding: lifetimeDevice, licenseRef: lifetimeToken.licenseRef
       });
       assert.equal(lifetimeRefresh.status, 200);
       const lifetimeRefreshedToken = await lifetimeRefresh.json();
+      assertSignedToken(lifetimeRefreshedToken, null);
       const lifetimePaidUpdate = await fetch(`${baseUrl}/v1/updates/stable?track=PAID`, {
         headers: {
           'x-guardian-entitlement-payload': Buffer.from(lifetimeRefreshedToken.payload, 'utf8').toString('base64'),
