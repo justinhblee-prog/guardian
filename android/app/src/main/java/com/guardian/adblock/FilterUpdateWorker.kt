@@ -42,7 +42,7 @@ class FilterUpdateWorker(
                             FilterListManager.KEY_GUARDIAN_BASE_LAST_ERROR,
                             SafeFailureSummary.codeFor(error)
                         ).apply()
-                        optionalFailure = optionalFailure || guardianBaseCacheReady
+                        optionalFailure = FilterUpdatePolicy.accumulateRetryNeeded(optionalFailure, guardianBaseCacheReady)
                         android.util.Log.w(
                             "Guardian",
                             "Guardian-owned signed filter refresh failed: ${SafeFailureSummary.codeFor(error)}"
@@ -71,7 +71,7 @@ class FilterUpdateWorker(
                         FilterListManager.KEY_LAST_ERROR,
                         SafeFailureSummary.codeFor(error)
                     ).apply()
-                    optionalFailure = optionalFailure || baseCacheReady
+                    optionalFailure = FilterUpdatePolicy.accumulateRetryNeeded(optionalFailure, baseCacheReady)
                     android.util.Log.w(
                         "Guardian",
                         "Selected community filter refresh failed: ${SafeFailureSummary.codeFor(error)}"
@@ -93,7 +93,7 @@ class FilterUpdateWorker(
                     FilterListManager.updateSecurity(applicationContext)
                     prefs.edit().remove(FilterListManager.KEY_SECURITY_LAST_ERROR).apply()
                 } catch (e: Exception) {
-                    optionalFailure = optionalFailure || securityCacheReady
+                    optionalFailure = FilterUpdatePolicy.accumulateRetryNeeded(optionalFailure, securityCacheReady)
                     val editor = prefs.edit().putString(
                         FilterListManager.KEY_SECURITY_LAST_ERROR,
                         SafeFailureSummary.codeFor(e)
@@ -115,7 +115,7 @@ class FilterUpdateWorker(
                     FilterListManager.updateAndroidAds(applicationContext)
                     prefs.edit().remove(FilterListManager.KEY_ANDROID_ADS_LAST_ERROR).apply()
                 } catch (e: Exception) {
-                    optionalFailure = optionalFailure || androidAdsCacheReady
+                    optionalFailure = FilterUpdatePolicy.accumulateRetryNeeded(optionalFailure, androidAdsCacheReady)
                     val editor = prefs.edit().putString(
                         FilterListManager.KEY_ANDROID_ADS_LAST_ERROR,
                         SafeFailureSummary.codeFor(e)
@@ -174,6 +174,13 @@ internal object FilterUpdatePolicy {
     /** Disable an optional source only when its first download failed and no trusted cache exists. */
     fun shouldDisableOptionalFilter(wasEnabled: Boolean, hadValidCache: Boolean): Boolean =
         wasEnabled && !hadValidCache
+
+    /** Retry an optional-source failure only when a trusted cached generation can be preserved. */
+    fun shouldRetryFailedUpdate(hadValidCache: Boolean): Boolean = hadValidCache
+
+    /** Keep retry requests from independent optional sources cumulative. */
+    fun accumulateRetryNeeded(retryAlreadyNeeded: Boolean, sourceFailedWithCache: Boolean): Boolean =
+        retryAlreadyNeeded || shouldRetryFailedUpdate(sourceFailedWithCache)
 
     /** Preserve the last failure until a due refresh actually succeeds. */
     fun shouldClearBaseError(updateWasDue: Boolean, updateSucceeded: Boolean): Boolean =
