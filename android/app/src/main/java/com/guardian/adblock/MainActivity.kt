@@ -2562,6 +2562,10 @@ class MainActivity : Activity() {
                 addView(networkAutomationButton, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(8) })
             }
             addView(networkCard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+            addView(text(
+                "두 자동 전환은 독립적으로 켜고 끌 수 있습니다. 동시에 켜면 배터리 절전·20% 이하는 가벼움, 충전 중은 강력, 그 외에는 네트워크 요금제에 따라 가벼움 또는 균형을 적용합니다.",
+                10f, muted, false
+            ).withTop(7))
 
             profileRow = LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.HORIZONTAL
