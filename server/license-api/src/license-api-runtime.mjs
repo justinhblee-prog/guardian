@@ -1137,7 +1137,8 @@ function validateUpdateMetadata(body) {
   return {
     channel, track, versionCode, versionName, sha256, signerSha256, sizeBytes,
     minSupportedVersionCode,
-    releaseNotes: typeof body.releaseNotes === 'string' ? body.releaseNotes.slice(0, 4000) : ''
+    releaseNotes: typeof body.releaseNotes === 'string' ? body.releaseNotes.slice(0, 4000) : '',
+    publicToUsers: channel === 'beta' && body.publicToUsers === true
   };
 }
 async function createUpdateUploadUrl(body, req) {
@@ -1194,16 +1195,17 @@ async function publishUpdate(body, req) {
   }
   const result = await pool.query(
     `INSERT INTO guardian_update_manifests
-      (channel,track,version_code,version_name,object_key,sha256,signer_sha256,size_bytes,min_supported_version_code,release_notes,published,published_at)
-     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,true,now())
+      (channel,track,version_code,version_name,object_key,sha256,signer_sha256,size_bytes,min_supported_version_code,release_notes,published,published_at,public_to_users)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,true,now(),$11)
      ON CONFLICT(channel,track,version_code) DO UPDATE SET
        version_name=EXCLUDED.version_name,object_key=EXCLUDED.object_key,sha256=EXCLUDED.sha256,
        signer_sha256=EXCLUDED.signer_sha256,size_bytes=EXCLUDED.size_bytes,
        min_supported_version_code=EXCLUDED.min_supported_version_code,
-       release_notes=EXCLUDED.release_notes,published=true,published_at=now()
+       release_notes=EXCLUDED.release_notes,published=true,published_at=now(),
+       public_to_users=EXCLUDED.public_to_users
      RETURNING channel,track,version_code,version_name,sha256,signer_sha256,size_bytes,min_supported_version_code,release_notes,published_at`,
     [metadata.channel, metadata.track, metadata.versionCode, metadata.versionName, expectedKey, metadata.sha256,
-      metadata.signerSha256, metadata.sizeBytes, metadata.minSupportedVersionCode, metadata.releaseNotes]
+      metadata.signerSha256, metadata.sizeBytes, metadata.minSupportedVersionCode, metadata.releaseNotes, metadata.publicToUsers]
   );
   const row = result.rows[0];
   return { update: {
@@ -1290,10 +1292,16 @@ async function requirePaidUpdateEntitlement(req) {
 async function getUpdateManifest(channel, req) {
   validateUpdateChannel(channel);
   if (!pool) throw Object.assign(new Error('서버 데이터베이스가 구성되지 않았습니다.'), { status: 503 });
-  if (channel !== 'stable') {
+  let adminRequest = false;
+  if (channel === 'dev') {
     requireDatabase();
     await authenticateAdminSession(req);
     requireAdmin(req);
+    adminRequest = true;
+  } else if (channel === 'beta') {
+    requireDatabase();
+    adminRequest = await authenticateAdminSession(req);
+    if (adminRequest) requireAdmin(req);
   }
   const requestedVersion = parseRequestedUpdateVersion(req.url);
   const track = parseRequestedUpdateTrack(req.url);
@@ -1306,8 +1314,9 @@ async function getUpdateManifest(channel, req) {
          min_supported_version_code,release_notes,published_at
        FROM guardian_update_manifests
        WHERE channel=$1 AND track=ANY($2::text[]) AND version_code=$3 AND published=true
+         AND ($4::boolean OR channel <> 'beta' OR public_to_users=true)
        LIMIT 1`,
-      [channel, compatibleTracks, requestedVersion]
+      [channel, compatibleTracks, requestedVersion, adminRequest]
     );
   } else {
     result = await pool.query(
@@ -1315,8 +1324,9 @@ async function getUpdateManifest(channel, req) {
          min_supported_version_code,release_notes,published_at
        FROM guardian_update_manifests
        WHERE channel=$1 AND track=ANY($2::text[]) AND published=true
+         AND ($3::boolean OR channel <> 'beta' OR public_to_users=true)
        ORDER BY version_code DESC LIMIT 1`,
-      [channel, compatibleTracks]
+      [channel, compatibleTracks, adminRequest]
     );
   }
   if (!result.rowCount) return { update: null };
