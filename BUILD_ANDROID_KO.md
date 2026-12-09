@@ -5,7 +5,7 @@
 - Android main CI [run 44270330488](https://github.com/justinhblee-prog/guardian/actions/runs/44270330488): 단위 테스트, lint, Debug APK 조립·패키지/버전·필터 asset·SHA-256 검사, Android API 35 에뮬레이터 설치/실행·업그레이드 및 VPN DNS E2E 전체 성공.
 - 해당 run의 APK는 검증용 Debug 빌드이며 운영 배포용 Release 서명본이 아닙니다. PR 검증 run에서는 artifact 업로드가 생략될 수 있으므로 실제 전달 시에는 성공한 main push 또는 수동 실행의 artifact를 사용합니다.
 - PR #146의 안전한 시작 실패 스택 요약 기능은 main에 병합됐고, 해당 변경의 전체 CI 및 에뮬레이터 검증 [run 44270330488](https://github.com/justinhblee-prog/guardian/actions/runs/44270330488)이 통과했습니다.
-- 운영 Release APK/AAB는 소유자 관리 production keystore와 GitHub Actions secrets/variables가 실제 설정된 경우에만 생성합니다. 비밀키나 비밀번호를 저장소/채팅에 올리지 않습니다.
+- 운영 직접 설치 APK는 소유자 관리 production keystore와 GitHub Actions secrets/variables가 실제 설정된 경우에만 생성합니다. Google Play 및 AAB 배포는 사용하지 않습니다. 비밀키나 비밀번호를 저장소/채팅에 올리지 않습니다.
 - CI 성공은 실기기 VPN/DNS 라우팅 및 실제 광고 제거 효과를 증명하지 않습니다. 실기기에서 보고된 오류의 실제 호출 위치도 실기기 진단 기록 없이는 확정하지 않습니다.
 
 ---
