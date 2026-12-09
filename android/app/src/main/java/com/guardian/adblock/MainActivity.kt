@@ -1807,6 +1807,10 @@ class MainActivity : Activity() {
             setPopupBackgroundDrawable(shape(panel, 10))
             adapter = updateSpinnerAdapter(GuardianUpdateTrack.all.map { it.label as Any })
         }
+        val selectedUpdateTrack = GuardianUpdateTrack.fromName(
+            getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE).getString("guardian_update_track_v1", "FREE")
+        )
+        trackSelector.setSelection(GuardianUpdateTrack.all.indexOf(selectedUpdateTrack).coerceAtLeast(0))
         val versionSelector = Spinner(this).apply {
             background = shape(inputSurface, 10)
             setPopupBackgroundDrawable(shape(panel, 10))
@@ -1961,10 +1965,13 @@ class MainActivity : Activity() {
             trackSelector.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
                 override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
                 override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
-                    loadTrackVersions(GuardianUpdateTrack.all.getOrElse(position) { GuardianUpdateTrack.FREE })
+                    val selected = GuardianUpdateTrack.all.getOrElse(position) { GuardianUpdateTrack.FREE }
+                    getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE).edit()
+                        .putString("guardian_update_track_v1", selected.name).apply()
+                    loadTrackVersions(selected)
                 }
             }
-            loadTrackVersions(GuardianUpdateTrack.FREE)
+            loadTrackVersions(selectedUpdateTrack)
         }
         installButton.setOnClickListener {
             val apk = downloaded ?: return@setOnClickListener
