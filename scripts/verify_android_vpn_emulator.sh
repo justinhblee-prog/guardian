@@ -2228,18 +2228,30 @@ fi
 tap_content_description "프로그램 업데이트 확인 펼치기"
 sleep 1
 updates_xml="$(dump_ui_hierarchy /sdcard/guardian-program-updates.xml)"
+admin_gate_visible=0
+stable_public_visible=0
+if grep -Fq '관리자 인증 후 사용할 수 있습니다.' <<<"$updates_xml"; then
+  admin_gate_visible=1
+fi
+if grep -Fq '공식 (Stable) 업데이트 확인' <<<"$updates_xml"; then
+  stable_public_visible=1
+fi
 if ! grep -Fq '프로그램 업데이트' <<<"$updates_xml" ||
-   ! grep -Fq '관리자 인증 후 사용할 수 있습니다.' <<<"$updates_xml"; then
-  echo "The unauthenticated updater did not show its explicit administrator-authentication gate."
+   { [[ "$admin_gate_visible" -ne 1 ]] && [[ "$stable_public_visible" -ne 1 ]]; }; then
+  echo "The updater exposed neither the private-channel administrator gate nor the public STABLE update action."
   echo "$updates_xml"
   exit 1
 fi
 if grep -Eq '설치 버전 선택|개발 업데이트 확인|업데이트 설치' <<<"$updates_xml"; then
-  echo "Private update controls are visible before administrator authentication."
+  echo "Private version selection or installation controls are visible before administrator authentication."
   echo "$updates_xml"
   exit 1
 fi
-echo "Private updater correctly hides version selection and install actions before admin authentication."
+if [[ "$admin_gate_visible" -eq 1 ]]; then
+  echo "Private updater correctly gates DEV/BETA controls before administrator authentication."
+else
+  echo "Public updater correctly exposes STABLE while keeping private version/install controls unavailable."
+fi
 
 # Administrator authentication is a separate General accordion, not embedded
 # inside the updater controls. The CI emulator does not submit a real OTP.
