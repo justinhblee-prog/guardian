@@ -130,7 +130,7 @@ jobs:
           grep -F 'signerSha256' .github/workflows/android-production-release.yml
           grep -F 'GuardianChannelUpdateManager.checkForUpdate(' android/app/src/main/java/com/guardian/adblock/MainActivity.kt
           grep -F 'updateAuthorizationHeaders' android/app/src/main/java/com/guardian/adblock/LicenseEntitlementStore.kt
-          grep -F 'x-guardian-entitlement-payload' android/app/src/main/java/com/guardian/adblock/GuardianChannelUpdateManager.kt
+          grep -F 'x-guardian-entitlement-payload' android/app/src/main/java/com/guardian/adblock/LicenseEntitlementStore.kt
           grep -F 'public_to_users' server/license-api/src/license-api-runtime.mjs
           grep -F 'getPackageArchiveInfo' android/app/src/main/java/com/guardian/adblock/GuardianStableUpdateManager.kt
           grep -F 'candidateVersionCode > installedVersionCode' android/app/src/main/java/com/guardian/adblock/GuardianStableUpdatePolicy.kt
