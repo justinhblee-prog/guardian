@@ -166,3 +166,22 @@ test("web admin exposes lifetime issuance, approval and a perpetual expiry label
   assert.match(js, /item\.expires_at == null \? "영구"/);
   assert.match(js, /preset === "lifetime"/);
 });
+
+
+test("web admin exposes audited license-key reveal and SMTP delivery retry controls", async () => {
+  const js = await readFile(new URL("../admin/admin.js", import.meta.url), "utf8");
+  const runtime = await readFile(new URL("../src/license-api-runtime.mjs", import.meta.url), "utf8");
+  assert.match(runtime, /email_delivery_status,l\.email_last_sent_at/);
+  assert.match(runtime, /key_available/);
+  assert.match(runtime, /\/v1\/admin\/licenses\/\(\[\^\/\]\+\)\/key\$/);
+  assert.match(runtime, /\/v1\/admin\/licenses\/\[\^\/\]\+\/email\$/);
+  assert.match(js, /발급 키 보기/);
+  assert.match(js, /발급 이메일 재전송/);
+  assert.match(js, /\/v1\/admin\/licenses\/\$\{encodeURIComponent\(item\.id\)\}\/key/);
+  assert.match(js, /\/v1\/admin\/licenses\/\$\{encodeURIComponent\(item\.id\)\}\/email/);
+  assert.match(js, /navigator\.clipboard\.writeText\(result\.licenseKey\)/);
+  assert.match(js, /email_delivery_status === "sent"/);
+  assert.match(js, /email_sent:/);
+  assert.match(js, /email_failed:/);
+  assert.doesNotMatch(js, /\.innerHTML\s*=/);
+});
