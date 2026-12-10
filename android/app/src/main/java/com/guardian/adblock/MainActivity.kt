@@ -2499,23 +2499,7 @@ class MainActivity : Activity() {
                 "URL 휴리스틱과 APK Manifest·서명·DEX 민감 API 문자열을 기기 안에서 검사합니다. DEX 검사는 API 참조 단서만 찾으며 메서드 디컴파일·실행 행위 분석·온라인 평판 조회는 수행하지 않습니다.",
                 11f, muted, false
             ).withTop(6))
-            addView(Button(this@MainActivity).apply {
-                text = "URL 위험 신호 검사"
-                contentDescription = "URL 위험 신호 검사 열기"
-                isAllCaps = false
-                setTextColor(bg)
-                background = shape(accent, 10)
-                setOnClickListener { showPremiumUrlRiskScan() }
-            }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(10) })
-            addView(Button(this@MainActivity).apply {
-                text = "설치 앱 권한·서명·코드 점검"
-                contentDescription = "설치 앱 권한 서명 코드 점검 열기"
-                isAllCaps = false
-                setTextColor(bg)
-                background = shape(accent, 10)
-                setOnClickListener { showPremiumAppSecurityScan() }
-            }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
-            addView(text("URL 휴리스틱 + APK Manifest/DEX 문자열 정적 분석 연결", 10f, Color.rgb(238, 176, 82), true).withTop(9))
+            addView(text("URL 휴리스틱 + APK 파일·설치 앱 정적 분석 연결", 10f, Color.rgb(238, 176, 82), true).withTop(9))
         }.withTop(10))
         body.addView(card(panel, 16).apply {
             setPadding(dp(15), dp(15), dp(15), dp(15))
@@ -2821,13 +2805,20 @@ class MainActivity : Activity() {
             ).withTop(6))
             addView(Button(this@MainActivity).apply {
                 text = "URL 안전 신호 검사"
+                contentDescription = "URL 안전 신호 검사 열기"
                 isAllCaps = false
                 setTextColor(bg)
                 typeface = Typeface.DEFAULT_BOLD
                 background = shape(accent, 12)
                 setOnClickListener {
+                    if (LicenseEntitlementStore.current(this@MainActivity) == null && !BuildConfig.DEBUG) {
+                        Toast.makeText(this@MainActivity, "URL 위험 신호 검사는 PRO 라이선스 활성화 후 이용할 수 있습니다.", Toast.LENGTH_LONG).show()
+                        showTab("premium", focusLicenseActivation = true)
+                        return@setOnClickListener
+                    }
                     val urlInput = EditText(this@MainActivity).apply {
                         hint = "https://example.com"
+                        contentDescription = "URL 위험 신호 검사 입력란"
                         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
                         setSingleLine(true)
                         setTextColor(white)
@@ -2886,6 +2877,15 @@ class MainActivity : Activity() {
                     }
                     startActivityForResult(picker, REQUEST_PREMIUM_APK)
                 }
+            }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+            addView(Button(this@MainActivity).apply {
+                text = "설치 앱 권한·서명·코드 점검"
+                contentDescription = "설치 앱 권한 서명 코드 점검 열기"
+                isAllCaps = false
+                setTextColor(bg)
+                typeface = Typeface.DEFAULT_BOLD
+                background = shape(accent, 12)
+                setOnClickListener { showPremiumAppSecurityScan() }
             }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
         }.withTop(14))
 
@@ -2999,75 +2999,6 @@ class MainActivity : Activity() {
                     .show()
             }
         }, "guardian-premium-app-scan").start()
-    }
-
-    private fun showPremiumUrlRiskScan() {
-        // PRO URL analysis must never be available in a production FREE build.
-        // DEBUG preview is intentionally retained for development and does not grant entitlement.
-        if (LicenseEntitlementStore.current(this) == null && !BuildConfig.DEBUG) {
-            Toast.makeText(this, "URL 위험 신호 검사는 PRO 라이선스 활성화 후 이용할 수 있습니다.", Toast.LENGTH_LONG).show()
-            showTab("premium", focusLicenseActivation = true)
-            return
-        }
-        val input = EditText(this).apply {
-            hint = "https://example.com"
-            contentDescription = "URL 위험 신호 검사 입력란"
-            setHintTextColor(muted)
-            setTextColor(white)
-            textSize = 13f
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            setSingleLine(true)
-            setPadding(dp(13), dp(12), dp(13), dp(12))
-            background = shape(inputSurface, 10).apply { setStroke(dp(1), inputStroke) }
-        }
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(20), dp(8), dp(20), dp(4))
-            addView(input, LinearLayout.LayoutParams(-1, dp(52)))
-            addView(text(
-                "기기 내 규칙 기반 1차 점검입니다. 입력한 주소는 외부 서버로 전송하지 않습니다. 실시간 평판 조회, 악성코드 판정 또는 자동 차단 기능은 아닙니다.",
-                11f, muted, false
-            ).withTop(8))
-        }
-        AlertDialog.Builder(this)
-            .setTitle("URL 위험 신호 검사")
-            .setView(container)
-            .setNegativeButton("취소", null)
-            .setPositiveButton("검사") { _, _ ->
-                val result = PremiumUrlRiskScanner.scan(input.text?.toString().orEmpty())
-                val level = when (result.level) {
-                    UrlRiskLevel.LOW -> "낮음"
-                    UrlRiskLevel.REVIEW -> "주의"
-                    UrlRiskLevel.HIGH -> "높음"
-                }
-                val details = buildString {
-                    appendLine("위험 신호 수준: $level")
-                    result.host?.let { appendLine("호스트: $it") }
-                    if (result.indicators.isEmpty()) appendLine("탐지된 휴리스틱 위험 신호가 없습니다.")
-                    else result.indicators.forEach { appendLine("• $it") }
-                    appendLine()
-                    append("이 결과는 휴리스틱 참고 정보이며 안전을 보증하지 않습니다.")
-                }
-                AlertDialog.Builder(this)
-                    .setTitle("URL 검사 결과")
-                    .setMessage(details)
-                    .setNeutralButton("결과 복사") { _, _ ->
-                        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Guardian URL Scan", details))
-                        Toast.makeText(this, "검사 결과를 복사했습니다.", Toast.LENGTH_SHORT).show()
-                    }
-                    .setNegativeButton("공유") { _, _ ->
-                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_SUBJECT, "Guardian URL 위험 신호 검사")
-                            putExtra(Intent.EXTRA_TEXT, details)
-                        }
-                        startActivity(Intent.createChooser(shareIntent, "검사 결과 공유"))
-                    }
-                    .setPositiveButton("확인", null)
-                    .show()
-            }
-            .show()
     }
 
     private fun buildSettings(body: LinearLayout) {
