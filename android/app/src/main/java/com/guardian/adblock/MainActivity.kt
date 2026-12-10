@@ -2860,7 +2860,10 @@ class MainActivity : Activity() {
                         }
                         .show()
                         .apply {
-                            getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(accent)
+                            getButton(AlertDialog.BUTTON_POSITIVE)?.apply {
+                                setTextColor(accent)
+                                contentDescription = "URL 검사 실행"
+                            }
                             getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(muted)
                         }
                 }
