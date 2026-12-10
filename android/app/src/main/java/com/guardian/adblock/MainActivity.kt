@@ -2960,7 +2960,7 @@ class MainActivity : Activity() {
         // Installed-app inspection is PRO-gated in release builds; DEBUG is a non-entitling preview.
         if (LicenseEntitlementStore.current(this) == null && !BuildConfig.DEBUG) {
             Toast.makeText(this, "설치 앱 보안 점검은 PRO 라이선스 활성화 후 이용할 수 있습니다.", Toast.LENGTH_LONG).show()
-            showTab("license-activation")
+            showTab("premium", focusLicenseActivation = true)
             return
         }
         val progress = AlertDialog.Builder(this)
@@ -3006,7 +3006,7 @@ class MainActivity : Activity() {
         // DEBUG preview is intentionally retained for development and does not grant entitlement.
         if (LicenseEntitlementStore.current(this) == null && !BuildConfig.DEBUG) {
             Toast.makeText(this, "URL 위험 신호 검사는 PRO 라이선스 활성화 후 이용할 수 있습니다.", Toast.LENGTH_LONG).show()
-            showTab("license-activation")
+            showTab("premium", focusLicenseActivation = true)
             return
         }
         val input = EditText(this).apply {
