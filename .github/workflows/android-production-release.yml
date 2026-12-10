@@ -28,6 +28,31 @@ name: Guardian AdBlock Production Release
       - 'server/license-api/windows/README_KO.md'
       - '.github/workflows/android-production-release.yml'
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "Publish the immutable direct APK release after the production preflight succeeds."
+        required: true
+        type: boolean
+        default: false
+      release_channel:
+        description: "Select BETA or STABLE. BETA remains private unless explicitly made public."
+        required: true
+        type: choice
+        options: [beta, stable]
+        default: stable
+      beta_public_to_users:
+        description: "Allow non-admin users to receive this BETA build. Defaults to private."
+        required: true
+        type: boolean
+        default: false
+      version_name:
+        description: "Optional version name override, for example 1.0.0-beta.1."
+        required: false
+        type: string
+      version_code:
+        description: "Optional monotonically increasing production versionCode override."
+        required: false
+        type: string
 permissions:
   contents: read
 # Keep only the latest commit's validation for a given PR and workflow.
@@ -102,21 +127,12 @@ jobs:
             echo 'Private API-only bootstrap must not publish public filter data or invoke Funnel.'
             exit 1
           fi
-      - name: Validate direct and Google Play distribution variants
+      - name: Validate direct APK distribution and updater contract
         shell: bash
         run: |
           set -euo pipefail
-          MAIN_MANIFEST='android/app/src/main/AndroidManifest.xml'
           DIRECT_MANIFEST='android/app/src/direct/AndroidManifest.xml'
           grep -F 'android.permission.REQUEST_INSTALL_PACKAGES' "$DIRECT_MANIFEST"
-          if grep -F 'android.permission.REQUEST_INSTALL_PACKAGES' "$MAIN_MANIFEST"; then
-            echo 'REQUEST_INSTALL_PACKAGES must not leak into the Google Play release manifest.'
-            exit 1
-          fi
-          if [ -f android/app/src/release/AndroidManifest.xml ] && grep -F 'android.permission.REQUEST_INSTALL_PACKAGES' android/app/src/release/AndroidManifest.xml; then
-            echo 'Google Play release source set must not declare REQUEST_INSTALL_PACKAGES.'
-            exit 1
-          fi
           grep -F 'GUARDIAN_STABLE_UPDATER_ENABLED' android/app/build.gradle.kts
           ANDROID_ACTIVITY='android/app/src/main/java/com/guardian/adblock/MainActivity.kt'
           grep -F 'private fun buildUpdates' "$ANDROID_ACTIVITY"
@@ -143,63 +159,46 @@ jobs:
           node --test scripts/test-create-guardian-update-manifest.mjs
       - name: Validate Gradle release configuration without production secrets
         run: gradle -p android --no-daemon tasks --all
-      - name: Confirm release build is blocked without a private keystore
+      - name: Verify direct-only distribution tasks
+        run: gradle -p android --no-daemon :app:verifyDirectOnlyDistribution
+      - name: Confirm direct APK build is blocked without a private keystore
         shell: bash
         run: |
           set +e
-          gradle -p android --no-daemon assembleRelease > /tmp/guardian-release-without-key.log 2>&1
+          gradle -p android --no-daemon assembleDirect > /tmp/guardian-direct-without-key.log 2>&1
           status=$?
           set -e
           if [ "$status" -eq 0 ]; then
-            echo "Release build unexpectedly succeeded without a production keystore."
-            exit 1
-          fi
-          grep -F "Release APK/AAB requires" /tmp/guardian-release-without-key.log
-          set +e
-          gradle -p android --no-daemon assembleDirect > /tmp/guardian-direct-without-key.log 2>&1
-          direct_status=$?
-          set -e
-          if [ "$direct_status" -eq 0 ]; then
             echo "Direct-install APK unexpectedly succeeded without a production keystore."
             exit 1
           fi
-          grep -F "Release APK/AAB requires" /tmp/guardian-direct-without-key.log
+          grep -F "Guardian production APK requires" /tmp/guardian-direct-without-key.log
 
-
-      - name: Build and verify ephemeral direct APK and Play AAB (no production secrets)
+      - name: Build and verify ephemeral direct APK (no production secrets)
+        timeout-minutes: 20
         shell: bash
         run: |
           set -euo pipefail
           umask 077
           TEMP_DIR="$(mktemp -d)"
-          trap 'rm -rf "$TEMP_DIR" android/app/build/outputs/apk/direct android/app/build/outputs/apk/release android/app/build/outputs/bundle/release' EXIT
+          trap 'rm -rf "$TEMP_DIR" android/app/build/outputs/apk/direct' EXIT
           STORE_PASSWORD="guardian-validation-only"
           KEY_ALIAS="guardian-validation"
           KEY_PASSWORD="guardian-validation-only"
 
-          # Generate throwaway keys and a temporary Android keystore. These
-          # validate both distribution variants and are never uploaded.
-          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 \
-            -out "$TEMP_DIR/filter-private.pem"
-          openssl pkey -in "$TEMP_DIR/filter-private.pem" -pubout -outform DER \
-            | base64 -w0 > "$TEMP_DIR/filter-public.x509.b64"
-          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 \
-            -out "$TEMP_DIR/license-private.pem"
-          openssl pkey -in "$TEMP_DIR/license-private.pem" -pubout -outform DER \
-            | base64 -w0 > "$TEMP_DIR/license-public.x509.b64"
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$TEMP_DIR/filter-private.pem"
+          openssl pkey -in "$TEMP_DIR/filter-private.pem" -pubout -outform DER | base64 -w0 > "$TEMP_DIR/filter-public.x509.b64"
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out "$TEMP_DIR/license-private.pem"
+          openssl pkey -in "$TEMP_DIR/license-private.pem" -pubout -outform DER | base64 -w0 > "$TEMP_DIR/license-public.x509.b64"
           FILTER_PUBLIC_KEY="$(cat "$TEMP_DIR/filter-public.x509.b64")"
           LICENSE_PUBLIC_KEY="$(cat "$TEMP_DIR/license-public.x509.b64")"
 
           keytool -genkeypair -v -keystore "$TEMP_DIR/guardian-validation.jks" \
             -storetype JKS -storepass "$STORE_PASSWORD" -keypass "$KEY_PASSWORD" \
             -alias "$KEY_ALIAS" -keyalg RSA -keysize 2048 -validity 2 \
-            -dname "CN=Guardian CI Distribution Validation, OU=Temporary, O=Guardian, C=US"
+            -dname "CN=Guardian CI Direct APK Validation, OU=Temporary, O=Guardian, C=US"
 
-          DEVELOPMENT_VERSION_CODE=55
-          test -n "$DEVELOPMENT_VERSION_CODE"
           RELEASE_VERSION_CODE=2000000
-          echo "Validating the actual Guardian 1.0.0 release metadata: versionCode=$RELEASE_VERSION_CODE (development=$DEVELOPMENT_VERSION_CODE)."
-
           gradle -p android --no-daemon \
             -PguardianReleaseStoreFile="$TEMP_DIR/guardian-validation.jks" \
             -PguardianReleaseStorePassword="$STORE_PASSWORD" \
@@ -211,52 +210,22 @@ jobs:
             -PguardianLicensePublicKey="$LICENSE_PUBLIC_KEY" \
             -PguardianVersionName="1.0.0" \
             -PguardianVersionCode="$RELEASE_VERSION_CODE" \
-            clean testDirectUnitTest testReleaseUnitTest lintDirect lintRelease assembleDirect assembleRelease bundleRelease
+            clean testDirectUnitTest lintDirect assembleDirect
 
           DIRECT_APK="android/app/build/outputs/apk/direct/app-direct.apk"
-          PLAY_APK="android/app/build/outputs/apk/release/app-release.apk"
-          PLAY_AAB="android/app/build/outputs/bundle/release/app-release.aab"
           test -s "$DIRECT_APK"
-          test -s "$PLAY_APK"
-          test -s "$PLAY_AAB"
-
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$DIRECT_APK" \
-            | grep -F "android.permission.REQUEST_INSTALL_PACKAGES"
-          if "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$PLAY_APK" \
-              | grep -F "android.permission.REQUEST_INSTALL_PACKAGES"; then
-            echo "Google Play APK validation output unexpectedly contains REQUEST_INSTALL_PACKAGES."
-            exit 1
-          fi
-
-          DIRECT_BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$DIRECT_APK")"
-          PLAY_BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$PLAY_APK")"
-          echo "$DIRECT_BADGING" | grep -F "package: name='com.guardian.adblock' versionCode='$RELEASE_VERSION_CODE' versionName='1.0.0'"
-          echo "$PLAY_BADGING" | grep -F "package: name='com.guardian.adblock' versionCode='$RELEASE_VERSION_CODE' versionName='1.0.0'"
-
-          for APK in "$DIRECT_APK" "$PLAY_APK"; do
-            unzip -Z1 "$APK" | grep -Fx 'assets/filter_rules.txt'
-            unzip -p "$APK" assets/filter_rules.txt | cmp - shared/filter_rules.txt
-          done
-          unzip -Z1 "$PLAY_AAB" | grep -Fx 'base/assets/filter_rules.txt'
-          unzip -p "$PLAY_AAB" base/assets/filter_rules.txt | cmp - shared/filter_rules.txt
-
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$DIRECT_APK" \
-            | tee "$TEMP_DIR/direct-signature.txt"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$PLAY_APK" \
-            | tee "$TEMP_DIR/play-apk-signature.txt"
-          jarsigner -verify -verbose -certs "$PLAY_AAB" > "$TEMP_DIR/play-aab-signature.txt"
-          EXPECTED_CERT="$(keytool -list -v -keystore "$TEMP_DIR/guardian-validation.jks" \
-            -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" | awk '/SHA256:/{print $2; exit}' | tr -d ':' | tr '[:lower:]' '[:upper:]')"
-          DIRECT_CERT="$(sed -n 's/.*certificate SHA-256 digest: //p' "$TEMP_DIR/direct-signature.txt" | head -n 1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
-          PLAY_CERT="$(sed -n 's/.*certificate SHA-256 digest: //p' "$TEMP_DIR/play-apk-signature.txt" | head -n 1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
-          AAB_CERT="$(keytool -printcert -jarfile "$PLAY_AAB" | awk '/SHA256:/{print $2; exit}' | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$DIRECT_APK" | grep -F "android.permission.REQUEST_INSTALL_PACKAGES"
+          BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$DIRECT_APK")"
+          echo "$BADGING" | grep -F "package: name='com.guardian.adblock' versionCode='$RELEASE_VERSION_CODE' versionName='1.0.0'"
+          unzip -Z1 "$DIRECT_APK" | grep -Fx 'assets/filter_rules.txt'
+          unzip -p "$DIRECT_APK" assets/filter_rules.txt | cmp - shared/filter_rules.txt
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$DIRECT_APK" | tee "$TEMP_DIR/direct-signature.txt"
+          EXPECTED_CERT="$(keytool -list -v -keystore "$TEMP_DIR/guardian-validation.jks" -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" | awk '/SHA256:/{print $2; exit}' | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          ACTUAL_CERT="$(sed -n 's/.*certificate SHA-256 digest: //p' "$TEMP_DIR/direct-signature.txt" | head -n 1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
           test -n "$EXPECTED_CERT"
-          test "$DIRECT_CERT" = "$EXPECTED_CERT"
-          test "$PLAY_CERT" = "$EXPECTED_CERT"
-          test "$AAB_CERT" = "$EXPECTED_CERT"
-          echo "Direct APK contains installer permission; Play APK/AAB omit it and use store-managed updates."
-          echo "Both APKs and the Play AAB contain canonical DNS rules and match the temporary signing certificate."
-          echo "No production keystore, public key, URL, or release artifact was used or uploaded."
+          test "$ACTUAL_CERT" = "$EXPECTED_CERT"
+          echo "Direct APK metadata, installer permission, canonical DNS rules and temporary signing certificate passed."
+          echo "No store bundle or production signing secret was used or uploaded."
 
       - name: Verify production source archive and checksum without secrets
         shell: bash
@@ -283,10 +252,150 @@ jobs:
           sha256sum "$SOURCE_ZIP" | tee /tmp/guardian-source-validation.sha256
           test "$(awk '{print length($1)}' /tmp/guardian-source-validation.sha256)" -eq 64
 
+  production-preflight:
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      GUARDIAN_RELEASE_STORE_PASSWORD: ${{ secrets.GUARDIAN_RELEASE_STORE_PASSWORD }}
+      GUARDIAN_RELEASE_KEY_ALIAS: ${{ secrets.GUARDIAN_RELEASE_KEY_ALIAS }}
+      GUARDIAN_RELEASE_KEY_PASSWORD: ${{ secrets.GUARDIAN_RELEASE_KEY_PASSWORD }}
+      GUARDIAN_MANIFEST_BASE_URL: ${{ vars.GUARDIAN_MANIFEST_BASE_URL }}
+      GUARDIAN_MANIFEST_PUBLIC_KEY: ${{ vars.GUARDIAN_MANIFEST_PUBLIC_KEY }}
+      GUARDIAN_LICENSE_API_BASE_URL: ${{ vars.GUARDIAN_LICENSE_API_BASE_URL }}
+      GUARDIAN_RELEASE_CHANNEL: ${{ inputs.release_channel || 'stable' }}
+      GUARDIAN_BETA_PUBLIC_TO_USERS: ${{ inputs.beta_public_to_users || false }}
+      GUARDIAN_VERSION_NAME: ${{ inputs.version_name || vars.GUARDIAN_VERSION_NAME }}
+      GUARDIAN_VERSION_CODE: ${{ inputs.version_code || vars.GUARDIAN_VERSION_CODE }}
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK for signing preflight
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Validate production variables and owner-controlled signing secrets
+        shell: bash
+        env:
+          GUARDIAN_RELEASE_KEYSTORE_BASE64: ${{ secrets.GUARDIAN_RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          test -n "$GUARDIAN_RELEASE_KEYSTORE_BASE64"
+          test -n "$GUARDIAN_RELEASE_STORE_PASSWORD"
+          test -n "$GUARDIAN_RELEASE_KEY_ALIAS"
+          test -n "$GUARDIAN_RELEASE_KEY_PASSWORD"
+          test -n "$GUARDIAN_MANIFEST_BASE_URL"
+          test -n "$GUARDIAN_MANIFEST_PUBLIC_KEY"
+          test -n "$GUARDIAN_LICENSE_API_BASE_URL"
+          test -n "$GUARDIAN_VERSION_NAME"
+          test -n "$GUARDIAN_VERSION_CODE"
+          case "$GUARDIAN_RELEASE_CHANNEL" in
+            stable)
+              [[ "$GUARDIAN_VERSION_NAME" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]] || { echo "STABLE versionName must be plain semver."; exit 1; }
+              ;;
+            beta)
+              [[ "$GUARDIAN_VERSION_NAME" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+-beta(\\.[0-9]+)?$ ]] || { echo "BETA versionName must end in -beta or -beta.N."; exit 1; }
+              ;;
+            *) echo "Unsupported production release channel: $GUARDIAN_RELEASE_CHANNEL"; exit 1 ;;
+          esac
+          [[ "$GUARDIAN_VERSION_CODE" =~ ^[1-9][0-9]*$ ]]
+          if (( GUARDIAN_VERSION_CODE < 2000000 )); then
+            echo "::error::Production versionCode must be at least 2000000."
+            exit 1
+          fi
+          case "$GUARDIAN_MANIFEST_BASE_URL" in https://*) ;; *) echo "::error::Manifest origin must use HTTPS."; exit 1 ;; esac
+          case "$GUARDIAN_LICENSE_API_BASE_URL" in https://*) ;; *) echo "::error::License API must use HTTPS."; exit 1 ;; esac
+          printf '%s' "$GUARDIAN_MANIFEST_PUBLIC_KEY" | base64 --decode > "$RUNNER_TEMP/guardian-filter-public.der"
+          openssl pkey -pubin -inform DER -in "$RUNNER_TEMP/guardian-filter-public.der" -noout
+          rm -f "$RUNNER_TEMP/guardian-filter-public.der"
+          echo "Production release variables and signing secret presence passed."
+
+      - name: Verify deployed Neon release publisher is ready
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_release == true
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" && test -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}"
+          OIDC_STATUS="$(curl --silent --show-error --output "$RUNNER_TEMP/guardian-preflight-oidc.json" --write-out "%{http_code}" \
+            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=guardian-update-publish")"
+          [[ "$OIDC_STATUS" == "200" ]] || { echo "::error::Could not obtain the production update-publisher OIDC token."; exit 1; }
+          GUARDIAN_UPDATE_OIDC_TOKEN="$(jq -er '.value' "$RUNNER_TEMP/guardian-preflight-oidc.json")"
+          API_BASE="${GUARDIAN_LICENSE_API_BASE_URL%/}"
+          STATUS="$(curl --silent --show-error --output "$RUNNER_TEMP/guardian-preflight-manifests.json" --write-out "%{http_code}" \
+            -H "Authorization: Bearer $GUARDIAN_UPDATE_OIDC_TOKEN" \
+            -H "Accept: application/json" \
+            "$API_BASE/v1/admin/updates")"
+          if [[ "$STATUS" != "200" ]]; then
+            echo "::error::The live Neon API has not yet deployed the pinned production-release OIDC publisher. Deploy the latest guardianapi function before publishing BETA/STABLE."
+            cat "$RUNNER_TEMP/guardian-preflight-manifests.json"
+            exit 1
+          fi
+          jq -e '.updates | type == "array"' "$RUNNER_TEMP/guardian-preflight-manifests.json" >/dev/null
+          echo "Live Neon production-release OIDC publisher and update history are ready."
+
+      - name: Enforce source-specific filter redistribution approvals
+        shell: bash
+        env:
+          GUARDIAN_FILTER_APPROVALS_JSON: ${{ vars.GUARDIAN_FILTER_APPROVALS_JSON }}
+        run: node server/filter-distribution/scripts/verify-production-approvals.mjs --from-env
+
+      - name: Verify owner-controlled production keystore and key password
+        shell: bash
+        env:
+          GUARDIAN_RELEASE_KEYSTORE_BASE64: ${{ secrets.GUARDIAN_RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          KEYSTORE="$RUNNER_TEMP/guardian-production-preflight.jks"
+          CSR="$RUNNER_TEMP/guardian-production-preflight.csr"
+          trap 'rm -f "$KEYSTORE" "$CSR"' EXIT
+          printf '%s' "$GUARDIAN_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE"
+          keytool -list -keystore "$KEYSTORE" -storepass "$GUARDIAN_RELEASE_STORE_PASSWORD" -alias "$GUARDIAN_RELEASE_KEY_ALIAS" >/dev/null
+          keytool -certreq -keystore "$KEYSTORE" -storepass "$GUARDIAN_RELEASE_STORE_PASSWORD" \
+            -keypass "$GUARDIAN_RELEASE_KEY_PASSWORD" -alias "$GUARDIAN_RELEASE_KEY_ALIAS" -file "$CSR" >/dev/null
+          test -s "$CSR"
+          echo "Production keystore, alias, store password and key password are valid."
+
+      - name: Verify live Neon license signer diagnostics
+        shell: bash
+        run: |
+          set -euo pipefail
+          response_file="$RUNNER_TEMP/guardian-license-key-diagnostics.json"
+          for attempt in $(seq 1 12); do
+            http_status="$(curl --silent --output "$response_file" --write-out '%{http_code}' --connect-timeout 10 --max-time 15 "$GUARDIAN_LICENSE_API_BASE_URL/v1/diagnostics/license-key" || true)"
+            if [[ "$http_status" == "200" ]]; then break; fi
+            sleep 5
+          done
+          [[ "${http_status:-}" == "200" ]] || { echo "::error::Production Neon license signer diagnostics are unavailable (HTTP ${http_status:-no-response})."; exit 1; }
+          SERVER_PUBLIC_KEY="$(jq -er '.publicKey' "$response_file")"
+          SERVER_PUBLIC_KEY_SHA256="$(jq -er '.publicKeySha256' "$response_file")"
+          printf '%s' "$SERVER_PUBLIC_KEY" | base64 --decode > "$RUNNER_TEMP/guardian-license-public.der"
+          ACTUAL_PUBLIC_KEY_SHA256="$(sha256sum "$RUNNER_TEMP/guardian-license-public.der" | awk '{print $1}')"
+          [[ "$SERVER_PUBLIC_KEY_SHA256" =~ ^[a-f0-9]{64}$ && "$ACTUAL_PUBLIC_KEY_SHA256" == "$SERVER_PUBLIC_KEY_SHA256" ]]
+          openssl pkey -pubin -inform DER -in "$RUNNER_TEMP/guardian-license-public.der" -noout
+          rm -f "$RUNNER_TEMP/guardian-license-public.der" "$response_file"
+          echo "Live Neon license signer is reachable and its public-key fingerprint is valid."
+
+      - name: Verify public signed filter origin is available
+        shell: bash
+        run: |
+          set -euo pipefail
+          git ls-remote --exit-code --heads origin refs/heads/guardian-filter-data >/dev/null
+          echo "Public signed filter origin branch is present."
+
   production-release:
-    if: ${{ github.event_name == 'workflow_dispatch' }}
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_release == true }}
+    needs: production-preflight
     permissions:
       contents: write
+      id-token: write
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -297,8 +406,10 @@ jobs:
       GUARDIAN_MANIFEST_BASE_URL: ${{ vars.GUARDIAN_MANIFEST_BASE_URL }}
       GUARDIAN_MANIFEST_PUBLIC_KEY: ${{ vars.GUARDIAN_MANIFEST_PUBLIC_KEY }}
       GUARDIAN_LICENSE_API_BASE_URL: ${{ vars.GUARDIAN_LICENSE_API_BASE_URL }}
-      GUARDIAN_VERSION_NAME: ${{ vars.GUARDIAN_VERSION_NAME }}
-      GUARDIAN_VERSION_CODE: ${{ vars.GUARDIAN_VERSION_CODE }}
+      GUARDIAN_RELEASE_CHANNEL: ${{ inputs.release_channel || 'stable' }}
+      GUARDIAN_BETA_PUBLIC_TO_USERS: ${{ inputs.beta_public_to_users || false }}
+      GUARDIAN_VERSION_NAME: ${{ inputs.version_name || vars.GUARDIAN_VERSION_NAME }}
+      GUARDIAN_VERSION_CODE: ${{ inputs.version_code || vars.GUARDIAN_VERSION_CODE }}
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -398,97 +509,59 @@ jobs:
           chmod 600 android/app/guardian-release.jks
           keytool -list -keystore android/app/guardian-release.jks -storepass "$GUARDIAN_RELEASE_STORE_PASSWORD" -alias "$GUARDIAN_RELEASE_KEY_ALIAS" >/dev/null
 
-      - name: Run tests, lint and signed release builds
-        run: gradle -p android --no-daemon clean testDebugUnitTest testDirectUnitTest testReleaseUnitTest lintDirect lintRelease assembleDirect assembleRelease bundleRelease
+      - name: Run tests, lint and signed direct APK build
+        timeout-minutes: 20
+        run: gradle -p android --no-daemon clean testDebugUnitTest testDirectUnitTest lintDirect assembleDirect
 
-      - name: Verify bundled DNS filter library in APK and AAB
+      - name: Verify bundled DNS filter library in direct APK
         shell: bash
         run: |
           set -euo pipefail
           DIRECT_APK='android/app/build/outputs/apk/direct/app-direct.apk'
-          PLAY_APK='android/app/build/outputs/apk/release/app-release.apk'
-          PLAY_AAB='android/app/build/outputs/bundle/release/app-release.aab'
           test -s "$DIRECT_APK"
-          test -s "$PLAY_APK"
-          test -s "$PLAY_AAB"
-          for APK in "$DIRECT_APK" "$PLAY_APK"; do
-            unzip -Z1 "$APK" | grep -Fx 'assets/filter_rules.txt'
-            unzip -p "$APK" assets/filter_rules.txt | cmp - shared/filter_rules.txt
-          done
-          unzip -Z1 "$PLAY_AAB" | grep -Fx 'base/assets/filter_rules.txt'
-          unzip -p "$PLAY_AAB" base/assets/filter_rules.txt | cmp - shared/filter_rules.txt
+          unzip -Z1 "$DIRECT_APK" | grep -Fx 'assets/filter_rules.txt'
+          unzip -p "$DIRECT_APK" assets/filter_rules.txt | cmp - shared/filter_rules.txt
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$DIRECT_APK" | grep -F 'android.permission.REQUEST_INSTALL_PACKAGES'
-          if "$ANDROID_HOME/build-tools/35.0.0/aapt" dump permissions "$PLAY_APK" | grep -F 'android.permission.REQUEST_INSTALL_PACKAGES'; then
-            echo "Play distribution APK must not contain REQUEST_INSTALL_PACKAGES."
-            exit 1
-          fi
-          echo "Direct APK has installer permission; Play APK/AAB variant is store-managed and omits it."
 
-      - name: Verify package identity and production signature
+      - name: Verify direct APK package identity and production signature
         shell: bash
         run: |
+          set -euo pipefail
           DIRECT_APK='android/app/build/outputs/apk/direct/app-direct.apk'
-          PLAY_APK='android/app/build/outputs/apk/release/app-release.apk'
           test -s "$DIRECT_APK"
-          test -s "$PLAY_APK"
-          DIRECT_BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$DIRECT_APK")"
-          PLAY_BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$PLAY_APK")"
+          BADGING="$("$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$DIRECT_APK")"
           EXPECTED_PACKAGE="package: name='com.guardian.adblock' versionCode='${GUARDIAN_VERSION_CODE}' versionName='${GUARDIAN_VERSION_NAME}'"
-          echo "$DIRECT_BADGING" | grep -F "$EXPECTED_PACKAGE"
-          echo "$PLAY_BADGING" | grep -F "$EXPECTED_PACKAGE"
+          echo "$BADGING" | grep -F "$EXPECTED_PACKAGE"
           mkdir -p release
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$DIRECT_APK" | tee release/signature-verification.txt
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$PLAY_APK" | tee release/play-apk-signature-verification.txt
+          EXPECTED_CERT="$(keytool -list -v -keystore android/app/guardian-release.jks -storepass "$GUARDIAN_RELEASE_STORE_PASSWORD" -alias "$GUARDIAN_RELEASE_KEY_ALIAS" | awk '/SHA256:/{print $2; exit}' | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          ACTUAL_CERT="$(sed -n 's/.*certificate SHA-256 digest: //p' release/signature-verification.txt | head -n 1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
+          test -n "$EXPECTED_CERT"
+          test "$ACTUAL_CERT" = "$EXPECTED_CERT"
+          printf 'Direct APK signer certificate SHA-256: %s\\n' "$EXPECTED_CERT" | tee release/signer-certificate.txt
 
-      - name: Verify AAB signature and match APK/AAB signer certificate
+      - name: Create direct APK release verification package
         shell: bash
         run: |
           set -euo pipefail
-          DIRECT_APK='android/app/build/outputs/apk/direct/app-direct.apk'
-          PLAY_APK='android/app/build/outputs/apk/release/app-release.apk'
-          AAB='android/app/build/outputs/bundle/release/app-release.aab'
-          test -s "$DIRECT_APK"
-          test -s "$PLAY_APK"
-          test -s "$AAB"
-          jarsigner -verify -verbose -certs "$AAB" > release/aab-signature-verification.txt
-          EXPECTED_CERT="$(keytool -list -v -keystore android/app/guardian-release.jks -storepass "$GUARDIAN_RELEASE_STORE_PASSWORD" -alias "$GUARDIAN_RELEASE_KEY_ALIAS" | awk '/SHA256:/{print $2; exit}' | tr -d ':' | tr '[:lower:]' '[:upper:]')"
-          DIRECT_CERT="$(sed -n 's/.*certificate SHA-256 digest: //p' release/signature-verification.txt | head -n 1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
-          PLAY_CERT="$(sed -n 's/.*certificate SHA-256 digest: //p' release/play-apk-signature-verification.txt | head -n 1 | tr -d ':' | tr '[:lower:]' '[:upper:]')"
-          AAB_CERT="$(keytool -printcert -jarfile "$AAB" | awk '/SHA256:/{print $2; exit}' | tr -d ':' | tr '[:lower:]' '[:upper:]')"
-          test -n "$EXPECTED_CERT"
-          test -n "$DIRECT_CERT"
-          test -n "$PLAY_CERT"
-          test -n "$AAB_CERT"
-          test "$DIRECT_CERT" = "$EXPECTED_CERT"
-          test "$PLAY_CERT" = "$EXPECTED_CERT"
-          test "$AAB_CERT" = "$EXPECTED_CERT"
-          printf 'Direct APK, Play APK validation build and Play AAB signer certificate SHA-256: %s\\n' "$EXPECTED_CERT" | tee release/signer-certificate.txt
-
-      - name: Create release verification package
-        shell: bash
-        run: |
           mkdir -p release
           DIRECT_APK='android/app/build/outputs/apk/direct/app-direct.apk'
-          PLAY_APK='android/app/build/outputs/apk/release/app-release.apk'
-          AAB='android/app/build/outputs/bundle/release/app-release.aab'
           test -s "$DIRECT_APK"
-          test -s "$PLAY_APK"
-          test -s "$AAB"
           cat > release/VERIFICATION_SUMMARY_KO.md <<EOF
-          # Guardian AdBlock ${GUARDIAN_VERSION_NAME} — Production release build
+          # Guardian AdBlock ${GUARDIAN_VERSION_NAME} — Direct APK production release
 
           - Source commit: ${GITHUB_SHA}
           - Package: com.guardian.adblock
           - versionCode: ${GUARDIAN_VERSION_CODE}
           - versionName: ${GUARDIAN_VERSION_NAME}
           - Android unit tests: passed
-          - Android lintRelease: passed
-          - Direct-install APK: created and apksigner verified (stable updater enabled; REQUEST_INSTALL_PACKAGES present)
-          - Google Play APK validation build: created and verified without REQUEST_INSTALL_PACKAGES
-          - Google Play AAB: created without self-updater permission; Play manages app updates
-          - QUERY_ALL_PACKAGES: retained for core app-exclusion security functionality; Play declaration/review remains required
-          - Manifest distribution URL configured: ${GUARDIAN_MANIFEST_BASE_URL:+yes}
-          - License API URL configured: ${GUARDIAN_LICENSE_API_BASE_URL:+yes}
+          - Android lintDirect: passed
+          - Direct-install APK: created and production-signature verified
+          - BETA/STABLE in-app update manifest: created and signature-bound to the direct APK
+          - Release channel: ${GUARDIAN_RELEASE_CHANNEL}
+          - BETA public to users: ${GUARDIAN_BETA_PUBLIC_TO_USERS}
+          - Canonical DNS filter library: verified inside the APK
+          - Distribution: direct APK only
           - Physical-device VPN/DNS and real-world ad filtering acceptance: not performed by this workflow
           EOF
           SOURCE_ZIP="release/Guardian-AdBlock-Source-v${GUARDIAN_VERSION_NAME}.zip"
@@ -505,13 +578,17 @@ jobs:
           unzip -Z1 "$SOURCE_ZIP" | grep -F 'android/app/src/main/AndroidManifest.xml'
           unzip -Z1 "$SOURCE_ZIP" | grep -F 'server/license-api/admin/index.html'
           unzip -Z1 "$SOURCE_ZIP" | grep -F 'shared/filter_rules.txt'
+          if unzip -Z1 "$SOURCE_ZIP" | grep -Eiq '(^|/)([^/]*\\.(jks|keystore|p12|pfx|dpapi|pem)|\\.env|sources\\.json|[^/]*\\.bak)$|(^|/)secrets/|(^|/)(dist|logs)/'; then
+            echo "Production source archive contains a signing key, secret/config file, backup, or generated runtime output."
+            exit 1
+          fi
           if unzip -Z1 "$SOURCE_ZIP" | grep -Fq 'guardian-dev.keystore'; then
             echo "Development keystore must not be included in production source archive."
             exit 1
           fi
           cp "$DIRECT_APK" release/guardian-android.apk
           node scripts/create-guardian-update-manifest.mjs "$DIRECT_APK" release/signature-verification.txt "$GUARDIAN_VERSION_NAME" "$GUARDIAN_VERSION_CODE" release/guardian-android.json
-          sha256sum "$DIRECT_APK" "$PLAY_APK" "$AAB" "$SOURCE_ZIP" release/guardian-android.apk release/guardian-android.json | tee release/SHA256SUMS.txt
+          sha256sum "$DIRECT_APK" "$SOURCE_ZIP" release/guardian-android.apk release/guardian-android.json | tee release/SHA256SUMS.txt
           SOURCE_BYTES="$(wc -c < "$SOURCE_ZIP" | tr -d ' ')"
           SOURCE_SHA256="$(sha256sum "$SOURCE_ZIP" | awk '{print $1}')"
           cat >> release/VERIFICATION_SUMMARY_KO.md <<EOF
@@ -521,22 +598,137 @@ jobs:
           - Source ZIP integrity and required source files: passed
           - Development keystore excluded from source ZIP: yes
           EOF
-          rm -f android/app/guardian-release.jks
-          ls -lh "$DIRECT_APK" "$PLAY_APK" "$AAB" release/guardian-android.apk release/guardian-android.json release/SHA256SUMS.txt release/VERIFICATION_SUMMARY_KO.md release/signature-verification.txt release/play-apk-signature-verification.txt release/aab-signature-verification.txt release/signer-certificate.txt "release/Guardian-AdBlock-Source-v${GUARDIAN_VERSION_NAME}.zip"
 
-      - name: Upload signed APK, AAB and source package
+      - name: Publish signed BETA/STABLE manifests for FREE and PAID
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" && test -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" || { echo "GitHub Actions OIDC token request is unavailable"; exit 1; }
+          OIDC_STATUS="$(curl --silent --show-error --output "$RUNNER_TEMP/guardian-stable-oidc.json" --write-out "%{http_code}" \
+            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=guardian-update-publish")"
+          [[ "$OIDC_STATUS" == "200" ]] || { echo "Guardian update publisher OIDC request failed with HTTP $OIDC_STATUS."; exit 1; }
+          GUARDIAN_UPDATE_OIDC_TOKEN="$(jq -er '.value' "$RUNNER_TEMP/guardian-stable-oidc.json")"
+          test -n "$GUARDIAN_UPDATE_OIDC_TOKEN"
+          API_BASE="${GUARDIAN_LICENSE_API_BASE_URL%/}"
+          curl --fail --silent --show-error \
+            -H "Authorization: Bearer $GUARDIAN_UPDATE_OIDC_TOKEN" \
+            -H "Accept: application/json" \
+            "$API_BASE/v1/admin/updates" > "$RUNNER_TEMP/guardian-update-manifests.json"
+          python3 - "$GUARDIAN_VERSION_CODE" "$RUNNER_TEMP/guardian-update-manifests.json" <<'PY'
+          import json, pathlib, sys
+          next_code = int(sys.argv[1])
+          updates = json.loads(pathlib.Path(sys.argv[2]).read_text()).get("updates", [])
+          published_codes = [
+              int(item["version_code"])
+              for item in updates
+              if item.get("published") is True and item.get("version_code") is not None
+          ]
+          latest = max(published_codes, default=0)
+          if next_code <= latest:
+              raise SystemExit(f"Production versionCode {next_code} must exceed every published channel versionCode ({latest}).")
+          print(f"Global update versionCode monotonicity passed: {next_code} > {latest}.")
+          PY
+          DIRECT_APK='android/app/build/outputs/apk/direct/app-direct.apk'
+          MANIFEST='release/guardian-android.json'
+          CHANNEL="$GUARDIAN_RELEASE_CHANNEL"
+          test -s "$DIRECT_APK" && test -s "$MANIFEST"
+          for TRACK in FREE PAID; do
+            python3 - "$MANIFEST" "$DIRECT_APK" "$TRACK" "$GUARDIAN_VERSION_CODE" "$GUARDIAN_VERSION_NAME" "$GITHUB_SHA" "$CHANNEL" "$GUARDIAN_BETA_PUBLIC_TO_USERS" > "$RUNNER_TEMP/guardian-$CHANNEL-$TRACK.json" <<'PY'
+          import hashlib, json, pathlib, sys
+          manifest_path, apk_path, track, version_code, version_name, commit, channel, beta_public = sys.argv[1:]
+          manifest = json.loads(pathlib.Path(manifest_path).read_text(encoding="utf-8"))
+          apk = pathlib.Path(apk_path)
+          payload = {
+              "channel": channel,
+              "track": track,
+              "versionCode": int(version_code),
+              "versionName": version_name,
+              "sha256": hashlib.sha256(apk.read_bytes()).hexdigest(),
+              "signerSha256": manifest["signerSha256"].lower(),
+              "sizeBytes": apk.stat().st_size,
+              "minSupportedVersionCode": 55,
+              "releaseNotes": f"Guardian AdBlock {version_name} {channel.upper()} release · commit {commit}",
+              "publicToUsers": channel == "beta" and beta_public.lower() == "true"
+          }
+          assert payload["versionName"] == manifest["versionName"]
+          assert payload["sha256"] == manifest["sha256"]
+          assert payload["channel"] == channel and payload["track"] == track
+          print(json.dumps(payload, separators=(",", ":")))
+          PY
+            curl --silent --show-error --retry 2 --fail-with-body \
+              -H "Authorization: Bearer $GUARDIAN_UPDATE_OIDC_TOKEN" \
+              -H "Content-Type: application/json" \
+              --data-binary @"$RUNNER_TEMP/guardian-$CHANNEL-$TRACK.json" \
+              "$API_BASE/v1/admin/updates/upload-url" > "$RUNNER_TEMP/guardian-$CHANNEL-$TRACK-upload.json"
+            python3 - "$TRACK" "$GUARDIAN_VERSION_CODE" "$RUNNER_TEMP" "$CHANNEL" <<'PY'
+          import json, pathlib, sys
+          track, version_code, temp, channel = sys.argv[1:]
+          response = json.loads(pathlib.Path(temp, f"guardian-{channel}-{track}-upload.json").read_text())
+          expected_prefix = f"android/{channel}/{track.lower()}/{version_code}-"
+          assert response.get("method") == "PUT"
+          assert response.get("uploadUrl", "").startswith("https://")
+          assert response.get("objectKey", "").startswith(expected_prefix)
+          pathlib.Path(temp, f"guardian-{channel}-{track}-upload-url").write_text(response["uploadUrl"])
+          pathlib.Path(temp, f"guardian-{channel}-{track}-object-key").write_text(response["objectKey"])
+          PY
+            curl --silent --show-error --retry 2 --fail-with-body \
+              -X PUT -H "Content-Type: application/vnd.android.package-archive" \
+              --upload-file "$DIRECT_APK" "$(cat "$RUNNER_TEMP/guardian-$CHANNEL-$TRACK-upload-url")"
+            python3 - "$TRACK" "$RUNNER_TEMP" "$CHANNEL" <<'PY'
+          import json, pathlib, sys
+          track, temp, channel = sys.argv[1:]
+          metadata = json.loads(pathlib.Path(temp, f"guardian-{channel}-{track}.json").read_text())
+          metadata["objectKey"] = pathlib.Path(temp, f"guardian-{channel}-{track}-object-key").read_text()
+          pathlib.Path(temp, f"guardian-{channel}-{track}-publish.json").write_text(json.dumps(metadata, separators=(",", ":")))
+          PY
+            curl --silent --show-error --retry 2 --fail-with-body \
+              -H "Authorization: Bearer $GUARDIAN_UPDATE_OIDC_TOKEN" \
+              -H "Content-Type: application/json" \
+              --data-binary @"$RUNNER_TEMP/guardian-$CHANNEL-$TRACK-publish.json" \
+              "$API_BASE/v1/admin/updates/publish" > "$RUNNER_TEMP/guardian-$CHANNEL-$TRACK-published.json"
+            curl --fail --silent --show-error \
+              -H "Authorization: Bearer $GUARDIAN_UPDATE_OIDC_TOKEN" \
+              -H "Accept: application/json" \
+              "$API_BASE/v1/updates/$CHANNEL?track=$TRACK" > "$RUNNER_TEMP/guardian-$CHANNEL-$TRACK-readback.json"
+            python3 - "$TRACK" "$GUARDIAN_VERSION_CODE" "$GUARDIAN_VERSION_NAME" "$RUNNER_TEMP" "$CHANNEL" <<'PY'
+          import json, pathlib, sys
+          track, expected_code, expected_name, temp, channel = sys.argv[1:]
+          update = json.loads(pathlib.Path(temp, f"guardian-{channel}-{track}-readback.json").read_text()).get("update")
+          assert update, f"{track} {channel.upper()} manifest was not returned after publication."
+          assert update["channel"] == channel and update["track"] == track
+          assert int(update["versionCode"]) == int(expected_code)
+          assert update["versionName"] == expected_name
+          assert update.get("apkUrl", "").startswith("https://")
+          pathlib.Path(temp, f"guardian-{channel}-{track}-readback-url").write_text(update["apkUrl"])
+          PY
+            curl --fail --silent --show-error --retry 2 \
+              "$(cat "$RUNNER_TEMP/guardian-$CHANNEL-$TRACK-readback-url")" \
+              --output "$RUNNER_TEMP/guardian-$CHANNEL-$TRACK-readback.apk"
+            python3 - "$DIRECT_APK" "$RUNNER_TEMP/guardian-$CHANNEL-$TRACK-readback.apk" "$TRACK" "$CHANNEL" <<'PY'
+          import hashlib, pathlib, sys
+          source = pathlib.Path(sys.argv[1])
+          downloaded = pathlib.Path(sys.argv[2])
+          track = sys.argv[3]
+          channel = sys.argv[4]
+          original = source.read_bytes()
+          copy = downloaded.read_bytes()
+          assert len(copy) == len(original), f"{track} {channel.upper()} APK read-back size mismatch."
+          assert hashlib.sha256(copy).digest() == hashlib.sha256(original).digest(), f"{track} {channel.upper()} APK read-back SHA-256 mismatch."
+          print(f"{track} {channel.upper()} manifest and APK round-trip verified.")
+          PY
+          done
+          echo "- Neon ${CHANNEL^^} FREE and PAID manifests: published and read-back verified" >> release/VERIFICATION_SUMMARY_KO.md
+
+      - name: Upload signed direct APK and source package
         uses: actions/upload-artifact@v4
         with:
           name: Guardian-AdBlock-Production-Release-v${{ env.GUARDIAN_VERSION_NAME }}
           path: |
             android/app/build/outputs/apk/direct/app-direct.apk
-            android/app/build/outputs/apk/release/app-release.apk
-            android/app/build/outputs/bundle/release/app-release.aab
             release/SHA256SUMS.txt
             release/VERIFICATION_SUMMARY_KO.md
             release/signature-verification.txt
-            release/play-apk-signature-verification.txt
-            release/aab-signature-verification.txt
             release/signer-certificate.txt
             release/Guardian-AdBlock-Source-v${{ env.GUARDIAN_VERSION_NAME }}.zip
             release/guardian-android.apk
@@ -544,7 +736,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish immutable GitHub production release
+      - name: Publish immutable GitHub direct APK production release
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -555,23 +747,22 @@ jobs:
             echo "Release $TAG already exists. Refusing to overwrite a published production release."
             exit 1
           fi
+          RELEASE_FLAGS=()
+          if [[ "$GUARDIAN_RELEASE_CHANNEL" == "beta" ]]; then RELEASE_FLAGS+=(--prerelease); fi
           gh release create "$TAG" \
             "android/app/build/outputs/apk/direct/app-direct.apk#Guardian direct-install APK" \
-            "release/guardian-android.apk#Guardian direct-install stable update APK" \
-            "release/guardian-android.json#Guardian stable update manifest" \
-            "android/app/build/outputs/bundle/release/app-release.aab#Guardian Google Play AAB" \
+            "release/guardian-android.apk#Guardian direct-install update APK" \
+            "release/guardian-android.json#Guardian update manifest" \
             "release/Guardian-AdBlock-Source-v${GUARDIAN_VERSION_NAME}.zip#Guardian source ZIP" \
             "release/SHA256SUMS.txt#SHA-256 checksums" \
             "release/VERIFICATION_SUMMARY_KO.md#Release verification report" \
             "release/signature-verification.txt#Direct APK signature verification" \
-            "release/play-apk-signature-verification.txt#Google Play APK validation signature" \
-            "release/aab-signature-verification.txt#Google Play AAB signature verification" \
             "release/signer-certificate.txt#Signer certificate fingerprint" \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "Guardian AdBlock ${GUARDIAN_VERSION_NAME}" \
-            --notes-file release/VERIFICATION_SUMMARY_KO.md
-
+            --notes-file release/VERIFICATION_SUMMARY_KO.md \
+            "${RELEASE_FLAGS[@]}"
 
       - name: Remove production keystore from runner workspace
         if: always()
