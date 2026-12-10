@@ -176,7 +176,7 @@ jobs:
           grep -F 'for TRACK in FREE PAID; do' .github/workflows/android-apk.yml
           grep -F 'FREE and PAID update manifests are independently published and verified.' .github/workflows/android-apk.yml
           python3 scripts/test_android_direct_only_release_contract.py
-          if grep -Eq '^[[:space:]]*for TRACK in FREE LICENSE PREMIUM; do[[:space:]]*
+          if grep -Fq 'for TRACK in FREE LICENSE PREMIUM; do' .github/workflows/android-apk.yml; then
             echo "Legacy three-track publishing loop is forbidden; use the canonical FREE and PAID product entitlements."
             exit 1
           fi
