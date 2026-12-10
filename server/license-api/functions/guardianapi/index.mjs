@@ -7,7 +7,19 @@ import { adminAssets } from '../../src/admin-assets.mjs';
 export function createNeonLicenseHandler(environment = process.env, options = {}) {
   const databaseUrl = environment.DATABASE_URL_UNPOOLED || environment.DATABASE_URL;
   const runtime = createLicenseApiRuntime({ ...environment, DATABASE_URL: databaseUrl }, { ...options, adminAssets: options.adminAssets || adminAssets });
-  const verifyUpdatePublisher = options.verifyUpdatePublisher || createGitHubActionsOidcVerifier({ fetchImpl: options.fetch || globalThis.fetch });
+  const oidcFetch = options.fetch || globalThis.fetch;
+  const verifyUpdatePublisher = options.verifyUpdatePublisher || createGitHubActionsOidcVerifier({ fetchImpl: oidcFetch });
+  const verifyFilterPublisher = options.verifyFilterPublisher || createGitHubActionsOidcVerifier({
+    fetchImpl: oidcFetch,
+    expected: {
+      audience: 'guardian-filter-publish',
+      repository: 'justinhblee-prog/guardian',
+      repositoryId: '1456390200',
+      ref: 'refs/heads/main',
+      workflowRef: 'justinhblee-prog/guardian/.github/workflows/guardian-daily-filter-publish.yml@refs/heads/main',
+      eventNames: ['push', 'schedule', 'workflow_dispatch']
+    }
+  });
   if (runtime.pool && environment.NEON_BRANCH) attachDatabasePool(runtime.pool);
 
   return {
@@ -17,7 +29,7 @@ export function createNeonLicenseHandler(environment = process.env, options = {}
       const forwarded = request.headers.get('x-forwarded-for') || '';
       const addresses = forwarded.split(',').map(value => value.trim()).filter(Boolean);
       const remoteAddress = addresses.at(-1) || 'unknown';
-      return handleFetchRequest(request, runtime, remoteAddress, { verifyUpdatePublisher });
+      return handleFetchRequest(request, runtime, remoteAddress, { verifyUpdatePublisher, verifyFilterPublisher });
     }
   };
 }
