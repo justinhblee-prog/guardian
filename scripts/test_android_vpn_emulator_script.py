@@ -23,7 +23,7 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
             SCRIPT.index('guardian_e2e_run_phase "home_protection_stop_toggle"'),
             SCRIPT.index('guardian_e2e_run_phase "android_reboot_vpn_recovery"'),
         )
-        reboot_phase = SCRIPT.split("run_android_reboot_recovery() {", 1)[1].split("\\n}", 1)[0]
+        reboot_phase = SCRIPT.split("run_android_reboot_recovery() {", 1)[1].split("\n}", 1)[0]
         for marker in (
             "protection_restore_requested",
             "protection_recovery_requested_at",
