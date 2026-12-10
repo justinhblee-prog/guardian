@@ -28,6 +28,12 @@ test('daily filter publication is restricted to the protected main branch', () =
     'first-party publisher changes must not trigger the third-party redistribution workflow');
   assert.doesNotMatch(workflow, /guardian-first-party-filter-publish\.yml/,
     'first-party workflow changes must not start third-party publication');
+  assert.match(workflow, /id-token: write/,
+    'filter publisher must use short-lived GitHub OIDC rather than stored SMTP credentials');
+  assert.match(workflow, /GUARDIAN_FILTER_NOTIFICATION_API_URL:/,
+    'filter notification must be routed through the Neon API');
+  assert.doesNotMatch(workflow, /GUARDIAN_FILTER_SMTP_PASS:/,
+    'SMTP credentials must never be injected into GitHub Actions');
 });
 
 
