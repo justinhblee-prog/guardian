@@ -1439,7 +1439,7 @@ fi
 # Scroll using measured content bounds; stop if gestures no longer change visible content.
 previous_visible_signature=""
 stagnant_scrolls=0
-for attempt in $(seq 1 12); do
+for attempt in $(seq 1 24); do
   [[ "$premium_features_visible" -eq 1 ]] && break
   current_visible_signature="$(python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
@@ -1462,7 +1462,7 @@ print("\n".join(node.attrib.get("text","").strip() for node in root.iter("node")
   }
   read -r center_x swipe_start_y swipe_limit_y <<<"$scroll_coordinates"
   swipe_distance=$((swipe_start_y - swipe_limit_y))
-  swipe_step=$((swipe_distance / 3))
+  swipe_step=$((swipe_distance / 2))
   if (( swipe_step < 120 )); then swipe_step=120; fi
   swipe_end_y=$((swipe_start_y - swipe_step))
   if (( swipe_end_y < swipe_limit_y )); then swipe_end_y=$swipe_limit_y; fi
