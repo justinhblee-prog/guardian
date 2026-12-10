@@ -116,6 +116,23 @@ if (!databaseUrl) {
   };
 
   before(async () => {
+    await pool.query('CREATE SCHEMA IF NOT EXISTS neon_auth');
+    await pool.query(`CREATE TABLE IF NOT EXISTS neon_auth."user" (
+      id uuid PRIMARY KEY,
+      name text NOT NULL DEFAULT '',
+      email text NOT NULL UNIQUE,
+      "emailVerified" boolean NOT NULL DEFAULT false,
+      role text,
+      banned boolean,
+      "banExpires" timestamptz
+    )`);
+    await pool.query(`CREATE TABLE IF NOT EXISTS neon_auth.session (
+      id uuid PRIMARY KEY,
+      token text NOT NULL UNIQUE,
+      "expiresAt" timestamptz NOT NULL,
+      "userId" uuid NOT NULL REFERENCES neon_auth."user"(id) ON DELETE CASCADE
+    )`);
+    await pool.query('TRUNCATE neon_auth.session, neon_auth."user" CASCADE');
     await pool.query('TRUNCATE guardian_admin_sessions, guardian_admin_auth_challenges, guardian_update_manifests, api_rate_limit_buckets, support_tickets, license_events, activations, licenses RESTART IDENTITY CASCADE');
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     baseUrl = `http://127.0.0.1:${server.address().port}`;
@@ -169,6 +186,66 @@ if (!databaseUrl) {
     assert.match(logout.headers.get('set-cookie'), /Max-Age=0/);
     const rejected = await fetch(`${baseUrl}/v1/admin/auth/verify`, { headers: sessionHeaders });
     assert.equal(rejected.status, 401);
+  });
+
+  test('Neon Auth verified admin session exchanges to a revocable Guardian admin cookie', async () => {
+    const adminId = randomUUID();
+    const sessionId = randomUUID();
+    const sessionToken = `neon-auth-integration-${randomUUID()}-session-token`;
+    await pool.query(
+      `INSERT INTO neon_auth."user"(id,name,email,"emailVerified",role,banned,"banExpires")
+       VALUES($1,'Neon Admin Integration','neon-admin-integration@example.test',true,'admin',false,NULL)`,
+      [adminId]
+    );
+    await pool.query(
+      `INSERT INTO neon_auth.session(id,token,"expiresAt","userId")
+       VALUES($1,$2,now()+interval '1 hour',$3)`,
+      [sessionId, sessionToken, adminId]
+    );
+
+    const exchanged = await post('/v1/admin/auth/neon-session', { sessionToken });
+    assert.equal(exchanged.status, 200);
+    const exchangeBody = await exchanged.json();
+    assert.equal(exchangeBody.authenticated, true);
+    assert.equal(exchangeBody.email, 'neon-admin-integration@example.test');
+    assert.equal(exchangeBody.expiresIn, 8 * 60 * 60);
+    const cookieHeader = exchanged.headers.get('set-cookie');
+    assert.match(cookieHeader, /guardian_admin_session=/);
+    assert.match(cookieHeader, /HttpOnly/);
+    assert.match(cookieHeader, /Secure/);
+    assert.match(cookieHeader, /SameSite=Strict/);
+    const cookie = cookieHeader.split(';', 1)[0];
+
+    const verified = await fetch(`${baseUrl}/v1/admin/auth/verify`, { headers: { cookie } });
+    assert.equal(verified.status, 200);
+    assert.deepEqual(await verified.json(), { authenticated: true, channels: ['admin'] });
+
+    const logout = await post('/v1/admin/auth/logout', {}, { cookie });
+    assert.equal(logout.status, 200);
+    const afterLogout = await fetch(`${baseUrl}/v1/admin/auth/verify`, { headers: { cookie } });
+    assert.equal(afterLogout.status, 401);
+
+    const deniedCases = [
+      { id: randomUUID(), email: 'neon-member@example.test', verified: true, role: 'member', banned: false, banExpires: null },
+      { id: randomUUID(), email: 'neon-unverified@example.test', verified: false, role: 'admin', banned: false, banExpires: null },
+      { id: randomUUID(), email: 'neon-banned@example.test', verified: true, role: 'admin', banned: true, banExpires: null },
+      { id: randomUUID(), email: 'neon-ban-expiry@example.test', verified: true, role: 'admin', banned: true, banExpires: new Date(Date.now() + 60_000) }
+    ];
+    for (const denied of deniedCases) {
+      const deniedToken = `neon-auth-integration-${randomUUID()}-session-token`;
+      await pool.query(
+        `INSERT INTO neon_auth."user"(id,name,email,"emailVerified",role,banned,"banExpires")
+         VALUES($1,'Neon Auth Negative Test',$2,$3,$4,$5,$6)`,
+        [denied.id, denied.email, denied.verified, denied.role, denied.banned, denied.banExpires]
+      );
+      await pool.query(
+        `INSERT INTO neon_auth.session(id,token,"expiresAt","userId")
+         VALUES($1,$2,now()+interval '1 hour',$3)`,
+        [randomUUID(), deniedToken, denied.id]
+      );
+      const response = await post('/v1/admin/auth/neon-session', { sessionToken: deniedToken });
+      assert.equal(response.status, 401, `Neon Auth denial expected for ${denied.email}`);
+    }
   });
 
   test('PostgreSQL rate limiter prunes expired buckets during bounded cleanup', async () => {
