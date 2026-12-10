@@ -28,9 +28,11 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# Keep only the newest PR validation for the same workflow and pull request.
+# Main and manually dispatched runs are preserved.
 concurrency:
-  group: guardian-git-cli-validation-${{ github.ref }}
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   validate-agent:
     name: Validate Windows Git CLI automation scripts
