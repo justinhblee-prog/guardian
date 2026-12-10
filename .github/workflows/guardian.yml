@@ -21,9 +21,11 @@ on:
 permissions:
   contents: read
 
+# PR comparisons are tied to the latest head commit. Preserve main/manual runs,
+# but replace stale validation when a new commit arrives on the same PR.
 concurrency:
-  group: guardian-git-consistency-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   validate-and-compare:
