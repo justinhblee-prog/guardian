@@ -695,7 +695,7 @@ jobs:
             fi
             state="$(timeout --signal=TERM --kill-after=2s 2s adb devices | awk '$1=="emulator-5554" {print $2}')"
             if [ "$state" = "device" ]; then
-              boot="$(timeout --signal=TERM --kill-after=2s 2s adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r' || true)"
+              boot="$(timeout --signal=TERM --kill-after=2s 2s adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
               if [ "$boot" = "1" ]; then
                 ready=1
                 break
