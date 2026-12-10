@@ -10,6 +10,61 @@ MAIN_CACHE="adguard_dns_filter.txt"
 SECURITY_CACHE="hagezi_threat_intelligence.txt"
 ANDROID_CACHE="awavenue_android_ads.txt"
 
+# Per-phase diagnostics keep the real emulator session continuous while
+# making the first failing functional area and command immediately identifiable.
+GUARDIAN_E2E_PHASE_REPORT="${GUARDIAN_E2E_PHASE_REPORT:-${RUNNER_TEMP:-/tmp}/guardian-vpn-e2e-phases.txt}"
+GUARDIAN_E2E_PHASE=""
+GUARDIAN_E2E_PHASE_STARTED_AT="$SECONDS"
+GUARDIAN_E2E_FINISHED=0
+mkdir -p "$(dirname "$GUARDIAN_E2E_PHASE_REPORT")"
+: > "$GUARDIAN_E2E_PHASE_REPORT"
+
+guardian_e2e_phase() {
+  local phase="$1"
+  local now="$SECONDS"
+  if [[ -n "$GUARDIAN_E2E_PHASE" ]]; then
+    local elapsed=$((now - GUARDIAN_E2E_PHASE_STARTED_AT))
+    printf 'PHASE_RESULT status=passed phase=%s duration_seconds=%s exit_code=0\\n' \
+      "$GUARDIAN_E2E_PHASE" "$elapsed" | tee -a "$GUARDIAN_E2E_PHASE_REPORT"
+    echo "::endgroup::"
+  fi
+  GUARDIAN_E2E_PHASE="$phase"
+  GUARDIAN_E2E_PHASE_STARTED_AT="$now"
+  printf 'PHASE_START phase=%s elapsed_seconds=%s\\n' "$phase" "$now" | tee -a "$GUARDIAN_E2E_PHASE_REPORT"
+  echo "::group::Guardian Android E2E phase: $phase"
+}
+
+guardian_e2e_finish() {
+  local exit_code="$1"
+  local line="$2"
+  local command="$3"
+  [[ "$GUARDIAN_E2E_FINISHED" == "1" ]] && return 0
+  GUARDIAN_E2E_FINISHED=1
+  local status="passed"
+  [[ "$exit_code" -eq 0 ]] || status="failed"
+  local elapsed=$((SECONDS - GUARDIAN_E2E_PHASE_STARTED_AT))
+  printf 'PHASE_RESULT status=%s phase=%s duration_seconds=%s exit_code=%s line=%s command=%q\\n' \
+    "$status" "$GUARDIAN_E2E_PHASE" "$elapsed" "$exit_code" "$line" "${command:0:240}" \
+    | tee -a "$GUARDIAN_E2E_PHASE_REPORT"
+  echo "::endgroup::"
+  if [[ "$exit_code" -eq 0 ]]; then
+    echo "GUARDIAN_ANDROID_E2E_RESULT=passed"
+  else
+    echo "::error title=Guardian Android E2E failed::phase=$GUARDIAN_E2E_PHASE exit_code=$exit_code line=$line command=${command:0:160}"
+    echo "GUARDIAN_ANDROID_E2E_RESULT=failed phase=$GUARDIAN_E2E_PHASE exit_code=$exit_code line=$line"
+  fi
+}
+
+guardian_e2e_run_phase() {
+  local phase="$1"
+  local phase_function="$2"
+  guardian_e2e_phase "$phase"
+  echo "Starting functional verification phase: $phase"
+  "$phase_function"
+}
+
+trap 'guardian_e2e_finish "$?" "$LINENO" "$BASH_COMMAND"' EXIT
+
 # A stalled ADB command must not consume the entire emulator job timeout.
 adb_cmd() {
   timeout --signal=TERM --kill-after=2s 30s adb "$@"
@@ -41,6 +96,7 @@ dump_vpn_diagnostics() {
   echo "Full connectivity dump: /tmp/guardian-connectivity-diagnostics.txt"
 }
 
+guardian_e2e_phase "emulator_preflight_filter_cache_and_initial_launch"
 adb_cmd shell settings put global private_dns_mode off
 adb_cmd shell settings delete global private_dns_specifier >/dev/null 2>&1 || true
 
@@ -677,6 +733,7 @@ for node in root.iter("node"):
   adb_cmd shell input tap "$x" "$y"
 }
 
+run_app_inventory_and_navigation() {
 echo "Verifying the app-exclusion search field is automatically revealed and filters installed apps."
 # The upgrade scenario starts on the previously published APK, whose
 # seven-item navigation still labels this destination "보호 설정". The
@@ -1081,6 +1138,9 @@ if [[ "$active" -ne 1 ]]; then
   exit 1
 fi
 
+}
+
+run_live_per_app_vpn_and_dns() {
 echo "Verifying live per-app VPN exclusion changes through the dedicated app-exclusions tab."
 open_settings_menu_item "앱 제외 관리"
 sleep 1
@@ -1260,6 +1320,9 @@ echo "Blocked lookup:"
 cat /tmp/guardian-blocked-dns.txt || true
 read_prefs
 
+}
+
+run_package_update_recovery() {
 echo "Verifying automatic VPN protection recovery after an in-place app update."
 before_update_queries="$(sed -n 's/.*name="dns_queries"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
 before_update_blocked="$(sed -n 's/.*name="dns_blocked"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
@@ -1419,6 +1482,9 @@ fi
 # Run Premium activation-focus checks only after the new APK has replaced the predecessor.
 # The earlier phase intentionally runs on the previous published APK to verify VPN survival;
 # it cannot be expected to contain UI behavior introduced by this current source revision.
+}
+
+run_premium_entitlement_ui() {
 echo "Verifying the dedicated Guardian Premium menu and license activation focus."
 dismiss_dev_update_prompt
 open_license_premium_menu
@@ -1603,6 +1669,9 @@ echo "PRO preview navigation opened the security profile controls (balanced, str
 # Exercise the actual on-device URL and installed-app scan actions in the DEBUG
 # emulator preview. These checks prove the buttons open real scan flows, not
 # merely that feature cards are rendered.
+}
+
+run_local_security_scans() {
 echo "Verifying the existing local URL-risk scan action."
 scroll_to_text "URL 안전 신호 검사"
 url_scan_dialog_xml="$(dump_ui_hierarchy /sdcard/guardian-url-scan-dialog.xml)"
@@ -1651,6 +1720,9 @@ echo "Local URL-risk and installed-app security scan UI flows passed."
 
 # Exercise a real Activity recreation in landscape while unsaved user-rule text
 # is present. The tab and draft must survive rotation without saving to prefs.
+}
+
+run_rotation_and_custom_dns_rules() {
 echo "Verifying filter-screen and unsaved rule state survive device rotation."
 ensure_visible_rule_editor_element() {
   local wanted="$1" kind="$2" attempt xml coordinates center_x start_y end_y
@@ -1890,6 +1962,9 @@ fi
 echo "Saved custom DNS rule passed: blocked event and counters advanced; no address was returned."
 cat /tmp/guardian-custom-blocked-dns.txt || true
 
+}
+
+run_inline_filter_editor() {
 echo "Verifying the newly installed APK's inline full filter-rule editor."
 # The package replacement broadcast can leave the launcher on top after the
 # previous-version upgrade test. Bring the current app back before UI checks.
@@ -2029,6 +2104,9 @@ if [[ "$current_version" != "$expected_version" ]]; then
 fi
 
 # The installed APK may use either the legacy or redesigned five-destination navigation.
+}
+
+run_current_apk_navigation() {
 echo "Verifying the current APK's supported five-destination bottom navigation."
 adb_cmd shell monkey -p "$PACKAGE" 1 >/dev/null
 sleep 2
@@ -2069,6 +2147,9 @@ if not any(n.attrib.get("content-desc")==sys.argv[1]
 done
 tap_content_description "홈"
 echo "Current APK compatible five-destination navigation passed ($navigation_layout)."
+}
+
+run_settings_and_private_updater_auth() {
 echo "Verifying opt-in foreground-app VPN auto-pause and automatic resume."
 # Grant the special app-op as the emulator equivalent of the user's Usage Access
 # approval. The UI flow still selects the target app and explicitly enables the feature.
@@ -2279,6 +2360,9 @@ sleep 1
 # Return to the Settings root and open the dedicated Support section through
 # its fixed navigation rail. Do not scroll the non-scrollable detail pane while
 # looking for unrelated General actions; that produced a false E2E failure.
+}
+
+run_customer_support_center() {
 tap_content_description "고객 지원 설정"
 sleep 1
 
@@ -2426,7 +2510,10 @@ expand_dns_upstream_settings() {
   local xml prefs current_dns current_dns_label
   ensure_text_visible "DNS 업스트림 서버 · 암호화 연결"
   xml="$(dump_ui_hierarchy /sdcard/guardian-encrypted-dns-settings.xml)"
-  if grep -Fq 'content-desc="DNS 업스트림 서버 · 암호화 연결 펼치기"' <<<"$xml"; then
+  }
+
+run_encrypted_dns_upstreams() {
+if grep -Fq 'content-desc="DNS 업스트림 서버 · 암호화 연결 펼치기"' <<<"$xml"; then
     tap_content_description "DNS 업스트림 서버 · 암호화 연결 펼치기"
     sleep 1
   elif ! grep -Fq 'content-desc="DNS 업스트림 서버 · 암호화 연결 접기"' <<<"$xml"; then
@@ -2526,6 +2613,9 @@ open_general_dns_settings
 echo "Live DoT and DoH upstream resolution passed; subsequent VPN/DNS checks continue with DoH selected."
 
 ensure_text_visible "앱 실행 중 VPN 자동 일시중지"
+}
+
+run_foreground_app_vpn_pause_resume() {
 tap_content_description "앱 실행 중 VPN 자동 일시중지 펼치기"
 sleep 1
 auto_pause_picker_visible=0
@@ -2710,6 +2800,9 @@ if (( after_auto_resume_dns <= before_auto_resume_dns )); then
 fi
 echo "Foreground-app auto-pause/resume passed: VPN tunnel and DNS processing recovered automatically."
 
+}
+
+run_home_protection_stop_toggle() {
 echo "Verifying the home protection control can stop an active VPN tunnel."
 adb_cmd shell monkey -p "$PACKAGE" 1 >/dev/null
 sleep 1
@@ -2738,3 +2831,21 @@ if [[ "$protection_stopped" -ne 1 ]]; then
   exit 1
 fi
 echo "Home protection start/stop toggle passed."
+
+}
+
+# Keep Android UI, VPN state, and persisted preferences continuous across
+# functional phases while recording each phase's own duration and result.
+guardian_e2e_run_phase "app_inventory_and_navigation" "run_app_inventory_and_navigation"
+guardian_e2e_run_phase "live_per_app_vpn_exclusion_and_dns" "run_live_per_app_vpn_and_dns"
+guardian_e2e_run_phase "in_place_apk_update_and_vpn_recovery" "run_package_update_recovery"
+guardian_e2e_run_phase "premium_license_and_entitlement_ui" "run_premium_entitlement_ui"
+guardian_e2e_run_phase "local_security_scan_flows" "run_local_security_scans"
+guardian_e2e_run_phase "rotation_and_custom_dns_rules" "run_rotation_and_custom_dns_rules"
+guardian_e2e_run_phase "inline_filter_rule_editor" "run_inline_filter_editor"
+guardian_e2e_run_phase "current_apk_navigation_compatibility" "run_current_apk_navigation"
+guardian_e2e_run_phase "settings_general_and_private_updater_auth" "run_settings_and_private_updater_auth"
+guardian_e2e_run_phase "customer_support_faq_inquiry_lookup" "run_customer_support_center"
+guardian_e2e_run_phase "encrypted_dns_dot_doh_live_queries" "run_encrypted_dns_upstreams"
+guardian_e2e_run_phase "foreground_app_vpn_pause_and_resume" "run_foreground_app_vpn_pause_resume"
+guardian_e2e_run_phase "home_protection_stop_toggle" "run_home_protection_stop_toggle"
