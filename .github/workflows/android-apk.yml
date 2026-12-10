@@ -416,11 +416,14 @@ jobs:
           echo "$BADGING" | grep -F "package: name='com.guardian.adblock' versionCode='${GUARDIAN_VERSION_CODE}' versionName='${GUARDIAN_VERSION_NAME}'"
 
       - name: Verify APK exists and calculate checksum
+        id: apk_checksum
         shell: bash
         run: |
           APK='android/app/build/outputs/apk/debug/app-debug.apk'
           test -s "$APK"
-          sha256sum "$APK" | tee android/app/build/outputs/apk/debug/SHA256SUMS.txt
+          APK_SHA256="$(sha256sum "$APK" | awk '{print $1}')"
+          printf '%s  %s\\n' "$APK_SHA256" "$APK" | tee android/app/build/outputs/apk/debug/SHA256SUMS.txt
+          echo "apk_sha256=$APK_SHA256" >> "$GITHUB_OUTPUT"
           ls -lh "$APK"
 
       - name: Package source and release verification summary
@@ -805,13 +808,15 @@ jobs:
       - name: Write final runtime verification result
         if: always()
         shell: bash
+        env:
+          APK_SHA256_FROM_BUILD: ${{ steps.apk_checksum.outputs.apk_sha256 }}
         run: |
           mkdir -p release
           APK='android/app/build/outputs/apk/debug/app-debug.apk'
-          APK_SHA256=""
+          APK_SHA256="${APK_SHA256_FROM_BUILD:-}"
           if [ -s "$APK" ]; then
             APK_SHA256="$(sha256sum "$APK" | awk '{print $1}')"
-          elif [ -s "release/SHA256SUMS.txt" ]; then
+          elif [[ ! "$APK_SHA256" =~ ^[0-9a-f]{64}$ ]] && [ -s "release/SHA256SUMS.txt" ]; then
             # The emulator verification may clean build outputs after the
             # verified APK was packaged. Reuse the checksum recorded earlier.
             APK_SHA256="$(awk '$2 ~ /app-debug[.]apk$/ {print $1; exit}' release/SHA256SUMS.txt)"
