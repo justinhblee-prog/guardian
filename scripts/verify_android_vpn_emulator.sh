@@ -21,6 +21,26 @@ adb_poll() {
   timeout --signal=TERM --kill-after=1s 3s adb "$@"
 }
 
+# The "vpn" dumpsys alias is not registered on all Android releases. Discover
+# the service name from the running image and retain connectivity diagnostics
+# so an absent alias is never mistaken for the VPN itself being absent.
+dump_vpn_diagnostics() {
+  local services vpn_service
+  services="$(adb_cmd shell dumpsys -l 2>&1 | tr -d '\r' || true)"
+  printf '%s\n' "=== Android dumpsys services ===" "$services"
+  vpn_service="$(awk 'tolower($0) ~ /vpn/ {print $1; exit}' <<<"$services")"
+  if [[ -n "$vpn_service" ]]; then
+    echo "=== VPN service: $vpn_service ==="
+    adb_cmd shell dumpsys "$vpn_service" || true
+  else
+    echo "No VPN-specific dumpsys service was registered in this Android image."
+  fi
+  adb_cmd shell dumpsys connectivity > /tmp/guardian-connectivity-diagnostics.txt 2>&1 || true
+  echo "=== VPN-related connectivity state ==="
+  grep -i -C 3 'vpn\|tun[0-9]' /tmp/guardian-connectivity-diagnostics.txt | tail -160 || true
+  echo "Full connectivity dump: /tmp/guardian-connectivity-diagnostics.txt"
+}
+
 adb_cmd shell settings put global private_dns_mode off
 adb_cmd shell settings delete global private_dns_specifier >/dev/null 2>&1 || true
 
@@ -124,6 +144,33 @@ for node in root.iter("node"):
             break' "$wanted" <<<"$xml")"
   if [[ -z "$bounds" ]]; then
     echo "Could not locate visible control by content description: $wanted"
+    echo "$xml"
+    return 1
+  fi
+  read -r x y <<<"$bounds"
+  adb_cmd shell input tap "$x" "$y"
+}
+
+# Android Spinner popup rows are rendered as ListView TextViews whose
+# accessibility nodes are often non-clickable even though tapping their bounds
+# selects the row. Resolve the visible row by text and tap its center directly.
+tap_spinner_item() {
+  local wanted="$1"
+  local xml bounds
+  xml="$(dump_ui_hierarchy /sdcard/guardian-spinner-popup.xml)"
+  bounds="$(python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+for node in root.iter("node"):
+    if (node.attrib.get("text","").strip() == sys.argv[1]
+        and node.attrib.get("visible-to-user","true") == "true"):
+        parts=node.attrib.get("bounds","").strip("[]").split("][")
+        if len(parts)==2:
+            x1,y1=map(int,parts[0].split(",")); x2,y2=map(int,parts[1].split(","))
+            if x2>x1 and y2>y1:
+                print((x1+x2)//2,(y1+y2)//2)
+                break' "$wanted" <<<"$xml")"
+  if [[ -z "$bounds" ]]; then
+    echo "Could not locate visible Spinner option: $wanted"
     echo "$xml"
     return 1
   fi
@@ -539,12 +586,15 @@ cache_ready() {
 
 
 echo "Waiting for all enabled filter lists to be downloaded and cached."
-# This CI scenario explicitly enables the optional security filter before
-# first launch; require its cache and parsed rule count rather than treating it
-# as optional, otherwise the test could pass after silently disabling it.
+# Optional third-party feeds are intentionally not enabled until their
+# signed redistribution approvals are published. Validate the approved core
+# filter path only; do not treat unavailable third-party sources as a cache failure.
 prefs="$(read_prefs)"
+# The pre-upgrade APK predates explicit-choice migration and defaults the
+# security filter to enabled. Do not assert current-version feed policy against
+# this legacy installation; the test is exercising its real upgrade behavior.
 grep -q 'name="security_filter_enabled"[^>]*value="true"' <<<"$prefs" || {
-  echo "Security filter was not enabled in the emulator fixture."
+  echo "Legacy APK did not retain its expected default security-filter state."
   read_prefs
   exit 1
 }
@@ -1223,7 +1273,21 @@ fi
 # Simulate an installation from a pre-restore-intent build. The new app must
 # migrate using the legacy active flag if the durable preference did not exist.
 legacy_prefs="$(read_prefs | sed 's|<boolean name="protection_restore_requested" value="true" />||g; s|<boolean name="protection_restore_requested" value="false" />||g; s|<boolean name="filter_auto_update" value="true" />|<boolean name="filter_auto_update" value="false" />|g')"
+# The fixture represents a real user's explicit OFF choice, not the legacy
+# default that the current app intentionally migrates to ON.
+if grep -q 'name="filter_auto_update_user_choice_v1"' <<<"$legacy_prefs"; then
+  legacy_prefs="$(sed 's|<boolean name="filter_auto_update_user_choice_v1" value="[^"]*" />|<boolean name="filter_auto_update_user_choice_v1" value="true" />|g' <<<"$legacy_prefs")"
+else
+  legacy_prefs="$(sed 's|</map>|    <boolean name="filter_auto_update_user_choice_v1" value="true" />\n</map>|' <<<"$legacy_prefs")"
+fi
 printf '%s' "$legacy_prefs" | adb_cmd shell run-as "$PACKAGE" tee shared_prefs/guardian_settings.xml >/dev/null
+fixture_prefs="$(read_prefs)"
+if ! grep -q 'name="filter_auto_update"[^>]*value="false"' <<<"$fixture_prefs" ||
+   ! grep -q 'name="filter_auto_update_user_choice_v1"[^>]*value="true"' <<<"$fixture_prefs"; then
+  echo "Legacy upgrade fixture did not persist the explicit filter-update OFF choice."
+  read_prefs
+  exit 1
+fi
 if grep -q 'name="protection_restore_requested"' <<<"$(read_prefs)"; then
   echo "Legacy upgrade fixture unexpectedly retained the new restore-intent preference."
   read_prefs
@@ -1253,7 +1317,7 @@ if [[ "$restore_requested" -ne 1 || "$restore_receiver_seen" -ne 1 ]]; then
   echo "restore_requested=$restore_requested receiver_seen=$restore_receiver_seen"
   read_prefs
   adb_cmd logcat -d -t 6000 | grep -E 'GuardianProtection|GuardianVpn|MY_PACKAGE_REPLACED|FATAL EXCEPTION' | tail -250 || true
-  adb_cmd shell dumpsys vpn || true
+  dump_vpn_diagnostics
   exit 1
 fi
 
@@ -1291,7 +1355,7 @@ if [[ "$after_update_dns" -ne 1 ]]; then
   read_prefs
   cat /tmp/guardian-after-update-blocked-dns.txt 2>/dev/null || true
   adb_cmd logcat -d -t 8000 | grep -E 'GuardianProtection|GuardianVpn|MY_PACKAGE_REPLACED|FATAL EXCEPTION' | tail -300 || true
-  adb_cmd shell dumpsys vpn || true
+  dump_vpn_diagnostics
   adb_cmd shell dumpsys connectivity | tail -160 || true
   exit 1
 fi
@@ -1439,7 +1503,7 @@ fi
 # Scroll using measured content bounds; stop if gestures no longer change visible content.
 previous_visible_signature=""
 stagnant_scrolls=0
-for attempt in $(seq 1 12); do
+for attempt in $(seq 1 24); do
   [[ "$premium_features_visible" -eq 1 ]] && break
   current_visible_signature="$(python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
@@ -1462,7 +1526,7 @@ print("\n".join(node.attrib.get("text","").strip() for node in root.iter("node")
   }
   read -r center_x swipe_start_y swipe_limit_y <<<"$scroll_coordinates"
   swipe_distance=$((swipe_start_y - swipe_limit_y))
-  swipe_step=$((swipe_distance / 3))
+  swipe_step=$((swipe_distance / 2))
   if (( swipe_step < 120 )); then swipe_step=120; fi
   swipe_end_y=$((swipe_start_y - swipe_step))
   if (( swipe_end_y < swipe_limit_y )); then swipe_end_y=$swipe_limit_y; fi
@@ -2328,6 +2392,110 @@ else
   tap_text "일반"
 fi
 sleep 1
+
+expand_dns_upstream_settings() {
+  local xml prefs current_dns current_dns_label
+  ensure_text_visible "DNS 업스트림 서버 · 암호화 연결"
+  xml="$(dump_ui_hierarchy /sdcard/guardian-encrypted-dns-settings.xml)"
+  if grep -Fq 'content-desc="DNS 업스트림 서버 · 암호화 연결 펼치기"' <<<"$xml"; then
+    tap_content_description "DNS 업스트림 서버 · 암호화 연결 펼치기"
+    sleep 1
+  elif ! grep -Fq 'content-desc="DNS 업스트림 서버 · 암호화 연결 접기"' <<<"$xml"; then
+    echo "Encrypted DNS settings accordion was not available."
+    echo "$xml"
+    return 1
+  fi
+
+  # The initial cache bootstrap uses the emulator DNS proxy. Switch back to a
+  # real public resolver before verifying TLS certificate/SNI behavior.
+  prefs="$(read_prefs)"
+  current_dns="$(sed -n 's/.*<string name="upstream_dns">\([^<]*\)<\/string>.*/\1/p' <<<"$prefs" | tail -1)"
+  if [[ "$current_dns" != "1.1.1.1" ]]; then
+    current_dns_label="사용자 지정 · ${current_dns:-10.0.2.3}"
+    ensure_text_visible "$current_dns_label"
+    tap_text "$current_dns_label"
+    sleep 0.5
+    tap_spinner_item "Cloudflare · IPv4 · 1.1.1.1"
+    sleep 1
+  fi
+}
+
+open_general_dns_settings() {
+  tap_content_description "$settings_navigation_label"
+  sleep 1
+  if [[ "$settings_navigation_label" == "전체 메뉴" ]]; then
+    local target
+    target="$(python3 scripts/android_navigation_compat.py settings-item "일반" <<<"$(dump_ui_hierarchy /sdcard/guardian-encrypted-dns-navigation.xml)" 2>/dev/null || true)"
+    if [[ -z "$target" ]]; then
+      echo "Legacy settings navigation did not expose the General destination for encrypted DNS testing."
+      return 1
+    fi
+    scroll_to_text "$target"
+  else
+    ensure_text_visible "일반"
+    tap_text "일반"
+  fi
+  sleep 1
+  expand_dns_upstream_settings
+}
+
+verify_encrypted_upstream_transport() {
+  local transport="$1" option="$2" prefs current current_label before_test_at test_at diagnostic
+  prefs="$(read_prefs)"
+  current="$(sed -n 's/.*<string name="upstream_transport">\([^<]*\)<\/string>.*/\1/p' <<<"$prefs" | tail -1)"
+  current="${current:-udp}"
+  case "$current" in
+    udp) current_label="UDP · 일반 DNS/53" ;;
+    tcp) current_label="TCP · DNS/53" ;;
+    dot) current_label="DNS-over-TLS · 암호화/853" ;;
+    doh) current_label="DNS-over-HTTPS · 암호화/443" ;;
+    *) echo "Unexpected DNS upstream transport: $current"; return 1 ;;
+  esac
+
+  ensure_text_visible "$current_label"
+  tap_text "$current_label"
+  sleep 0.5
+  tap_spinner_item "$option"
+  sleep 1
+  ensure_text_visible "TLS 호스트 저장"
+  tap_text "TLS 호스트 저장"
+  sleep 0.5
+
+  tap_content_description "활동"
+  sleep 1
+  ensure_text_visible "업스트림 연결 테스트"
+  prefs="$(read_prefs)"
+  before_test_at="$(sed -n 's/.*name="upstream_test_at"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
+  before_test_at="${before_test_at:-0}"
+  tap_text "업스트림 연결 테스트"
+
+  for attempt in $(seq 1 20); do
+    prefs="$(read_prefs)"
+    test_at="$(sed -n 's/.*name="upstream_test_at"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
+    test_at="${test_at:-0}"
+    if [[ "$test_at" =~ ^[0-9]+$ ]] && (( test_at > before_test_at )); then
+      if grep -Fq '<boolean name="upstream_test_success" value="true" />' <<<"$prefs" &&
+         grep -Fq "<string name=\"upstream_test_transport\">$transport</string>" <<<"$prefs"; then
+        echo "Encrypted DNS upstream live query passed: $transport."
+        return 0
+      fi
+      diagnostic="$(sed -n 's/.*<string name="dns_diagnostic">\([^<]*\)<\/string>.*/\1/p' <<<"$prefs" | tail -1)"
+      echo "Encrypted DNS upstream live query failed: $transport. ${diagnostic:-No diagnostic was recorded.}"
+      return 1
+    fi
+    sleep 1
+  done
+  echo "Encrypted DNS upstream live query timed out: $transport."
+  return 1
+}
+
+expand_dns_upstream_settings
+verify_encrypted_upstream_transport "dot" "DNS-over-TLS · 암호화/853"
+open_general_dns_settings
+verify_encrypted_upstream_transport "doh" "DNS-over-HTTPS · 암호화/443"
+open_general_dns_settings
+echo "Live DoT and DoH upstream resolution passed; subsequent VPN/DNS checks continue with DoH selected."
+
 ensure_text_visible "앱 실행 중 VPN 자동 일시중지"
 tap_content_description "앱 실행 중 VPN 자동 일시중지 펼치기"
 sleep 1
@@ -2473,7 +2641,7 @@ if [[ "$auto_pause_observed" -ne 1 ]]; then
   echo "Selected foreground app did not pause the whole VPN tunnel."
   read_prefs
   adb_cmd logcat -d -t 5000 | grep -E 'GuardianProtection|foreground|UsageStats|FATAL EXCEPTION' | tail -220 || true
-  adb_cmd shell dumpsys vpn || true
+  dump_vpn_diagnostics
   exit 1
 fi
 echo "Foreground-app auto-pause engaged: Settings is active and Guardian protection is paused."
@@ -2494,7 +2662,7 @@ if [[ "$auto_resume_observed" -ne 1 ]]; then
   echo "Guardian did not automatically restore the VPN after the selected app closed."
   read_prefs
   adb_cmd logcat -d -t 7000 | grep -E 'GuardianProtection|foreground|UsageStats|FATAL EXCEPTION' | tail -260 || true
-  adb_cmd shell dumpsys vpn || true
+  dump_vpn_diagnostics
   adb_cmd shell dumpsys connectivity | tail -180 || true
   exit 1
 fi

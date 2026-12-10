@@ -772,7 +772,7 @@ class MainActivity : Activity() {
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             // Premium contains a long feature list; reserve enough scroll tail so the final card's status and CTA can clear the bottom navigation on compact screens.
-            setPadding(horizontalPadding, dp(20), horizontalPadding, dp(if (tab == "premium") 96 else 24))
+            setPadding(horizontalPadding, dp(20), horizontalPadding, dp(if (tab == "premium") 160 else 24))
         }
         body.addView(header())
         settingsBackTarget(tab)?.let { target ->
@@ -3060,7 +3060,7 @@ class MainActivity : Activity() {
             Triple("general", "⚙", "일반"),
             Triple("filtering", "⛨", "필터링"),
             Triple("filter-sources", "⌫", "보호 및 필터 소스 삭제"),
-            Triple("premium", "◇", "라이선스 및 프리미엄"),
+            Triple("premium", "◇", GuardianNavigation.LICENSE_PREMIUM_LABEL),
             Triple("support", "?", "고객 지원"),
             Triple("admin", "♙", "관리자"),
             Triple("info", "ⓘ", "정보"),

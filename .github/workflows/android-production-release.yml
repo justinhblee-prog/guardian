@@ -30,6 +30,12 @@ name: Guardian AdBlock Production Release
   workflow_dispatch:
 permissions:
   contents: read
+# Keep only the latest commit's validation for a given PR and workflow.
+# Main pushes and manually dispatched runs are not canceled.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   validate-release-configuration:
     if: ${{ github.event_name == 'pull_request' || github.event_name == 'push' }}

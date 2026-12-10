@@ -1444,16 +1444,29 @@ class GuardianVpnService : VpnService() {
     private fun forwardDnsOverTls(query: ByteArray, upstreamAddress: String): ByteArray? {
         if (query.size !in 17..4096) return null
         val tlsHost = DnsTlsHostValidator.normalize(configuredUpstreamTlsHost()) ?: return null
+        var rawSocket: Socket? = null
         var socket: SSLSocket? = null
         return try {
             val address = InetAddress.getByName(upstreamAddress)
             val factory = SSLSocketFactory.getDefault() as SSLSocketFactory
-            socket = factory.createSocket() as SSLSocket
-            if (!protect(socket)) {
+            // Socket() is lazy on Android: the native descriptor is not created
+            // until bind/connect. Bind an ephemeral wildcard port first so protect()
+            // receives a real descriptor, while the socket is still unconnected.
+            // Protect must remain before connect so this upstream socket cannot loop
+            // back into Guardian's own VPN tunnel.
+            val protectedSocket = Socket()
+            rawSocket = protectedSocket
+            protectedSocket.bind(InetSocketAddress(0))
+            if (!protect(protectedSocket)) {
+                android.util.Log.w(
+                    "GuardianDns",
+                    "DoT socket protection rejected: vpnPrepared=${VpnService.prepare(this) == null}, bound=${protectedSocket.isBound}, connected=${protectedSocket.isConnected}, localPort=${protectedSocket.localPort}"
+                )
                 lastUpstreamFailure = "DoT: VPN 소켓 우회 설정 실패"
                 return null
             }
-            socket.connect(InetSocketAddress(address, 853), 3500)
+            protectedSocket.connect(InetSocketAddress(address, 853), 3500)
+            socket = factory.createSocket(protectedSocket, tlsHost, 853, true) as SSLSocket
             socket.soTimeout = 3500
             val parameters = socket.sslParameters
             parameters.endpointIdentificationAlgorithm = "HTTPS"
@@ -1477,6 +1490,7 @@ class GuardianVpnService : VpnService() {
             null
         } finally {
             try { socket?.close() } catch (_: Exception) { }
+            try { rawSocket?.close() } catch (_: Exception) { }
         }
     }
 
@@ -1484,16 +1498,26 @@ class GuardianVpnService : VpnService() {
         if (query.size !in 17..4096) return null
         val tlsHost = DnsTlsHostValidator.normalize(configuredUpstreamTlsHost()) ?: return null
         val request = DnsDohHttpCodec.buildPostRequest(tlsHost, "/dns-query", query) ?: return null
+        var rawSocket: Socket? = null
         var socket: SSLSocket? = null
         return try {
             val address = InetAddress.getByName(upstreamAddress)
             val factory = SSLSocketFactory.getDefault() as SSLSocketFactory
-            socket = factory.createSocket() as SSLSocket
-            if (!protect(socket)) {
+            // Match the DoT path: force lazy Socket() descriptor creation with
+            // an ephemeral wildcard bind, then protect before any outbound connect.
+            val protectedSocket = Socket()
+            rawSocket = protectedSocket
+            protectedSocket.bind(InetSocketAddress(0))
+            if (!protect(protectedSocket)) {
+                android.util.Log.w(
+                    "GuardianDns",
+                    "DoH socket protection rejected: vpnPrepared=${VpnService.prepare(this) == null}, bound=${protectedSocket.isBound}, connected=${protectedSocket.isConnected}, localPort=${protectedSocket.localPort}"
+                )
                 lastUpstreamFailure = "DoH: VPN 소켓 우회 설정 실패"
                 return null
             }
-            socket.connect(InetSocketAddress(address, 443), 3500)
+            protectedSocket.connect(InetSocketAddress(address, 443), 3500)
+            socket = factory.createSocket(protectedSocket, tlsHost, 443, true) as SSLSocket
             socket.soTimeout = 3500
             val parameters = socket.sslParameters
             parameters.endpointIdentificationAlgorithm = "HTTPS"
@@ -1510,6 +1534,7 @@ class GuardianVpnService : VpnService() {
             null
         } finally {
             try { socket?.close() } catch (_: Exception) { }
+            try { rawSocket?.close() } catch (_: Exception) { }
         }
     }
 

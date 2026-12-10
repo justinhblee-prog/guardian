@@ -21,9 +21,11 @@ permissions:
   contents: read
   actions: read
 
+# Keep integration checks isolated to this workflow. New commits supersede
+# stale PR validation, while main and manual integration runs are preserved.
 concurrency:
-  group: guardian-orchestrator-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   android:
@@ -288,7 +290,8 @@ jobs:
             scripts/test_android_premium_scroll_contract.py \
             scripts/test_android_control_surface_contract.py \
             scripts/test_android_final_verification_report.py \
-            scripts/test_guardian_update_channel_publish_contract.py
+            scripts/test_guardian_update_channel_publish_contract.py \
+            scripts/test_android_encrypted_dns_e2e_contract.py
       - name: Record mobile contract evidence
         if: always()
         run: |

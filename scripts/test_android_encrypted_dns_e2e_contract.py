@@ -1,0 +1,77 @@
+from pathlib import Path
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "scripts/verify_android_vpn_emulator.sh"
+SERVICE = ROOT / "android/app/src/main/java/com/guardian/adblock/GuardianVpnService.kt"
+
+
+class AndroidEncryptedDnsE2EContractTests(unittest.TestCase):
+    def test_emulator_fixture_matches_the_legacy_apk_upgrade_baseline(self):
+        install_script = (ROOT / "scripts/verify_android_emulator.sh").read_text(encoding="utf-8")
+        vpn_script = SCRIPT.read_text(encoding="utf-8")
+        self.assertIn('<string name="upstream_dns">10.0.2.3</string>', install_script)
+        self.assertIn('<boolean name="security_filter_enabled" value="true" />', install_script)
+        self.assertIn('filter_auto_update_default_off_v1" value="true"', install_script)
+        self.assertIn('Cloudflare · IPv4 · 1.1.1.1', vpn_script)
+        self.assertIn("Legacy APK did not retain its expected default security-filter state.", vpn_script)
+        self.assertNotIn("Unapproved threat-intelligence feed must remain disabled", vpn_script)
+
+    def test_shared_preferences_sed_patterns_escape_xml_closing_tag_delimiters(self):
+        source = SCRIPT.read_text(encoding="utf-8")
+        self.assertEqual(source.count(r'<\/string>'), 3)
+        self.assertNotIn(r'</string>.*/', source)
+
+    def test_new_commit_supersedes_stale_android_run_for_same_pr(self):
+        workflow = (ROOT / ".github/workflows/android-apk.yml").read_text(encoding="utf-8")
+        self.assertIn(
+            "group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}",
+            workflow,
+        )
+        self.assertIn(
+            "cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+            workflow,
+        )
+        self.assertNotIn("cancel-in-progress: false", workflow)
+
+    def test_native_spinner_rows_are_selected_by_visible_bounds(self):
+        source = SCRIPT.read_text(encoding="utf-8")
+        self.assertIn("tap_spinner_item()", source)
+        self.assertIn('tap_spinner_item "Cloudflare · IPv4 · 1.1.1.1"', source)
+        self.assertIn('tap_spinner_item "$option"', source)
+        self.assertIn('node.attrib.get("text","").strip() == sys.argv[1]', source)
+
+    def test_dot_and_doh_protect_the_raw_socket_before_tls_wrapping(self):
+        source = SERVICE.read_text(encoding="utf-8")
+        dot = source.split("private fun forwardDnsOverTls", 1)[1].split(
+            "private fun forwardDnsOverHttps", 1
+        )[0]
+        doh = source.split("private fun forwardDnsOverHttps", 1)[1].split(
+            "private fun createNotificationChannel", 1
+        )[0]
+        for block in (dot, doh):
+            self.assertIn("val protectedSocket = Socket()", block)
+            bind_index = block.index("protectedSocket.bind(InetSocketAddress(0))")
+            protect_index = block.index("protect(protectedSocket)")
+            connect_index = block.index("protectedSocket.connect(")
+            tls_wrap_index = block.index("factory.createSocket(protectedSocket,")
+            self.assertLess(bind_index, protect_index)
+            self.assertLess(protect_index, connect_index)
+            self.assertLess(connect_index, tls_wrap_index)
+            self.assertIn("if (!protect(protectedSocket))", block)
+            self.assertIn("vpnPrepared=", block)
+            self.assertNotIn("protect(socket)", block)
+
+    def test_emulator_exercises_real_dot_and_doh_upstream_queries(self):
+        source = SCRIPT.read_text(encoding="utf-8")
+        self.assertIn('verify_encrypted_upstream_transport "dot" "DNS-over-TLS · 암호화/853"', source)
+        self.assertIn('verify_encrypted_upstream_transport "doh" "DNS-over-HTTPS · 암호화/443"', source)
+        self.assertIn("업스트림 연결 테스트", source)
+        self.assertIn("upstream_test_success", source)
+        self.assertIn("upstream_test_transport", source)
+        self.assertIn("Encrypted DNS upstream live query passed", source)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -26,6 +26,54 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
         self.assertIn("tr -d '" + backslash + "r'", workflow)
         self.assertNotIn("tr -d '" + backslash * 2 + "r'", workflow)
 
+    def test_pr_verification_workflows_supersede_stale_runs_only_for_same_workflow(self):
+        for workflow_name in (
+            "android-apk.yml",
+            "guardian-engineering-orchestrator.yml",
+            "guardian.yml",
+            "guardian-git-automation.yml",
+            "android-production-release.yml",
+            "chrome-extension.yml",
+            "chrome-mv3.yml",
+            "filter-distribution.yml",
+            "license-api.yml",
+            "windows-build.yml",
+            "windows-engine.yml",
+            "windows-signing-tool-validation.yml",
+        ):
+            workflow = (
+                ROOT / ".github/workflows" / workflow_name
+            ).read_text(encoding="utf-8")
+            self.assertIn(
+                "group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}",
+                workflow,
+                workflow_name,
+            )
+            self.assertIn(
+                "cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+                workflow,
+                workflow_name,
+            )
+            self.assertNotIn("cancel-in-progress: false", workflow, workflow_name)
+
+    def test_vpn_failure_diagnostics_discover_android_service_name(self):
+        helper = SCRIPT.split("dump_vpn_diagnostics() {", 1)[1].split(
+            "\n}", 1
+        )[0]
+        self.assertIn("dumpsys -l", helper)
+        self.assertIn('tolower($0) ~ /vpn/', helper)
+        self.assertIn('dumpsys connectivity', helper)
+        self.assertNotIn("adb_cmd shell dumpsys vpn", SCRIPT)
+
+    def test_workflow_vpn_diagnostics_capture_discovered_service_and_connectivity(self):
+        workflow = (
+            ROOT / ".github/workflows/android-apk.yml"
+        ).read_text(encoding="utf-8")
+        self.assertIn("capture dumpsys-services adb shell dumpsys -l", workflow)
+        self.assertIn("capture connectivity adb shell dumpsys connectivity", workflow)
+        self.assertIn('capture vpn-service adb shell dumpsys "$VPN_DUMPSYS_SERVICE"', workflow)
+        self.assertNotIn("capture vpn adb shell dumpsys vpn", workflow)
+
     def test_runner_dns_discovery_excludes_loopback_before_emulator_launch(self):
         workflow = (
             ROOT / ".github/workflows/android-apk.yml"
@@ -153,6 +201,12 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
         self.assertIn("custom_after_blocked > custom_before_blocked", custom_test)
         self.assertIn('PING $custom_block_domain (', custom_test)
         self.assertIn("Saved custom DNS rule passed:", custom_test)
+
+    def test_upgrade_fixture_persists_explicit_filter_update_off_choice(self):
+        fixture = SCRIPT.split('legacy_prefs=', 1)[1].split('adb_cmd logcat -c', 1)[0]
+        self.assertIn('filter_auto_update_user_choice_v1', fixture)
+        self.assertIn('Legacy upgrade fixture did not persist the explicit filter-update OFF choice.', fixture)
+        self.assertIn('name="filter_auto_update"[^>]*value="false"', fixture)
 
     def test_post_update_dns_assertion_uses_exact_blocked_domain_history(self):
         self.assertIn(

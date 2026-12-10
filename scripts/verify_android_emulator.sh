@@ -103,14 +103,16 @@ adb_cmd shell pm path com.guardian.adblock | grep -F 'package:'
 # test fixture so the permission controller cannot cover the app during startup.
 adb_cmd shell pm grant com.guardian.adblock android.permission.POST_NOTIFICATIONS
 
-# Enable the optional threat-intelligence feed before first launch. Keep remote
-# shell quoting explicit: adb shell joins arguments into one command string.
+# Keep unapproved third-party threat-intelligence and Android ad feeds disabled.
+# The signed publisher deliberately excludes them until redistribution evidence
+# is approved. The emulator uses its own DNS proxy for the first-party/core
+# download path; encrypted DoT/DoH are exercised separately in the VPN E2E.
 adb_cmd shell run-as com.guardian.adblock mkdir -p shared_prefs
 # Keep recurring updates disabled in the fixture. Initial filter population
 # must still run because a missing first-run cache is setup, not a scheduled
 # refresh. Mark the migration as complete so the explicit OFF choice survives
 # the in-place update verification.
-printf '%s' '<map><boolean name="security_filter_enabled" value="true" /><boolean name="filter_auto_update" value="false" /><boolean name="filter_auto_update_default_off_v1" value="true" /></map>' |
+printf '%s' '<map><boolean name="security_filter_enabled" value="true" /><boolean name="filter_auto_update" value="false" /><boolean name="filter_auto_update_default_off_v1" value="true" /><string name="upstream_dns">10.0.2.3</string><string name="upstream_transport">udp</string><string name="upstream_tls_host">cloudflare-dns.com</string></map>' |
   adb_cmd shell run-as com.guardian.adblock tee shared_prefs/guardian_settings.xml >/dev/null
 
 adb_cmd shell am start -n com.guardian.adblock/.MainActivity
