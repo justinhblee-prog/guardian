@@ -1,6 +1,12 @@
 name: Guardian Neon Production License API Deploy
 
 "on":
+  push:
+    branches: [main]
+    paths:
+      - 'server/license-api/**'
+      - '.github/workflows/guardian-neon-production-deploy.yml'
+      - 'android/app/build.gradle.kts'
   workflow_dispatch:
 
 permissions:
@@ -15,7 +21,7 @@ jobs:
     name: Test, package and deploy Neon Function
     # Bind environment-scoped NEON_API_KEY secrets and deployment approvals.
     environment: production
-    if: github.event_name == 'workflow_dispatch'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -170,6 +176,7 @@ jobs:
           rm -f "$RUNNER_TEMP/guardian-license-public.der"
 
       - name: Synchronize Gmail SMTP production credentials to Neon while preserving unrelated secrets
+        if: github.event_name == 'workflow_dispatch'
         timeout-minutes: 5
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
@@ -180,6 +187,7 @@ jobs:
         run: node scripts/deploy-neon-smtp-env.mjs
 
       - name: Ensure production admin email OTP authentication is configured
+        if: github.event_name == 'workflow_dispatch'
         timeout-minutes: 5
         env:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
@@ -191,6 +199,7 @@ jobs:
         run: node scripts/ensure-neon-admin-auth-env.mjs
 
       - name: Verify Gmail SMTP authentication and send one safe test email to the sender mailbox
+        if: github.event_name == 'workflow_dispatch'
         timeout-minutes: 2
         env:
           GUARDIAN_ADMIN_SMTP_HOST: ${{ secrets.GUARDIAN_ADMIN_SMTP_HOST || 'smtp.gmail.com' }}
