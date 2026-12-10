@@ -273,4 +273,27 @@ class DomainFilterTest {
         assertEquals(DomainFilter.BlockCategory.SOCIAL, DomainFilter.classifyBlockedDomain("connect.facebook.example"))
         assertEquals(DomainFilter.BlockCategory.OTHER, DomainFilter.classifyBlockedDomain("unknown.example.net"))
     }
+
+    @Test fun classifiesOtherBlockedSubcategoriesWithoutChangingPrimaryCategory() {
+        assertEquals(
+            DomainFilter.OtherBlockSubcategory.MALWARE_PHISHING,
+            DomainFilter.classifyOtherBlockedDomain("login-phishing.example")
+        )
+        assertEquals(
+            DomainFilter.OtherBlockSubcategory.CRYPTOMINING,
+            DomainFilter.classifyOtherBlockedDomain("pool.coinhive.example")
+        )
+        assertEquals(
+            DomainFilter.OtherBlockSubcategory.TELEMETRY,
+            DomainFilter.classifyOtherBlockedDomain("telemetry.vendor.example")
+        )
+        assertEquals(
+            DomainFilter.OtherBlockSubcategory.OTHER,
+            DomainFilter.classifyOtherBlockedDomain("unclassified.example")
+        )
+        assertEquals(
+            DomainFilter.BlockCategory.OTHER,
+            DomainFilter.classifyBlockedDomain("unclassified.example")
+        )
+    }
 }

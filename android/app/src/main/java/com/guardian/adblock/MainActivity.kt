@@ -98,6 +98,7 @@ class MainActivity : Activity() {
     private var fingerprintingBlockedValue: TextView? = null
     private var socialBlockedValue: TextView? = null
     private var otherBlockedValue: TextView? = null
+    private var otherSubcategoryValue: TextView? = null
     private var savedDataValue: TextView? = null
     private var premiumProfileStatusValue: TextView? = null
     private var premiumProfileButtons: LinearLayout? = null
@@ -1144,6 +1145,10 @@ class MainActivity : Activity() {
         val fingerprintingCount = prefs.getLong(GuardianVpnService.KEY_DNS_FINGERPRINTING_BLOCKED, 0L)
         val socialCount = prefs.getLong(GuardianVpnService.KEY_DNS_SOCIAL_BLOCKED, 0L)
         val otherCount = prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_BLOCKED, 0L)
+        val otherMalwarePhishingCount = prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_MALWARE_PHISHING_BLOCKED, 0L)
+        val otherCryptominingCount = prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_CRYPTOMINING_BLOCKED, 0L)
+        val otherTelemetryCount = prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_TELEMETRY_BLOCKED, 0L)
+        val otherMiscCount = prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_MISC_BLOCKED, 0L)
         val chartCard = card(panel, 16).apply {
             setPadding(dp(15), dp(15), dp(15), dp(15))
             addView(text("차단 활동 그래프", 14f, white, true))
@@ -1178,6 +1183,13 @@ class MainActivity : Activity() {
                 metricCard("기타", otherBlockedValue!!, muted),
                 text("", 12f, muted, false)
             ).withTop(8))
+            otherSubcategoryValue = text(
+                otherSubcategorySummary(
+                    otherMalwarePhishingCount, otherCryptominingCount, otherTelemetryCount, otherMiscCount
+                ),
+                10f, muted, false
+            ).withTop(6) as TextView
+            addView(otherSubcategoryValue!!)
             addView(text("분류는 도메인 이름 기반 추정이며 실제 규칙의 원본 분류가 아닙니다. 절약 데이터는 차단 1건당 24KB를 가정한 추정치입니다.", 10f, muted, false).withTop(10))
             addView(text("예상 절약 데이터", 11f, muted, false).withTop(14))
             savedDataValue = text(estimatedSavedDataLabel(prefs.getLong(GuardianVpnService.KEY_DNS_BLOCKED, 0L)), 18f, accent, true).withTop(4) as TextView
@@ -1235,6 +1247,10 @@ class MainActivity : Activity() {
                             .putLong(GuardianVpnService.KEY_DNS_AD_BLOCKED, 0L)
                             .putLong(GuardianVpnService.KEY_DNS_TRACKER_BLOCKED, 0L)
                             .putLong(GuardianVpnService.KEY_DNS_OTHER_BLOCKED, 0L)
+                            .putLong(GuardianVpnService.KEY_DNS_OTHER_MALWARE_PHISHING_BLOCKED, 0L)
+                            .putLong(GuardianVpnService.KEY_DNS_OTHER_CRYPTOMINING_BLOCKED, 0L)
+                            .putLong(GuardianVpnService.KEY_DNS_OTHER_TELEMETRY_BLOCKED, 0L)
+                            .putLong(GuardianVpnService.KEY_DNS_OTHER_MISC_BLOCKED, 0L)
                             .putLong(GuardianVpnService.KEY_DNS_ANALYTICS_BLOCKED, 0L)
                             .putLong(GuardianVpnService.KEY_DNS_TELEMETRY_BLOCKED, 0L)
                             .putLong(GuardianVpnService.KEY_DNS_FINGERPRINTING_BLOCKED, 0L)
@@ -6155,6 +6171,9 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun otherSubcategorySummary(malwarePhishing: Long, cryptomining: Long, telemetry: Long, misc: Long): String =
+        "기타 세부 분류(추정)  ·  악성코드/피싱 ${String.format(Locale.getDefault(), "%,d", malwarePhishing)}  ·  채굴 ${String.format(Locale.getDefault(), "%,d", cryptomining)}  ·  원격 측정 ${String.format(Locale.getDefault(), "%,d", telemetry)}  ·  기타 ${String.format(Locale.getDefault(), "%,d", misc)}"
+
     private fun refreshStatus() {
         val prefs = getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE)
         // A persisted flag can outlive an Android process kill. Confirm this
@@ -6271,6 +6290,12 @@ class MainActivity : Activity() {
         fingerprintingBlockedValue?.text = String.format(Locale.getDefault(), "%,d", fingerprintingCount)
         socialBlockedValue?.text = String.format(Locale.getDefault(), "%,d", socialCount)
         otherBlockedValue?.text = String.format(Locale.getDefault(), "%,d", otherCount)
+        otherSubcategoryValue?.text = otherSubcategorySummary(
+            prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_MALWARE_PHISHING_BLOCKED, 0L),
+            prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_CRYPTOMINING_BLOCKED, 0L),
+            prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_TELEMETRY_BLOCKED, 0L),
+            prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_MISC_BLOCKED, 0L)
+        )
         savedDataValue?.text = estimatedSavedDataLabel(blockedQueries)
         activityChart?.update(adCount, trackerCount, otherCount, prefs.getLong(GuardianVpnService.KEY_DNS_FORWARDED, 0L))
         recentText?.text = prefs.getString(GuardianVpnService.KEY_DNS_RECENT, null) ?: "아직 기록된 DNS 활동이 없습니다."
