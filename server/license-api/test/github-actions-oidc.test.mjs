@@ -87,3 +87,16 @@ test('GitHub OIDC can be scoped to the filter publisher and scheduled runs', asy
     event_name: 'pull_request'
   })), false);
 });
+
+test('GitHub OIDC accepts the pinned production direct-release publisher workflow', async () => {
+  const verify = verifier();
+  assert.equal(await verify(token({
+    workflow_ref: 'justinhblee-prog/guardian/.github/workflows/android-production-release.yml@refs/heads/main',
+    event_name: 'workflow_dispatch'
+  })), true);
+  assert.equal(await verify(token({
+    workflow_ref: 'justinhblee-prog/guardian/.github/workflows/android-production-release.yml@refs/heads/main',
+    ref: 'refs/heads/feature',
+    event_name: 'workflow_dispatch'
+  })), false);
+});
