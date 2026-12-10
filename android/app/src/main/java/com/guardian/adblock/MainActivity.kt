@@ -3011,6 +3011,7 @@ class MainActivity : Activity() {
         }
         val input = EditText(this).apply {
             hint = "https://example.com"
+            contentDescription = "URL 위험 신호 검사 입력란"
             setHintTextColor(muted)
             setTextColor(white)
             textSize = 13f
