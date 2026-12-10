@@ -1449,12 +1449,19 @@ class GuardianVpnService : VpnService() {
         return try {
             val address = InetAddress.getByName(upstreamAddress)
             val factory = SSLSocketFactory.getDefault() as SSLSocketFactory
-            // Protect the underlying plain socket before connecting. An unconnected
-            // SSLSocket can expose no usable descriptor on Android, causing
-            // VpnService.protect(SSLSocket) to return false before any network I/O.
+            // Socket() is lazy on Android: the native descriptor is not created
+            // until bind/connect. Bind an ephemeral wildcard port first so protect()
+            // receives a real descriptor, while the socket is still unconnected.
+            // Protect must remain before connect so this upstream socket cannot loop
+            // back into Guardian's own VPN tunnel.
             val protectedSocket = Socket()
             rawSocket = protectedSocket
+            protectedSocket.bind(InetSocketAddress(0))
             if (!protect(protectedSocket)) {
+                android.util.Log.w(
+                    "GuardianDns",
+                    "DoT socket protection rejected: vpnPrepared=${VpnService.prepare(this) == null}, bound=${protectedSocket.isBound}, connected=${protectedSocket.isConnected}, localPort=${protectedSocket.localPort}"
+                )
                 lastUpstreamFailure = "DoT: VPN 소켓 우회 설정 실패"
                 return null
             }
@@ -1496,11 +1503,16 @@ class GuardianVpnService : VpnService() {
         return try {
             val address = InetAddress.getByName(upstreamAddress)
             val factory = SSLSocketFactory.getDefault() as SSLSocketFactory
-            // Protect the underlying plain socket before connecting, then layer
-            // TLS over that already-protected descriptor.
+            // Match the DoT path: force lazy Socket() descriptor creation with
+            // an ephemeral wildcard bind, then protect before any outbound connect.
             val protectedSocket = Socket()
             rawSocket = protectedSocket
+            protectedSocket.bind(InetSocketAddress(0))
             if (!protect(protectedSocket)) {
+                android.util.Log.w(
+                    "GuardianDns",
+                    "DoH socket protection rejected: vpnPrepared=${VpnService.prepare(this) == null}, bound=${protectedSocket.isBound}, connected=${protectedSocket.isConnected}, localPort=${protectedSocket.localPort}"
+                )
                 lastUpstreamFailure = "DoH: VPN 소켓 우회 설정 실패"
                 return null
             }
