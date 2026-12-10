@@ -423,7 +423,7 @@ jobs:
           APK='android/app/build/outputs/apk/debug/app-debug.apk'
           test -s "$APK"
           APK_SHA256="$(sha256sum "$APK" | awk '{print $1}')"
-          printf '%s  %s\\n' "$APK_SHA256" "$APK" | tee android/app/build/outputs/apk/debug/SHA256SUMS.txt
+          printf '%s  %s\n' "$APK_SHA256" "$APK" | tee android/app/build/outputs/apk/debug/SHA256SUMS.txt
           echo "apk_sha256=$APK_SHA256" >> "$GITHUB_OUTPUT"
           ls -lh "$APK"
 
