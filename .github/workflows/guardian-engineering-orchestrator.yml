@@ -291,6 +291,8 @@ jobs:
             scripts/test_android_control_surface_contract.py \
             scripts/test_android_final_verification_report.py \
             scripts/test_guardian_update_channel_publish_contract.py \
+            scripts/test_android_direct_only_release_contract.py \
+            scripts/test_android_stable_manifest_publish_contract.py \
             scripts/test_android_encrypted_dns_e2e_contract.py
       - name: Record mobile contract evidence
         if: always()
