@@ -1453,13 +1453,14 @@ class GuardianVpnService : VpnService() {
             // Protect the underlying plain socket before connecting. An unconnected
             // SSLSocket can expose no usable descriptor on Android, causing
             // VpnService.protect(SSLSocket) to return false before any network I/O.
-            rawSocket = Socket()
-            if (!protect(rawSocket)) {
+            val protectedSocket = Socket()
+            rawSocket = protectedSocket
+            if (!protect(protectedSocket)) {
                 lastUpstreamFailure = "DoT: VPN 소켓 우회 설정 실패"
                 return null
             }
-            rawSocket.connect(InetSocketAddress(address, 853), 3500)
-            socket = factory.createSocket(rawSocket, tlsHost, 853, true) as SSLSocket
+            protectedSocket.connect(InetSocketAddress(address, 853), 3500)
+            socket = factory.createSocket(protectedSocket, tlsHost, 853, true) as SSLSocket
             socket.soTimeout = 3500
             val parameters = socket.sslParameters
             parameters.endpointIdentificationAlgorithm = "HTTPS"
@@ -1497,13 +1498,14 @@ class GuardianVpnService : VpnService() {
             val factory = SSLSocketFactory.getDefault() as SSLSocketFactory
             // Protect the underlying plain socket before connecting, then layer
             // TLS over that already-protected descriptor.
-            rawSocket = Socket()
-            if (!protect(rawSocket)) {
+            val protectedSocket = Socket()
+            rawSocket = protectedSocket
+            if (!protect(protectedSocket)) {
                 lastUpstreamFailure = "DoH: VPN 소켓 우회 설정 실패"
                 return null
             }
-            rawSocket.connect(InetSocketAddress(address, 443), 3500)
-            socket = factory.createSocket(rawSocket, tlsHost, 443, true) as SSLSocket
+            protectedSocket.connect(InetSocketAddress(address, 443), 3500)
+            socket = factory.createSocket(protectedSocket, tlsHost, 443, true) as SSLSocket
             socket.soTimeout = 3500
             val parameters = socket.sslParameters
             parameters.endpointIdentificationAlgorithm = "HTTPS"
