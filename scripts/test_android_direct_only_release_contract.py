@@ -5,6 +5,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github/workflows/android-production-release.yml"
+ANDROID_APK_WORKFLOW = ROOT / ".github/workflows/android-apk.yml"
 GRADLE = ROOT / "android/app/build.gradle.kts"
 
 
@@ -19,6 +20,16 @@ class DirectOnlyProductionReleaseContractTests(unittest.TestCase):
         self.assertIn("guardian-android.apk", source)
         self.assertIn("guardian-android.json", source)
         self.assertIn("Publish immutable GitHub direct APK production release", source)
+
+    def test_private_dev_update_publishes_only_after_verified_mainline_e2e(self):
+        source = ANDROID_APK_WORKFLOW.read_text(encoding="utf-8")
+        step = source.split("      - name: Publish development APK update release", 1)[1].split("\n      - name:", 1)[0]
+        expected = "if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.filter_distribution.outputs.ready == 'true' && steps.android_vpn_e2e.outcome == 'success' && steps.android_responsive.outcome == 'success' && endsWith(env.GUARDIAN_VERSION_NAME, '-dev')"
+        self.assertIn(expected, step)
+        self.assertIn("for TRACK in FREE PAID; do", step)
+        self.assertIn("FREE and PAID update manifests are independently published and verified.", step)
+        self.assertIn("guardian-dev-latest", step)
+        self.assertIn("GUARDIAN_UPDATE_OIDC_TOKEN", step)
 
     def test_manual_release_dispatch_is_dry_run_by_default_and_requires_preflight(self):
         source = WORKFLOW.read_text(encoding="utf-8")
