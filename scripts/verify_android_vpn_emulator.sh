@@ -1272,6 +1272,11 @@ if ! grep -q 'name="protection_active"[^>]*value="true"' <<<"$prefs"; then
 fi
 # Simulate an installation from a pre-restore-intent build. The new app must
 # migrate using the legacy active flag if the durable preference did not exist.
+# The test edits SharedPreferences XML to model a legacy installation.
+# Stop the running app first so its in-memory SharedPreferences cache cannot
+# race the fixture write or overwrite the user's explicit OFF value.
+adb_cmd shell am force-stop "$PACKAGE"
+sleep 1
 legacy_prefs="$(read_prefs | sed 's|<boolean name="protection_restore_requested" value="true" />||g; s|<boolean name="protection_restore_requested" value="false" />||g; s|<boolean name="filter_auto_update" value="true" />|<boolean name="filter_auto_update" value="false" />|g')"
 # The fixture represents a real user's explicit OFF choice, not the legacy
 # default that the current app intentionally migrates to ON.
