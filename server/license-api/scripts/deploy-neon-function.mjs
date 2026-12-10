@@ -1,20 +1,13 @@
 import { createHash, createPublicKey } from 'node:crypto';
 import { readFile, stat } from 'node:fs/promises';
 import { basename, resolve } from 'node:path';
-import nodemailer from 'nodemailer';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const required = [
   'NEON_API_KEY',
   'NEON_PROJECT_ID',
   'NEON_BRANCH_ID',
-  'GUARDIAN_LICENSE_PUBLIC_KEY',
-  'GUARDIAN_ADMIN_EMAIL',
-  'GUARDIAN_ADMIN_AUTH_SECRET',
-  'GUARDIAN_ADMIN_SMTP_HOST',
-  'GUARDIAN_ADMIN_SMTP_USER',
-  'GUARDIAN_ADMIN_SMTP_PASS',
-  'GUARDIAN_ADMIN_SMTP_FROM'
+  'GUARDIAN_LICENSE_PUBLIC_KEY'
 ];
 
 function requiredValue(name) {
@@ -31,13 +24,6 @@ async function validateSecrets() {
     throw new Error(`Required deployment configuration is missing: ${missing.join(', ')}.`);
   }
   const values = Object.fromEntries(required.map(name => [name, requiredValue(name)]));
-  values.GUARDIAN_ADMIN_EMAIL = values.GUARDIAN_ADMIN_EMAIL.trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(values.GUARDIAN_ADMIN_EMAIL)) {
-    throw new Error('GUARDIAN_ADMIN_EMAIL must be a valid administrator email address.');
-  }
-  if (values.GUARDIAN_ADMIN_AUTH_SECRET.length < 32) {
-    throw new Error('GUARDIAN_ADMIN_AUTH_SECRET must be at least 32 characters.');
-  }
   const publicKeyBase64 = values.GUARDIAN_LICENSE_PUBLIC_KEY.replace(/\\s+/g, '');
   const publicKeyDer = Buffer.from(publicKeyBase64, 'base64');
   if (!publicKeyBase64 || publicKeyDer.toString('base64') !== publicKeyBase64) {
@@ -70,42 +56,8 @@ async function validateSecrets() {
   if (apiUrl.protocol !== 'https:' || apiUrl.username || apiUrl.password || apiUrl.search || apiUrl.hash) {
     throw new Error('GUARDIAN_LICENSE_API_BASE_URL must be an HTTPS URL without credentials, query or fragment.');
   }
-  values.GUARDIAN_ADMIN_SMTP_PORT = (process.env.GUARDIAN_ADMIN_SMTP_PORT || '587').trim();
-  values.GUARDIAN_ADMIN_SMTP_SECURE = (process.env.GUARDIAN_ADMIN_SMTP_SECURE || 'false').trim().toLowerCase();
-  const smtpPort = Number(values.GUARDIAN_ADMIN_SMTP_PORT);
-  if (!Number.isInteger(smtpPort) || smtpPort < 1 || smtpPort > 65535) {
-    throw new Error('GUARDIAN_ADMIN_SMTP_PORT must be an integer from 1 to 65535.');
-  }
-  if (!['true', 'false'].includes(values.GUARDIAN_ADMIN_SMTP_SECURE)) {
-    throw new Error('GUARDIAN_ADMIN_SMTP_SECURE must be true or false.');
-  }
   return values;
 }
-async function verifyAdminSmtp(values) {
-  const port = Number(values.GUARDIAN_ADMIN_SMTP_PORT);
-  const transport = nodemailer.createTransport({
-    host: values.GUARDIAN_ADMIN_SMTP_HOST,
-    port,
-    secure: values.GUARDIAN_ADMIN_SMTP_SECURE === 'true' || port === 465,
-    auth: {
-      user: values.GUARDIAN_ADMIN_SMTP_USER,
-      pass: values.GUARDIAN_ADMIN_SMTP_PASS
-    },
-    connectionTimeout: 10_000,
-    greetingTimeout: 10_000,
-    socketTimeout: 20_000,
-    tls: { minVersion: 'TLSv1.2' }
-  });
-  try {
-    await transport.verify();
-  } catch {
-    // Do not disclose SMTP host responses, credentials, or provider diagnostics.
-    throw new Error('Guardian admin SMTP verification failed; refusing to deploy without working license email delivery.');
-  } finally {
-    transport.close();
-  }
-}
-
 async function neonRequest(url, apiKey, init = {}) {
   const response = await fetch(url, {
     ...init,
@@ -125,8 +77,6 @@ async function neonRequest(url, apiKey, init = {}) {
 
 async function main() {
   const values = await validateSecrets();
-  await verifyAdminSmtp(values);
-  console.log('Guardian admin SMTP connection and authentication verified.');
   const zipPath = resolve(process.argv[2] || '');
   if (!process.argv[2]) throw new Error('Usage: node scripts/deploy-neon-function.mjs <function-bundle.zip>');
   const zipInfo = await stat(zipPath);
@@ -164,20 +114,12 @@ async function main() {
   const form = new FormData();
   form.append('zip', new Blob([zipBytes], { type: 'application/zip' }), basename(zipPath));
   form.append('runtime', 'nodejs24');
-  // Neon merges this partial environment map into the existing Function
-  // environment. administrator email, OTP HMAC secret, SMTP settings and the app-pinned public key are patched;
-  // database, storage, private signing and Neon Auth secrets remain untouched.
-  const functionEnvironment = Object.fromEntries([
-    'GUARDIAN_ADMIN_EMAIL',
-    'GUARDIAN_ADMIN_AUTH_SECRET',
-    'GUARDIAN_ADMIN_SMTP_HOST',
-    'GUARDIAN_ADMIN_SMTP_PORT',
-    'GUARDIAN_ADMIN_SMTP_SECURE',
-    'GUARDIAN_ADMIN_SMTP_USER',
-    'GUARDIAN_ADMIN_SMTP_PASS',
-    'GUARDIAN_ADMIN_SMTP_FROM',
-    'GUARDIAN_LICENSE_PUBLIC_KEY'
-  ].map(name => [name, values[name]]));
+  // Patch only the app-pinned verifier key. SMTP credentials and the
+  // administrator OTP HMAC secret are synchronized by dedicated post-deploy
+  // workflows, which preserve their existing secret values.
+  const functionEnvironment = {
+    GUARDIAN_LICENSE_PUBLIC_KEY: values.GUARDIAN_LICENSE_PUBLIC_KEY
+  };
   form.append('environment', JSON.stringify(functionEnvironment));
   const requested = await neonRequest(`${base}/deployments`, values.NEON_API_KEY, {
     method: 'POST',
@@ -210,17 +152,8 @@ async function main() {
   }
   const functionData = functionInfo.data ?? functionInfo.function ?? functionInfo;
   const deployedEnvironment = new Set(current?.environment ?? []);
-  const missingEnvironment = [
-    'GUARDIAN_ADMIN_EMAIL',
-    'GUARDIAN_ADMIN_AUTH_SECRET',
-    'GUARDIAN_ADMIN_SMTP_HOST',
-    'GUARDIAN_ADMIN_SMTP_PORT',
-    'GUARDIAN_ADMIN_SMTP_SECURE',
-    'GUARDIAN_ADMIN_SMTP_USER',
-    'GUARDIAN_ADMIN_SMTP_PASS',
-    'GUARDIAN_ADMIN_SMTP_FROM',
-    'GUARDIAN_LICENSE_PUBLIC_KEY'
-  ].filter(name => !deployedEnvironment.has(name));
+  const missingEnvironment = ['GUARDIAN_LICENSE_PUBLIC_KEY']
+    .filter(name => !deployedEnvironment.has(name));
   if (missingEnvironment.length) {
     throw new Error(`Neon deployment completed without required environment keys: ${missingEnvironment.join(', ')}.`);
   }
