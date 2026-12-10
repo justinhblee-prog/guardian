@@ -385,26 +385,10 @@ object FilterListManager {
                 GUARDIAN_BASE_CACHE_FILE -> GUARDIAN_BASE_SOURCE_ID
                 else -> "adguard"
             }
-            try {
-                return downloadSignedManifest(
-                    context, manifestBaseUrl, manifestPublicKey, sourceId, cacheName,
-                    minimumRules, updatedKey, countKey, ignoredKey, cachedProfileKey
-                )
-            } catch (error: SignedManifestNotPublishedException) {
-                if (!OptionalFilterDeliveryPolicy.shouldFallbackToPinnedUpstream(
-                        sourceId,
-                        manifestNotPublished = true
-                    )) {
-                    throw error
-                }
-                // These optional third-party feeds are pinned to immutable upstream commits.
-                // Do not mirror or redistribute them without approval; fetch directly from
-                // the upstream HTTPS source only when our signed publisher has no approved entry.
-                android.util.Log.w(
-                    "Guardian",
-                    "No approved signed manifest for pinned optional source $sourceId; using upstream HTTPS."
-                )
-            }
+            return downloadSignedManifest(
+                context, manifestBaseUrl, manifestPublicKey, sourceId, cacheName,
+                minimumRules, updatedKey, countKey, ignoredKey, cachedProfileKey
+            )
         }
         var connection: HttpsURLConnection? = null
         try {
