@@ -321,10 +321,11 @@ jobs:
             "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=guardian-update-publish")"
           [[ "$OIDC_STATUS" == "200" ]] || { echo "::error::Could not obtain the production update-publisher OIDC token."; exit 1; }
           GUARDIAN_UPDATE_OIDC_TOKEN="$(jq -er '.value' "$RUNNER_TEMP/guardian-preflight-oidc.json")"
+          API_BASE="${GUARDIAN_LICENSE_API_BASE_URL%/}"
           STATUS="$(curl --silent --show-error --output "$RUNNER_TEMP/guardian-preflight-manifests.json" --write-out "%{http_code}" \
             -H "Authorization: Bearer $GUARDIAN_UPDATE_OIDC_TOKEN" \
             -H "Accept: application/json" \
-            "$GUARDIAN_LICENSE_API_BASE_URL/v1/admin/updates")"
+            "$API_BASE/v1/admin/updates")"
           if [[ "$STATUS" != "200" ]]; then
             echo "::error::The live Neon API has not yet deployed the pinned production-release OIDC publisher. Deploy the latest guardianapi function before publishing BETA/STABLE."
             cat "$RUNNER_TEMP/guardian-preflight-manifests.json"
