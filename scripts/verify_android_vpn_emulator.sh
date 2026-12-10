@@ -2542,6 +2542,7 @@ expand_dns_upstream_settings() {
     tap_spinner_item "Cloudflare · IPv4 · 1.1.1.1"
     sleep 1
   fi
+}
 
 open_general_dns_settings() {
   tap_content_description "$settings_navigation_label"
