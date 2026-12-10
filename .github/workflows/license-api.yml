@@ -76,11 +76,16 @@ jobs:
           require 'yaml'
           workflow = YAML.load_file('../../.github/workflows/guardian-neon-production-deploy.yml', aliases: true)
           triggers = workflow.fetch('on')
-          abort 'Neon production deployment must be manual-only.' unless triggers.keys == ['workflow_dispatch']
-          abort 'Neon deployment job must run only for explicit manual dispatch.' unless workflow.dig('jobs', 'deploy', 'if') == "github.event_name == 'workflow_dispatch'"
+          abort 'Neon production deployment must support main pushes and manual dispatch only.' unless triggers.keys.sort == ['push', 'workflow_dispatch']
+          push = triggers.fetch('push')
+          abort 'Automatic Neon deployment must be restricted to main.' unless push.fetch('branches') == ['main']
+          required_paths = ['server/license-api/**', '.github/workflows/guardian-neon-production-deploy.yml', 'android/app/build.gradle.kts']
+          abort 'Automatic Neon deployment path filters are incomplete.' unless (required_paths - push.fetch('paths')).empty?
+          expected_job_condition = "github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')"
+          abort 'Neon deployment job must run only for protected main pushes or manual dispatch.' unless workflow.dig('jobs', 'deploy', 'if') == expected_job_condition
           abort 'Neon deployment must be restricted to main.' unless workflow.dig('jobs', 'deploy', 'steps').any? { |item| item['name'] == 'Require the protected main branch' }
           abort 'Neon deployment must use serialized production concurrency.' unless workflow.dig('concurrency', 'cancel-in-progress') == false
-          abort 'Neon deployment must not run on a PR or push trigger directly.' if triggers.key?('pull_request') || triggers.key?('push')
+          abort 'Neon deployment must not run on pull requests.' if triggers.key?('pull_request')
           puts 'Guarded Neon production deployment workflow YAML and trigger policy passed.'
           RUBY
       - name: Validate Docker Compose deployment configuration
