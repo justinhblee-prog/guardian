@@ -4103,7 +4103,7 @@ class MainActivity : Activity() {
             isFocusable = true
             contentDescription = "프로그램 업데이트 확인 펼치기"
         }
-        updateHeader.addView(text("프로그램 업데이트 확인", 13f, white, true), LinearLayout.LayoutParams(0, dp(38), 1f))
+        updateHeader.addView(text("프로그램 업데이트 확인", PremiumLicenseManagementUiPolicy.GENERAL_ROW_TEXT_SP, white, true), LinearLayout.LayoutParams(0, dp(PremiumLicenseManagementUiPolicy.GENERAL_ROW_HEIGHT_DP), 1f))
         val updateArrow = accordionArrow(false)
         updateHeader.addView(updateArrow, LinearLayout.LayoutParams(dp(PremiumLicenseManagementUiPolicy.TRIANGLE_SIZE_DP), dp(PremiumLicenseManagementUiPolicy.TRIANGLE_SIZE_DP)).apply {
             marginStart = dp(8)
