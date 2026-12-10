@@ -12,6 +12,19 @@ MAIN_ACTIVITY = (
 
 
 class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
+    def test_android_workflow_changes_require_runtime_e2e(self):
+        workflow = (
+            ROOT / ".github/workflows/android-apk.yml"
+        ).read_text(encoding="utf-8")
+        scope = workflow.split(
+            "      - name: Determine whether Android runtime verification is required",
+            1,
+        )[1].split("\n      - name:", 1)[0]
+        self.assertIn("scripts/test_android_direct_only_release_contract[.]py", scope)
+        self.assertIn("[.]github/workflows/android-apk[.]yml$", scope)
+        self.assertIn("required=true", scope)
+        self.assertIn("required=false", scope)
+
     def test_cr_filter_does_not_delete_lowercase_r(self):
         backslash = chr(92)
         self.assertNotIn("tr -d '" + backslash * 2 + "r'", SCRIPT)
