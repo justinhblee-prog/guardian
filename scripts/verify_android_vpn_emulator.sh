@@ -1495,9 +1495,9 @@ echo "Premium menu, entitlement status, activation-field focus, and fully visibl
 # Exercise the actual on-device URL and installed-app scan actions in the DEBUG
 # emulator preview. These checks prove the buttons open real scan flows, not
 # merely that feature cards are rendered.
-echo "Verifying the local URL-risk scan action."
-scroll_to_text "URL 위험 신호 검사"
-tap_content_description "URL 위험 신호 검사 열기"
+echo "Verifying the existing local URL-risk scan action."
+scroll_to_text "URL 안전 신호 검사"
+tap_content_description "URL 안전 신호 검사 열기"
 url_scan_dialog_xml="$(dump_ui_hierarchy /sdcard/guardian-url-scan-dialog.xml)"
 grep -Fq 'content-desc="URL 위험 신호 검사 입력란"' <<<"$url_scan_dialog_xml" || {
   echo "URL risk scan dialog did not expose its themed input field."
@@ -1510,11 +1510,11 @@ tap_text "검사"
 url_scan_result_xml=""
 for attempt in $(seq 1 10); do
   url_scan_result_xml="$(dump_ui_hierarchy /sdcard/guardian-url-scan-result.xml)"
-  grep -Fq 'text="URL 검사 결과"' <<<"$url_scan_result_xml" && break
+  grep -Fq 'text="Guardian URL 분석"' <<<"$url_scan_result_xml" && break
   sleep 0.5
 done
-if ! grep -Fq 'text="URL 검사 결과"' <<<"$url_scan_result_xml" ||
-   ! grep -Fq '위험 신호 수준' <<<"$url_scan_result_xml" ||
+if ! grep -Fq 'text="Guardian URL 분석"' <<<"$url_scan_result_xml" ||
+   ! grep -Fq '분석 결과:' <<<"$url_scan_result_xml" ||
    ! grep -Fq 'example.com' <<<"$url_scan_result_xml"; then
   echo "URL risk scan did not produce the expected local heuristic result."
   echo "$url_scan_result_xml"
