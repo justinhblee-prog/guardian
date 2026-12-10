@@ -113,3 +113,48 @@ test('Neon Function requires a strong administrator OTP HMAC secret even when SM
     assert.equal(response.status, 503);
   }
 });
+
+
+test('Neon Function protects filter notification with publisher OIDC and sends through server SMTP', async () => {
+  let sentMessage;
+  const notificationHandler = createNeonLicenseHandler({
+    NODE_ENV: 'test',
+    DATABASE_URL: '',
+    GUARDIAN_ADMIN_EMAIL: 'admin@example.com',
+    GUARDIAN_ADMIN_SMTP_HOST: 'smtp.example.test',
+    GUARDIAN_ADMIN_SMTP_PORT: '587',
+    GUARDIAN_ADMIN_SMTP_USER: 'guardian@example.test',
+    GUARDIAN_ADMIN_SMTP_PASS: 'test-only-password',
+    GUARDIAN_ADMIN_SMTP_FROM: 'Guardian <guardian@example.test>'
+  }, {
+    verifyFilterPublisher: async token => token === 'signed-test-token',
+    nodemailer: {
+      createTransport: () => ({
+        sendMail: async message => {
+          sentMessage = message;
+          return { accepted: ['admin@example.com'], messageId: 'test-message' };
+        },
+        close() {}
+      })
+    }
+  });
+  const url = 'https://guardian.example/v1/internal/filter-notification';
+  const body = JSON.stringify({
+    status: 'success',
+    runUrl: 'https://github.com/justinhblee-prog/guardian/actions/runs/12345',
+    commit: 'a'.repeat(40),
+    sourceCount: 1,
+    to: 'attacker@example.invalid'
+  });
+  const denied = await notificationHandler.fetch(new Request(url, {
+    method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer wrong-token' }, body
+  }));
+  assert.equal(denied.status, 401);
+
+  const accepted = await notificationHandler.fetch(new Request(url, {
+    method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer signed-test-token' }, body
+  }));
+  assert.equal(accepted.status, 200);
+  assert.equal((await accepted.json()).sent, true);
+  assert.equal(sentMessage.to, 'admin@example.com');
+});
