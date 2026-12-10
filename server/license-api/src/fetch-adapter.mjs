@@ -54,6 +54,14 @@ export async function handleFetchRequest(request, runtime, remoteAddress = 'unkn
     }
   }
 
+  if (request.method === 'POST' && url.pathname === '/v1/internal/filter-notification' && typeof options.verifyFilterPublisher === 'function') {
+    const authorization = request.headers.get('authorization') || '';
+    const match = /^Bearer\\s+([^\\s]+)$/i.exec(authorization);
+    if (match && await options.verifyFilterPublisher(match[1])) {
+      req.guardianFilterPublisherAuthenticated = true;
+    }
+  }
+
   let status = 200;
   const headersOut = new Headers();
   let responseBody = null;
