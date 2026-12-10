@@ -14,7 +14,7 @@ function decodePart(value) {
   return JSON.parse(Buffer.from(value, 'base64url').toString('utf8'));
 }
 
-export function createGitHubActionsOidcVerifier({ fetchImpl = globalThis.fetch, now = () => Math.floor(Date.now() / 1000) } = {}) {
+export function createGitHubActionsOidcVerifier({ fetchImpl = globalThis.fetch, now = () => Math.floor(Date.now() / 1000), expected = EXPECTED } = {}) {
   let cachedKeys = null;
   let keysExpireAt = 0;
 
@@ -41,11 +41,11 @@ export function createGitHubActionsOidcVerifier({ fetchImpl = globalThis.fetch, 
       const claims = decodePart(parts[1]);
       if (header.alg !== 'RS256' || typeof header.kid !== 'string') return false;
       const current = now();
-      if (claims.iss !== ISSUER || claims.aud !== EXPECTED.audience ||
-          claims.repository !== EXPECTED.repository ||
-          String(claims.repository_id) !== EXPECTED.repositoryId ||
-          claims.ref !== EXPECTED.ref || claims.workflow_ref !== EXPECTED.workflowRef ||
-          !['push', 'workflow_dispatch'].includes(claims.event_name) ||
+      if (claims.iss !== ISSUER || claims.aud !== expected.audience ||
+          claims.repository !== expected.repository ||
+          String(claims.repository_id) !== expected.repositoryId ||
+          claims.ref !== expected.ref || claims.workflow_ref !== expected.workflowRef ||
+          !(expected.eventNames || ['push', 'workflow_dispatch']).includes(claims.event_name) ||
           !Number.isInteger(claims.exp) || claims.exp <= current ||
           !Number.isInteger(claims.iat) || claims.iat > current + 60 ||
           claims.exp - claims.iat > 600 ||

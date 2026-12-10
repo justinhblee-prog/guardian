@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { buildFilterNotification, sendFilterNotification, verifyFilterNotification } from '../scripts/send-filter-notification.mjs';
+import { buildFilterNotification, sendFilterNotification, sendFilterNotificationViaApi, verifyFilterNotification } from '../scripts/send-filter-notification.mjs';
 const baseEnv = {
   GUARDIAN_FILTER_SMTP_HOST:'smtp.example.test', GUARDIAN_FILTER_SMTP_PORT:'587',
   GUARDIAN_FILTER_SMTP_SECURE:'false', GUARDIAN_FILTER_SMTP_USER:'guardian@example.test',
@@ -69,7 +69,37 @@ test('retries when SMTP accepts no recipient instead of reporting delivery succe
 test('daily publisher treats SMTP notification as best-effort and passes CLI defaults', async () => {
   const script = await readFile(new URL('../scripts/send-filter-notification.mjs', import.meta.url), 'utf8');
   const workflow = await readFile(new URL('../../../.github/workflows/guardian-daily-filter-publish.yml', import.meta.url), 'utf8');
-  assert.match(script, /verifyFilterNotification\(\{\}\)/);
-  assert.match(workflow, /- name: Verify SMTP notification delivery before publishing\n        continue-on-error: true/);
-  assert.match(workflow, /- name: Email filter update success\n        if: success\(\)\n        continue-on-error: true/);
+  assert.match(script, /sendFilterNotificationViaApi\(\{ payload: \{ status: 'verify' \} \}\)/);
+  assert.match(workflow, /- name: Verify Neon-backed filter notification channel before publishing\n        continue-on-error: true/);
+  assert.match(workflow, /id-token: write/);
+  assert.match(workflow, /success-remote/);
+  assert.match(workflow, /failure-remote/);
+  assert.match(workflow, /- name: Email filter update success through Neon\n        if: success\(\)\n        continue-on-error: true/);
+});
+
+
+test('remote notification requests a scoped GitHub OIDC token and calls Neon without SMTP secrets', async () => {
+  const calls = [];
+  const result = await sendFilterNotificationViaApi({
+    env: {
+      GUARDIAN_FILTER_NOTIFICATION_API_URL: 'https://guardian.example.test/v1/internal/filter-notification',
+      ACTIONS_ID_TOKEN_REQUEST_URL: 'https://token.actions.githubusercontent.com/oidc',
+      ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'runtime-token'
+    },
+    payload: { status: 'verify' },
+    fetchImpl: async (url, options) => {
+      calls.push({ url: String(url), options });
+      if (calls.length === 1) return new Response(JSON.stringify({ value: 'short-lived-oidc-token' }), { status: 200 });
+      return new Response(JSON.stringify({ verified: true }), { status: 200 });
+    }
+  });
+  assert.equal(result.verified, true);
+  assert.match(calls[0].url, /audience=guardian-filter-publish/);
+  assert.equal(calls[0].options.headers.authorization, 'Bearer runtime-token');
+  assert.equal(calls[1].options.headers.authorization, 'Bearer short-lived-oidc-token');
+  assert.equal(JSON.parse(calls[1].options.body).status, 'verify');
+});
+
+test('remote notification fails closed when OIDC runtime credentials are absent', async () => {
+  await assert.rejects(sendFilterNotificationViaApi({ env: {}, payload: { status: 'verify' } }), /configuration is incomplete/);
 });

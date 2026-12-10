@@ -50,6 +50,40 @@ export async function verifyFilterNotification({ env = process.env, transporterF
   }
 }
 
+export async function sendFilterNotificationViaApi({ env = process.env, payload, fetchImpl = globalThis.fetch }) {
+  const endpoint = String(env.GUARDIAN_FILTER_NOTIFICATION_API_URL || '').trim();
+  const requestUrl = String(env.ACTIONS_ID_TOKEN_REQUEST_URL || '').trim();
+  const requestToken = String(env.ACTIONS_ID_TOKEN_REQUEST_TOKEN || '').trim();
+  if (!endpoint.startsWith('https://') || !requestUrl.startsWith('https://') || !requestToken) {
+    throw new Error('GitHub OIDC notification configuration is incomplete.');
+  }
+  const tokenUrl = new URL(requestUrl);
+  tokenUrl.searchParams.set('audience', 'guardian-filter-publish');
+  const tokenResponse = await fetchImpl(tokenUrl, {
+    headers: { authorization: 'Bearer ' + requestToken, accept: 'application/json' },
+    signal: AbortSignal.timeout(10000)
+  });
+  if (!tokenResponse.ok) throw new Error('GitHub OIDC token request failed: HTTP ' + tokenResponse.status);
+  const tokenBody = await tokenResponse.json();
+  if (typeof tokenBody.value !== 'string' || !tokenBody.value) throw new Error('GitHub OIDC token response was invalid.');
+  const response = await fetchImpl(endpoint, {
+    method: 'POST',
+    headers: {
+      authorization: 'Bearer ' + tokenBody.value,
+      'content-type': 'application/json',
+      accept: 'application/json'
+    },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(15000)
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error('Neon filter notification failed: HTTP ' + response.status + ' (' + String(result.error || 'unknown_error') + ').');
+  if (payload.status === 'verify' ? result.verified !== true : result.sent !== true) {
+    throw new Error('Neon filter notification returned an unexpected response.');
+  }
+  return result;
+}
+
 export async function sendFilterNotification({ env = process.env, transporterFactory = nodemailer.createTransport, payload, sleepImpl = sleep }) {
   const { transporter, from, to } = createNotificationTransport({ env, transporterFactory });
   let lastError;
@@ -70,7 +104,22 @@ export async function sendFilterNotification({ env = process.env, transporterFac
 
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
   const command = process.argv[2];
-  if (command === 'verify') {
+  if (command === 'verify-remote') {
+    const result = await sendFilterNotificationViaApi({ payload: { status: 'verify' } });
+    process.stdout.write(JSON.stringify(result) + '\n');
+  } else if (['success-remote', 'failure-remote'].includes(command)) {
+    const status = command === 'success-remote' ? 'success' : 'failure';
+    const payload = buildFilterNotification({
+      status,
+      runUrl: process.env.GITHUB_SERVER_URL && process.env.GITHUB_REPOSITORY && process.env.GITHUB_RUN_ID
+        ? `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}` : '',
+      commit: process.env.GITHUB_SHA,
+      sourceCount: Number(process.env.GUARDIAN_FILTER_SOURCE_COUNT),
+      details: process.env.GUARDIAN_FILTER_NOTIFICATION_DETAILS
+    });
+    const result = await sendFilterNotificationViaApi({ payload });
+    process.stdout.write(JSON.stringify({ status, ...result }) + '\n');
+  } else if (command === 'verify') {
     const result = await verifyFilterNotification({});
     process.stdout.write(JSON.stringify(result) + '\n');
   } else {
