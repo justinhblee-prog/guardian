@@ -373,6 +373,8 @@ jobs:
       GUARDIAN_MANIFEST_BASE_URL: ${{ vars.GUARDIAN_MANIFEST_BASE_URL }}
       GUARDIAN_MANIFEST_PUBLIC_KEY: ${{ vars.GUARDIAN_MANIFEST_PUBLIC_KEY }}
       GUARDIAN_LICENSE_API_BASE_URL: ${{ vars.GUARDIAN_LICENSE_API_BASE_URL }}
+      GUARDIAN_RELEASE_CHANNEL: ${{ inputs.release_channel || 'stable' }}
+      GUARDIAN_BETA_PUBLIC_TO_USERS: ${{ inputs.beta_public_to_users || false }}
       GUARDIAN_VERSION_NAME: ${{ vars.GUARDIAN_VERSION_NAME }}
       GUARDIAN_VERSION_CODE: ${{ vars.GUARDIAN_VERSION_CODE }}
     steps:
@@ -611,13 +613,13 @@ jobs:
             python3 - "$TRACK" "$GUARDIAN_VERSION_CODE" "$RUNNER_TEMP" "$CHANNEL" <<'PY'
           import json, pathlib, sys
           track, version_code, temp, channel = sys.argv[1:]
-          response = json.loads(pathlib.Path(temp, f"guardian-stable-{track}-upload.json").read_text())
+          response = json.loads(pathlib.Path(temp, f"guardian-{channel}-{track}-upload.json").read_text())
           expected_prefix = f"android/{channel}/{track.lower()}/{version_code}-"
           assert response.get("method") == "PUT"
           assert response.get("uploadUrl", "").startswith("https://")
           assert response.get("objectKey", "").startswith(expected_prefix)
-          pathlib.Path(temp, f"guardian-stable-{track}-upload-url").write_text(response["uploadUrl"])
-          pathlib.Path(temp, f"guardian-stable-{track}-object-key").write_text(response["objectKey"])
+          pathlib.Path(temp, f"guardian-{channel}-{track}-upload-url").write_text(response["uploadUrl"])
+          pathlib.Path(temp, f"guardian-{channel}-{track}-object-key").write_text(response["objectKey"])
           PY
             curl --silent --show-error --retry 2 --fail-with-body \
               -X PUT -H "Content-Type: application/vnd.android.package-archive" \
@@ -625,9 +627,9 @@ jobs:
             python3 - "$TRACK" "$RUNNER_TEMP" "$CHANNEL" <<'PY'
           import json, pathlib, sys
           track, temp, channel = sys.argv[1:]
-          metadata = json.loads(pathlib.Path(temp, f"guardian-stable-{track}.json").read_text())
-          metadata["objectKey"] = pathlib.Path(temp, f"guardian-stable-{track}-object-key").read_text()
-          pathlib.Path(temp, f"guardian-stable-{track}-publish.json").write_text(json.dumps(metadata, separators=(",", ":")))
+          metadata = json.loads(pathlib.Path(temp, f"guardian-{channel}-{track}.json").read_text())
+          metadata["objectKey"] = pathlib.Path(temp, f"guardian-{channel}-{track}-object-key").read_text()
+          pathlib.Path(temp, f"guardian-{channel}-{track}-publish.json").write_text(json.dumps(metadata, separators=(",", ":")))
           PY
             curl --silent --show-error --retry 2 --fail-with-body \
               -H "Authorization: Bearer $GUARDIAN_UPDATE_OIDC_TOKEN" \
@@ -641,13 +643,13 @@ jobs:
             python3 - "$TRACK" "$GUARDIAN_VERSION_CODE" "$GUARDIAN_VERSION_NAME" "$RUNNER_TEMP" "$CHANNEL" <<'PY'
           import json, pathlib, sys
           track, expected_code, expected_name, temp, channel = sys.argv[1:]
-          update = json.loads(pathlib.Path(temp, f"guardian-stable-{track}-readback.json").read_text()).get("update")
-          assert update, f"{track} STABLE manifest was not returned after publication."
+          update = json.loads(pathlib.Path(temp, f"guardian-{channel}-{track}-readback.json").read_text()).get("update")
+          assert update, f"{track} {channel.upper()} manifest was not returned after publication."
           assert update["channel"] == channel and update["track"] == track
           assert int(update["versionCode"]) == int(expected_code)
           assert update["versionName"] == expected_name
           assert update.get("apkUrl", "").startswith("https://")
-          pathlib.Path(temp, f"guardian-stable-{track}-readback-url").write_text(update["apkUrl"])
+          pathlib.Path(temp, f"guardian-{channel}-{track}-readback-url").write_text(update["apkUrl"])
           PY
             curl --fail --silent --show-error --retry 2 \
               "$(cat "$RUNNER_TEMP/guardian-$CHANNEL-$TRACK-readback-url")" \
@@ -660,8 +662,8 @@ jobs:
           channel = sys.argv[4]
           original = source.read_bytes()
           copy = downloaded.read_bytes()
-          assert len(copy) == len(original), f"{track} STABLE APK read-back size mismatch."
-          assert hashlib.sha256(copy).digest() == hashlib.sha256(original).digest(), f"{track} STABLE APK read-back SHA-256 mismatch."
+          assert len(copy) == len(original), f"{track} {channel.upper()} APK read-back size mismatch."
+          assert hashlib.sha256(copy).digest() == hashlib.sha256(original).digest(), f"{track} {channel.upper()} APK read-back SHA-256 mismatch."
           print(f"{track} {channel.upper()} manifest and APK round-trip verified.")
           PY
           done
