@@ -13,6 +13,7 @@ object FilterListManager {
     const val FILTER_URL = "https://adguardteam.github.io/HostlistsRegistry/assets/filter_1.txt"
     const val KEY_FILTER_PROFILE = "filter_profile"
     const val KEY_CACHED_PROFILE = "filter_cached_profile"
+    // Immutable upstream commits keep optional security feeds reproducible between app updates.
     const val SECURITY_FILTER_URL = "https://raw.githubusercontent.com/hagezi/dns-blocklists/c4d94c8630c66513b2e3f06f0e41c930d70101a4/adblock/tif.medium.txt"
     const val ANDROID_ADS_URL = "https://raw.githubusercontent.com/TG-Twilight/AWAvenue-Ads-Rule/b70d71b65b83e0c152641bb6bb4dcf5375e286b7/Filters/AWAvenue-Ads-Rule-Adguard.txt"
     private const val CACHE_FILE = "adguard_dns_filter.txt"
