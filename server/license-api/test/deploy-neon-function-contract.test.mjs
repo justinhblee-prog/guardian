@@ -44,6 +44,6 @@ test('Neon Function deployment patches only the pinned public key and preserves 
   assert.ok(deploy.includes('const functionEnvironment = {'));
   assert.ok(deploy.includes('GUARDIAN_LICENSE_PUBLIC_KEY: values.GUARDIAN_LICENSE_PUBLIC_KEY'));
   assert.ok(deploy.includes("form.append('environment', JSON.stringify(functionEnvironment))"));
-  assert.ok(deploy.includes('database, storage, private signing and Neon Auth secrets remain untouched'));
+  assert.ok(deploy.includes('administrator OTP HMAC secret are synchronized by dedicated post-deploy'));
   assert.ok(deploy.includes("const missingEnvironment = ['GUARDIAN_LICENSE_PUBLIC_KEY']"));
 });
