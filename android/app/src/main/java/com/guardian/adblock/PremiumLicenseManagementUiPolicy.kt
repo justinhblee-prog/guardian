@@ -1,9 +1,11 @@
 package com.guardian.adblock
 
-/** UI-only policy for the active PRO license management accordion. */
+/** Shared UI policy for compact Settings accordions and PRO license management. */
 internal object PremiumLicenseManagementUiPolicy {
-    const val CHEVRON_SIZE_DP = 18
-    const val CHEVRON_TEXT_SP = 12f
+    const val TRIANGLE_SIZE_DP = 16
+    const val TRIANGLE_TEXT_SP = 11f
+    const val GENERAL_ROW_HEIGHT_DP = 38
+    const val GENERAL_ROW_TEXT_SP = 13f
 
     fun shouldExpandManagement(isProActive: Boolean, requestedByUser: Boolean): Boolean =
         isProActive && requestedByUser
