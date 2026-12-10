@@ -255,8 +255,36 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
         for phase in phases:
             self.assertIn('guardian_e2e_run_phase "' + phase + '"', SCRIPT)
 
+
+    def test_encrypted_dns_phase_contains_complete_settings_navigation_and_expansion(self):
+        support_start = SCRIPT.index("run_customer_support_center() {")
+        encrypted_start = SCRIPT.index("run_encrypted_dns_upstreams() {")
+        foreground_start = SCRIPT.index("run_foreground_app_vpn_pause_resume() {")
+        support_end = SCRIPT.index(
+            'echo "Customer support center FAQ, inquiry submission form, and private lookup UI passed."',
+            support_start,
+        )
+        support_phase = SCRIPT[support_start:encrypted_start]
+        encrypted_phase = SCRIPT[encrypted_start:foreground_start]
+        self.assertLess(support_end, encrypted_start)
+        self.assertIn("\\n}\\n\\nrun_encrypted_dns_upstreams() {", SCRIPT[support_end:encrypted_start + 80])
+        self.assertNotIn("expand_dns_upstream_settings() {", support_phase)
+        self.assertIn("expand_dns_upstream_settings() {", encrypted_phase)
+        self.assertIn('if grep -Fq \'content-desc="DNS 업스트림 서버 · 암호화 연결 펼치기"\' <<<"$xml"; then', encrypted_phase)
+        self.assertIn('tap_content_description "DNS 업스트림 서버 · 암호화 연결 펼치기"', encrypted_phase)
+        self.assertIn('ensure_text_visible "$current_label"', encrypted_phase)
+        self.assertLess(
+            encrypted_phase.index("expand_dns_upstream_settings\\nverify_encrypted_upstream_transport"),
+            encrypted_phase.index('verify_encrypted_upstream_transport "dot"'),
+        )
+        self.assertLess(
+            encrypted_phase.index('verify_encrypted_upstream_transport "dot"'),
+            encrypted_phase.index('verify_encrypted_upstream_transport "doh"'),
+        )
+        self.assertEqual(SCRIPT.count("run_encrypted_dns_upstreams() {"), 1)
+
     def test_e2e_exit_report_records_first_failed_phase_line_and_command(self):
-        self.assertIn('trap \'guardian_e2e_finish "$?" "$LINENO" "$BASH_COMMAND"\' EXIT', SCRIPT)
+        self.assertIn('trap \'guardian_e2e_finish "$?" "${BASH_LINENO[0]:-0}" "$BASH_COMMAND"\' EXIT', SCRIPT)
         self.assertIn("GUARDIAN_E2E_PHASE_REPORT", SCRIPT)
         self.assertIn("GUARDIAN_ANDROID_E2E_RESULT=failed", SCRIPT)
         self.assertIn("exit_code=%s line=%s command=%q", SCRIPT)
