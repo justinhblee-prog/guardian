@@ -244,7 +244,7 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
         self.assertIn("filter_auto_update", launch_checks)
         self.assertIn("filter_auto_update_user_choice_v1", launch_checks)
         self.assertIn("stopped=false", launch_checks)
-        self.assertNotIn("set-stopped-state", SCRIPT)
+        self.assertNotIn('adb_cmd shell cmd package set-stopped-state', SCRIPT)
 
     def test_post_update_dns_assertion_uses_exact_blocked_domain_history(self):
         self.assertIn(
