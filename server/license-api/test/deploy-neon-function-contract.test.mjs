@@ -34,6 +34,7 @@ test('Neon Function deployment requires only deployment identity and the Android
   }
   assert.ok(!deploy.includes('nodemailer'));
   assert.ok(!deploy.includes('verifyAdminSmtp'));
+  assert.ok(workflow.includes('GUARDIAN_LICENSE_PUBLIC_KEY: ${{ vars.GUARDIAN_LICENSE_PUBLIC_KEY }}'));
   assert.ok(workflow.includes('node scripts/deploy-neon-smtp-env.mjs'));
   assert.ok(workflow.includes('node scripts/ensure-neon-admin-auth-env.mjs'));
   assert.ok(workflow.includes('node scripts/smoke-test-smtp.mjs'));
