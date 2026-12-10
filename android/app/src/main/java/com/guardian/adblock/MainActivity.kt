@@ -4271,7 +4271,7 @@ class MainActivity : Activity() {
         }
         val dnsSpinner = Spinner(this)
         val dnsAdapter = darkSpinnerAdapter(dnsOptions.map { it.first })
-        dnsSpinner.background = shape(panel2, 12)
+        dnsSpinner.background = shape(inputSurface, 12).apply { setStroke(dp(1), inputStroke) }
         dnsSpinner.setPadding(dp(8), dp(3), dp(8), dp(3))
         dnsSpinner.setPopupBackgroundDrawable(shape(panel, 12))
         dnsSpinner.adapter = dnsAdapter
@@ -4312,7 +4312,7 @@ class MainActivity : Activity() {
             GuardianVpnService.DEFAULT_UPSTREAM_TRANSPORT
         ) ?: GuardianVpnService.DEFAULT_UPSTREAM_TRANSPORT
         val transportSpinner = Spinner(this).apply {
-            background = shape(panel2, 12)
+            background = shape(inputSurface, 12).apply { setStroke(dp(1), inputStroke) }
             setPadding(dp(8), dp(3), dp(8), dp(3))
             setPopupBackgroundDrawable(shape(panel, 12))
             adapter = darkSpinnerAdapter(transportOptions.map { it.first })
@@ -4619,7 +4619,7 @@ class MainActivity : Activity() {
         )
         val category = Spinner(this).apply {
             adapter = darkSpinnerAdapter(categories.map { it.first })
-            background = shape(panel2, 10)
+            background = shape(inputSurface, 10).apply { setStroke(dp(1), inputStroke) }
             setPadding(dp(10), dp(4), dp(10), dp(4))
         }
         fun field(hintText: String, multiline: Boolean = false): EditText = EditText(this).apply {
@@ -4869,7 +4869,7 @@ class MainActivity : Activity() {
         )
         val intervalSpinner = Spinner(this)
         val intervalAdapter = darkSpinnerAdapter(intervals.map { it.first })
-        intervalSpinner.background = shape(panel2, 12)
+        intervalSpinner.background = shape(inputSurface, 12).apply { setStroke(dp(1), inputStroke) }
         intervalSpinner.setPadding(dp(8), dp(3), dp(8), dp(3))
         intervalSpinner.setPopupBackgroundDrawable(shape(panel, 12))
         intervalSpinner.adapter = intervalAdapter
@@ -4980,7 +4980,7 @@ class MainActivity : Activity() {
         val filterProfiles = FilterListManager.availableProfiles()
         val profileSpinner = Spinner(this)
         val profileAdapter = darkSpinnerAdapter(filterProfiles.map { it.label })
-        profileSpinner.background = shape(panel2, 12)
+        profileSpinner.background = shape(inputSurface, 12).apply { setStroke(dp(1), inputStroke) }
         profileSpinner.setPadding(dp(8), dp(3), dp(8), dp(3))
         profileSpinner.setPopupBackgroundDrawable(shape(panel, 12))
         profileSpinner.adapter = profileAdapter
@@ -5519,8 +5519,8 @@ class MainActivity : Activity() {
         }
         appExclusionsSearchInput = search
         search.setOnFocusChangeListener { view, focused ->
-            view.background = shape(panel2, 12).apply {
-                setStroke(dp(if (focused) 2 else 1), if (focused) accent else muted)
+            view.background = shape(inputSurface, 12).apply {
+                setStroke(dp(if (focused) 2 else 1), if (focused) accent else inputStroke)
             }
             if (focused) {
                 window.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
