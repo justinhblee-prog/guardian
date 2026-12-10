@@ -2362,7 +2362,7 @@ expand_dns_upstream_settings() {
   # The initial cache bootstrap uses the emulator DNS proxy. Switch back to a
   # real public resolver before verifying TLS certificate/SNI behavior.
   prefs="$(read_prefs)"
-  current_dns="$(sed -n 's/.*<string name="upstream_dns">\([^<]*\)</string>.*/\1/p' <<<"$prefs" | tail -1)"
+  current_dns="$(sed -n 's/.*<string name="upstream_dns">\([^<]*\)<\\/string>.*/\1/p' <<<"$prefs" | tail -1)"
   if [[ "$current_dns" != "1.1.1.1" ]]; then
     current_dns_label="사용자 지정 · ${current_dns:-10.0.2.3}"
     ensure_text_visible "$current_dns_label"
@@ -2395,7 +2395,7 @@ open_general_dns_settings() {
 verify_encrypted_upstream_transport() {
   local transport="$1" option="$2" prefs current current_label before_test_at test_at diagnostic
   prefs="$(read_prefs)"
-  current="$(sed -n 's/.*<string name="upstream_transport">\([^<]*\)</string>.*/\1/p' <<<"$prefs" | tail -1)"
+  current="$(sed -n 's/.*<string name="upstream_transport">\([^<]*\)<\\/string>.*/\1/p' <<<"$prefs" | tail -1)"
   current="${current:-udp}"
   case "$current" in
     udp) current_label="UDP · 일반 DNS/53" ;;
@@ -2432,7 +2432,7 @@ verify_encrypted_upstream_transport() {
         echo "Encrypted DNS upstream live query passed: $transport."
         return 0
       fi
-      diagnostic="$(sed -n 's/.*<string name="dns_diagnostic">\([^<]*\)</string>.*/\1/p' <<<"$prefs" | tail -1)"
+      diagnostic="$(sed -n 's/.*<string name="dns_diagnostic">\([^<]*\)<\\/string>.*/\1/p' <<<"$prefs" | tail -1)"
       echo "Encrypted DNS upstream live query failed: $transport. ${diagnostic:-No diagnostic was recorded.}"
       return 1
     fi
