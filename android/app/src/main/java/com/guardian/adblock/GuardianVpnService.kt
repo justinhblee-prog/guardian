@@ -62,6 +62,10 @@ class GuardianVpnService : VpnService() {
         const val KEY_DNS_AD_BLOCKED = "dns_ad_blocked"
         const val KEY_DNS_TRACKER_BLOCKED = "dns_tracker_blocked"
         const val KEY_DNS_OTHER_BLOCKED = "dns_other_blocked"
+        const val KEY_DNS_OTHER_MALWARE_PHISHING_BLOCKED = "dns_other_malware_phishing_blocked"
+        const val KEY_DNS_OTHER_CRYPTOMINING_BLOCKED = "dns_other_cryptomining_blocked"
+        const val KEY_DNS_OTHER_TELEMETRY_BLOCKED = "dns_other_telemetry_blocked"
+        const val KEY_DNS_OTHER_MISC_BLOCKED = "dns_other_misc_blocked"
         const val KEY_DNS_ANALYTICS_BLOCKED = "dns_analytics_blocked"
         const val KEY_DNS_TELEMETRY_BLOCKED = "dns_telemetry_blocked"
         const val KEY_DNS_FINGERPRINTING_BLOCKED = "dns_fingerprinting_blocked"
@@ -877,6 +881,25 @@ class GuardianVpnService : VpnService() {
                 prefs.getLong(KEY_DNS_OTHER_BLOCKED, 0L),
                 category == DomainFilter.BlockCategory.OTHER
             )
+            val otherSubcategory = if (category == DomainFilter.BlockCategory.OTHER) {
+                DomainFilter.classifyOtherBlockedDomain(domain)
+            } else null
+            val otherMalwarePhishing = PremiumDailyStatsStore.incrementCounter(
+                prefs.getLong(KEY_DNS_OTHER_MALWARE_PHISHING_BLOCKED, 0L),
+                otherSubcategory == DomainFilter.OtherBlockSubcategory.MALWARE_PHISHING
+            )
+            val otherCryptomining = PremiumDailyStatsStore.incrementCounter(
+                prefs.getLong(KEY_DNS_OTHER_CRYPTOMINING_BLOCKED, 0L),
+                otherSubcategory == DomainFilter.OtherBlockSubcategory.CRYPTOMINING
+            )
+            val otherTelemetry = PremiumDailyStatsStore.incrementCounter(
+                prefs.getLong(KEY_DNS_OTHER_TELEMETRY_BLOCKED, 0L),
+                otherSubcategory == DomainFilter.OtherBlockSubcategory.TELEMETRY
+            )
+            val otherMisc = PremiumDailyStatsStore.incrementCounter(
+                prefs.getLong(KEY_DNS_OTHER_MISC_BLOCKED, 0L),
+                otherSubcategory == DomainFilter.OtherBlockSubcategory.OTHER
+            )
             val analyticsBlocked = PremiumDailyStatsStore.incrementCounter(
                 prefs.getLong(KEY_DNS_ANALYTICS_BLOCKED, 0L),
                 category == DomainFilter.BlockCategory.ANALYTICS
@@ -928,6 +951,10 @@ class GuardianVpnService : VpnService() {
                 .putLong(KEY_DNS_AD_BLOCKED, adBlocked)
                 .putLong(KEY_DNS_TRACKER_BLOCKED, trackerBlocked)
                 .putLong(KEY_DNS_OTHER_BLOCKED, otherBlocked)
+                .putLong(KEY_DNS_OTHER_MALWARE_PHISHING_BLOCKED, otherMalwarePhishing)
+                .putLong(KEY_DNS_OTHER_CRYPTOMINING_BLOCKED, otherCryptomining)
+                .putLong(KEY_DNS_OTHER_TELEMETRY_BLOCKED, otherTelemetry)
+                .putLong(KEY_DNS_OTHER_MISC_BLOCKED, otherMisc)
                 .putLong(KEY_DNS_ANALYTICS_BLOCKED, analyticsBlocked)
                 .putLong(KEY_DNS_TELEMETRY_BLOCKED, telemetryBlocked)
                 .putLong(KEY_DNS_FINGERPRINTING_BLOCKED, fingerprintingBlocked)
