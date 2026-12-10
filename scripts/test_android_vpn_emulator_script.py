@@ -215,11 +215,125 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
         self.assertIn('PING $custom_block_domain (', custom_test)
         self.assertIn("Saved custom DNS rule passed:", custom_test)
 
+
+    def test_e2e_acceptance_checks_are_separated_into_ordered_functional_phases(self):
+        phase_functions = [
+            "run_app_inventory_and_navigation",
+            "run_live_per_app_vpn_and_dns",
+            "run_package_update_recovery",
+            "run_premium_entitlement_ui",
+            "run_local_security_scans",
+            "run_rotation_and_custom_dns_rules",
+            "run_inline_filter_editor",
+            "run_current_apk_navigation",
+            "run_settings_and_private_updater_auth",
+            "run_customer_support_center",
+            "run_encrypted_dns_upstreams",
+            "run_foreground_app_vpn_pause_resume",
+            "run_home_protection_stop_toggle",
+        ]
+        phases = [
+            "app_inventory_and_navigation",
+            "live_per_app_vpn_exclusion_and_dns",
+            "in_place_apk_update_and_vpn_recovery",
+            "premium_license_and_entitlement_ui",
+            "local_security_scan_flows",
+            "rotation_and_custom_dns_rules",
+            "inline_filter_rule_editor",
+            "current_apk_navigation_compatibility",
+            "settings_general_and_private_updater_auth",
+            "customer_support_faq_inquiry_lookup",
+            "encrypted_dns_dot_doh_live_queries",
+            "foreground_app_vpn_pause_and_resume",
+            "home_protection_stop_toggle",
+        ]
+        declarations = [SCRIPT.index(function + "() {") for function in phase_functions]
+        self.assertEqual(declarations, sorted(declarations))
+        calls = [SCRIPT.index('guardian_e2e_run_phase "' + phase + '"') for phase in phases]
+        self.assertEqual(calls, sorted(calls))
+        self.assertIn("Keep Android UI, VPN state, and persisted preferences continuous", SCRIPT)
+        for phase in phases:
+            self.assertIn('guardian_e2e_run_phase "' + phase + '"', SCRIPT)
+
+
+    def test_encrypted_dns_phase_contains_complete_settings_navigation_and_expansion(self):
+        support_start = SCRIPT.index("run_customer_support_center() {")
+        encrypted_start = SCRIPT.index("run_encrypted_dns_upstreams() {")
+        foreground_start = SCRIPT.index("run_foreground_app_vpn_pause_resume() {")
+        support_end = SCRIPT.index(
+            'echo "Customer support center FAQ, inquiry submission form, and private lookup UI passed."',
+            support_start,
+        )
+        support_phase = SCRIPT[support_start:encrypted_start]
+        encrypted_phase = SCRIPT[encrypted_start:foreground_start]
+        self.assertLess(support_end, encrypted_start)
+        self.assertTrue(support_phase.rstrip().endswith("}"))
+        self.assertNotIn("expand_dns_upstream_settings() {", support_phase)
+        self.assertIn("expand_dns_upstream_settings() {", encrypted_phase)
+
+        helper_start = encrypted_phase.index("expand_dns_upstream_settings() {")
+        helper_end = encrypted_phase.index("open_general_dns_settings() {", helper_start)
+        dns_helper = encrypted_phase[helper_start:helper_end]
+        self.assertTrue(dns_helper.rstrip().endswith("}"))
+        self.assertIn(
+            'if grep -Fq \'content-desc="DNS 업스트림 서버 · 암호화 연결 펼치기"\' <<<"$xml"; then',
+            dns_helper,
+        )
+        self.assertIn(
+            'tap_content_description "DNS 업스트림 서버 · 암호화 연결 펼치기"',
+            dns_helper,
+        )
+        self.assertIn('ensure_text_visible "$current_label"', encrypted_phase)
+        self.assertLess(
+            encrypted_phase.index("expand_dns_upstream_settings"),
+            encrypted_phase.index('verify_encrypted_upstream_transport "dot"'),
+        )
+        self.assertLess(
+            encrypted_phase.index('verify_encrypted_upstream_transport "dot"'),
+            encrypted_phase.index('verify_encrypted_upstream_transport "doh"'),
+        )
+        self.assertTrue(encrypted_phase.rstrip().endswith("}"))
+        self.assertEqual(SCRIPT.count("run_encrypted_dns_upstreams() {"), 1)
+
+    def test_e2e_exit_report_records_first_failed_phase_line_and_command(self):
+        self.assertIn('trap \'guardian_e2e_finish "$?" "${BASH_LINENO[0]:-0}" "$BASH_COMMAND"\' EXIT', SCRIPT)
+        self.assertIn("GUARDIAN_E2E_PHASE_REPORT", SCRIPT)
+        self.assertIn("GUARDIAN_ANDROID_E2E_RESULT=failed", SCRIPT)
+        self.assertIn("exit_code=%s line=%s command=%q", SCRIPT)
+        self.assertIn("::error title=Guardian Android E2E failed::", SCRIPT)
+        self.assertIn("guardian_e2e_signal SIGTERM 143", SCRIPT)
+        self.assertIn("guardian_e2e_signal SIGINT 130", SCRIPT)
+
     def test_upgrade_fixture_persists_explicit_filter_update_off_choice(self):
         fixture = SCRIPT.split('legacy_prefs=', 1)[1].split('adb_cmd logcat -c', 1)[0]
         self.assertIn('filter_auto_update_user_choice_v1', fixture)
         self.assertIn('Legacy upgrade fixture did not persist the explicit filter-update OFF choice.', fixture)
         self.assertIn('name="filter_auto_update"[^>]*value="false"', fixture)
+
+    def test_upgrade_fixture_stops_then_launches_app_before_package_replace(self):
+        fixture = SCRIPT.index('legacy_prefs="$(read_prefs')
+        stop = SCRIPT.index('adb_cmd shell am force-stop "$PACKAGE"', fixture - 400)
+        write = SCRIPT.index(
+            'adb_cmd shell run-as "$PACKAGE" tee shared_prefs/guardian_settings.xml',
+            fixture,
+        )
+        launch = SCRIPT.index(
+            'adb_cmd shell am start -W -n "$PACKAGE/.MainActivity"',
+            write,
+        )
+        install = SCRIPT.index(
+            "adb_cmd install -r -t android/app/build/outputs/apk/debug/app-debug.apk",
+            launch,
+        )
+        self.assertLess(stop, fixture)
+        self.assertLess(fixture, write)
+        self.assertLess(write, launch)
+        self.assertLess(launch, install)
+        launch_checks = SCRIPT[launch:install]
+        self.assertIn("filter_auto_update", launch_checks)
+        self.assertIn("filter_auto_update_user_choice_v1", launch_checks)
+        self.assertIn("stopped=false", launch_checks)
+        self.assertNotIn('adb_cmd shell cmd package set-stopped-state', SCRIPT)
 
     def test_post_update_dns_assertion_uses_exact_blocked_domain_history(self):
         self.assertIn(
