@@ -9,6 +9,19 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class SafeFailureSummaryTest {
+    @Test fun missingSignedOptionalFilterManifestHasSpecificSafeMessage() {
+        val error = SignedManifestNotPublishedException(
+            "android_ads",
+            IllegalArgumentException("서버 HTTP 404")
+        )
+        assertEquals("FILTER_SOURCE_NOT_PUBLISHED", SafeFailureSummary.codeFor(error))
+        assertEquals(
+            "승인된 서명 필터 원본이 아직 게시되지 않았습니다 · 원본 승인 및 배포 상태 확인 필요",
+            SafeFailureSummary.describe(error)
+        )
+        assertFalse(SafeFailureSummary.describe(error).contains("android_ads"))
+    }
+
     @Test fun neverExposesRawMessagesAddressesOrPaths() {
         val error = IOException("connect to 192.0.2.4 failed at /data/user/0/app/private")
         val detail = SafeFailureSummary.describe(error)
