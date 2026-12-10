@@ -229,7 +229,7 @@ if (!databaseUrl) {
       { id: randomUUID(), email: 'neon-member@example.test', verified: true, role: 'member', banned: false, banExpires: null },
       { id: randomUUID(), email: 'neon-unverified@example.test', verified: false, role: 'admin', banned: false, banExpires: null },
       { id: randomUUID(), email: 'neon-banned@example.test', verified: true, role: 'admin', banned: true, banExpires: null },
-      { id: randomUUID(), email: 'neon-ban-expiry@example.test', verified: true, role: 'admin', banned: false, banExpires: new Date(Date.now() + 60_000) }
+      { id: randomUUID(), email: 'neon-ban-expiry@example.test', verified: true, role: 'admin', banned: true, banExpires: new Date(Date.now() + 60_000) }
     ];
     for (const denied of deniedCases) {
       const deniedToken = `neon-auth-integration-${randomUUID()}-session-token`;
