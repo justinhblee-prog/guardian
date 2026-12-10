@@ -128,7 +128,7 @@ function requireEnv() {
 function requireAdmin(req) {
   const requestPath = String(req.url || '').split('?')[0];
   if (req.guardianUpdatePublisherAuthenticated === true &&
-      ['POST /v1/admin/updates/upload-url', 'POST /v1/admin/updates/publish', 'GET /v1/updates/dev'].includes(`${req.method} ${requestPath}`)) return;
+      ['POST /v1/admin/updates/upload-url', 'POST /v1/admin/updates/publish', 'GET /v1/updates/dev', 'GET /v1/updates/beta', 'GET /v1/updates/stable', 'GET /v1/admin/updates'].includes(`${req.method} ${requestPath}`)) return;
   if (req.guardianAdminAuthenticated === true) return;
   if (!ADMIN_TOKEN || ADMIN_TOKEN.length < 32) {
     throw Object.assign(new Error('관리자 이메일 인증 세션이 필요합니다.'), { status: 401 });

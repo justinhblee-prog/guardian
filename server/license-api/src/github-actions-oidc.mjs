@@ -7,7 +7,10 @@ const EXPECTED = Object.freeze({
   repository: 'justinhblee-prog/guardian',
   repositoryId: '1456390200',
   ref: 'refs/heads/main',
-  workflowRef: 'justinhblee-prog/guardian/.github/workflows/android-apk.yml@refs/heads/main'
+  workflowRefs: [
+    'justinhblee-prog/guardian/.github/workflows/android-apk.yml@refs/heads/main',
+    'justinhblee-prog/guardian/.github/workflows/android-production-release.yml@refs/heads/main'
+  ]
 });
 
 function decodePart(value) {
@@ -44,7 +47,7 @@ export function createGitHubActionsOidcVerifier({ fetchImpl = globalThis.fetch, 
       if (claims.iss !== ISSUER || claims.aud !== expected.audience ||
           claims.repository !== expected.repository ||
           String(claims.repository_id) !== expected.repositoryId ||
-          claims.ref !== expected.ref || claims.workflow_ref !== expected.workflowRef ||
+          claims.ref !== expected.ref || !(Array.isArray(expected.workflowRefs) ? expected.workflowRefs.includes(claims.workflow_ref) : claims.workflow_ref === expected.workflowRef) ||
           !(expected.eventNames || ['push', 'workflow_dispatch']).includes(claims.event_name) ||
           !Number.isInteger(claims.exp) || claims.exp <= current ||
           !Number.isInteger(claims.iat) || claims.iat > current + 60 ||
