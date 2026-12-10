@@ -173,8 +173,10 @@ test("web admin exposes audited license-key reveal and SMTP delivery retry contr
   const runtime = await readFile(new URL("../src/license-api-runtime.mjs", import.meta.url), "utf8");
   assert.match(runtime, /email_delivery_status,l\.email_last_sent_at/);
   assert.match(runtime, /key_available/);
-  assert.match(runtime, /\/v1\/admin\/licenses\/\(\[\^\/\]\+\)\/key\$/);
-  assert.match(runtime, /\/v1\/admin\/licenses\/\[\^\/\]\+\/email\$/);
+  assert.ok(runtime.includes("'/v1/admin/licenses/*/key'"));
+  assert.match(runtime, /const licenseKeyMatch =/);
+  assert.ok(runtime.includes("'/v1/admin/licenses/*/email'"));
+  assert.match(runtime, /deliverIssuedLicenseEmail/);
   assert.match(js, /발급 키 보기/);
   assert.match(js, /발급 이메일 재전송/);
   assert.match(js, /\/v1\/admin\/licenses\/\$\{encodeURIComponent\(item\.id\)\}\/key/);
