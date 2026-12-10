@@ -1505,7 +1505,10 @@ grep -Fq 'content-desc="URL 위험 신호 검사 입력란"' <<<"$url_scan_dialo
 }
 tap_content_description "URL 위험 신호 검사 입력란"
 adb_cmd shell input text "example.com"
-tap_text "검사"
+# Dismiss the software keyboard first so it cannot intercept the dialog action.
+adb_cmd shell input keyevent KEYCODE_BACK
+sleep 0.5
+tap_content_description "URL 검사 실행"
 url_scan_result_xml=""
 for attempt in $(seq 1 10); do
   url_scan_result_xml="$(dump_ui_hierarchy /sdcard/guardian-url-scan-result.xml)"
