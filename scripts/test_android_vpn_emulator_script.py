@@ -154,6 +154,12 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
         self.assertIn('PING $custom_block_domain (', custom_test)
         self.assertIn("Saved custom DNS rule passed:", custom_test)
 
+    def test_upgrade_fixture_persists_explicit_filter_update_off_choice(self):
+        fixture = SCRIPT.split('legacy_prefs=', 1)[1].split('adb_cmd logcat -c', 1)[0]
+        self.assertIn('filter_auto_update_user_choice_v1', fixture)
+        self.assertIn('Legacy upgrade fixture did not persist the explicit filter-update OFF choice.', fixture)
+        self.assertIn('name="filter_auto_update"[^>]*value="false"', fixture)
+
     def test_post_update_dns_assertion_uses_exact_blocked_domain_history(self):
         self.assertIn(
             'grep -Fq "차단 · guardian-after-update-${GITHUB_RUN_ID:-test}.doubleclick.net" <<<"$prefs"',

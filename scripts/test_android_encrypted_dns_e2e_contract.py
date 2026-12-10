@@ -1,0 +1,31 @@
+from pathlib import Path
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+SCRIPT = ROOT / "scripts/verify_android_vpn_emulator.sh"
+
+
+class AndroidEncryptedDnsE2EContractTests(unittest.TestCase):
+    def test_emulator_fixture_matches_the_legacy_apk_upgrade_baseline(self):
+        install_script = (ROOT / "scripts/verify_android_emulator.sh").read_text(encoding="utf-8")
+        vpn_script = SCRIPT.read_text(encoding="utf-8")
+        self.assertIn('<string name="upstream_dns">10.0.2.3</string>', install_script)
+        self.assertIn('<boolean name="security_filter_enabled" value="true" />', install_script)
+        self.assertIn('filter_auto_update_default_off_v1" value="true"', install_script)
+        self.assertIn('Cloudflare · IPv4 · 1.1.1.1', vpn_script)
+        self.assertIn("Legacy APK did not retain its expected default security-filter state.", vpn_script)
+        self.assertNotIn("Unapproved threat-intelligence feed must remain disabled", vpn_script)
+
+    def test_emulator_exercises_real_dot_and_doh_upstream_queries(self):
+        source = SCRIPT.read_text(encoding="utf-8")
+        self.assertIn('verify_encrypted_upstream_transport "dot" "DNS-over-TLS · 암호화/853"', source)
+        self.assertIn('verify_encrypted_upstream_transport "doh" "DNS-over-HTTPS · 암호화/443"', source)
+        self.assertIn("업스트림 연결 테스트", source)
+        self.assertIn("upstream_test_success", source)
+        self.assertIn("upstream_test_transport", source)
+        self.assertIn("Encrypted DNS upstream live query passed", source)
+
+
+if __name__ == "__main__":
+    unittest.main()
