@@ -30,6 +30,8 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
         for workflow_name in (
             "android-apk.yml",
             "guardian-engineering-orchestrator.yml",
+            "guardian.yml",
+            "guardian-git-automation.yml",
         ):
             workflow = (
                 ROOT / ".github/workflows" / workflow_name
