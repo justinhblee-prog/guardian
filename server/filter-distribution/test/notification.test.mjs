@@ -70,6 +70,6 @@ test('daily publisher treats SMTP notification as best-effort and passes CLI def
   const script = await readFile(new URL('../scripts/send-filter-notification.mjs', import.meta.url), 'utf8');
   const workflow = await readFile(new URL('../../../.github/workflows/guardian-daily-filter-publish.yml', import.meta.url), 'utf8');
   assert.match(script, /verifyFilterNotification\(\{\}\)/);
-  assert.match(workflow, /- name: Verify SMTP notification delivery before publishing\\n        continue-on-error: true/);
-  assert.match(workflow, /- name: Email filter update success\\n        if: success\(\)\\n        continue-on-error: true/);
+  assert.match(workflow, /- name: Verify SMTP notification delivery before publishing\n        continue-on-error: true/);
+  assert.match(workflow, /- name: Email filter update success\n        if: success\(\)\n        continue-on-error: true/);
 });
