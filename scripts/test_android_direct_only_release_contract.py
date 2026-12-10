@@ -34,11 +34,11 @@ class DirectOnlyProductionReleaseContractTests(unittest.TestCase):
 
     def test_release_channel_semver_patterns_accept_real_version_names(self):
         source = WORKFLOW.read_text(encoding="utf-8")
-        stable = re.search(r'^\\s*\\[\\[ "\\$GUARDIAN_VERSION_NAME" =~ (.+?) \\]\\] \\|\\|', source, re.MULTILINE)
-        beta = re.search(r'^\\s*\\[\\[ "\\$GUARDIAN_VERSION_NAME" =~ (.+?) \\]\\] \\|\\|', source.split("beta)", 1)[1], re.MULTILINE)
-        self.assertIsNotNone(stable)
-        self.assertIsNotNone(beta)
-        for value, pattern in (("1.0.0", stable.group(1)), ("1.0.0-beta.1", beta.group(1))):
+        stable_line = next(line for line in source.splitlines() if "STABLE versionName must be plain semver." in line)
+        beta_line = next(line for line in source.splitlines() if "BETA versionName must end in" in line)
+        stable_pattern = stable_line.split("=~", 1)[1].split("]]", 1)[0].strip()
+        beta_pattern = beta_line.split("=~", 1)[1].split("]]", 1)[0].strip()
+        for value, pattern in (("1.0.0", stable_pattern), ("1.0.0-beta.1", beta_pattern)):
             result = subprocess.run(
                 ["bash", "-c", f'value={value!r}; [[ "$value" =~ {pattern} ]]'],
                 text=True, capture_output=True
