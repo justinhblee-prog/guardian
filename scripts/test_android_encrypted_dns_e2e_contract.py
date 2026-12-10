@@ -4,6 +4,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts/verify_android_vpn_emulator.sh"
+SERVICE = ROOT / "android/app/src/main/java/com/guardian/adblock/GuardianVpnService.kt"
 
 
 class AndroidEncryptedDnsE2EContractTests(unittest.TestCase):
@@ -32,6 +33,21 @@ class AndroidEncryptedDnsE2EContractTests(unittest.TestCase):
         self.assertIn('tap_spinner_item "Cloudflare · IPv4 · 1.1.1.1"', source)
         self.assertIn('tap_spinner_item "$option"', source)
         self.assertIn('node.attrib.get("text","").strip() == sys.argv[1]', source)
+
+    def test_dot_and_doh_protect_the_raw_socket_before_tls_wrapping(self):
+        source = SERVICE.read_text(encoding="utf-8")
+        dot = source.split("private fun forwardDnsOverTls", 1)[1].split(
+            "private fun forwardDnsOverHttps", 1
+        )[0]
+        doh = source.split("private fun forwardDnsOverHttps", 1)[1].split(
+            "private fun createNotificationChannel", 1
+        )[0]
+        for block in (dot, doh):
+            self.assertIn("val protectedSocket = Socket()", block)
+            self.assertIn("if (!protect(protectedSocket))", block)
+            self.assertLess(block.index("protect(protectedSocket)"), block.index("protectedSocket.connect("))
+            self.assertIn("factory.createSocket(protectedSocket,", block)
+            self.assertNotIn("protect(socket)", block)
 
     def test_emulator_exercises_real_dot_and_doh_upstream_queries(self):
         source = SCRIPT.read_text(encoding="utf-8")
