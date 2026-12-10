@@ -60,3 +60,30 @@ test('GitHub OIDC rejects expired, overlong and malformed tokens', async () => {
   assert.equal(await verify('not-a-jwt'), false);
   assert.equal(await verify(token() + 'tampered'), false);
 });
+
+
+test('GitHub OIDC can be scoped to the filter publisher and scheduled runs', async () => {
+  const expected = {
+    audience: 'guardian-filter-publish',
+    repository: 'justinhblee-prog/guardian',
+    repositoryId: '1456390200',
+    ref: 'refs/heads/main',
+    workflowRef: 'justinhblee-prog/guardian/.github/workflows/guardian-daily-filter-publish.yml@refs/heads/main',
+    eventNames: ['push', 'schedule', 'workflow_dispatch']
+  };
+  const verify = createGitHubActionsOidcVerifier({
+    now: () => now,
+    expected,
+    fetchImpl: async () => new Response(JSON.stringify({ keys: [jwk] }), { status: 200 })
+  });
+  assert.equal(await verify(token({
+    aud: 'guardian-filter-publish',
+    workflow_ref: expected.workflowRef,
+    event_name: 'schedule'
+  })), true);
+  assert.equal(await verify(token({
+    aud: 'guardian-filter-publish',
+    workflow_ref: expected.workflowRef,
+    event_name: 'pull_request'
+  })), false);
+});
