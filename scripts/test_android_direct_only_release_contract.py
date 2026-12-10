@@ -32,6 +32,12 @@ class DirectOnlyProductionReleaseContractTests(unittest.TestCase):
         self.assertIn("needs: production-preflight", source)
         self.assertIn("inputs.publish_release == true", source)
 
+    def test_production_release_uses_the_active_neon_license_api_origin(self):
+        source = WORKFLOW.read_text(encoding="utf-8")
+        expected = "https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech"
+        self.assertEqual(source.count("GUARDIAN_LICENSE_API_BASE_URL: " + expected), 2)
+        self.assertNotIn("justin-msi.tail728035.ts.net", source)
+
     def test_release_channel_semver_patterns_accept_real_version_names(self):
         source = WORKFLOW.read_text(encoding="utf-8")
         stable_line = next(line for line in source.splitlines() if "STABLE versionName must be plain semver." in line)
