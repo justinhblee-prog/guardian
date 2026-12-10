@@ -747,6 +747,7 @@ jobs:
         env:
           ANDROID_SERIAL: emulator-5554
           GUARDIAN_CURRENT_VERSION_NAME: ${{ env.GUARDIAN_VERSION_NAME }}
+          GUARDIAN_E2E_PHASE_REPORT: ${{ runner.temp }}/guardian-vpn-e2e-phases.txt
         shell: bash
         run: bash scripts/verify_android_vpn_emulator.sh
 
@@ -766,6 +767,11 @@ jobs:
         run: |
           set +e
           mkdir -p emulator-diagnostics
+          if [ -s "$RUNNER_TEMP/guardian-vpn-e2e-phases.txt" ]; then
+            cp "$RUNNER_TEMP/guardian-vpn-e2e-phases.txt" emulator-diagnostics/phase-report.txt
+          else
+            echo "No phase report was produced before the emulator verification stopped." > emulator-diagnostics/phase-report.txt
+          fi
           # A wedged emulator/ADB daemon must not stall the failure handler and
           # prevent the APK/checksum/artifact steps from running.
           capture() {
@@ -823,6 +829,11 @@ jobs:
           APK_SHA256_FROM_BUILD: ${{ steps.apk_checksum.outputs.apk_sha256 }}
         run: |
           mkdir -p release
+          if [ -s "$RUNNER_TEMP/guardian-vpn-e2e-phases.txt" ]; then
+            cp "$RUNNER_TEMP/guardian-vpn-e2e-phases.txt" release/ANDROID_E2E_PHASES.txt
+          else
+            echo "Android E2E phase report was not generated (runtime test may not have run)." > release/ANDROID_E2E_PHASES.txt
+          fi
           APK='android/app/build/outputs/apk/debug/app-debug.apk'
           APK_SHA256="${APK_SHA256_FROM_BUILD:-}"
           if [ -s "$APK" ]; then
@@ -852,6 +863,7 @@ jobs:
           - 테스트 및 빌드 단계의 실제 결과는 위 GitHub Actions 단계 결과를 기준으로 확인합니다.
           - Android 실동작 검증 범위: ${{ steps.android_runtime_scope.outputs.required }}
           - 에뮬레이터 부팅: ${{ steps.android_emulator_boot.outcome }}
+          - VPN/DNS 단계별 결과: ANDROID_E2E_PHASES.txt에 기능별 수행시간과 최초 실패 위치를 기록합니다.
           - 이전 APK 설치 및 앱 실행: ${{ steps.android_emulator_install.outcome }}
           - VPN/DNS E2E: ${{ steps.android_vpn_e2e.outcome }}
           - 반응형 UI 검증: ${{ steps.android_responsive.outcome }}
@@ -866,7 +878,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: guardian-android-final-verification
-          path: release/FINAL_VERIFICATION_KO.md
+          path: |
+            release/FINAL_VERIFICATION_KO.md
+            release/ANDROID_E2E_PHASES.txt
           if-no-files-found: error
           retention-days: 14
 
