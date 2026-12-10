@@ -43,6 +43,11 @@ class AndroidControlSurfaceContractTests(unittest.TestCase):
                 self.assertIn(f"background = shape(inputSurface, {radius})", block)
                 self.assertNotIn("background = shape(panel2", block)
 
+    def test_dark_spinner_selected_value_uses_the_same_input_surface(self):
+        block = extract_apply_block(self.source, "private fun darkSpinnerAdapter")
+        self.assertIn("background = shape(inputSurface, 10).apply { setStroke(dp(1), inputStroke) }", block)
+        self.assertNotIn("background = shape(panel2", block)
+
     def test_app_exclusion_search_keeps_its_surface_when_focus_changes(self):
         self.assertIn("view.background = shape(inputSurface, 12).apply {\n                setStroke(dp(if (focused) 2 else 1), if (focused) accent else inputStroke)", self.source)
 
