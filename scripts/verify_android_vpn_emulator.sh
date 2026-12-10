@@ -1298,6 +1298,17 @@ if grep -q 'name="protection_restore_requested"' <<<"$(read_prefs)"; then
   read_prefs
   exit 1
 fi
+# am force-stop also marks the package stopped. Android suppresses package
+# lifecycle delivery to stopped packages, so clear only that package-manager
+# stopped bit after the fixture is safely persisted and before package replace.
+# This does not launch the process or repopulate SharedPreferences in memory.
+adb_cmd shell cmd package set-stopped-state --user 0 "$PACKAGE" false
+package_state="$(adb_cmd shell dumpsys package "$PACKAGE" | grep -m1 'User 0:' || true)"
+if ! grep -q 'stopped=false' <<<"$package_state"; then
+  echo "Could not clear the test fixture's package-stopped state before in-place update."
+  printf '%s\n' "$package_state"
+  exit 1
+fi
 adb_cmd logcat -c
 adb_cmd install -r -t android/app/build/outputs/apk/debug/app-debug.apk
 adb_cmd shell pm path "$PACKAGE" | grep -F 'package:'
