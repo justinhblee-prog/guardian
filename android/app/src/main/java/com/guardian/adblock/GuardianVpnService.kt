@@ -1484,6 +1484,7 @@ class GuardianVpnService : VpnService() {
             null
         } finally {
             try { socket?.close() } catch (_: Exception) { }
+            try { rawSocket?.close() } catch (_: Exception) { }
         }
     }
 
