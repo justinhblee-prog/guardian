@@ -287,7 +287,8 @@ jobs:
             scripts/test_guardian_local_ollama_installer.py \
             scripts/test_android_premium_scroll_contract.py \
             scripts/test_android_control_surface_contract.py \
-            scripts/test_android_final_verification_report.py
+            scripts/test_android_final_verification_report.py \
+            scripts/test_guardian_update_channel_publish_contract.py
       - name: Record mobile contract evidence
         if: always()
         run: |
