@@ -225,7 +225,15 @@ function renderLicenses() {
     devices.textContent = `활성 기기: ${Number(item.active_devices) || 0}/${Number(item.max_devices) || 1}`;
     const created = document.createElement("span");
     created.textContent = `발급: ${dateLabel(item.created_at)}`;
-    meta.append(expiry, devices, created);
+    const customer = document.createElement("span");
+    customer.textContent = item.customer_name
+      ? `고객: ${item.customer_name} · ${item.customer_email || "이메일 미등록"}`
+      : `고객 이메일: ${item.customer_email || "미등록"}`;
+    const delivery = document.createElement("span");
+    const deliveryLabel = item.email_delivery_status === "sent" ? "전송 완료"
+      : item.email_delivery_status === "failed" ? "전송 실패" : "미전송";
+    delivery.textContent = `발급 이메일: ${deliveryLabel}${item.email_last_sent_at ? " · " + dateLabel(item.email_last_sent_at) : ""}`;
+    meta.append(expiry, devices, created, customer, delivery);
 
     const actions = document.createElement("div");
     actions.className = "actions";
@@ -237,6 +245,73 @@ function renderLicenses() {
       if (!devicePanel.hidden) await loadActivations(item, devicePanel);
     });
     actions.append(deviceButton);
+
+    const keyPanel = document.createElement("div");
+    keyPanel.className = "device-list";
+    keyPanel.hidden = true;
+    if (item.key_available) {
+      const keyButton = createButton("발급 키 보기", "secondary", async () => {
+        if (!keyPanel.hidden) {
+          keyPanel.hidden = true;
+          return;
+        }
+        keyPanel.hidden = false;
+        keyPanel.textContent = "암호화된 발급 키를 안전하게 불러오는 중...";
+        keyButton.disabled = true;
+        try {
+          const result = await api(`/v1/admin/licenses/${encodeURIComponent(item.id)}/key`);
+          keyPanel.replaceChildren();
+          const label = document.createElement("strong");
+          label.textContent = "발급 키 · 관리자 조회 기록이 저장됩니다.";
+          const value = document.createElement("code");
+          value.textContent = result.licenseKey;
+          value.style.cssText = "display:block;overflow-wrap:anywhere;white-space:pre-wrap;padding:12px;margin:8px 0;border-radius:10px;background:#0b1424;color:#f1f6ff;border:1px solid #344765";
+          const copyButton = createButton("키 복사", "secondary", async () => {
+            try {
+              await navigator.clipboard.writeText(result.licenseKey);
+              setStatus("발급 키를 클립보드에 복사했습니다.", "ok");
+            } catch {
+              setStatus("클립보드 접근이 차단되었습니다. 보안 연결과 브라우저 권한을 확인하세요.", "error");
+            }
+          });
+          const hideButton = createButton("키 숨기기", "secondary", () => { keyPanel.hidden = true; });
+          keyPanel.append(label, value, copyButton, hideButton);
+        } catch (error) {
+          keyPanel.textContent = error.message;
+          setStatus(error.message, "error");
+        } finally {
+          keyButton.disabled = false;
+        }
+      });
+      actions.append(keyButton);
+    }
+
+    if (item.key_available && item.customer_email) {
+      const resendButton = createButton(
+        item.email_delivery_status === "sent" ? "발급 이메일 재전송" : "발급 이메일 보내기",
+        "secondary",
+        async () => {
+          if (!confirm(`${item.customer_email} 주소로 이 라이선스 키를 이메일 전송할까요?`)) return;
+          resendButton.disabled = true;
+          try {
+            const result = await api(`/v1/admin/licenses/${encodeURIComponent(item.id)}/email`, {
+              method: "POST", body: "{}"
+            });
+            await load();
+            if (result.emailSent) {
+              setStatus(`발급 이메일 전송 완료: ${result.recipient}`, "ok");
+            } else {
+              setStatus(`발급 이메일 전송 실패: ${result.emailDeliveryError || "delivery_failed"}`, "error");
+            }
+          } catch (error) {
+            setStatus(error.message, "error");
+            resendButton.disabled = false;
+          }
+        }
+      );
+      actions.append(resendButton);
+    }
+
     if (status === "active") {
       const revokeButton = createButton("라이선스 정지", "danger", async () => {
         if (!confirm("이 라이선스를 정지하고 활성 기기를 모두 해제할까요?")) return;
@@ -249,7 +324,7 @@ function renderLicenses() {
       });
       actions.append(revokeButton);
     }
-    card.append(top, meta, actions, devicePanel);
+    card.append(top, meta, actions, keyPanel, devicePanel);
     root.append(card);
   }
 }
@@ -306,6 +381,10 @@ function renderEvents() {
     activated: ["기기 활성화", "A"],
     deactivated: ["기기 비활성화", "−"],
     admin_device_deactivated: ["관리자 기기 해제", "−"],
+    email_sent: ["발급 이메일 전송", "✉"],
+    email_failed: ["발급 이메일 실패", "!"],
+    key_viewed: ["발급 키 조회", "K"],
+    admin_reissue: ["키 재발급", "↻"],
     revoked: ["라이선스 정지", "!"]
   };
   for (const item of eventItems) {
