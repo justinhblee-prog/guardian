@@ -876,9 +876,9 @@ jobs:
           exit 1
 
       - name: Publish development APK update release
-        # Track manifests require the matching Neon schema/API migration. Keep
-        # publication manual so a main push cannot target an older production API.
-        if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && steps.filter_distribution.outputs.ready == 'true'
+        # The Neon OIDC publisher is deployed. Publish private DEV updates only
+        # after signed-filter readiness and both Android runtime acceptance steps pass.
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.filter_distribution.outputs.ready == 'true' && steps.android_vpn_e2e.outcome == 'success' && steps.android_responsive.outcome == 'success' && endsWith(env.GUARDIAN_VERSION_NAME, '-dev')
         env:
           GH_TOKEN: ${{ github.token }}
           GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
