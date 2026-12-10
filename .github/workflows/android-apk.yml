@@ -33,12 +33,12 @@ on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
 
-# Each PR has its own concurrency group, so a new commit only supersedes
-# an older run for that same PR; unrelated PRs never cancel one another.
-# New commits supersede stale runs for both PRs and main.
+# Keep concurrency isolated to this workflow. A newer commit on the same
+# pull request supersedes its stale verification run; main/release runs are
+# never canceled and remain serialized.
 concurrency:
-  group: ${{ github.ref == 'refs/heads/main' && 'guardian-android-dev-release' || format('guardian-android-{0}', github.event.pull_request.number || github.ref) }}
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: write
@@ -785,7 +785,17 @@ jobs:
           if timeout --signal=TERM --kill-after=3s 15s adb exec-out cat /sdcard/guardian-window.xml > emulator-diagnostics/ui-hierarchy.xml 2>&1; then :; fi
           if timeout --signal=TERM --kill-after=3s 15s adb exec-out screencap -p > emulator-diagnostics/screen.png 2>/dev/null; then :; fi
           capture package adb shell dumpsys package com.guardian.adblock
-          capture vpn adb shell dumpsys vpn
+          # Android service names vary by release. Discover the actual VPN
+          # service instead of assuming a non-existent "vpn" dumpsys alias.
+          capture dumpsys-services adb shell dumpsys -l
+          capture connectivity adb shell dumpsys connectivity
+          VPN_DUMPSYS_SERVICE="$(timeout --signal=TERM --kill-after=3s 15s adb shell dumpsys -l 2>/dev/null | tr -d '\r' | awk 'tolower($0) ~ /vpn/ {print $1; exit}' || true)"
+          if [[ -n "$VPN_DUMPSYS_SERVICE" ]]; then
+            printf '%s\n' "$VPN_DUMPSYS_SERVICE" > emulator-diagnostics/vpn-service-name.txt
+            capture vpn-service adb shell dumpsys "$VPN_DUMPSYS_SERVICE"
+          else
+            echo "No VPN-specific dumpsys service was listed; see dumpsys-services.txt and connectivity.txt." > emulator-diagnostics/vpn-service.txt
+          fi
           capture emulator-version "$ANDROID_HOME/emulator/emulator" -version
           capture emulator-processes ps -ef
           if [ -e /dev/kvm ]; then ls -l /dev/kvm > emulator-diagnostics/kvm.txt 2>&1; else echo '/dev/kvm absent' > emulator-diagnostics/kvm.txt; fi
