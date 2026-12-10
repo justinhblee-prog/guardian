@@ -1843,6 +1843,16 @@ class MainActivity : Activity() {
             versionSelector.visibility = if (showDevVersion) View.VISIBLE else View.GONE
         }
         var downloaded: File? = null
+        var selectedVersionCode: Int? = null
+        var updateSelectionGeneration = 0
+        fun setUpdaterSelectionEnabled(enabled: Boolean) {
+            channelSelector.isEnabled = enabled
+            trackSelector.isEnabled = enabled
+            val hasSelectableVersion = versionSelector.adapter?.let { adapter ->
+                adapter.count > 0 && adapter.getItem(0) is GuardianDevUpdateVersion
+            } == true
+            versionSelector.isEnabled = enabled && hasSelectableVersion
+        }
         fun setUpdateActionState(button: Button, enabled: Boolean) {
             button.isEnabled = enabled
             button.alpha = if (enabled) 1f else 0.88f
@@ -1873,13 +1883,15 @@ class MainActivity : Activity() {
                 )
                 setUpdateActionState(actionButton, false)
                 setUpdateActionState(installButton, false)
+                setUpdaterSelectionEnabled(false)
                 downloaded = null
                 val selectedChannel = channelSelector.selectedItem?.toString()?.uppercase()
                     ?: if (developmentBuild) "DEV" else "STABLE"
                 val selectedTrack = GuardianUpdateTrack.all.getOrNull(trackSelector.selectedItemPosition) ?: GuardianUpdateTrack.FREE
-                val selectedVersionCode = if (developmentBuild && versionSelector.visibility == View.VISIBLE) (versionSelector.selectedItem as? GuardianDevUpdateVersion)?.versionCode else null
+                val selectedVersionCodeAtRequest = if (developmentBuild && versionSelector.visibility == View.VISIBLE) (versionSelector.selectedItem as? GuardianDevUpdateVersion)?.versionCode else null
+                val requestSelectionGeneration = updateSelectionGeneration
                 feedback.text = when (selectedChannel) {
-                    "DEV" -> if (selectedVersionCode == null) "${selectedTrack.name} DEV 최신 버전을 확인합니다…" else "${selectedTrack.name} DEV 선택 버전을 확인합니다…"
+                    "DEV" -> if (selectedVersionCodeAtRequest == null) "${selectedTrack.name} DEV 최신 버전을 확인합니다…" else "${selectedTrack.name} DEV 선택 버전을 확인합니다…"
                     "BETA" -> "${selectedTrack.name} BETA 공개 업데이트를 확인합니다…"
                     else -> "${selectedTrack.name} STABLE 정식 업데이트를 확인합니다…"
                 }
@@ -1888,23 +1900,41 @@ class MainActivity : Activity() {
                         if (selectedChannel == "DEV") {
                             check(developmentBuild) { "DEV 업데이트는 관리자 개발 빌드에서만 사용할 수 있습니다." }
                             android.util.Log.i("GuardianDevUpdate", "Manual dev update request started")
-                            val update = DevUpdateManager.checkForUpdate(this@MainActivity, selectedVersionCode, selectedTrack)
+                            val update = DevUpdateManager.checkForUpdate(this@MainActivity, selectedVersionCodeAtRequest, selectedTrack)
                             android.util.Log.i(
                                 "GuardianDevUpdate",
                                 "Manual dev update response: result=${if (update == null) "up_to_date" else "update_available"} versionCode=${update?.versionCode ?: BuildConfig.VERSION_CODE}"
                             )
                             if (update == null) {
                                 runOnUiThread {
+                                    if (requestSelectionGeneration != updateSelectionGeneration) {
+                                        setUpdaterSelectionEnabled(true)
+                                        setUpdateActionState(actionButton, true)
+                                        return@runOnUiThread
+                                    }
                                     feedback.text = "현재 설치된 개발 버전이 최신입니다."
+                                    setUpdaterSelectionEnabled(true)
                                     setUpdateActionState(actionButton, true)
                                 }
                             } else {
                                 runOnUiThread {
+                                    if (requestSelectionGeneration != updateSelectionGeneration) {
+                                        setUpdaterSelectionEnabled(true)
+                                        setUpdateActionState(actionButton, true)
+                                        return@runOnUiThread
+                                    }
                                     feedback.text = "새 개발 버전 ${update.versionName} 발견 · APK 다운로드 및 검증 중…"
                                 }
                                 val apk = DevUpdateManager.download(this@MainActivity, update)
                                 runOnUiThread {
+                                    if (requestSelectionGeneration != updateSelectionGeneration) {
+                                        apk.delete()
+                                        setUpdaterSelectionEnabled(true)
+                                        setUpdateActionState(actionButton, true)
+                                        return@runOnUiThread
+                                    }
                                     downloaded = apk
+                                    setUpdaterSelectionEnabled(true)
                                     feedback.text = "${update.versionName} 다운로드 완료 · SHA-256, 패키지 및 개발 서명 인증서 검증 통과."
                                     setUpdateActionState(installButton, true)
                                     setUpdateActionState(actionButton, true)
@@ -1915,20 +1945,38 @@ class MainActivity : Activity() {
                                 this@MainActivity,
                                 selectedChannel.lowercase(),
                                 selectedTrack,
-                                selectedVersionCode
+                                selectedVersionCodeAtRequest
                             )
                             if (update == null) {
                                 runOnUiThread {
+                                    if (requestSelectionGeneration != updateSelectionGeneration) {
+                                        setUpdaterSelectionEnabled(true)
+                                        setUpdateActionState(actionButton, true)
+                                        return@runOnUiThread
+                                    }
                                     feedback.text = if (selectedChannel == "BETA") "현재 공개된 BETA 업데이트가 없거나 최신 버전입니다." else "현재 설치된 STABLE 버전이 최신입니다."
+                                    setUpdaterSelectionEnabled(true)
                                     setUpdateActionState(actionButton, true)
                                 }
                             } else {
                                 runOnUiThread {
+                                    if (requestSelectionGeneration != updateSelectionGeneration) {
+                                        setUpdaterSelectionEnabled(true)
+                                        setUpdateActionState(actionButton, true)
+                                        return@runOnUiThread
+                                    }
                                     feedback.text = "새 ${selectedChannel} 버전 ${update.versionName} 발견 · APK 다운로드 및 검증 중…"
                                 }
                                 val apk = GuardianStableUpdateManager.download(this@MainActivity, update)
                                 runOnUiThread {
+                                    if (requestSelectionGeneration != updateSelectionGeneration) {
+                                        apk.delete()
+                                        setUpdaterSelectionEnabled(true)
+                                        setUpdateActionState(actionButton, true)
+                                        return@runOnUiThread
+                                    }
                                     downloaded = apk
+                                    setUpdaterSelectionEnabled(true)
                                     feedback.text = "${update.versionName} 다운로드 완료 · SHA-256, 패키지 및 APK 서명 인증서 검증 통과."
                                     setUpdateActionState(installButton, true)
                                     setUpdateActionState(actionButton, true)
@@ -1941,7 +1989,13 @@ class MainActivity : Activity() {
                             "Manual update check failed: failureCode=${SafeFailureSummary.codeFor(error)} causeTypes=${SafeFailureSummary.diagnosticTypeChain(error)}"
                         )
                         runOnUiThread {
+                            if (requestSelectionGeneration != updateSelectionGeneration) {
+                                        setUpdaterSelectionEnabled(true)
+                                        setUpdateActionState(actionButton, true)
+                                        return@runOnUiThread
+                                    }
                             downloaded = null
+                            setUpdaterSelectionEnabled(true)
                             setUpdateActionState(installButton, false)
                             feedback.text = "업데이트 확인 또는 다운로드 실패: " + SafeFailureSummary.describeForOperation(error, "개발 업데이트 처리 중 예기치 않은 오류가 발생했습니다")
                             setUpdateActionState(actionButton, true)
@@ -1958,17 +2012,22 @@ class MainActivity : Activity() {
             fun loadTrackVersions(track: GuardianUpdateTrack) {
                 val generation = ++versionLoadGeneration
                 setUpdateActionState(checkButton, false)
+                selectedVersionCode = null
+                downloaded = null
+                setUpdateActionState(installButton, false)
                 versionSelector.adapter = updateSpinnerAdapter(listOf("${track.name} 버전 조회 중…"))
                 versionSelector.isEnabled = false
                 feedback.text = "${track.label} 배포 목록을 조회합니다."
                 thread(name = "guardian-update-track-${track.name.lowercase()}") {
                     try {
                         val selectedChannel = channelSelector.selectedItem?.toString()?.lowercase() ?: "dev"
-                        val versions = if (selectedChannel == "dev") {
-                            DevUpdateManager.listAvailableVersions(this@MainActivity, track).take(3)
-                        } else {
-                            GuardianChannelUpdateManager.listAvailableVersions(this@MainActivity, selectedChannel, track)
-                        }
+                        val versions = GuardianUpdateVersionSelectionPolicy.latestThree(
+                            if (selectedChannel == "dev") {
+                                DevUpdateManager.listAvailableVersions(this@MainActivity, track)
+                            } else {
+                                GuardianChannelUpdateManager.listAvailableVersions(this@MainActivity, selectedChannel, track)
+                            }
+                        )
                         runOnUiThread {
                             if (generation != versionLoadGeneration ||
                                 GuardianUpdateTrack.all.getOrNull(trackSelector.selectedItemPosition) != track
@@ -2002,9 +2061,31 @@ class MainActivity : Activity() {
                     val selected = GuardianUpdateTrack.all.getOrElse(position) { GuardianUpdateTrack.FREE }
                     getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE).edit()
                         .putString("guardian_update_track_v1", selected.name).apply()
+                    updateSelectionGeneration++
+                    selectedVersionCode = null
                     downloaded = null
                     setUpdateActionState(installButton, false)
                     loadTrackVersions(selected)
+                }
+            }
+            versionSelector.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    val selectedVersion = parent?.getItemAtPosition(position) as? GuardianDevUpdateVersion
+                    val nextVersionCode = selectedVersion?.versionCode
+                    if (GuardianUpdateVersionSelectionPolicy.shouldInvalidateDownloadedApk(
+                            selectedVersionCode, nextVersionCode
+                        )
+                    ) {
+                        updateSelectionGeneration++
+                        downloaded = null
+                        setUpdateActionState(installButton, false)
+                        setUpdateActionState(checkButton, true)
+                    }
+                    selectedVersionCode = nextVersionCode
+                    if (selectedVersion != null) {
+                        feedback.text = "${selectedVersion.versionName} 선택됨 · 업데이트 확인을 눌러 다운로드를 진행해 주세요."
+                    }
                 }
             }
             loadTrackVersions(selectedUpdateTrack)
@@ -2019,14 +2100,18 @@ class MainActivity : Activity() {
                     downloaded = null
                     setUpdateActionState(installButton, false)
                     feedback.text = "${selected.name} 업데이트 권한으로 다시 확인해 주세요."
+                    if (developmentBuild) loadTrackVersionsAction?.invoke(selected)
                 }
             }
-        }
-        if (developmentBuild || stableUpdaterEnabled) {
+
             channelSelector.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
                 override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
                 override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
                     val selected = updateChannels.getOrElse(position) { if (developmentBuild) "DEV" else "STABLE" }
+                    updateSelectionGeneration++
+                    selectedVersionCode = null
+                    downloaded = null
+                    setUpdateActionState(installButton, false)
                     getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE).edit()
                         .putString("guardian_update_channel_v1", selected).apply()
                     versionSelectorLabel.visibility = if (developmentBuild) View.VISIBLE else View.GONE
