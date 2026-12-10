@@ -30,7 +30,7 @@ guardian_e2e_phase() {
   fi
   GUARDIAN_E2E_PHASE="$phase"
   GUARDIAN_E2E_PHASE_STARTED_AT="$now"
-  printf 'PHASE_START phase=%s elapsed_seconds=%s\\n' "$phase" "$now" | tee -a "$GUARDIAN_E2E_PHASE_REPORT"
+  printf 'PHASE_START phase=%s elapsed_seconds=%s\n' "$phase" "$now" | tee -a "$GUARDIAN_E2E_PHASE_REPORT"
   echo "::group::Guardian Android E2E phase: $phase"
 }
 
