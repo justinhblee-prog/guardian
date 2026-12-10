@@ -32,6 +32,14 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
             "guardian-engineering-orchestrator.yml",
             "guardian.yml",
             "guardian-git-automation.yml",
+            "android-production-release.yml",
+            "chrome-extension.yml",
+            "chrome-mv3.yml",
+            "filter-distribution.yml",
+            "license-api.yml",
+            "windows-build.yml",
+            "windows-engine.yml",
+            "windows-signing-tool-validation.yml",
         ):
             workflow = (
                 ROOT / ".github/workflows" / workflow_name
