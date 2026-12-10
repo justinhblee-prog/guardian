@@ -26,6 +26,38 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
         self.assertIn("tr -d '" + backslash + "r'", workflow)
         self.assertNotIn("tr -d '" + backslash * 2 + "r'", workflow)
 
+    def test_pr_android_runs_cancel_stale_same_pr_verification_only(self):
+        workflow = (
+            ROOT / ".github/workflows/android-apk.yml"
+        ).read_text(encoding="utf-8")
+        self.assertIn(
+            "group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}",
+            workflow,
+        )
+        self.assertIn(
+            "cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+            workflow,
+        )
+        self.assertNotIn("cancel-in-progress: false", workflow)
+
+    def test_vpn_failure_diagnostics_discover_android_service_name(self):
+        helper = SCRIPT.split("dump_vpn_diagnostics() {", 1)[1].split(
+            "\n}", 1
+        )[0]
+        self.assertIn("dumpsys -l", helper)
+        self.assertIn('tolower($0) ~ /vpn/', helper)
+        self.assertIn('dumpsys connectivity', helper)
+        self.assertNotIn("adb_cmd shell dumpsys vpn", SCRIPT)
+
+    def test_workflow_vpn_diagnostics_capture_discovered_service_and_connectivity(self):
+        workflow = (
+            ROOT / ".github/workflows/android-apk.yml"
+        ).read_text(encoding="utf-8")
+        self.assertIn("capture dumpsys-services adb shell dumpsys -l", workflow)
+        self.assertIn("capture connectivity adb shell dumpsys connectivity", workflow)
+        self.assertIn('capture vpn-service adb shell dumpsys "$VPN_DUMPSYS_SERVICE"', workflow)
+        self.assertNotIn("capture vpn adb shell dumpsys vpn", workflow)
+
     def test_runner_dns_discovery_excludes_loopback_before_emulator_launch(self):
         workflow = (
             ROOT / ".github/workflows/android-apk.yml"
