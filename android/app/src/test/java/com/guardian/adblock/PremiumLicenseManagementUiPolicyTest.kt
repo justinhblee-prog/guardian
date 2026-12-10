@@ -12,8 +12,8 @@ class PremiumLicenseManagementUiPolicyTest {
         assertFalse(PremiumLicenseManagementUiPolicy.shouldExpandManagement(false, true))
     }
 
-    @Test fun rightChevronUsesReadableDimensions() {
-        assertEquals(16, PremiumLicenseManagementUiPolicy.CHEVRON_SIZE_DP)
-        assertEquals(11f, PremiumLicenseManagementUiPolicy.CHEVRON_TEXT_SP)
+    @Test fun compactTriangleUsesUniformDimensions() {
+        assertEquals(16, PremiumLicenseManagementUiPolicy.TRIANGLE_SIZE_DP)
+        assertEquals(11f, PremiumLicenseManagementUiPolicy.TRIANGLE_TEXT_SP)
     }
 }
