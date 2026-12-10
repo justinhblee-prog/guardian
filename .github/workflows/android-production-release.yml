@@ -50,9 +50,10 @@ name: Guardian AdBlock Production Release
         required: false
         type: string
       version_code:
-        description: "Optional monotonically increasing production versionCode override."
+        description: "Production versionCode (minimum 2000000); override only when a higher value is required."
         required: false
         type: string
+        default: "2000000"
 permissions:
   contents: read
 # Keep only the latest commit's validation for a given PR and workflow.
