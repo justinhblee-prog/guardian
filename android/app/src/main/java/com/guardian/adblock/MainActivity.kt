@@ -3668,8 +3668,8 @@ class MainActivity : Activity() {
             contentDescription = if (initiallyExpanded) "$title 접기" else "$title 펼치기"
         }
         header.addView(
-            text(title, if (plainHeader) 13f else 14f, white, true),
-            LinearLayout.LayoutParams(0, dp(if (plainHeader) 38 else 44), 1f)
+            text(title, if (plainHeader) PremiumLicenseManagementUiPolicy.GENERAL_ROW_TEXT_SP else 14f, white, true),
+            LinearLayout.LayoutParams(0, dp(if (plainHeader) PremiumLicenseManagementUiPolicy.GENERAL_ROW_HEIGHT_DP else 44), 1f)
         )
         val arrow = accordionArrow(initiallyExpanded)
         header.addView(
@@ -4113,7 +4113,7 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             visibility = View.GONE
             alpha = 0f
-            setPadding(0, dp(8), 0, dp(2))
+            setPadding(0, dp(6), 0, dp(2))
         }
         updateSection.addView(updateDetails)
         updateSection.addView(View(this).apply { setBackgroundColor(panel2) },
