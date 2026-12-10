@@ -106,7 +106,7 @@ if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).
   const command = process.argv[2];
   if (command === 'verify-remote') {
     const result = await sendFilterNotificationViaApi({ payload: { status: 'verify' } });
-    process.stdout.write(JSON.stringify(result) + '\\n');
+    process.stdout.write(JSON.stringify(result) + '\n');
   } else if (['success-remote', 'failure-remote'].includes(command)) {
     const status = command === 'success-remote' ? 'success' : 'failure';
     const payload = buildFilterNotification({
@@ -118,7 +118,7 @@ if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).
       details: process.env.GUARDIAN_FILTER_NOTIFICATION_DETAILS
     });
     const result = await sendFilterNotificationViaApi({ payload });
-    process.stdout.write(JSON.stringify({ status, ...result }) + '\\n');
+    process.stdout.write(JSON.stringify({ status, ...result }) + '\n');
   } else if (command === 'verify') {
     const result = await verifyFilterNotification({});
     process.stdout.write(JSON.stringify(result) + '\n');
