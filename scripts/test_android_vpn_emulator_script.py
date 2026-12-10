@@ -221,26 +221,30 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
         self.assertIn('Legacy upgrade fixture did not persist the explicit filter-update OFF choice.', fixture)
         self.assertIn('name="filter_auto_update"[^>]*value="false"', fixture)
 
-    def test_upgrade_fixture_stops_app_then_unstops_package_before_replace(self):
+    def test_upgrade_fixture_stops_then_launches_app_before_package_replace(self):
         fixture = SCRIPT.index('legacy_prefs="$(read_prefs')
         stop = SCRIPT.index('adb_cmd shell am force-stop "$PACKAGE"', fixture - 400)
         write = SCRIPT.index(
             'adb_cmd shell run-as "$PACKAGE" tee shared_prefs/guardian_settings.xml',
             fixture,
         )
-        unstop = SCRIPT.index(
-            'adb_cmd shell cmd package set-stopped-state --user 0 "$PACKAGE" false',
+        launch = SCRIPT.index(
+            'adb_cmd shell am start -W -n "$PACKAGE/.MainActivity"',
             write,
         )
         install = SCRIPT.index(
             "adb_cmd install -r -t android/app/build/outputs/apk/debug/app-debug.apk",
-            unstop,
+            launch,
         )
         self.assertLess(stop, fixture)
         self.assertLess(fixture, write)
-        self.assertLess(write, unstop)
-        self.assertLess(unstop, install)
-        self.assertIn("stopped=false", SCRIPT[unstop:install])
+        self.assertLess(write, launch)
+        self.assertLess(launch, install)
+        launch_checks = SCRIPT[launch:install]
+        self.assertIn("filter_auto_update", launch_checks)
+        self.assertIn("filter_auto_update_user_choice_v1", launch_checks)
+        self.assertIn("stopped=false", launch_checks)
+        self.assertNotIn("set-stopped-state", SCRIPT)
 
     def test_post_update_dns_assertion_uses_exact_blocked_domain_history(self):
         self.assertIn(
