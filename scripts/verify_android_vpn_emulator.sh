@@ -66,11 +66,11 @@ guardian_e2e_run_phase() {
 guardian_e2e_signal() {
   local signal="$1"
   local exit_code="$2"
-  guardian_e2e_finish "$exit_code" "$LINENO" "received $signal"
+  guardian_e2e_finish "$exit_code" "${BASH_LINENO[0]:-0}" "received $signal"
   exit "$exit_code"
 }
 
-trap 'guardian_e2e_finish "$?" "$LINENO" "$BASH_COMMAND"' EXIT
+trap 'guardian_e2e_finish "$?" "${BASH_LINENO[0]:-0}" "$BASH_COMMAND"' EXIT
 trap 'guardian_e2e_signal SIGTERM 143' TERM
 trap 'guardian_e2e_signal SIGINT 130' INT
 
@@ -2462,7 +2462,9 @@ if not any("이 기기에 저장된 문의가 없습니다" in text for text in 
 # The app-managed inbox is an informational AlertDialog with a single OK button.
 tap_text "확인"
 echo "Customer support center FAQ, inquiry submission form, and private lookup UI passed."
+}
 
+run_encrypted_dns_upstreams() {
 
 # Foreground-app auto-pause is part of Settings > General, alongside
 # DNS upstream configuration. It is not a Filtering submenu control.
@@ -2519,10 +2521,7 @@ expand_dns_upstream_settings() {
   local xml prefs current_dns current_dns_label
   ensure_text_visible "DNS 업스트림 서버 · 암호화 연결"
   xml="$(dump_ui_hierarchy /sdcard/guardian-encrypted-dns-settings.xml)"
-  }
-
-run_encrypted_dns_upstreams() {
-if grep -Fq 'content-desc="DNS 업스트림 서버 · 암호화 연결 펼치기"' <<<"$xml"; then
+  if grep -Fq 'content-desc="DNS 업스트림 서버 · 암호화 연결 펼치기"' <<<"$xml"; then
     tap_content_description "DNS 업스트림 서버 · 암호화 연결 펼치기"
     sleep 1
   elif ! grep -Fq 'content-desc="DNS 업스트림 서버 · 암호화 연결 접기"' <<<"$xml"; then
@@ -2543,7 +2542,6 @@ if grep -Fq 'content-desc="DNS 업스트림 서버 · 암호화 연결 펼치기
     tap_spinner_item "Cloudflare · IPv4 · 1.1.1.1"
     sleep 1
   fi
-}
 
 open_general_dns_settings() {
   tap_content_description "$settings_navigation_label"
