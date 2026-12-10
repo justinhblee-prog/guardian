@@ -10,6 +10,16 @@ test('Neon deployment guard consumes the same build-time key and API URL as Andr
   assert.match(gradle, /getOrElse\("https:\/\/br-shiny-mountain-bi4ia7g2-guardianapi\.compute\.c-5\.ap-southeast-1\.aws\.neon\.tech"\)/);
 
   const workflow = await readFile(new URL('../../../.github/workflows/guardian-neon-production-deploy.yml', import.meta.url), 'utf8');
+  assert.ok(workflow.includes("      - 'server/license-api/**'"));
+  assert.ok(workflow.includes("github.event_name == 'push' || github.event_name == 'workflow_dispatch'"));
+  for (const step of [
+    'Synchronize Gmail SMTP production credentials to Neon while preserving unrelated secrets',
+    'Ensure production admin email OTP authentication is configured',
+    'Verify Gmail SMTP authentication and send one safe test email to the sender mailbox'
+  ]) {
+    const section = workflow.split('- name: ' + step, 2)[1]?.split('\n      - name:', 1)[0] ?? '';
+    assert.match(section, /if: github\.event_name == 'workflow_dispatch'/);
+  }
   assert.match(workflow, /current_setting\('neon\.project_id', true\)/);
   assert.match(workflow, /current_setting\('neon\.branch_id', true\)/);
   assert.match(workflow, /NEON_DATABASE_URL is required to apply and verify production migrations 006 through 013/);
