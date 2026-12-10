@@ -1492,6 +1492,21 @@ for node in root.iter("node"):
 fi
 echo "Premium menu, entitlement status, activation-field focus, and fully visible feature status passed."
 
+# The preview control must open the real destination, not only display a card.
+echo "Verifying actionable PRO preview navigation to the security profile controls."
+scroll_to_text "보안 프로필 및 자동화 기능 열기"
+sleep 0.5
+profile_preview_xml="$(dump_ui_hierarchy /sdcard/guardian-profile-preview.xml)"
+grep -Fq 'text="균형"' <<<"$profile_preview_xml" &&
+  grep -Fq 'text="강력"' <<<"$profile_preview_xml" &&
+  grep -Fq 'text="가벼움"' <<<"$profile_preview_xml" &&
+  grep -Fq 'text="피싱 의심 URL 검사"' <<<"$profile_preview_xml" || {
+  echo "The PRO preview action did not open the existing security profile and protection controls."
+  echo "$profile_preview_xml"
+  exit 1
+}
+echo "PRO preview navigation opened the security profile controls (balanced, strong, and light profiles visible)."
+
 # Exercise the actual on-device URL and installed-app scan actions in the DEBUG
 # emulator preview. These checks prove the buttons open real scan flows, not
 # merely that feature cards are rendered.
