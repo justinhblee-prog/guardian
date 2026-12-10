@@ -375,8 +375,8 @@ jobs:
       GUARDIAN_LICENSE_API_BASE_URL: ${{ vars.GUARDIAN_LICENSE_API_BASE_URL }}
       GUARDIAN_RELEASE_CHANNEL: ${{ inputs.release_channel || 'stable' }}
       GUARDIAN_BETA_PUBLIC_TO_USERS: ${{ inputs.beta_public_to_users || false }}
-      GUARDIAN_VERSION_NAME: ${{ vars.GUARDIAN_VERSION_NAME }}
-      GUARDIAN_VERSION_CODE: ${{ vars.GUARDIAN_VERSION_CODE }}
+      GUARDIAN_VERSION_NAME: ${{ inputs.version_name || vars.GUARDIAN_VERSION_NAME }}
+      GUARDIAN_VERSION_CODE: ${{ inputs.version_code || vars.GUARDIAN_VERSION_CODE }}
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
