@@ -119,8 +119,7 @@ if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).
     });
     const result = await sendFilterNotificationViaApi({ payload });
     process.stdout.write(JSON.stringify({ status, ...result }) + '\\n');
-  } else
-  if (command === 'verify') {
+  } else if (command === 'verify') {
     const result = await verifyFilterNotification({});
     process.stdout.write(JSON.stringify(result) + '\n');
   } else {
