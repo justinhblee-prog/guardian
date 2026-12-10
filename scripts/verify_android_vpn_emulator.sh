@@ -1492,6 +1492,55 @@ for node in root.iter("node"):
 fi
 echo "Premium menu, entitlement status, activation-field focus, and fully visible feature status passed."
 
+# Exercise the actual on-device URL and installed-app scan actions in the DEBUG
+# emulator preview. These checks prove the buttons open real scan flows, not
+# merely that feature cards are rendered.
+echo "Verifying the existing local URL-risk scan action."
+scroll_to_text "URL 안전 신호 검사"
+url_scan_dialog_xml="$(dump_ui_hierarchy /sdcard/guardian-url-scan-dialog.xml)"
+grep -Fq 'content-desc="URL 위험 신호 검사 입력란"' <<<"$url_scan_dialog_xml" || {
+  echo "URL risk scan dialog did not expose its themed input field."
+  echo "$url_scan_dialog_xml"
+  exit 1
+}
+tap_content_description "URL 위험 신호 검사 입력란"
+adb_cmd shell input text "example.com"
+# Dismiss the software keyboard first so it cannot intercept the dialog action.
+adb_cmd shell input keyevent KEYCODE_BACK
+sleep 0.5
+tap_content_description "URL 검사 실행"
+url_scan_result_xml=""
+for attempt in $(seq 1 10); do
+  url_scan_result_xml="$(dump_ui_hierarchy /sdcard/guardian-url-scan-result.xml)"
+  grep -Fq 'text="Guardian URL 분석"' <<<"$url_scan_result_xml" && break
+  sleep 0.5
+done
+if ! grep -Fq 'text="Guardian URL 분석"' <<<"$url_scan_result_xml" ||
+   ! grep -Fq '분석 결과:' <<<"$url_scan_result_xml" ||
+   ! grep -Fq 'example.com' <<<"$url_scan_result_xml"; then
+  echo "URL risk scan did not produce the expected local heuristic result."
+  echo "$url_scan_result_xml"
+  exit 1
+fi
+adb_cmd shell input keyevent KEYCODE_BACK || true
+
+echo "Verifying the installed-app metadata and bounded DEX scan action."
+scroll_to_text "설치 앱 권한·서명·코드 점검"
+app_scan_result_xml=""
+for attempt in $(seq 1 60); do
+  app_scan_result_xml="$(dump_ui_hierarchy /sdcard/guardian-app-security-scan-result.xml)"
+  grep -Fq 'text="설치 앱 보안 점검 결과"' <<<"$app_scan_result_xml" && break
+  sleep 1
+done
+if ! grep -Fq 'text="설치 앱 보안 점검 결과"' <<<"$app_scan_result_xml" ||
+   ! grep -Fq 'Guardian PRO · 설치 앱 보안 위험 신호 점검' <<<"$app_scan_result_xml"; then
+  echo "Installed-app security scan did not produce its on-device report."
+  echo "$app_scan_result_xml"
+  exit 1
+fi
+tap_text "확인"
+echo "Local URL-risk and installed-app security scan UI flows passed."
+
 # Exercise a real Activity recreation in landscape while unsaved user-rule text
 # is present. The tab and draft must survive rotation without saving to prefs.
 echo "Verifying filter-screen and unsaved rule state survive device rotation."

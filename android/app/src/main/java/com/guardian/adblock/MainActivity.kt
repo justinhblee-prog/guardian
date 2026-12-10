@@ -542,6 +542,11 @@ class MainActivity : Activity() {
     }
 
     private fun inspectPremiumApk(uri: Uri) {
+        if (LicenseEntitlementStore.current(this) == null && !BuildConfig.DEBUG) {
+            Toast.makeText(this, "APK 정적 검사는 PRO 라이선스 활성화 후 이용할 수 있습니다.", Toast.LENGTH_LONG).show()
+            showTab("premium", focusLicenseActivation = true)
+            return
+        }
         Toast.makeText(this, "APK 파일을 기기 안에서 분석합니다.", Toast.LENGTH_SHORT).show()
         thread {
             var temp: File? = null
@@ -2499,7 +2504,7 @@ class MainActivity : Activity() {
                 "URL 휴리스틱과 APK Manifest·서명·DEX 민감 API 문자열을 기기 안에서 검사합니다. DEX 검사는 API 참조 단서만 찾으며 메서드 디컴파일·실행 행위 분석·온라인 평판 조회는 수행하지 않습니다.",
                 11f, muted, false
             ).withTop(6))
-            addView(text("URL 휴리스틱 + APK Manifest/DEX 문자열 정적 분석 연결", 10f, Color.rgb(238, 176, 82), true).withTop(9))
+            addView(text("URL 휴리스틱 + APK 파일·설치 앱 정적 분석 연결", 10f, Color.rgb(238, 176, 82), true).withTop(9))
         }.withTop(10))
         body.addView(card(panel, 16).apply {
             setPadding(dp(15), dp(15), dp(15), dp(15))
@@ -2805,13 +2810,20 @@ class MainActivity : Activity() {
             ).withTop(6))
             addView(Button(this@MainActivity).apply {
                 text = "URL 안전 신호 검사"
+                contentDescription = "URL 안전 신호 검사 열기"
                 isAllCaps = false
                 setTextColor(bg)
                 typeface = Typeface.DEFAULT_BOLD
                 background = shape(accent, 12)
                 setOnClickListener {
+                    if (LicenseEntitlementStore.current(this@MainActivity) == null && !BuildConfig.DEBUG) {
+                        Toast.makeText(this@MainActivity, "URL 위험 신호 검사는 PRO 라이선스 활성화 후 이용할 수 있습니다.", Toast.LENGTH_LONG).show()
+                        showTab("premium", focusLicenseActivation = true)
+                        return@setOnClickListener
+                    }
                     val urlInput = EditText(this@MainActivity).apply {
                         hint = "https://example.com"
+                        contentDescription = "URL 위험 신호 검사 입력란"
                         inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
                         setSingleLine(true)
                         setTextColor(white)
@@ -2848,7 +2860,10 @@ class MainActivity : Activity() {
                         }
                         .show()
                         .apply {
-                            getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(accent)
+                            getButton(AlertDialog.BUTTON_POSITIVE)?.apply {
+                                setTextColor(accent)
+                                contentDescription = "URL 검사 실행"
+                            }
                             getButton(AlertDialog.BUTTON_NEGATIVE)?.setTextColor(muted)
                         }
                 }
@@ -2864,12 +2879,26 @@ class MainActivity : Activity() {
                 typeface = Typeface.DEFAULT_BOLD
                 background = shape(accent, 12)
                 setOnClickListener {
+                    if (LicenseEntitlementStore.current(this@MainActivity) == null && !BuildConfig.DEBUG) {
+                        Toast.makeText(this@MainActivity, "APK 정적 검사는 PRO 라이선스 활성화 후 이용할 수 있습니다.", Toast.LENGTH_LONG).show()
+                        showTab("premium", focusLicenseActivation = true)
+                        return@setOnClickListener
+                    }
                     val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
                         type = "application/vnd.android.package-archive"
                     }
                     startActivityForResult(picker, REQUEST_PREMIUM_APK)
                 }
+            }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
+            addView(Button(this@MainActivity).apply {
+                text = "설치 앱 권한·서명·코드 점검"
+                contentDescription = "설치 앱 권한 서명 코드 점검 열기"
+                isAllCaps = false
+                setTextColor(bg)
+                typeface = Typeface.DEFAULT_BOLD
+                background = shape(accent, 12)
+                setOnClickListener { showPremiumAppSecurityScan() }
             }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
         }.withTop(14))
 
@@ -2938,6 +2967,51 @@ class MainActivity : Activity() {
             "리포트는 기기 내부 DNS 누적·일별 카운터만 사용합니다. 일별 통계는 최근 30일만 보관하며 도메인·앱 식별자를 포함하지 않습니다. 최근 차단 도메인 요약은 활동 화면의 제한된 최근 기록 범위에 한정됩니다.",
             10f, muted, false
         ).withTop(14))
+    }
+
+    private fun showPremiumAppSecurityScan() {
+        // Installed-app inspection is PRO-gated in release builds; DEBUG is a non-entitling preview.
+        if (LicenseEntitlementStore.current(this) == null && !BuildConfig.DEBUG) {
+            Toast.makeText(this, "설치 앱 보안 점검은 PRO 라이선스 활성화 후 이용할 수 있습니다.", Toast.LENGTH_LONG).show()
+            showTab("premium", focusLicenseActivation = true)
+            return
+        }
+        val progress = AlertDialog.Builder(this)
+            .setTitle("설치 앱 보안 점검")
+            .setMessage("설치된 사용자 앱의 권한·서명 메타데이터와 APK DEX 위험 API 참조를 기기 안에서 확인하고 있습니다.")
+            .create()
+        progress.setCancelable(false)
+        progress.show()
+        Thread({
+            val result = runCatching { PremiumAppSecurityScanner.scan(this) }
+            runOnUiThread {
+                progress.dismiss()
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                val summary = result.getOrElse {
+                    Toast.makeText(this, "설치 앱 점검을 완료하지 못했습니다. 앱 목록 권한과 Android 상태를 확인해 주세요.", Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                val details = PremiumAppSecurityReportBuilder.build(summary)
+                AlertDialog.Builder(this)
+                    .setTitle("설치 앱 보안 점검 결과")
+                    .setMessage(details)
+                    .setNeutralButton("결과 복사") { _, _ ->
+                        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Guardian App Security Scan", details))
+                        Toast.makeText(this, "점검 결과를 복사했습니다.", Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton("공유") { _, _ ->
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, "Guardian 설치 앱 보안 점검")
+                            putExtra(Intent.EXTRA_TEXT, details)
+                        }
+                        startActivity(Intent.createChooser(shareIntent, "점검 결과 공유"))
+                    }
+                    .setPositiveButton("확인", null)
+                    .show()
+            }
+        }, "guardian-premium-app-scan").start()
     }
 
     private fun buildSettings(body: LinearLayout) {
