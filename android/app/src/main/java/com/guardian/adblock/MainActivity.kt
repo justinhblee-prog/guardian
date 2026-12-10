@@ -2360,7 +2360,7 @@ class MainActivity : Activity() {
                 11f, muted, false
             ).withTop(14))
         }
-        return settingsAccordion(sectionTitle, privateChannelAuth)
+        return settingsAccordion(sectionTitle, privateChannelAuth, plainHeader = true)
     }
 
     private fun buildPremium(body: LinearLayout) {
@@ -3649,11 +3649,16 @@ class MainActivity : Activity() {
         isFocusable = false
     }
 
-    private fun settingsAccordion(title: String, content: View, initiallyExpanded: Boolean = false): LinearLayout {
+    private fun settingsAccordion(title: String, content: View, initiallyExpanded: Boolean = false, plainHeader: Boolean = false): LinearLayout {
         val section = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = shape(panel, 14)
-            setPadding(dp(14), dp(8), dp(14), dp(8))
+            background = if (plainHeader) null else shape(panel, 14)
+            setPadding(
+                if (plainHeader) 0 else dp(14),
+                if (plainHeader) 0 else dp(8),
+                if (plainHeader) 0 else dp(14),
+                if (plainHeader) 0 else dp(8)
+            )
         }
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -3662,24 +3667,37 @@ class MainActivity : Activity() {
             isFocusable = true
             contentDescription = if (initiallyExpanded) "$title 접기" else "$title 펼치기"
         }
-        header.addView(text(title, 14f, white, true), LinearLayout.LayoutParams(0, dp(44), 1f))
+        header.addView(
+            text(title, if (plainHeader) 13f else 14f, white, true),
+            LinearLayout.LayoutParams(0, dp(if (plainHeader) 38 else 44), 1f)
+        )
         val arrow = accordionArrow(initiallyExpanded)
-        header.addView(arrow, LinearLayout.LayoutParams(dp(PremiumLicenseManagementUiPolicy.TRIANGLE_SIZE_DP), dp(PremiumLicenseManagementUiPolicy.TRIANGLE_SIZE_DP)))
+        header.addView(
+            arrow,
+            LinearLayout.LayoutParams(
+                dp(PremiumLicenseManagementUiPolicy.TRIANGLE_SIZE_DP),
+                dp(PremiumLicenseManagementUiPolicy.TRIANGLE_SIZE_DP)
+            )
+        )
         val details = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             visibility = if (initiallyExpanded) View.VISIBLE else View.GONE
             alpha = if (initiallyExpanded) 1f else 0f
-            setPadding(0, dp(8), 0, dp(4))
+            setPadding(0, dp(if (plainHeader) 6 else 8), 0, dp(if (plainHeader) 2 else 4))
             addView(content, LinearLayout.LayoutParams(-1, -2))
         }
         section.addView(header)
         section.addView(details)
+        if (plainHeader) {
+            section.addView(View(this).apply { setBackgroundColor(panel2) },
+                LinearLayout.LayoutParams(-1, dp(1)))
+        }
         header.setOnClickListener {
             val expand = details.visibility != View.VISIBLE
             android.transition.TransitionManager.beginDelayedTransition(section, android.transition.AutoTransition())
             details.visibility = if (expand) View.VISIBLE else View.GONE
             details.animate().alpha(if (expand) 1f else 0f).setDuration(180).start()
-            arrow.text = if (expand) "⌃" else "⌄"
+            arrow.text = if (expand) "▴" else "▾"
             arrow.contentDescription = if (expand) "위로 접기" else "아래로 펼치기"
             header.contentDescription = if (expand) "$title 접기" else "$title 펼치기"
         }
@@ -4076,8 +4094,7 @@ class MainActivity : Activity() {
         body.addView(buildThemeSelector().withTop(14))
         val updateSection = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = shape(panel, 14)
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setPadding(0, 0, 0, 0)
         }
         val updateHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -4086,7 +4103,7 @@ class MainActivity : Activity() {
             isFocusable = true
             contentDescription = "프로그램 업데이트 확인 펼치기"
         }
-        updateHeader.addView(text("프로그램 업데이트 확인", 15f, white, true), LinearLayout.LayoutParams(0, dp(44), 1f))
+        updateHeader.addView(text("프로그램 업데이트 확인", 13f, white, true), LinearLayout.LayoutParams(0, dp(38), 1f))
         val updateArrow = accordionArrow(false)
         updateHeader.addView(updateArrow, LinearLayout.LayoutParams(dp(PremiumLicenseManagementUiPolicy.TRIANGLE_SIZE_DP), dp(PremiumLicenseManagementUiPolicy.TRIANGLE_SIZE_DP)).apply {
             marginStart = dp(8)
@@ -4099,12 +4116,14 @@ class MainActivity : Activity() {
             setPadding(0, dp(8), 0, dp(2))
         }
         updateSection.addView(updateDetails)
+        updateSection.addView(View(this).apply { setBackgroundColor(panel2) },
+            LinearLayout.LayoutParams(-1, dp(1)))
         updateHeader.setOnClickListener {
             val expand = updateDetails.visibility != View.VISIBLE
             android.transition.TransitionManager.beginDelayedTransition(updateSection, android.transition.AutoTransition())
             updateDetails.visibility = if (expand) View.VISIBLE else View.GONE
             updateDetails.animate().alpha(if (expand) 1f else 0f).setDuration(180).start()
-            updateArrow.text = if (expand) "⌃" else "⌄"
+            updateArrow.text = if (expand) "▴" else "▾"
             updateArrow.contentDescription = if (expand) "위로 접기" else "아래로 펼치기"
             updateHeader.contentDescription = if (expand) "프로그램 업데이트 확인 접기" else "프로그램 업데이트 확인 펼치기"
             if (expand && updateDetails.childCount == 0) {
@@ -4166,7 +4185,7 @@ class MainActivity : Activity() {
                     serverFeedback.text = "빌드 기본 주소로 되돌렸습니다."
                 }
             }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(6) })
-        }).withTop(12))
+        }, plainHeader = true).withTop(12))
         body.addView(settingsAccordion("서명 필터 배포 서버", card(panel, 14).apply {
             setPadding(dp(15), dp(15), dp(15), dp(15))
             addView(text("서명 필터 배포 서버", 15f, white, true))
@@ -4242,7 +4261,7 @@ class MainActivity : Activity() {
                     filterServerFeedback.text = "빌드 기본 주소로 되돌렸습니다."
                 }
             }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(6) })
-        }).withTop(12))
+        }, plainHeader = true).withTop(12))
         val dnsSection = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         dnsSection.addView(text("차단되지 않은 DNS 질의를 전달할 서버를 선택합니다.", 12f, muted, false).withTop(5))
         val dnsPrefs = getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE)
@@ -4446,7 +4465,7 @@ class MainActivity : Activity() {
         // Keep the device-wide compatibility option ahead of the large installed-app
         // inventory so it remains discoverable without scrolling through every app.
         dnsSection.addView(text("Guardian 자체 업스트림은 UDP/TCP, DNS-over-TLS(DoT), DNS-over-HTTPS(DoH)를 지원합니다. 다른 앱이 직접 전송하는 DoH/DoT 우회 요청과 IPv6 확장 헤더·IP 조각화, 앱 내부 광고는 필터링하지 못할 수 있습니다.", 12f, muted, false).withTop(14))
-        body.addView(settingsAccordion("DNS 업스트림 서버 · 암호화 연결", dnsSection).withTop(10))
+        body.addView(settingsAccordion("DNS 업스트림 서버 · 암호화 연결", dnsSection, plainHeader = true).withTop(10))
         buildCompatibilityPauseSection(body)
     }
 
