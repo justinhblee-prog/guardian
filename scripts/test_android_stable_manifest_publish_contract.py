@@ -13,6 +13,8 @@ class StableManifestPublishContractTests(unittest.TestCase):
         self.assertIn("options: [beta, stable]", source)
         self.assertIn("default: stable", source)
         self.assertIn("beta_public_to_users:", source)
+        beta_input = source.split("beta_public_to_users:", 1)[1].split("version_name:", 1)[0]
+        self.assertIn("default: false", beta_input)
         self.assertIn("GUARDIAN_BETA_PUBLIC_TO_USERS: ${{ inputs.beta_public_to_users || false }}", source)
         self.assertIn("case \"$GUARDIAN_RELEASE_CHANNEL\" in", source)
         self.assertIn("BETA versionName must end in -beta or -beta.N.", source)
