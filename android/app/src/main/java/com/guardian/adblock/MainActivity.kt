@@ -6346,7 +6346,7 @@ class MainActivity : Activity() {
                     setTextColor(white)
                     textSize = 13f
                     setPadding(dp(12), dp(9), dp(12), dp(9))
-                    background = shape(panel2, 10)
+                    background = shape(inputSurface, 10).apply { setStroke(dp(1), inputStroke) }
                 }
             }
 
