@@ -1964,11 +1964,11 @@ class MainActivity : Activity() {
                 thread(name = "guardian-update-track-${track.name.lowercase()}") {
                     try {
                         val selectedChannel = channelSelector.selectedItem?.toString()?.lowercase() ?: "dev"
-                        val versions = if (selectedChannel == "dev") {
-                            DevUpdateManager.listAvailableVersions(this@MainActivity, track).take(3)
+                        val versions = (if (selectedChannel == "dev") {
+                            DevUpdateManager.listAvailableVersions(this@MainActivity, track)
                         } else {
                             GuardianChannelUpdateManager.listAvailableVersions(this@MainActivity, selectedChannel, track)
-                        }
+                        }).take(3)
                         runOnUiThread {
                             if (generation != versionLoadGeneration ||
                                 GuardianUpdateTrack.all.getOrNull(trackSelector.selectedItemPosition) != track
@@ -2019,6 +2019,18 @@ class MainActivity : Activity() {
                     downloaded = null
                     setUpdateActionState(installButton, false)
                     feedback.text = "${selected.name} 업데이트 권한으로 다시 확인해 주세요."
+                    if (developmentBuild) loadTrackVersionsAction?.invoke(selected)
+                }
+            }
+            versionSelector.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    downloaded = null
+                    setUpdateActionState(installButton, false)
+                    val selectedVersion = parent?.getItemAtPosition(position) as? GuardianDevUpdateVersion
+                    if (selectedVersion != null) {
+                        feedback.text = "${selectedVersion.versionName} 선택됨 · 업데이트 확인을 눌러 다운로드를 진행해 주세요."
+                    }
                 }
             }
         }
