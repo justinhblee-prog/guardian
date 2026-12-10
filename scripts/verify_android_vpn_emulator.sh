@@ -1298,14 +1298,27 @@ if grep -q 'name="protection_restore_requested"' <<<"$(read_prefs)"; then
   read_prefs
   exit 1
 fi
-# am force-stop also marks the package stopped. Android suppresses package
-# lifecycle delivery to stopped packages, so clear only that package-manager
-# stopped bit after the fixture is safely persisted and before package replace.
-# This does not launch the process or repopulate SharedPreferences in memory.
-adb_cmd shell cmd package set-stopped-state --user 0 "$PACKAGE" false
+# am force-stop marks the package stopped, and this API 35 emulator image
+# does not expose cmd package set-stopped-state. Launch the app after writing
+# the fixture so Android clears the stopped bit through its supported Activity
+# launch path. The explicit OFF choice is already persisted; verify the app
+# reads it unchanged before the in-place replacement.
+launch_fixture_result="$(adb_cmd shell am start -W -n "$PACKAGE/.MainActivity" 2>&1)"
+printf '%s\n' "$launch_fixture_result"
+if ! grep -q 'Status: ok' <<<"$launch_fixture_result"; then
+  echo "Could not launch Guardian to clear the package-stopped state before update."
+  exit 1
+fi
+fixture_launch_prefs="$(read_prefs)"
+if ! grep -q 'name="filter_auto_update"[^>]*value="false"' <<<"$fixture_launch_prefs" ||
+   ! grep -q 'name="filter_auto_update_user_choice_v1"[^>]*value="true"' <<<"$fixture_launch_prefs"; then
+  echo "Launching Guardian changed or failed to load the explicit filter-update OFF fixture."
+  read_prefs
+  exit 1
+fi
 package_state="$(adb_cmd shell dumpsys package "$PACKAGE" | grep -m1 'User 0:' || true)"
 if ! grep -q 'stopped=false' <<<"$package_state"; then
-  echo "Could not clear the test fixture's package-stopped state before in-place update."
+  echo "Guardian package is still stopped after launching the fixture."
   printf '%s\n' "$package_state"
   exit 1
 fi
