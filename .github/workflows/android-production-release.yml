@@ -694,10 +694,12 @@ jobs:
             echo "Release $TAG already exists. Refusing to overwrite a published production release."
             exit 1
           fi
+          RELEASE_FLAGS=()
+          if [[ "$GUARDIAN_RELEASE_CHANNEL" == "beta" ]]; then RELEASE_FLAGS+=(--prerelease); fi
           gh release create "$TAG" \
             "android/app/build/outputs/apk/direct/app-direct.apk#Guardian direct-install APK" \
-            "release/guardian-android.apk#Guardian direct-install stable update APK" \
-            "release/guardian-android.json#Guardian stable update manifest" \
+            "release/guardian-android.apk#Guardian direct-install update APK" \
+            "release/guardian-android.json#Guardian update manifest" \
             "release/Guardian-AdBlock-Source-v${GUARDIAN_VERSION_NAME}.zip#Guardian source ZIP" \
             "release/SHA256SUMS.txt#SHA-256 checksums" \
             "release/VERIFICATION_SUMMARY_KO.md#Release verification report" \
@@ -706,7 +708,8 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "Guardian AdBlock ${GUARDIAN_VERSION_NAME}" \
-            --notes-file release/VERIFICATION_SUMMARY_KO.md
+            --notes-file release/VERIFICATION_SUMMARY_KO.md \
+            "${RELEASE_FLAGS[@]}"
 
       - name: Remove production keystore from runner workspace
         if: always()
