@@ -2866,21 +2866,21 @@ run_android_reboot_recovery() {
     exit 1
   fi
   local before_reboot_restore_at
-  before_reboot_restore_at="$(sed -n 's/.*name="protection_recovery_requested_at"[^>]*value="\\([0-9]*\\)".*/\\1/p' <<<"$prefs" | tail -1)"
+  before_reboot_restore_at="$(sed -n 's/.*name="protection_recovery_requested_at"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
   before_reboot_restore_at="${before_reboot_restore_at:-0}"
   if ! grep -q 'name="protection_restore_requested"[^>]*value="true"' <<<"$prefs"; then
     echo "Reboot recovery requires the persisted user restore intent."
     read_prefs
     exit 1
   fi
-  before_dns="$(sed -n 's/.*name="dns_queries"[^>]*value="\\([0-9]*\\)".*/\\1/p' <<<"$prefs" | tail -1)"
+  before_dns="$(sed -n 's/.*name="dns_queries"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
   before_dns="${before_dns:-0}"
   echo "Rebooting Android emulator with Guardian protection active."
   adb_cmd reboot
   timeout --signal=TERM --kill-after=2s 30s adb wait-for-device
   local boot_completed=0 boot_state
   for attempt in $(seq 1 60); do
-    boot_state="$(adb_poll shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r' || true)"
+    boot_state="$(adb_poll shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
     if [[ "$boot_state" == "1" ]]; then boot_completed=1; break; fi
     sleep 2
   done
@@ -2892,7 +2892,7 @@ run_android_reboot_recovery() {
   local recovery=0
   for attempt in $(seq 1 60); do
     prefs="$(read_prefs)"
-    after_restore_at="$(sed -n 's/.*name="protection_recovery_requested_at"[^>]*value="\\([0-9]*\\)".*/\\1/p' <<<"$prefs" | tail -1)"
+    after_restore_at="$(sed -n 's/.*name="protection_recovery_requested_at"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
     after_restore_at="${after_restore_at:-0}"
     if grep -q 'name="protection_active"[^>]*value="true"' <<<"$prefs" &&
        ! grep -q 'name="protection_recovery_pending"[^>]*value="true"' <<<"$prefs" &&
@@ -2909,12 +2909,12 @@ run_android_reboot_recovery() {
     dump_vpn_diagnostics
     exit 1
   fi
-  before_dns="$(sed -n 's/.*name="dns_queries"[^>]*value="\\([0-9]*\\)".*/\\1/p' <<<"$prefs" | tail -1)"
+  before_dns="$(sed -n 's/.*name="dns_queries"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
   before_dns="${before_dns:-0}"
   adb_cmd shell ping -c 1 -W 5 "guardian-reboot-${GITHUB_RUN_ID:-test}.example.com" >/tmp/guardian-after-reboot-allowed-dns.txt 2>&1 || true
   sleep 2
   prefs="$(read_prefs)"
-  after_dns="$(sed -n 's/.*name="dns_queries"[^>]*value="\\([0-9]*\\)".*/\\1/p' <<<"$prefs" | tail -1)"
+  after_dns="$(sed -n 's/.*name="dns_queries"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
   after_dns="${after_dns:-0}"
   if (( after_dns <= before_dns )); then
     echo "VPN service restored after reboot, but allowed DNS processing did not resume."
@@ -2922,15 +2922,15 @@ run_android_reboot_recovery() {
     cat /tmp/guardian-after-reboot-allowed-dns.txt || true
     exit 1
   fi
-  before_blocked="$(sed -n 's/.*name="dns_blocked"[^>]*value="\\([0-9]*\\)".*/\\1/p' <<<"$prefs" | tail -1)"
+  before_blocked="$(sed -n 's/.*name="dns_blocked"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
   before_blocked="${before_blocked:-0}"
   adb_cmd shell ping -c 1 -W 5 "guardian-reboot-${GITHUB_RUN_ID:-test}.doubleclick.net" >/tmp/guardian-after-reboot-blocked-dns.txt 2>&1 || true
   sleep 2
   prefs="$(read_prefs)"
-  after_blocked="$(sed -n 's/.*name="dns_blocked"[^>]*value="\\([0-9]*\\)".*/\\1/p' <<<"$prefs" | tail -1)"
+  after_blocked="$(sed -n 's/.*name="dns_blocked"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
   after_blocked="${after_blocked:-0}"
   if (( after_blocked <= before_blocked )) ||
-     grep -Eq 'PING guardian-reboot-[^ ]*\\.doubleclick\\.net \\([^)]*\\)' /tmp/guardian-after-reboot-blocked-dns.txt; then
+     grep -Eq 'PING guardian-reboot-[^ ]*\.doubleclick\.net \([^)]*\)' /tmp/guardian-after-reboot-blocked-dns.txt; then
     echo "VPN service restored after reboot, but DNS ad blocking did not resume."
     read_prefs
     cat /tmp/guardian-after-reboot-blocked-dns.txt || true
