@@ -1,3 +1,5 @@
+BEGIN;
+
 -- Normalize legacy paid product labels before enforcing the two canonical
 -- product entitlements. Refuse ambiguous duplicate versions rather than
 -- silently selecting or discarding a published APK.
@@ -31,3 +33,5 @@ ALTER TABLE guardian_update_manifests
 
 -- Existing BETA manifests remain private. An administrator must explicitly
 -- republish a validated BETA manifest with publicToUsers=true to expose it.
+
+COMMIT;
