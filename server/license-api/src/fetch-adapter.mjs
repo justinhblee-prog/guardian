@@ -46,7 +46,7 @@ export async function handleFetchRequest(request, runtime, remoteAddress = 'unkn
     }
   };
 
-  if (((request.method === 'POST' && ['/v1/admin/updates/upload-url', '/v1/admin/updates/publish'].includes(url.pathname)) || (request.method === 'GET' && url.pathname === '/v1/updates/dev')) && typeof options.verifyUpdatePublisher === 'function') {
+  if (((request.method === 'POST' && ['/v1/admin/updates/upload-url', '/v1/admin/updates/publish'].includes(url.pathname)) || (request.method === 'GET' && ['/v1/updates/dev', '/v1/updates/beta', '/v1/updates/stable', '/v1/admin/updates'].includes(url.pathname))) && typeof options.verifyUpdatePublisher === 'function') {
     const authorization = request.headers.get('authorization') || '';
     const match = /^Bearer\s+([^\s]+)$/i.exec(authorization);
     if (match && await options.verifyUpdatePublisher(match[1])) {
