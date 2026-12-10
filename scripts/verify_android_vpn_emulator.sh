@@ -21,6 +21,26 @@ adb_poll() {
   timeout --signal=TERM --kill-after=1s 3s adb "$@"
 }
 
+# The "vpn" dumpsys alias is not registered on all Android releases. Discover
+# the service name from the running image and retain connectivity diagnostics
+# so an absent alias is never mistaken for the VPN itself being absent.
+dump_vpn_diagnostics() {
+  local services vpn_service
+  services="$(adb_cmd shell dumpsys -l 2>&1 | tr -d '\r' || true)"
+  printf '%s\n' "=== Android dumpsys services ===" "$services"
+  vpn_service="$(awk 'tolower($0) ~ /vpn/ {print $1; exit}' <<<"$services")"
+  if [[ -n "$vpn_service" ]]; then
+    echo "=== VPN service: $vpn_service ==="
+    adb_cmd shell dumpsys "$vpn_service" || true
+  else
+    echo "No VPN-specific dumpsys service was registered in this Android image."
+  fi
+  adb_cmd shell dumpsys connectivity > /tmp/guardian-connectivity-diagnostics.txt 2>&1 || true
+  echo "=== VPN-related connectivity state ==="
+  grep -i -C 3 'vpn\|tun[0-9]' /tmp/guardian-connectivity-diagnostics.txt | tail -160 || true
+  echo "Full connectivity dump: /tmp/guardian-connectivity-diagnostics.txt"
+}
+
 adb_cmd shell settings put global private_dns_mode off
 adb_cmd shell settings delete global private_dns_specifier >/dev/null 2>&1 || true
 
@@ -1297,7 +1317,7 @@ if [[ "$restore_requested" -ne 1 || "$restore_receiver_seen" -ne 1 ]]; then
   echo "restore_requested=$restore_requested receiver_seen=$restore_receiver_seen"
   read_prefs
   adb_cmd logcat -d -t 6000 | grep -E 'GuardianProtection|GuardianVpn|MY_PACKAGE_REPLACED|FATAL EXCEPTION' | tail -250 || true
-  adb_cmd shell dumpsys vpn || true
+  dump_vpn_diagnostics
   exit 1
 fi
 
@@ -1335,7 +1355,7 @@ if [[ "$after_update_dns" -ne 1 ]]; then
   read_prefs
   cat /tmp/guardian-after-update-blocked-dns.txt 2>/dev/null || true
   adb_cmd logcat -d -t 8000 | grep -E 'GuardianProtection|GuardianVpn|MY_PACKAGE_REPLACED|FATAL EXCEPTION' | tail -300 || true
-  adb_cmd shell dumpsys vpn || true
+  dump_vpn_diagnostics
   adb_cmd shell dumpsys connectivity | tail -160 || true
   exit 1
 fi
@@ -2621,7 +2641,7 @@ if [[ "$auto_pause_observed" -ne 1 ]]; then
   echo "Selected foreground app did not pause the whole VPN tunnel."
   read_prefs
   adb_cmd logcat -d -t 5000 | grep -E 'GuardianProtection|foreground|UsageStats|FATAL EXCEPTION' | tail -220 || true
-  adb_cmd shell dumpsys vpn || true
+  dump_vpn_diagnostics
   exit 1
 fi
 echo "Foreground-app auto-pause engaged: Settings is active and Guardian protection is paused."
@@ -2642,7 +2662,7 @@ if [[ "$auto_resume_observed" -ne 1 ]]; then
   echo "Guardian did not automatically restore the VPN after the selected app closed."
   read_prefs
   adb_cmd logcat -d -t 7000 | grep -E 'GuardianProtection|foreground|UsageStats|FATAL EXCEPTION' | tail -260 || true
-  adb_cmd shell dumpsys vpn || true
+  dump_vpn_diagnostics
   adb_cmd shell dumpsys connectivity | tail -180 || true
   exit 1
 fi
