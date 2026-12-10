@@ -19,7 +19,7 @@ class AndroidEncryptedDnsE2EContractTests(unittest.TestCase):
 
     def test_shared_preferences_sed_patterns_escape_xml_closing_tag_delimiters(self):
         source = SCRIPT.read_text(encoding="utf-8")
-        self.assertEqual(source.count(r'<\\/string>'), 3)
+        self.assertEqual(source.count(r'<\/string>'), 3)
         self.assertNotIn(r'</string>.*/', source)
 
     def test_emulator_exercises_real_dot_and_doh_upstream_queries(self):
