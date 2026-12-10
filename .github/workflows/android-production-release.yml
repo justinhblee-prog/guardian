@@ -34,6 +34,25 @@ name: Guardian AdBlock Production Release
         required: true
         type: boolean
         default: false
+      release_channel:
+        description: "Select BETA or STABLE. BETA remains private unless explicitly made public."
+        required: true
+        type: choice
+        options: [beta, stable]
+        default: stable
+      beta_public_to_users:
+        description: "Allow non-admin users to receive this BETA build. Defaults to private."
+        required: true
+        type: boolean
+        default: false
+      version_name:
+        description: "Optional version name override, for example 1.0.0-beta.1."
+        required: false
+        type: string
+      version_code:
+        description: "Optional monotonically increasing production versionCode override."
+        required: false
+        type: string
 permissions:
   contents: read
 jobs:
@@ -238,8 +257,10 @@ jobs:
       GUARDIAN_MANIFEST_BASE_URL: ${{ vars.GUARDIAN_MANIFEST_BASE_URL }}
       GUARDIAN_MANIFEST_PUBLIC_KEY: ${{ vars.GUARDIAN_MANIFEST_PUBLIC_KEY }}
       GUARDIAN_LICENSE_API_BASE_URL: ${{ vars.GUARDIAN_LICENSE_API_BASE_URL }}
-      GUARDIAN_VERSION_NAME: ${{ vars.GUARDIAN_VERSION_NAME }}
-      GUARDIAN_VERSION_CODE: ${{ vars.GUARDIAN_VERSION_CODE }}
+      GUARDIAN_RELEASE_CHANNEL: ${{ inputs.release_channel || 'stable' }}
+      GUARDIAN_BETA_PUBLIC_TO_USERS: ${{ inputs.beta_public_to_users || false }}
+      GUARDIAN_VERSION_NAME: ${{ inputs.version_name || vars.GUARDIAN_VERSION_NAME }}
+      GUARDIAN_VERSION_CODE: ${{ inputs.version_code || vars.GUARDIAN_VERSION_CODE }}
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
@@ -265,7 +286,15 @@ jobs:
           test -n "$GUARDIAN_LICENSE_API_BASE_URL"
           test -n "$GUARDIAN_VERSION_NAME"
           test -n "$GUARDIAN_VERSION_CODE"
-          [[ "$GUARDIAN_VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]
+          case "$GUARDIAN_RELEASE_CHANNEL" in
+            stable)
+              [[ "$GUARDIAN_VERSION_NAME" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]] || { echo "STABLE versionName must be plain semver."; exit 1; }
+              ;;
+            beta)
+              [[ "$GUARDIAN_VERSION_NAME" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+-beta(\\.[0-9]+)?$ ]] || { echo "BETA versionName must end in -beta or -beta.N."; exit 1; }
+              ;;
+            *) echo "Unsupported production release channel: $GUARDIAN_RELEASE_CHANNEL"; exit 1 ;;
+          esac
           [[ "$GUARDIAN_VERSION_CODE" =~ ^[1-9][0-9]*$ ]]
           if (( GUARDIAN_VERSION_CODE < 2000000 )); then
             echo "::error::Production versionCode must be at least 2000000."
@@ -493,7 +522,9 @@ jobs:
           - Android unit tests: passed
           - Android lintDirect: passed
           - Direct-install APK: created and production-signature verified
-          - Stable in-app update manifest: created and signature-bound to the direct APK
+          - BETA/STABLE in-app update manifest: created and signature-bound to the direct APK
+          - Release channel: ${GUARDIAN_RELEASE_CHANNEL}
+          - BETA public to users: ${GUARDIAN_BETA_PUBLIC_TO_USERS}
           - Canonical DNS filter library: verified inside the APK
           - Distribution: direct APK only
           - Physical-device VPN/DNS and real-world ad filtering acceptance: not performed by this workflow
@@ -533,7 +564,7 @@ jobs:
           - Development keystore excluded from source ZIP: yes
           EOF
 
-      - name: Publish signed STABLE manifests for FREE and PAID
+      - name: Publish signed BETA/STABLE manifests for FREE and PAID
         shell: bash
         run: |
           set -euo pipefail
