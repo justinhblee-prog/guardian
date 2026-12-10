@@ -96,6 +96,59 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  license-postgres-integration:
+    name: License PostgreSQL and Neon Auth session integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: guardian
+          POSTGRES_PASSWORD: guardian-ci-password
+          POSTGRES_DB: guardian
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U guardian -d guardian"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install license API dependencies
+        working-directory: server/license-api
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Initialize disposable PostgreSQL schema and migrations
+        working-directory: server/license-api
+        env:
+          DATABASE_URL: postgres://guardian:guardian-ci-password@localhost:5432/guardian
+        run: |
+          node --input-type=module <<'NODE'
+          import pg from 'pg';
+          import { readFile } from 'node:fs/promises';
+          import { readdir } from 'node:fs/promises';
+          const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL });
+          try {
+            await pool.query(await readFile('schema.sql', 'utf8'));
+            const migrations = (await readdir('migrations')).filter(name => name.endsWith('.sql')).sort();
+            for (const name of migrations) {
+              await pool.query(await readFile(`migrations/${name}`, 'utf8'));
+            }
+            console.log(`Initialized schema.sql and ${migrations.length} ordered migrations.`);
+          } finally {
+            await pool.end();
+          }
+          NODE
+      - name: Run real PostgreSQL license and admin-auth integration tests
+        working-directory: server/license-api
+        env:
+          DATABASE_URL: postgres://guardian:guardian-ci-password@localhost:5432/guardian
+        run: node --test test/postgres-integration.test.mjs
+
   backend:
     name: Backend, API and deployment configuration tests
     runs-on: ubuntu-24.04
@@ -301,7 +354,7 @@ jobs:
   decision:
     name: Engineering verification decision
     if: always()
-    needs: [android, backend, mobile-contracts, repository-integrity]
+    needs: [android, backend, mobile-contracts, repository-integrity, license-postgres-integration]
     runs-on: ubuntu-24.04
     steps:
       - name: Fail closed unless every required track passed
@@ -310,6 +363,7 @@ jobs:
           BACKEND_RESULT: ${{ needs.backend.result }}
           INTEGRITY_RESULT: ${{ needs.repository-integrity.result }}
           MOBILE_RESULT: ${{ needs.mobile-contracts.result }}
+          LICENSE_DB_RESULT: ${{ needs.license-postgres-integration.result }}
         run: |
           printf 'Android=%s Backend=%s MobileContracts=%s Integrity=%s\n' "$ANDROID_RESULT" "$BACKEND_RESULT" "$MOBILE_RESULT" "$INTEGRITY_RESULT"
           {
@@ -317,9 +371,9 @@ jobs:
             echo "- Android build/tests/lint: $ANDROID_RESULT"
             echo "- Backend/API/subscription tests: $BACKEND_RESULT"
             echo "- Mobile regression contracts: $MOBILE_RESULT"
-            echo "- Repository integrity: $INTEGRITY_RESULT"
+            echo "- Repository integrity: $INTEGRITY_RESULT"\n            echo "- License PostgreSQL / Neon Auth integration: $LICENSE_DB_RESULT"
           } >> "$GITHUB_STEP_SUMMARY"
           test "$ANDROID_RESULT" = success
           test "$BACKEND_RESULT" = success
           test "$MOBILE_RESULT" = success
-          test "$INTEGRITY_RESULT" = success
+          test "$INTEGRITY_RESULT" = success\n          test "$LICENSE_DB_RESULT" = success
