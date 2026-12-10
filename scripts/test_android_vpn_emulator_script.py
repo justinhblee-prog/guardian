@@ -224,8 +224,14 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
     def test_upgrade_fixture_stops_app_before_direct_shared_preferences_edit(self):
         fixture = SCRIPT.index('legacy_prefs="$(read_prefs')
         stop = SCRIPT.index('adb_cmd shell am force-stop "$PACKAGE"', fixture - 400)
-        write = SCRIPT.index('printf \'%s\' <<<"$legacy_prefs"', fixture) if 'printf \'%s\' <<<"$legacy_prefs"' in SCRIPT[fixture:] else SCRIPT.index('adb_cmd shell run-as "$PACKAGE" tee shared_prefs/guardian_settings.xml', fixture)
-        install = SCRIPT.index("adb_cmd install -r -t android/app/build/outputs/apk/debug/app-debug.apk", write)
+        write = SCRIPT.index(
+            'adb_cmd shell run-as "$PACKAGE" tee shared_prefs/guardian_settings.xml',
+            fixture,
+        )
+        install = SCRIPT.index(
+            "adb_cmd install -r -t android/app/build/outputs/apk/debug/app-debug.apk",
+            write,
+        )
         self.assertLess(stop, fixture)
         self.assertLess(fixture, write)
         self.assertLess(write, install)
