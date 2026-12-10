@@ -17,6 +17,11 @@ class AndroidEncryptedDnsE2EContractTests(unittest.TestCase):
         self.assertIn("Legacy APK did not retain its expected default security-filter state.", vpn_script)
         self.assertNotIn("Unapproved threat-intelligence feed must remain disabled", vpn_script)
 
+    def test_shared_preferences_sed_patterns_escape_xml_closing_tag_delimiters(self):
+        source = SCRIPT.read_text(encoding="utf-8")
+        self.assertEqual(source.count(r'<\\/string>'), 3)
+        self.assertNotIn(r'</string>.*/', source)
+
     def test_emulator_exercises_real_dot_and_doh_upstream_queries(self):
         source = SCRIPT.read_text(encoding="utf-8")
         self.assertIn('verify_encrypted_upstream_transport "dot" "DNS-over-TLS · 암호화/853"', source)
