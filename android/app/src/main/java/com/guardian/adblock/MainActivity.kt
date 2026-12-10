@@ -1144,6 +1144,10 @@ class MainActivity : Activity() {
         val fingerprintingCount = prefs.getLong(GuardianVpnService.KEY_DNS_FINGERPRINTING_BLOCKED, 0L)
         val socialCount = prefs.getLong(GuardianVpnService.KEY_DNS_SOCIAL_BLOCKED, 0L)
         val otherCount = prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_BLOCKED, 0L)
+        val otherMalwarePhishingCount = prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_MALWARE_PHISHING_BLOCKED, 0L)
+        val otherCryptominingCount = prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_CRYPTOMINING_BLOCKED, 0L)
+        val otherTelemetryCount = prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_TELEMETRY_BLOCKED, 0L)
+        val otherMiscCount = prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_MISC_BLOCKED, 0L)
         val chartCard = card(panel, 16).apply {
             setPadding(dp(15), dp(15), dp(15), dp(15))
             addView(text("차단 활동 그래프", 14f, white, true))
@@ -1178,6 +1182,10 @@ class MainActivity : Activity() {
                 metricCard("기타", otherBlockedValue!!, muted),
                 text("", 12f, muted, false)
             ).withTop(8))
+            addView(text(
+                "기타 세부 분류(추정)  ·  악성코드/피싱 ${String.format(Locale.getDefault(), "%,d", otherMalwarePhishingCount)}  ·  채굴 ${String.format(Locale.getDefault(), "%,d", otherCryptominingCount)}  ·  원격 측정 ${String.format(Locale.getDefault(), "%,d", otherTelemetryCount)}  ·  기타 ${String.format(Locale.getDefault(), "%,d", otherMiscCount)}",
+                10f, muted, false
+            ).withTop(6))
             addView(text("분류는 도메인 이름 기반 추정이며 실제 규칙의 원본 분류가 아닙니다. 절약 데이터는 차단 1건당 24KB를 가정한 추정치입니다.", 10f, muted, false).withTop(10))
             addView(text("예상 절약 데이터", 11f, muted, false).withTop(14))
             savedDataValue = text(estimatedSavedDataLabel(prefs.getLong(GuardianVpnService.KEY_DNS_BLOCKED, 0L)), 18f, accent, true).withTop(4) as TextView
@@ -1235,6 +1243,10 @@ class MainActivity : Activity() {
                             .putLong(GuardianVpnService.KEY_DNS_AD_BLOCKED, 0L)
                             .putLong(GuardianVpnService.KEY_DNS_TRACKER_BLOCKED, 0L)
                             .putLong(GuardianVpnService.KEY_DNS_OTHER_BLOCKED, 0L)
+                            .putLong(GuardianVpnService.KEY_DNS_OTHER_MALWARE_PHISHING_BLOCKED, 0L)
+                            .putLong(GuardianVpnService.KEY_DNS_OTHER_CRYPTOMINING_BLOCKED, 0L)
+                            .putLong(GuardianVpnService.KEY_DNS_OTHER_TELEMETRY_BLOCKED, 0L)
+                            .putLong(GuardianVpnService.KEY_DNS_OTHER_MISC_BLOCKED, 0L)
                             .putLong(GuardianVpnService.KEY_DNS_ANALYTICS_BLOCKED, 0L)
                             .putLong(GuardianVpnService.KEY_DNS_TELEMETRY_BLOCKED, 0L)
                             .putLong(GuardianVpnService.KEY_DNS_FINGERPRINTING_BLOCKED, 0L)
