@@ -253,7 +253,7 @@ jobs:
           test "$(awk '{print length($1)}' /tmp/guardian-source-validation.sha256)" -eq 64
 
   production-preflight:
-    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish_release == true }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -265,7 +265,7 @@ jobs:
       GUARDIAN_RELEASE_KEY_PASSWORD: ${{ secrets.GUARDIAN_RELEASE_KEY_PASSWORD }}
       GUARDIAN_MANIFEST_BASE_URL: ${{ vars.GUARDIAN_MANIFEST_BASE_URL }}
       GUARDIAN_MANIFEST_PUBLIC_KEY: ${{ vars.GUARDIAN_MANIFEST_PUBLIC_KEY }}
-      GUARDIAN_LICENSE_API_BASE_URL: ${{ vars.GUARDIAN_LICENSE_API_BASE_URL }}
+      GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
       GUARDIAN_RELEASE_CHANNEL: ${{ inputs.release_channel || 'stable' }}
       GUARDIAN_BETA_PUBLIC_TO_USERS: ${{ inputs.beta_public_to_users || false }}
       GUARDIAN_VERSION_NAME: ${{ inputs.version_name || vars.GUARDIAN_VERSION_NAME }}
@@ -297,10 +297,10 @@ jobs:
           test -n "$GUARDIAN_VERSION_CODE"
           case "$GUARDIAN_RELEASE_CHANNEL" in
             stable)
-              [[ "$GUARDIAN_VERSION_NAME" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]] || { echo "STABLE versionName must be plain semver."; exit 1; }
+              [[ "$GUARDIAN_VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "STABLE versionName must be plain semver."; exit 1; }
               ;;
             beta)
-              [[ "$GUARDIAN_VERSION_NAME" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+-beta(\\.[0-9]+)?$ ]] || { echo "BETA versionName must end in -beta or -beta.N."; exit 1; }
+              [[ "$GUARDIAN_VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta(\.[0-9]+)?$ ]] || { echo "BETA versionName must end in -beta or -beta.N."; exit 1; }
               ;;
             *) echo "Unsupported production release channel: $GUARDIAN_RELEASE_CHANNEL"; exit 1 ;;
           esac
@@ -405,7 +405,7 @@ jobs:
       GUARDIAN_RELEASE_KEY_PASSWORD: ${{ secrets.GUARDIAN_RELEASE_KEY_PASSWORD }}
       GUARDIAN_MANIFEST_BASE_URL: ${{ vars.GUARDIAN_MANIFEST_BASE_URL }}
       GUARDIAN_MANIFEST_PUBLIC_KEY: ${{ vars.GUARDIAN_MANIFEST_PUBLIC_KEY }}
-      GUARDIAN_LICENSE_API_BASE_URL: ${{ vars.GUARDIAN_LICENSE_API_BASE_URL }}
+      GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
       GUARDIAN_RELEASE_CHANNEL: ${{ inputs.release_channel || 'stable' }}
       GUARDIAN_BETA_PUBLIC_TO_USERS: ${{ inputs.beta_public_to_users || false }}
       GUARDIAN_VERSION_NAME: ${{ inputs.version_name || vars.GUARDIAN_VERSION_NAME }}
@@ -578,7 +578,7 @@ jobs:
           unzip -Z1 "$SOURCE_ZIP" | grep -F 'android/app/src/main/AndroidManifest.xml'
           unzip -Z1 "$SOURCE_ZIP" | grep -F 'server/license-api/admin/index.html'
           unzip -Z1 "$SOURCE_ZIP" | grep -F 'shared/filter_rules.txt'
-          if unzip -Z1 "$SOURCE_ZIP" | grep -Eiq '(^|/)([^/]*\\.(jks|keystore|p12|pfx|dpapi|pem)|\\.env|sources\\.json|[^/]*\\.bak)$|(^|/)secrets/|(^|/)(dist|logs)/'; then
+          if unzip -Z1 "$SOURCE_ZIP" | grep -Eiq '(^|/)([^/]*\.(jks|keystore|p12|pfx|dpapi|pem)|\.env|sources\.json|[^/]*\.bak)$|(^|/)secrets/|(^|/)(dist|logs)/'; then
             echo "Production source archive contains a signing key, secret/config file, backup, or generated runtime output."
             exit 1
           fi

@@ -1,4 +1,5 @@
 from pathlib import Path
+import subprocess
 import unittest
 
 
@@ -24,11 +25,32 @@ class DirectOnlyProductionReleaseContractTests(unittest.TestCase):
         self.assertIn("publish_release:", source)
         self.assertIn("default: false", source)
         self.assertIn("production-preflight:", source)
+        preflight = source.split("  production-preflight:", 1)[1].split("  production-release:", 1)[0]
+        self.assertIn("github.event_name == 'workflow_dispatch' && inputs.publish_release == true", preflight)
         self.assertIn("verify-production-approvals.mjs --from-env", source)
         self.assertIn("GUARDIAN_RELEASE_KEYSTORE_BASE64", source)
         self.assertIn("/v1/diagnostics/license-key", source)
         self.assertIn("needs: production-preflight", source)
         self.assertIn("inputs.publish_release == true", source)
+
+    def test_production_release_uses_the_active_neon_license_api_origin(self):
+        source = WORKFLOW.read_text(encoding="utf-8")
+        expected = "https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech"
+        self.assertEqual(source.count("GUARDIAN_LICENSE_API_BASE_URL: " + expected), 2)
+        self.assertNotIn("justin-msi.tail728035.ts.net", source)
+
+    def test_release_channel_semver_patterns_accept_real_version_names(self):
+        source = WORKFLOW.read_text(encoding="utf-8")
+        stable_line = next(line for line in source.splitlines() if "STABLE versionName must be plain semver." in line)
+        beta_line = next(line for line in source.splitlines() if "BETA versionName must end in" in line)
+        stable_pattern = stable_line.split("=~", 1)[1].split("]]", 1)[0].strip()
+        beta_pattern = beta_line.split("=~", 1)[1].split("]]", 1)[0].strip()
+        for value, pattern in (("1.0.0", stable_pattern), ("1.0.0-beta.1", beta_pattern)):
+            result = subprocess.run(
+                ["bash", "-c", f'value={value!r}; [[ "$value" =~ {pattern} ]]'],
+                text=True, capture_output=True
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_gradle_disables_non_direct_production_packaging(self):
         source = GRADLE.read_text(encoding="utf-8")
