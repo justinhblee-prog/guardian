@@ -1497,7 +1497,6 @@ echo "Premium menu, entitlement status, activation-field focus, and fully visibl
 # merely that feature cards are rendered.
 echo "Verifying the existing local URL-risk scan action."
 scroll_to_text "URL 안전 신호 검사"
-tap_content_description "URL 안전 신호 검사 열기"
 url_scan_dialog_xml="$(dump_ui_hierarchy /sdcard/guardian-url-scan-dialog.xml)"
 grep -Fq 'content-desc="URL 위험 신호 검사 입력란"' <<<"$url_scan_dialog_xml" || {
   echo "URL risk scan dialog did not expose its themed input field."
@@ -1524,7 +1523,6 @@ adb_cmd shell input keyevent KEYCODE_BACK || true
 
 echo "Verifying the installed-app metadata and bounded DEX scan action."
 scroll_to_text "설치 앱 권한·서명·코드 점검"
-tap_content_description "설치 앱 권한 서명 코드 점검 열기"
 app_scan_result_xml=""
 for attempt in $(seq 1 60); do
   app_scan_result_xml="$(dump_ui_hierarchy /sdcard/guardian-app-security-scan-result.xml)"
