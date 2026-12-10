@@ -1,9 +1,33 @@
 package com.guardian.adblock
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SignedManifestHttpClientTest {
+    @Test
+    fun onlyMissingManifestHttp404IsClassifiedAsUnpublishedSource() {
+        val missing = signedManifestNotPublishedException(
+            "android_ads",
+            IllegalArgumentException("서버 HTTP 404")
+        )
+        assertTrue(missing is SignedManifestNotPublishedException)
+        assertEquals("android_ads", missing?.sourceId)
+        assertNull(
+            signedManifestNotPublishedException(
+                "android_ads",
+                IllegalArgumentException("서버 HTTP 503")
+            )
+        )
+        assertNull(
+            signedManifestNotPublishedException(
+                "android_ads",
+                IllegalArgumentException("manifest signature verification failed")
+            )
+        )
+    }
+
     @Test
     fun refusesPlainHttpBeforeOpeningAnyConnection() {
         try {

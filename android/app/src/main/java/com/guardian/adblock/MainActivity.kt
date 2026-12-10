@@ -1509,7 +1509,7 @@ class MainActivity : Activity() {
 
         val securitySwitch = protectionSwitchCard(
             "악성코드 · 피싱 보호",
-            "HaGeZi Threat Intelligence 도메인 목록을 추가 적용합니다. 현재 모든 사용자가 사용할 수 있습니다.",
+            "HaGeZi Threat Intelligence 도메인 목록을 추가 적용합니다. 서명 배포 서버에 승인된 원본이 게시되어야 적용됩니다.",
             prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false),
             onToggleCreated = {
                 securityFilterSwitch = it
@@ -1531,7 +1531,7 @@ class MainActivity : Activity() {
 
         body.addView(protectionSwitchCard(
             "Android 앱 광고 SDK 필터",
-            "AWAvenue 목록으로 알려진 앱 광고 SDK 도메인을 추가 차단합니다. 모든 앱 내부 광고를 제거하는 기능은 아닙니다.",
+            "AWAvenue 목록으로 알려진 앱 광고 SDK 도메인을 추가 차단합니다. 서명 배포 서버에 승인된 원본이 게시되어야 적용됩니다. 모든 앱 내부 광고를 제거하는 기능은 아닙니다.",
             prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false),
             onToggleCreated = {
                 androidAdsFilterSwitch = it
@@ -4935,7 +4935,7 @@ class MainActivity : Activity() {
         options.addView(securityCheck)
         val androidAdsCheck = CheckBox(this).apply {
             applyToggleTint(this)
-            text = "Android 앱 광고 SDK 차단 (AWAvenue Ads Rule)"
+            text = if (prefs.getString(FilterListManager.KEY_ANDROID_ADS_LAST_ERROR, null) == "FILTER_SOURCE_NOT_PUBLISHED") "Android 앱 광고 SDK 차단 (AWAvenue Ads Rule · 승인 대기)" else "Android 앱 광고 SDK 차단 (AWAvenue Ads Rule)"
             textSize = 12f
             setTextColor(white)
             isChecked = prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false)
@@ -5888,10 +5888,22 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     syncFilterOptionControls()
                     val securityMessage = if (securityWasEnabled) {
-                        if (securityResult != null) " · 보안 ${securityResult.blocked}개" else if (securityWasCached) " · 보안 업데이트 실패(이전 목록 유지)" else " · 보안 목록 다운로드 실패(캐시 없음 · 선택 상태 유지)"
+                        when {
+                            securityResult != null -> " · 보안 ${securityResult.blocked}개"
+                            prefs.getString(FilterListManager.KEY_SECURITY_LAST_ERROR, null) == "FILTER_SOURCE_NOT_PUBLISHED" ->
+                                " · 보안 위협 필터: 승인된 서명 배포 원본 미게시(현재 미적용)"
+                            securityWasCached -> " · 보안 업데이트 실패(이전 목록 유지)"
+                            else -> " · 보안 목록 다운로드 실패(캐시 없음 · 선택 상태 유지)"
+                        }
                     } else ""
                     val androidAdsMessage = if (androidAdsWasEnabled) {
-                        if (androidAdsResult != null) " · Android 앱 광고 ${androidAdsResult.blocked}개" else if (androidAdsWasCached) " · 앱 광고 필터 업데이트 실패(이전 목록 유지)" else " · 앱 광고 필터 다운로드 실패(캐시 없음 · 선택 상태 유지)"
+                        when {
+                            androidAdsResult != null -> " · Android 앱 광고 ${androidAdsResult.blocked}개"
+                            prefs.getString(FilterListManager.KEY_ANDROID_ADS_LAST_ERROR, null) == "FILTER_SOURCE_NOT_PUBLISHED" ->
+                                " · Android 앱 광고 SDK 필터: 승인된 서명 배포 원본 미게시(현재 미적용)"
+                            androidAdsWasCached -> " · 앱 광고 필터 업데이트 실패(이전 목록 유지)"
+                            else -> " · 앱 광고 필터 다운로드 실패(캐시 없음 · 선택 상태 유지)"
+                        }
                     } else ""
                     val guardianBaseMessage = when {
                         guardianBaseResult != null -> " · Guardian 자체 ${guardianBaseResult?.blocked ?: 0}개 서명 적용"

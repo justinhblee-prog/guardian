@@ -80,6 +80,7 @@ internal object SafeFailureSummary {
                 is LicenseApiResponseException -> "LICENSE_RESPONSE_INVALID"
                 is LicenseTokenPayloadException -> "LICENSE_TOKEN_INVALID"
                 is LicenseTokenSignatureException -> "LICENSE_SIGNATURE_INVALID"
+                is SignedManifestNotPublishedException -> "FILTER_SOURCE_NOT_PUBLISHED"
                 is LicenseApiException -> when (current.statusCode) {
                     408 -> "NETWORK_TIMEOUT"
                     401, 403 -> "LICENSE_REJECTED"
@@ -181,6 +182,7 @@ internal object SafeFailureSummary {
         "LICENSE_RESPONSE_INVALID" -> "라이선스 서버 응답 형식 오류 · 서버 응답 계약 확인 필요"
         "LICENSE_TOKEN_INVALID" -> "서명된 라이선스 토큰의 기간·기기·필수 항목 검증 실패"
         "LICENSE_SIGNATURE_INVALID" -> "라이선스 서버 서명 검증 실패 · 앱/서버 공개키 또는 토큰 서명 확인 필요"
+        "FILTER_SOURCE_NOT_PUBLISHED" -> "승인된 서명 필터 원본이 아직 게시되지 않았습니다 · 원본 승인 및 배포 상태 확인 필요"
         "LICENSE_REJECTED" -> "라이선스가 서버에서 거부되었습니다. 키·만료·정지 상태를 확인하세요"
         "LICENSE_CONFLICT" -> "라이선스 기기 등록 한도 또는 상태 충돌"
         "LICENSE_RATE_LIMITED" -> "라이선스 요청 횟수 제한 · 잠시 후 다시 시도하세요"
