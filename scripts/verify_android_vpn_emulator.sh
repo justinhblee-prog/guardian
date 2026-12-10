@@ -24,7 +24,7 @@ guardian_e2e_phase() {
   local now="$SECONDS"
   if [[ -n "$GUARDIAN_E2E_PHASE" ]]; then
     local elapsed=$((now - GUARDIAN_E2E_PHASE_STARTED_AT))
-    printf 'PHASE_RESULT status=passed phase=%s duration_seconds=%s exit_code=0\\n' \
+    printf 'PHASE_RESULT status=passed phase=%s duration_seconds=%s exit_code=0\n' \
       "$GUARDIAN_E2E_PHASE" "$elapsed" | tee -a "$GUARDIAN_E2E_PHASE_REPORT"
     echo "::endgroup::"
   fi
@@ -43,7 +43,7 @@ guardian_e2e_finish() {
   local status="passed"
   [[ "$exit_code" -eq 0 ]] || status="failed"
   local elapsed=$((SECONDS - GUARDIAN_E2E_PHASE_STARTED_AT))
-  printf 'PHASE_RESULT status=%s phase=%s duration_seconds=%s exit_code=%s line=%s command=%q\\n' \
+  printf 'PHASE_RESULT status=%s phase=%s duration_seconds=%s exit_code=%s line=%s command=%q\n' \
     "$status" "$GUARDIAN_E2E_PHASE" "$elapsed" "$exit_code" "$line" "${command:0:240}" \
     | tee -a "$GUARDIAN_E2E_PHASE_REPORT"
   echo "::endgroup::"
