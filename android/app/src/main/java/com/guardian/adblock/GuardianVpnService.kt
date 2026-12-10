@@ -1406,6 +1406,7 @@ class GuardianVpnService : VpnService() {
             null
         } finally {
             try { socket?.close() } catch (_: Exception) { }
+            try { rawSocket?.close() } catch (_: Exception) { }
         }
     }
 
@@ -1444,16 +1445,22 @@ class GuardianVpnService : VpnService() {
     private fun forwardDnsOverTls(query: ByteArray, upstreamAddress: String): ByteArray? {
         if (query.size !in 17..4096) return null
         val tlsHost = DnsTlsHostValidator.normalize(configuredUpstreamTlsHost()) ?: return null
+        var rawSocket: Socket? = null
         var socket: SSLSocket? = null
         return try {
             val address = InetAddress.getByName(upstreamAddress)
             val factory = SSLSocketFactory.getDefault() as SSLSocketFactory
-            socket = factory.createSocket() as SSLSocket
-            if (!protect(socket)) {
+            // Protect the underlying plain socket before connecting. An unconnected
+            // SSLSocket can expose no usable descriptor on Android, causing
+            // VpnService.protect(SSLSocket) to return false before any network I/O.
+            val protectedSocket = Socket()
+            rawSocket = protectedSocket
+            if (!protect(protectedSocket)) {
                 lastUpstreamFailure = "DoT: VPN 소켓 우회 설정 실패"
                 return null
             }
-            socket.connect(InetSocketAddress(address, 853), 3500)
+            protectedSocket.connect(InetSocketAddress(address, 853), 3500)
+            socket = factory.createSocket(protectedSocket, tlsHost, 853, true) as SSLSocket
             socket.soTimeout = 3500
             val parameters = socket.sslParameters
             parameters.endpointIdentificationAlgorithm = "HTTPS"
@@ -1484,16 +1491,21 @@ class GuardianVpnService : VpnService() {
         if (query.size !in 17..4096) return null
         val tlsHost = DnsTlsHostValidator.normalize(configuredUpstreamTlsHost()) ?: return null
         val request = DnsDohHttpCodec.buildPostRequest(tlsHost, "/dns-query", query) ?: return null
+        var rawSocket: Socket? = null
         var socket: SSLSocket? = null
         return try {
             val address = InetAddress.getByName(upstreamAddress)
             val factory = SSLSocketFactory.getDefault() as SSLSocketFactory
-            socket = factory.createSocket() as SSLSocket
-            if (!protect(socket)) {
+            // Protect the underlying plain socket before connecting, then layer
+            // TLS over that already-protected descriptor.
+            val protectedSocket = Socket()
+            rawSocket = protectedSocket
+            if (!protect(protectedSocket)) {
                 lastUpstreamFailure = "DoH: VPN 소켓 우회 설정 실패"
                 return null
             }
-            socket.connect(InetSocketAddress(address, 443), 3500)
+            protectedSocket.connect(InetSocketAddress(address, 443), 3500)
+            socket = factory.createSocket(protectedSocket, tlsHost, 443, true) as SSLSocket
             socket.soTimeout = 3500
             val parameters = socket.sslParameters
             parameters.endpointIdentificationAlgorithm = "HTTPS"
@@ -1510,6 +1522,7 @@ class GuardianVpnService : VpnService() {
             null
         } finally {
             try { socket?.close() } catch (_: Exception) { }
+            try { rawSocket?.close() } catch (_: Exception) { }
         }
     }
 
