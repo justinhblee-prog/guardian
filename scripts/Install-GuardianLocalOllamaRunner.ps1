@@ -169,7 +169,7 @@ $configArguments = @('--unattended','--url',"https://github.com/$Repository",'--
 & $configCommand @configArguments
 if ($LASTEXITCODE -ne 0) { throw 'Guardian Windows runner 등록에 실패했습니다.' }
 
-# Use the current user's interactive session so Ollama/Aider user installs remain visible.
+# Use the current user's interactive session so the user's Ollama model environment remains visible.
 # Do not install a LocalSystem service, which may not see the user's model environment.
 $action = New-ScheduledTaskAction -Execute $env:ComSpec -Argument ('/d /c "' + $runnerExecutable + '"') -WorkingDirectory $runnerFullPath
 $trigger = New-ScheduledTaskTrigger -AtLogOn -User $currentUser
