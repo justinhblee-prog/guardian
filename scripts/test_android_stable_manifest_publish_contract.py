@@ -22,6 +22,15 @@ class StableManifestPublishContractTests(unittest.TestCase):
         self.assertIn("case \"$GUARDIAN_RELEASE_CHANNEL\" in", source)
         self.assertIn("BETA versionName must end in -beta or -beta.N.", source)
 
+    def test_release_preflight_requires_the_live_neon_oidc_publisher(self):
+        source = WORKFLOW.read_text(encoding="utf-8")
+        preflight = source.split("  production-preflight:", 1)[1].split("  production-release:", 1)[0]
+        self.assertIn("id-token: write", preflight)
+        self.assertIn("Verify deployed Neon release publisher is ready", preflight)
+        self.assertIn("audience=guardian-update-publish", preflight)
+        self.assertIn("/v1/admin/updates", preflight)
+        self.assertIn("Deploy the latest guardianapi function before publishing BETA/STABLE.", preflight)
+
     def test_selected_channel_publishes_both_free_and_paid_manifests(self):
         source = WORKFLOW.read_text(encoding="utf-8")
         release = source.split("  production-release:", 1)[1]
