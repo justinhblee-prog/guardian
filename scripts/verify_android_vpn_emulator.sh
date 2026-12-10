@@ -131,6 +131,30 @@ for node in root.iter("node"):
   adb_cmd shell input tap "$x" "$y"
 }
 
+tap_list_dialog_option() {
+  local wanted="$1"
+  local xml bounds
+  xml="$(dump_ui_hierarchy /sdcard/guardian-list-dialog.xml)"
+  bounds="$(python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+for node in root.iter("node"):
+    if (node.attrib.get("text","").strip() == sys.argv[1]
+        and node.attrib.get("visible-to-user","true") == "true"
+        and node.attrib.get("enabled") == "true"):
+        parts=node.attrib.get("bounds","").strip("[]").split("][")
+        if len(parts)==2:
+            x1,y1=map(int,parts[0].split(",")); x2,y2=map(int,parts[1].split(","))
+            print((x1+x2)//2,(y1+y2)//2)
+            break' "$wanted" <<<"$xml")"
+  if [[ -z "$bounds" ]]; then
+    echo "Could not locate visible list-dialog option: $wanted"
+    echo "$xml"
+    return 1
+  fi
+  read -r x y <<<"$bounds"
+  adb_cmd shell input tap "$x" "$y"
+}
+
 tap_text() {
   local wanted="$1"
   local xml bounds
@@ -2368,7 +2392,7 @@ expand_dns_upstream_settings() {
     ensure_text_visible "$current_dns_label"
     tap_text "$current_dns_label"
     sleep 0.5
-    tap_text "Cloudflare · IPv4 · 1.1.1.1"
+    tap_list_dialog_option "Cloudflare · IPv4 · 1.1.1.1"
     sleep 1
   fi
 }
@@ -2408,7 +2432,7 @@ verify_encrypted_upstream_transport() {
   ensure_text_visible "$current_label"
   tap_text "$current_label"
   sleep 0.5
-  tap_text "$option"
+  tap_list_dialog_option "$option"
   sleep 1
   ensure_text_visible "TLS 호스트 저장"
   tap_text "TLS 호스트 저장"
