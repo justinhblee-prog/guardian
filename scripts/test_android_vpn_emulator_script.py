@@ -26,19 +26,25 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
         self.assertIn("tr -d '" + backslash + "r'", workflow)
         self.assertNotIn("tr -d '" + backslash * 2 + "r'", workflow)
 
-    def test_pr_android_runs_cancel_stale_same_pr_verification_only(self):
-        workflow = (
-            ROOT / ".github/workflows/android-apk.yml"
-        ).read_text(encoding="utf-8")
-        self.assertIn(
-            "group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}",
-            workflow,
-        )
-        self.assertIn(
-            "cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
-            workflow,
-        )
-        self.assertNotIn("cancel-in-progress: false", workflow)
+    def test_pr_verification_workflows_supersede_stale_runs_only_for_same_workflow(self):
+        for workflow_name in (
+            "android-apk.yml",
+            "guardian-engineering-orchestrator.yml",
+        ):
+            workflow = (
+                ROOT / ".github/workflows" / workflow_name
+            ).read_text(encoding="utf-8")
+            self.assertIn(
+                "group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}",
+                workflow,
+                workflow_name,
+            )
+            self.assertIn(
+                "cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+                workflow,
+                workflow_name,
+            )
+            self.assertNotIn("cancel-in-progress: false", workflow, workflow_name)
 
     def test_vpn_failure_diagnostics_discover_android_service_name(self):
         helper = SCRIPT.split("dump_vpn_diagnostics() {", 1)[1].split(
