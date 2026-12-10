@@ -5149,7 +5149,7 @@ class MainActivity : Activity() {
             topMargin = dp(8)
         })
 
-        body.addView(settingsAccordion("앱 실행 중 VPN 자동 일시중지", section).withTop(12))
+        body.addView(settingsAccordion("앱 실행 중 VPN 자동 일시중지", section, plainHeader = true).withTop(12))
         updateCompatibilityPauseStatus()
     }
 
