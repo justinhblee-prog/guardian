@@ -297,10 +297,10 @@ jobs:
           test -n "$GUARDIAN_VERSION_CODE"
           case "$GUARDIAN_RELEASE_CHANNEL" in
             stable)
-              [[ "$GUARDIAN_VERSION_NAME" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]] || { echo "STABLE versionName must be plain semver."; exit 1; }
+              [[ "$GUARDIAN_VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "STABLE versionName must be plain semver."; exit 1; }
               ;;
             beta)
-              [[ "$GUARDIAN_VERSION_NAME" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+-beta(\\.[0-9]+)?$ ]] || { echo "BETA versionName must end in -beta or -beta.N."; exit 1; }
+              [[ "$GUARDIAN_VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta(\.[0-9]+)?$ ]] || { echo "BETA versionName must end in -beta or -beta.N."; exit 1; }
               ;;
             *) echo "Unsupported production release channel: $GUARDIAN_RELEASE_CHANNEL"; exit 1 ;;
           esac
@@ -578,7 +578,7 @@ jobs:
           unzip -Z1 "$SOURCE_ZIP" | grep -F 'android/app/src/main/AndroidManifest.xml'
           unzip -Z1 "$SOURCE_ZIP" | grep -F 'server/license-api/admin/index.html'
           unzip -Z1 "$SOURCE_ZIP" | grep -F 'shared/filter_rules.txt'
-          if unzip -Z1 "$SOURCE_ZIP" | grep -Eiq '(^|/)([^/]*\\.(jks|keystore|p12|pfx|dpapi|pem)|\\.env|sources\\.json|[^/]*\\.bak)$|(^|/)secrets/|(^|/)(dist|logs)/'; then
+          if unzip -Z1 "$SOURCE_ZIP" | grep -Eiq '(^|/)([^/]*\.(jks|keystore|p12|pfx|dpapi|pem)|\.env|sources\.json|[^/]*\.bak)$|(^|/)secrets/|(^|/)(dist|logs)/'; then
             echo "Production source archive contains a signing key, secret/config file, backup, or generated runtime output."
             exit 1
           fi
