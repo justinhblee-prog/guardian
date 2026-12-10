@@ -250,6 +250,9 @@ jobs:
     if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
     env:
       GUARDIAN_RELEASE_STORE_PASSWORD: ${{ secrets.GUARDIAN_RELEASE_STORE_PASSWORD }}
       GUARDIAN_RELEASE_KEY_ALIAS: ${{ secrets.GUARDIAN_RELEASE_KEY_ALIAS }}
@@ -306,6 +309,29 @@ jobs:
           openssl pkey -pubin -inform DER -in "$RUNNER_TEMP/guardian-filter-public.der" -noout
           rm -f "$RUNNER_TEMP/guardian-filter-public.der"
           echo "Production release variables and signing secret presence passed."
+
+      - name: Verify deployed Neon release publisher is ready
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_release == true
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" && test -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}"
+          OIDC_STATUS="$(curl --silent --show-error --output "$RUNNER_TEMP/guardian-preflight-oidc.json" --write-out "%{http_code}" \
+            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=guardian-update-publish")"
+          [[ "$OIDC_STATUS" == "200" ]] || { echo "::error::Could not obtain the production update-publisher OIDC token."; exit 1; }
+          GUARDIAN_UPDATE_OIDC_TOKEN="$(jq -er '.value' "$RUNNER_TEMP/guardian-preflight-oidc.json")"
+          STATUS="$(curl --silent --show-error --output "$RUNNER_TEMP/guardian-preflight-manifests.json" --write-out "%{http_code}" \
+            -H "Authorization: Bearer $GUARDIAN_UPDATE_OIDC_TOKEN" \
+            -H "Accept: application/json" \
+            "$GUARDIAN_LICENSE_API_BASE_URL/v1/admin/updates")"
+          if [[ "$STATUS" != "200" ]]; then
+            echo "::error::The live Neon API has not yet deployed the pinned production-release OIDC publisher. Deploy the latest guardianapi function before publishing BETA/STABLE."
+            cat "$RUNNER_TEMP/guardian-preflight-manifests.json"
+            exit 1
+          fi
+          jq -e '.updates | type == "array"' "$RUNNER_TEMP/guardian-preflight-manifests.json" >/dev/null
+          echo "Live Neon production-release OIDC publisher and update history are ready."
 
       - name: Enforce source-specific filter redistribution approvals
         shell: bash
