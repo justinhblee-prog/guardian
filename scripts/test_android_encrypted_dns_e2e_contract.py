@@ -26,6 +26,13 @@ class AndroidEncryptedDnsE2EContractTests(unittest.TestCase):
         workflow = (ROOT / ".github/workflows/android-apk.yml").read_text(encoding="utf-8")
         self.assertIn("cancel-in-progress: false", workflow)
 
+    def test_native_spinner_rows_are_selected_by_visible_bounds(self):
+        source = SCRIPT.read_text(encoding="utf-8")
+        self.assertIn("tap_spinner_item()", source)
+        self.assertIn('tap_spinner_item "Cloudflare · IPv4 · 1.1.1.1"', source)
+        self.assertIn('tap_spinner_item "$option"', source)
+        self.assertIn('node.attrib.get("text","").strip() == sys.argv[1]', source)
+
     def test_emulator_exercises_real_dot_and_doh_upstream_queries(self):
         source = SCRIPT.read_text(encoding="utf-8")
         self.assertIn('verify_encrypted_upstream_transport "dot" "DNS-over-TLS · 암호화/853"', source)
