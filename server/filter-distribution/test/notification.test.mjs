@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import { buildFilterNotification, sendFilterNotification, verifyFilterNotification } from '../scripts/send-filter-notification.mjs';
 const baseEnv = {
   GUARDIAN_FILTER_SMTP_HOST:'smtp.example.test', GUARDIAN_FILTER_SMTP_PORT:'587',
@@ -62,4 +63,13 @@ test('retries when SMTP accepts no recipient instead of reporting delivery succe
     /SMTP notification failed after 3 attempts/
   );
   assert.equal(attempts, 3);
+});
+
+
+test('daily publisher treats SMTP notification as best-effort and passes CLI defaults', async () => {
+  const script = await readFile(new URL('../scripts/send-filter-notification.mjs', import.meta.url), 'utf8');
+  const workflow = await readFile(new URL('../../../.github/workflows/guardian-daily-filter-publish.yml', import.meta.url), 'utf8');
+  assert.match(script, /verifyFilterNotification\(\{\}\)/);
+  assert.match(workflow, /- name: Verify SMTP notification delivery before publishing\\n        continue-on-error: true/);
+  assert.match(workflow, /- name: Email filter update success\\n        if: success\(\)\\n        continue-on-error: true/);
 });
