@@ -1,4 +1,7 @@
 from pathlib import Path
+import re
+import subprocess
+import textwrap
 import unittest
 
 
@@ -31,6 +34,20 @@ class StableManifestPublishContractTests(unittest.TestCase):
         self.assertIn("/v1/admin/updates/publish", release)
         self.assertIn("/v1/updates/$CHANNEL?track=$TRACK", release)
         self.assertIn("Neon ${CHANNEL^^} FREE and PAID manifests: published and read-back verified", release)
+
+    def test_manifest_publisher_shell_and_embedded_python_are_syntax_valid(self):
+        source = WORKFLOW.read_text(encoding="utf-8")
+        step = source.split("- name: Publish signed BETA/STABLE manifests for FREE and PAID", 1)[1]
+        step = step.split("\\n      - name:", 1)[0]
+        run = step.split("        run: |", 1)[1]
+        script = textwrap.dedent(run)
+        result = subprocess.run(["bash", "-n"], input=script, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        python_blocks = re.findall(r"<<'PY'\\n(.*?)\\nPY", script, flags=re.DOTALL)
+        self.assertGreaterEqual(len(python_blocks), 4)
+        for index, block in enumerate(python_blocks):
+            with self.subTest(block=index):
+                compile(block, f"<stable-publisher-{index}>", "exec")
 
     def test_oidc_publisher_round_trip_verifies_exact_apk_hash_and_beta_prerelease(self):
         source = WORKFLOW.read_text(encoding="utf-8")
