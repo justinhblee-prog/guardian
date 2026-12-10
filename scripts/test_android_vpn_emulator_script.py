@@ -215,6 +215,53 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
         self.assertIn('PING $custom_block_domain (', custom_test)
         self.assertIn("Saved custom DNS rule passed:", custom_test)
 
+
+    def test_e2e_acceptance_checks_are_separated_into_ordered_functional_phases(self):
+        phase_functions = [
+            "run_app_inventory_and_navigation",
+            "run_live_per_app_vpn_and_dns",
+            "run_package_update_recovery",
+            "run_premium_entitlement_ui",
+            "run_local_security_scans",
+            "run_rotation_and_custom_dns_rules",
+            "run_inline_filter_editor",
+            "run_current_apk_navigation",
+            "run_settings_and_private_updater_auth",
+            "run_customer_support_center",
+            "run_encrypted_dns_upstreams",
+            "run_foreground_app_vpn_pause_resume",
+            "run_home_protection_stop_toggle",
+        ]
+        phases = [
+            "app_inventory_and_navigation",
+            "live_per_app_vpn_exclusion_and_dns",
+            "in_place_apk_update_and_vpn_recovery",
+            "premium_license_and_entitlement_ui",
+            "local_security_scan_flows",
+            "rotation_and_custom_dns_rules",
+            "inline_filter_rule_editor",
+            "current_apk_navigation_compatibility",
+            "settings_general_and_private_updater_auth",
+            "customer_support_faq_inquiry_lookup",
+            "encrypted_dns_dot_doh_live_queries",
+            "foreground_app_vpn_pause_and_resume",
+            "home_protection_stop_toggle",
+        ]
+        declarations = [SCRIPT.index(function + "() {") for function in phase_functions]
+        self.assertEqual(declarations, sorted(declarations))
+        calls = [SCRIPT.index('guardian_e2e_run_phase "' + phase + '"') for phase in phases]
+        self.assertEqual(calls, sorted(calls))
+        self.assertIn("Keep Android UI, VPN state, and persisted preferences continuous", SCRIPT)
+        for phase in phases:
+            self.assertIn('guardian_e2e_run_phase "' + phase + '"', SCRIPT)
+
+    def test_e2e_exit_report_records_first_failed_phase_line_and_command(self):
+        self.assertIn('trap \'guardian_e2e_finish "$?" "$LINENO" "$BASH_COMMAND"\' EXIT', SCRIPT)
+        self.assertIn("GUARDIAN_E2E_PHASE_REPORT", SCRIPT)
+        self.assertIn("GUARDIAN_ANDROID_E2E_RESULT=failed", SCRIPT)
+        self.assertIn("exit_code=%s line=%s command=%q", SCRIPT)
+        self.assertIn("::error title=Guardian Android E2E failed::", SCRIPT)
+
     def test_upgrade_fixture_persists_explicit_filter_update_off_choice(self):
         fixture = SCRIPT.split('legacy_prefs=', 1)[1].split('adb_cmd logcat -c', 1)[0]
         self.assertIn('filter_auto_update_user_choice_v1', fixture)
