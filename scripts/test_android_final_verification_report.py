@@ -23,6 +23,9 @@ class AndroidFinalVerificationReportTests(unittest.TestCase):
         section = source.split("- name: Write final runtime verification result", 1)[1]
         section = section.split("- name: Upload final verification report", 1)[0]
         self.assertIn('release/SHA256SUMS.txt', section)
+        self.assertIn('id: apk_checksum', source)
+        self.assertIn('steps.apk_checksum.outputs.apk_sha256', source)
+        self.assertIn('APK_SHA256_FROM_BUILD', section)
         self.assertIn("app-debug[.]apk", section)
         self.assertIn('APK_STATUS="생성됨"', section)
         self.assertIn('APK_STATUS="빌드 단계 이전 실패 또는 APK 미생성"', section)
