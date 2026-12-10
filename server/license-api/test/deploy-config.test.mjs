@@ -26,7 +26,7 @@ test('Neon deployment guard consumes the same build-time key and API URL as Andr
   // The Android/admin UI signs in through Neon Managed Auth. The legacy
   // Guardian-owned SMTP OTP fallback is optional and is not a deployment gate.
   for (const key of ['GUARDIAN_ADMIN_EMAIL', 'GUARDIAN_ADMIN_AUTH_SECRET', 'GUARDIAN_ADMIN_SMTP_HOST', 'GUARDIAN_ADMIN_SMTP_USER', 'GUARDIAN_ADMIN_SMTP_PASS', 'GUARDIAN_ADMIN_SMTP_FROM']) {
-    assert.match(neonConfig, new RegExp(key + ': \\{ value: process\\.env\\.' + key + ', required: false \\}'));
+    assert.ok(neonConfig.includes(key + ': { value: process.env.' + key + ', required: false'), key + ' must remain an optional Neon environment setting');
   }
 
   const deployScript = await readFile(new URL('../scripts/deploy-neon-function.mjs', import.meta.url), 'utf8');
