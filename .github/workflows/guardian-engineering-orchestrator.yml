@@ -283,7 +283,8 @@ jobs:
             scripts/test_resolve_guardian_dev_version.py \
             scripts/test_verify_guardian_crash_log.py \
             scripts/test_resolve_android_dialog_row.py \
-            scripts/test_android_vpn_emulator_script.py
+            scripts/test_android_vpn_emulator_script.py \
+            scripts/test_guardian_local_ollama_installer.py
       - name: Record mobile contract evidence
         if: always()
         run: |
