@@ -2042,6 +2042,7 @@ class MainActivity : Activity() {
                         updateSelectionGeneration++
                         downloaded = null
                         setUpdateActionState(installButton, false)
+                        setUpdateActionState(checkButton, true)
                     }
                     selectedVersionCode = nextVersionCode
                     if (selectedVersion != null) {
