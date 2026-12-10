@@ -1,6 +1,7 @@
 package com.guardian.adblock
 
 import android.content.Context
+import org.json.JSONObject
 import java.lang.reflect.Modifier
 import java.net.URL
 import java.security.KeyPairGenerator
@@ -11,6 +12,35 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LicenseApiClientTest {
+
+    @Test
+    fun parsesOnlyTheFlatSignedEntitlementResponseContract() {
+        val parsed = parseSignedLicenseTokenResponse(
+            JSONObject()
+                .put("payload", "tokenVersion=1\\nlicenseExpiresAt=1900000000")
+                .put("signature", "c2lnbmF0dXJl")
+                .put("expiresIn", 86400)
+                .put("licenseStatus", "pro")
+        )
+        assertEquals("tokenVersion=1\\nlicenseExpiresAt=1900000000", parsed.payload)
+        assertEquals("c2lnbmF0dXJl", parsed.signature)
+    }
+
+    @Test
+    fun rejectsMissingOrNestedSignedEntitlementResponseFieldsAsResponseErrors() {
+        val malformed = listOf(
+            JSONObject().put("payload", "signed-payload"),
+            JSONObject().put("signature", "c2lnbmF0dXJl"),
+            JSONObject().put("data", JSONObject().put("payload", "signed-payload").put("signature", "c2lnbmF0dXJl")),
+            JSONObject().put("payload", JSONObject.NULL).put("signature", "c2lnbmF0dXJl")
+        )
+        malformed.forEach { response ->
+            try {
+                parseSignedLicenseTokenResponse(response)
+                throw AssertionError("malformed license response must be rejected")
+            } catch (_: LicenseApiResponseException) { }
+        }
+    }
 
     @Test
     fun acceptsRsa2048OrStrongerPinnedLicenseKey() {

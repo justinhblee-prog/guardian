@@ -25,7 +25,7 @@ Node.js 22 + PostgreSQL 기반의 라이선스 발급/기기 활성화 API와 �
 - `GUARDIAN_ADMIN_TOKEN`: 기존 Bearer 비상 호환 경로용 최소 32자 이상의 무작위 토큰
 - `GUARDIAN_LICENSE_LOOKUP_SECRET`: 최소 32자 이상의 별도 무작위 HMAC 비밀값
 - `GUARDIAN_LICENSE_PRIVATE_KEY`: RSA 2048비트 이상 개인키 PEM. 전체 PRO 라이선스 발급에 필요하며 Secret Manager에서 주입하고 Git/앱에 넣지 않습니다. 환경 변수의 줄바꿈은 `\n` 형태를 지원합니다.
-- `NEON_DATABASE_URL`: 배포 대상 Neon 브랜치의 PostgreSQL URL. GitHub Actions Secret으로 저장하고 배포 workflow가 migration 006을 적용할 때만 사용합니다.
+- `NEON_DATABASE_URL`: 배포 대상 Neon 브랜치의 PostgreSQL URL. GitHub Actions는 읽기 전용으로 프로젝트·브랜치와 migration 006~010 스키마를 확인합니다. Production migration 010은 운영 배포 승인 전에 Neon SQL Editor에서 한 번 적용해야 합니다.
 - `PORT`: 기본 8787
 - `PGSSLMODE=require`: PostgreSQL TLS 사용 시 설정
 
@@ -58,11 +58,22 @@ node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'
 - Neon 계정 자체를 분실한 경우에는 Neon 계정 복구 절차가 먼저 필요합니다. 별도 이메일 비밀번호 재설정이나 공개 복구 URL은 제공하지 않습니다.
 - 관리자 토큰을 분실한 상황에서 인증 없이 토큰을 재설정하는 공개 API는 만들지 않습니다. 복구 권한은 Neon 프로젝트 소유자 계정에만 둡니다.
 
+## 영구 라이선스 migration
+
+기존 운영 DB에는 앱/API 배포 전에 다음 migration을 한 번 적용해야 합니다. 기존 기간형 라이선스의 만료일은 변경하지 않습니다.
+
+```sh
+psql "$NEON_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/010_lifetime_licenses.sql
+```
+
+이 migration은 `licenses.expires_at`의 NOT NULL 제약만 제거합니다. `NULL`은 영구 라이선스를 뜻하며, 운영 배포 workflow는 해당 컬럼이 nullable인지 읽기 전용으로 확인해 누락된 스키마에 대한 배포를 차단합니다. 이 저장소 변경은 운영 DB에 자동 적용하지 않습니다.
+
 ## 초기 구동
 ```sh
 cd server/license-api
 npm install
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f schema.sql
+for migration in migrations/*.sql; do psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"; done
 npm test
 npm start
 ```

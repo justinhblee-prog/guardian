@@ -62,10 +62,10 @@ Workflow 설정과 실행 결과에 따라 다음 항목을 확인합니다.
 - Android 사용자 프로필당 VPN은 하나만 활성화할 수 있으므로 다른 VPN 앱과 충돌할 수 있습니다.
 - Guardian은 DNS 기반 도메인 필터링을 수행합니다. 웹페이지 요소 숨김, 앱 내부 광고, 자체 DoH/DoT 우회 요청 및 이미 내려받은 콘텐츠 광고를 모두 차단한다고 보장하지 않습니다.
 - IPv6 확장 헤더 및 IP fragmentation/reassembly 등 지원하지 않는 네트워크 조건이 있을 수 있습니다. 제품의 최신 기술 제한 문서를 확인하십시오.
-- 운영키로 서명된 Production APK/AAB만 정식 배포에 사용합니다.
+- 운영키로 서명된 직접 설치용 Production APK만 정식 배포에 사용합니다.
 
 ## Production 배포 채널
 
 - **직접 설치 APK:** Production release workflow가 사용자 소유 운영 keystore로 생성하고 검증한 `guardian-android.apk`를 사용합니다.
-- **Google Play AAB:** 별도 Play 배포 변형인 `bundleRelease` 산출물을 사용합니다. 직접 설치 APK를 AAB 대신 제출하지 않습니다.
-- Production APK/AAB는 package ID, version, signer fingerprint, SHA-256, 설치/업그레이드 검증 증거를 모두 확인한 뒤 배포합니다.
+- Google Play 및 AAB 배포는 사용하지 않습니다.
+- Production APK는 package ID, version, signer fingerprint, SHA-256, 설치/업그레이드 검증 증거를 모두 확인한 뒤 GitHub Release와 Guardian 업데이트 서버로 배포합니다.

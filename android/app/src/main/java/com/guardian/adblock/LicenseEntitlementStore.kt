@@ -53,6 +53,26 @@ internal object LicenseEntitlementStore {
         return entitlement
     }
 
+    /**
+     * Headers for the server's paid-update gate. The payload and signature are
+     * the exact bytes already verified and persisted by this device.
+     */
+    @Synchronized
+    fun updateAuthorizationHeaders(context: Context): Map<String, String> {
+        val entitlement = current(context)
+            ?: throw IllegalStateException("유료 업데이트를 받으려면 활성 라이선스 인증이 필요합니다.")
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val payload = prefs.getString(KEY_PAYLOAD, null)
+            ?: throw IllegalStateException("저장된 라이선스 권한 정보가 없습니다.")
+        val signature = prefs.getString(KEY_SIGNATURE, null)
+            ?: throw IllegalStateException("저장된 라이선스 서명이 없습니다.")
+        require(entitlement.entitlement == "pro") { "유료 업데이트 권한이 없습니다." }
+        return mapOf(
+            "x-guardian-entitlement-payload" to payload,
+            "x-guardian-entitlement-signature" to signature
+        )
+    }
+
     fun current(
         context: Context,
         nowEpochSeconds: Long = System.currentTimeMillis() / 1000L

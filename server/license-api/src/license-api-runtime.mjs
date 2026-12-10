@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, createHmac, createPrivateKey, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, createPrivateKey, createPublicKey, randomBytes, randomInt, randomUUID, timingSafeEqual, verify as rsaVerify } from 'node:crypto';
 import { verifyNeonAdminJwt } from './neon-admin-auth.mjs';
 import { resolveSmtpFrom } from '../scripts/smtp-sender.mjs';
 import nodemailer from 'nodemailer';
@@ -10,6 +10,14 @@ import {
   adminTokenMatches, hashLicenseKey, issueEntitlementToken, licenseSigningPublicKeyInfo, newLicenseKey,
   validateDeviceBinding, verifyLicenseKey
 } from './license-core.mjs';
+
+function validateUpdateTrack(track) {
+  const normalized = String(track || '').toUpperCase();
+  if (normalized === 'FREE') return 'FREE';
+  // LICENSE and PREMIUM are legacy names for the single PAID entitlement.
+  if (['PAID', 'LICENSE', 'PREMIUM'].includes(normalized)) return 'PAID';
+  throw Object.assign(new Error('업데이트 제품 구분이 올바르지 않습니다.'), { status: 400 });
+}
 
 export function parseRequestedUpdateVersion(requestUrl) {
   const parsed = new URL(requestUrl || '/', 'http://localhost');
@@ -24,10 +32,7 @@ export function parseRequestedUpdateVersion(requestUrl) {
 export function parseRequestedUpdateTrack(requestUrl) {
   const parsed = new URL(requestUrl || '/', 'http://localhost');
   const track = parsed.searchParams.has('track') ? parsed.searchParams.get('track') : 'FREE';
-  if (!['FREE', 'LICENSE', 'PREMIUM'].includes(track)) {
-    throw Object.assign(new Error('업데이트 제품 트랙이 올바르지 않습니다.'), { status: 400 });
-  }
-  return track;
+  return validateUpdateTrack(track);
 }
 
 export function createLicenseApiRuntime(environment = process.env, options = {}) {
@@ -52,7 +57,7 @@ const RATE_LIMITED_PATHS = new Set([
   '/v1/licenses/activate', '/v1/licenses/refresh', '/v1/licenses/deactivate',
   '/v1/licenses/status', '/v1/licenses/applications', '/v1/licenses/applications/status', '/v1/licenses/applications/acknowledge',
   '/v1/admin/licenses/applications', '/v1/admin/licenses/applications/*/approve', '/v1/admin/licenses/applications/*/reject',
-  '/v1/admin/licenses', '/v1/admin/licenses/*/key', '/v1/admin/licenses/*/email', '/v1/admin/events', '/v1/admin/customers',
+  '/v1/admin/licenses', '/v1/admin/licenses/*/key', '/v1/admin/licenses/*/email', '/v1/admin/licenses/*/reissue', '/v1/admin/events', '/v1/admin/customers',
   '/v1/support/tickets', '/v1/admin/support/tickets', '/v1/support/tickets/lookup',
   '/v1/updates/stable', '/v1/updates/beta', '/v1/updates/dev',
   '/v1/admin/auth/verify', '/v1/admin/auth/request-code', '/v1/admin/auth/verify-code', '/v1/admin/auth/neon-session', '/v1/admin/auth/logout', '/v1/admin/updates', '/v1/admin/updates/upload-url', '/v1/admin/updates/publish'
@@ -431,7 +436,7 @@ async function activate(body) {
     const found = await client.query(
       `SELECT l.*, p.code AS product_code, p.active AS product_active
        FROM licenses l JOIN products p ON p.id=l.product_id
-       WHERE l.key_lookup=$1 AND l.status='active' AND l.expires_at>now() AND p.active=true
+       WHERE l.key_lookup=$1 AND l.status='active' AND (l.expires_at IS NULL OR l.expires_at>now()) AND p.active=true
        FOR UPDATE OF l`, [candidate.keyLookup]
     );
     let license = null;
@@ -478,7 +483,7 @@ async function refresh(body) {
        SELECT l.* FROM licenses l JOIN activations a ON a.license_id=l.id
        JOIN products p ON p.id=l.product_id
        WHERE a.device_binding=$1 AND l.license_ref=$2 AND a.deactivated_at IS NULL
-       AND l.status='active' AND l.expires_at>now() AND p.active=true
+       AND l.status='active' AND (l.expires_at IS NULL OR l.expires_at>now()) AND p.active=true
        LIMIT 1 FOR UPDATE OF l, a`,
       [device, licenseRef]
     );
@@ -732,6 +737,55 @@ async function deliverIssuedLicenseEmail(id, req) {
   }
 }
 
+async function reissueLicense(id, req) {
+  requireEnv(); requireAdmin(req);
+  const licenseId = validateUuid(id, '라이선스 ID');
+  const client = await pool.connect();
+  let committed = false;
+  try {
+    await client.query('BEGIN');
+    const found = await client.query(`SELECT l.*,c.name AS customer_name,c.email AS customer_email
+      FROM licenses l LEFT JOIN customers c ON c.id=l.customer_id WHERE l.id=$1 FOR UPDATE OF l`, [licenseId]);
+    if (!found.rowCount) throw Object.assign(new Error('라이선스를 찾을 수 없습니다.'), { status: 404 });
+    const previous = found.rows[0];
+    if (previous.status !== 'active' || (previous.expires_at != null && new Date(previous.expires_at).getTime() <= Date.now())) {
+      throw Object.assign(new Error('활성 상태이며 만료되지 않은 라이선스만 재발급할 수 있습니다.'), { status: 409 });
+    }
+    const customer = { name: previous.customer_name || '', email: previous.customer_email || '' };
+    if (!customer.email) throw Object.assign(new Error('기존 라이선스에 고객 이메일이 등록되어 있지 않습니다.'), { status: 409 });
+    const key = newLicenseKey(), hashed = await hashLicenseKey(key, LOOKUP_SECRET);
+    const encrypted = encryptIssuedLicenseKey(key), ref = randomUUID();
+    const replacement = await client.query(`INSERT INTO licenses
+      (license_ref,product_id,customer_id,order_ref,key_salt,key_hash,key_lookup,expires_at,max_devices,key_ciphertext,key_iv,key_tag,email_delivery_status)
+      VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'not_sent')
+      RETURNING id,license_ref,status,expires_at,max_devices,created_at`,
+      [ref, previous.product_id, previous.customer_id, previous.order_ref, hashed.saltHex, hashed.hashHex,
+       hashed.keyLookup, previous.expires_at, previous.max_devices, encrypted.ciphertext, encrypted.iv, encrypted.tag]);
+    await client.query("UPDATE licenses SET status='revoked',revoked_at=now() WHERE id=$1 AND status='active'", [licenseId]);
+    await client.query('UPDATE activations SET deactivated_at=now() WHERE license_id=$1 AND deactivated_at IS NULL', [licenseId]);
+    await recordEvent(client, licenseId, 'reissued', 'admin', { replacementLicenseRef: ref, recipient: customer.email });
+    await recordEvent(client, replacement.rows[0].id, 'issued', 'admin', { source: 'admin_reissue', previousLicenseRef: previous.license_ref, recipient: customer.email });
+    await client.query('COMMIT');
+    committed = true;
+    let emailSent = false, emailDeliveryError = null;
+    try {
+      await sendLicenseKeyEmail(customer, key, ref, replacement.rows[0].expires_at);
+      emailSent = true;
+      await pool.query("UPDATE licenses SET email_delivery_status='sent',email_last_sent_at=now(),email_last_error=NULL WHERE id=$1", [replacement.rows[0].id]);
+      await pool.query("INSERT INTO license_events(license_id,event_type,actor,metadata) VALUES($1,'email_sent','admin',$2::jsonb)", [replacement.rows[0].id, JSON.stringify({ recipient: customer.email, source: 'admin_reissue' })]);
+    } catch (error) {
+      emailDeliveryError = error?.status === 503 ? 'smtp_not_configured' : 'email_delivery_failed';
+      await pool.query("UPDATE licenses SET email_delivery_status='failed',email_last_error=$2 WHERE id=$1", [replacement.rows[0].id, emailDeliveryError]);
+      await pool.query("INSERT INTO license_events(license_id,event_type,actor,metadata) VALUES($1,'email_failed','admin',$2::jsonb)", [replacement.rows[0].id, JSON.stringify({ recipient: customer.email, reason: emailDeliveryError, source: 'admin_reissue' })]);
+    }
+    return { license: replacement.rows[0], licenseKey: key, emailSent, recipient: customer.email,
+      ...(emailDeliveryError ? { emailDeliveryError } : {}) };
+  } catch (error) {
+    if (!committed) await client.query('ROLLBACK');
+    throw error;
+  } finally { client.release(); }
+}
+
 function applicationTokenHash(token) {
   return createHash('sha256').update(token, 'utf8').digest('hex');
 }
@@ -895,11 +949,12 @@ async function reviewLicenseApplication(id, body, req, decision) {
       await client.query('COMMIT');
       return { application: updated.rows[0] };
     }
-    const planDurations = { monthly_30d: 30, quarterly_90d: 90, annual_365d: 365, short_7d: 7, lifetime: 36500 };
+    const planDurations = { monthly_30d: 30, quarterly_90d: 90, annual_365d: 365, short_7d: 7, lifetime: 0 };
     const planCode = typeof body.planCode === 'string' ? body.planCode : 'annual_365d';
     const days = Number.isInteger(body.validDays) ? body.validDays : planDurations[planCode];
     const maxDevices = Number.isInteger(body.maxDevices) ? body.maxDevices : 1;
-    if (!Object.hasOwn(planDurations, planCode) || days !== planDurations[planCode] ||
+    if (!Object.hasOwn(planDurations, planCode) ||
+        (planCode === 'lifetime' ? days !== 0 : days !== planDurations[planCode]) ||
         maxDevices < 1 || maxDevices > 20) {
       throw Object.assign(new Error('승인할 요금제 또는 기기 수가 올바르지 않습니다.'), { status: 400 });
     }
@@ -919,7 +974,7 @@ async function reviewLicenseApplication(id, body, req, decision) {
     const issued = await client.query(
       `INSERT INTO licenses(license_ref,product_id,customer_id,order_ref,key_salt,key_hash,key_lookup,expires_at,max_devices,key_ciphertext,key_iv,key_tag,email_delivery_status)
        VALUES($1,$2,$3,$4,$5,$6,$7,
-         CASE WHEN $8::text='lifetime' THEN TIMESTAMPTZ '9999-12-31 23:59:59.999+00'
+         CASE WHEN $8::text='lifetime' THEN NULL
               ELSE now()+($9::int * interval '1 day') END,$10,$11,$12,$13,'not_sent')
        RETURNING id,license_ref,status,expires_at,max_devices,created_at`,
       [licenseRef, product.rows[0].id, saved.rows[0].id, application.order_ref,
@@ -982,12 +1037,13 @@ async function createLicense(body) {
   }
   const maxDevices = Number.isInteger(body.maxDevices) ? body.maxDevices : 3;
   const days = Number.isInteger(body.validDays) ? body.validDays : 365;
-  const planDurations = { monthly_30d: 30, quarterly_90d: 90, annual_365d: 365, short_7d: 7, lifetime: 36500 };
+  const planDurations = { monthly_30d: 30, quarterly_90d: 90, annual_365d: 365, short_7d: 7, lifetime: 0 };
   const planCode = typeof body.planCode === 'string' ? body.planCode : 'custom';
   const expectedDays = planDurations[planCode];
+  const lifetime = planCode === 'lifetime';
   if (!['custom', ...Object.keys(planDurations)].includes(planCode) ||
-      (expectedDays !== undefined && days !== expectedDays) ||
-      maxDevices < 1 || maxDevices > 20 || days < 1 || days > 36500) {
+      (lifetime ? days !== 0 : ((expectedDays !== undefined && days !== expectedDays) || days < 1 || days > 36500)) ||
+      maxDevices < 1 || maxDevices > 20) {
     throw Object.assign(new Error('기기 수 또는 유효 기간 설정이 범위를 벗어났습니다.'), { status: 400 });
   }
   const key = newLicenseKey();
@@ -1013,7 +1069,7 @@ async function createLicense(body) {
     const inserted = await client.query(
       `INSERT INTO licenses(license_ref,product_id,customer_id,order_ref,key_salt,key_hash,key_lookup,expires_at,max_devices,key_ciphertext,key_iv,key_tag,email_delivery_status)
        VALUES($1,$2,$3,$4,$5,$6,$7,
-         CASE WHEN $8::text='lifetime' THEN TIMESTAMPTZ '9999-12-31 23:59:59.999+00'
+         CASE WHEN $8::text='lifetime' THEN NULL
               ELSE now()+($9::int * interval '1 day') END,$10,$11,$12,$13,'not_sent')
        RETURNING id,license_ref,status,expires_at,max_devices,created_at`,
       [ref, product.rows[0].id, customerId, customer?.orderRef || null, hashed.saltHex, hashed.hashHex, hashed.keyLookup, planCode, days, maxDevices, encryptedKey.ciphertext, encryptedKey.iv, encryptedKey.tag]
@@ -1060,7 +1116,7 @@ async function listCustomers(req, search = '') {
   const result = await pool.query(
     `SELECT c.id,c.name,c.email,c.created_at,c.updated_at,
        count(DISTINCT l.id)::int AS license_count,
-       count(DISTINCT l.id) FILTER (WHERE l.status='active' AND l.expires_at>now())::int AS active_licenses,
+       count(DISTINCT l.id) FILTER (WHERE l.status='active' AND (l.expires_at IS NULL OR l.expires_at>now()))::int AS active_licenses,
        max(l.created_at) AS last_license_issued
      FROM customers c LEFT JOIN licenses l ON l.customer_id=c.id
      WHERE ($1='' OR c.name ILIKE '%' || $1 || '%' OR c.email ILIKE '%' || $1 || '%')
@@ -1109,12 +1165,6 @@ async function revokeLicense(id, req) {
   }
   return channel;
 }
-function validateUpdateTrack(track) {
-  if (!['FREE', 'LICENSE', 'PREMIUM'].includes(track)) {
-    throw Object.assign(new Error('업데이트 제품 트랙이 올바르지 않습니다.'), { status: 400 });
-  }
-  return track;
-}
 function validateUpdateMetadata(body) {
   const channel = validateUpdateChannel(body.channel);
   const track = validateUpdateTrack(String(body.track || 'FREE').toUpperCase());
@@ -1139,7 +1189,8 @@ function validateUpdateMetadata(body) {
   return {
     channel, track, versionCode, versionName, sha256, signerSha256, sizeBytes,
     minSupportedVersionCode,
-    releaseNotes: typeof body.releaseNotes === 'string' ? body.releaseNotes.slice(0, 4000) : ''
+    releaseNotes: typeof body.releaseNotes === 'string' ? body.releaseNotes.slice(0, 4000) : '',
+    publicToUsers: channel === 'beta' && body.publicToUsers === true
   };
 }
 async function createUpdateUploadUrl(body, req) {
@@ -1196,16 +1247,17 @@ async function publishUpdate(body, req) {
   }
   const result = await pool.query(
     `INSERT INTO guardian_update_manifests
-      (channel,track,version_code,version_name,object_key,sha256,signer_sha256,size_bytes,min_supported_version_code,release_notes,published,published_at)
-     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,true,now())
+      (channel,track,version_code,version_name,object_key,sha256,signer_sha256,size_bytes,min_supported_version_code,release_notes,published,published_at,public_to_users)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,true,now(),$11)
      ON CONFLICT(channel,track,version_code) DO UPDATE SET
        version_name=EXCLUDED.version_name,object_key=EXCLUDED.object_key,sha256=EXCLUDED.sha256,
        signer_sha256=EXCLUDED.signer_sha256,size_bytes=EXCLUDED.size_bytes,
        min_supported_version_code=EXCLUDED.min_supported_version_code,
-       release_notes=EXCLUDED.release_notes,published=true,published_at=now()
+       release_notes=EXCLUDED.release_notes,published=true,published_at=now(),
+       public_to_users=EXCLUDED.public_to_users
      RETURNING channel,track,version_code,version_name,sha256,signer_sha256,size_bytes,min_supported_version_code,release_notes,published_at`,
     [metadata.channel, metadata.track, metadata.versionCode, metadata.versionName, expectedKey, metadata.sha256,
-      metadata.signerSha256, metadata.sizeBytes, metadata.minSupportedVersionCode, metadata.releaseNotes]
+      metadata.signerSha256, metadata.sizeBytes, metadata.minSupportedVersionCode, metadata.releaseNotes, metadata.publicToUsers]
   );
   const row = result.rows[0];
   return { update: {
@@ -1215,34 +1267,129 @@ async function publishUpdate(body, req) {
     releaseNotes: row.release_notes, publishedAt: row.published_at
   } };
 }
+function parseSignedEntitlementHeader(req) {
+  const payloadHeader = req.headers['x-guardian-entitlement-payload'];
+  const signatureHeader = req.headers['x-guardian-entitlement-signature'];
+  if (typeof payloadHeader !== 'string' || typeof signatureHeader !== 'string') {
+    throw Object.assign(new Error('유료 업데이트에는 활성 라이선스 인증이 필요합니다.'), { status: 401 });
+  }
+  let payload;
+  try {
+    payload = Buffer.from(payloadHeader, 'base64');
+    if (!payload.length || payload.length > 4096 || payload.toString('base64') !== payloadHeader) throw new Error('invalid_payload_encoding');
+  } catch {
+    throw Object.assign(new Error('라이선스 권한 정보 형식이 올바르지 않습니다.'), { status: 401 });
+  }
+  const values = new Map();
+  const text = payload.toString('utf8');
+  if (text.includes('\u0000')) throw Object.assign(new Error('라이선스 권한 정보가 올바르지 않습니다.'), { status: 401 });
+  for (const line of text.split('\n')) {
+    const index = line.indexOf('=');
+    if (index < 1 || index === line.length - 1) throw Object.assign(new Error('라이선스 권한 정보가 올바르지 않습니다.'), { status: 401 });
+    const key = line.slice(0, index);
+    if (values.has(key)) throw Object.assign(new Error('라이선스 권한 정보가 중복되었습니다.'), { status: 401 });
+    values.set(key, line.slice(index + 1));
+  }
+  const required = ['tokenVersion','product','entitlement','issuedAt','expiresAt','licenseRef','deviceBinding'];
+  if (required.some(key => !values.has(key)) ||
+      [...values.keys()].some(key => !required.includes(key) && key !== 'licenseExpiresAt')) {
+    throw Object.assign(new Error('라이선스 권한 정보 항목이 누락되었습니다.'), { status: 401 });
+  }
+  const signature = Buffer.from(signatureHeader, 'base64');
+  if (!signature.length || signature.length > 1024 || signature.toString('base64') !== signatureHeader) {
+    throw Object.assign(new Error('라이선스 서명 형식이 올바르지 않습니다.'), { status: 401 });
+  }
+  return { payload, signature, values };
+}
+async function requirePaidUpdateEntitlement(req) {
+  requireEnv();
+  const { payload, signature, values } = parseSignedEntitlementHeader(req);
+  const now = Math.floor(Date.now() / 1000);
+  const issuedAt = Number(values.get('issuedAt'));
+  const expiresAt = Number(values.get('expiresAt'));
+  const licenseExpiresAt = values.has('licenseExpiresAt') ? Number(values.get('licenseExpiresAt')) : null;
+  const licenseRef = values.get('licenseRef');
+  const deviceBinding = values.get('deviceBinding');
+  if (values.get('tokenVersion') !== '1' ||
+      !['guardian','guardian-android'].includes(values.get('product')) ||
+      values.get('entitlement') !== 'pro' ||
+      !Number.isSafeInteger(issuedAt) || issuedAt <= 0 || issuedAt > now + 300 ||
+      !Number.isSafeInteger(expiresAt) || expiresAt <= now ||
+      expiresAt <= issuedAt || expiresAt - issuedAt > TOKEN_TTL_SECONDS ||
+      (licenseExpiresAt !== null && (!Number.isSafeInteger(licenseExpiresAt) || licenseExpiresAt < expiresAt)) ||
+      !/^[a-zA-Z0-9._-]{8,128}$/.test(licenseRef) ||
+      !/^[a-fA-F0-9]{64}$/.test(deviceBinding)) {
+    throw Object.assign(new Error('라이선스 권한이 만료되었거나 유효하지 않습니다.'), { status: 403 });
+  }
+  let publicKey;
+  try { publicKey = createPrivateKey(PRIVATE_KEY.replace(/\\n/g, '\n')); }
+  catch { throw Object.assign(new Error('라이선스 서명 검증 설정이 올바르지 않습니다.'), { status: 503 }); }
+  if (!rsaVerify('RSA-SHA256', payload, createPublicKey(publicKey), signature)) {
+    throw Object.assign(new Error('라이선스 서명 검증에 실패했습니다.'), { status: 403 });
+  }
+  const active = await pool.query(
+    `SELECT l.expires_at FROM licenses l
+     JOIN activations a ON a.license_id=l.id
+     JOIN products p ON p.id=l.product_id AND p.active=true
+     WHERE l.license_ref=$1 AND l.status='active' AND (l.expires_at IS NULL OR l.expires_at>now())
+       AND a.device_binding=$2 AND a.deactivated_at IS NULL
+     LIMIT 1`,
+    [licenseRef, deviceBinding.toLowerCase()]
+  );
+  if (!active.rowCount) throw Object.assign(new Error('이 기기에 활성화된 유료 라이선스가 없습니다.'), { status: 403 });
+  const databaseLicenseExpiry = active.rows[0].expires_at == null
+    ? null
+    : Math.floor(new Date(active.rows[0].expires_at).getTime() / 1000);
+  const lifetimeExpirySentinel = 253402300799;
+  const expiryMismatch = databaseLicenseExpiry === null
+    ? (licenseExpiresAt !== null && licenseExpiresAt !== lifetimeExpirySentinel)
+    : (databaseLicenseExpiry <= now || !Number.isFinite(databaseLicenseExpiry) ||
+       (licenseExpiresAt !== null && databaseLicenseExpiry !== licenseExpiresAt));
+  if (expiryMismatch) {
+    throw Object.assign(new Error('서버의 라이선스 만료 정보와 권한 토큰이 일치하지 않습니다.'), { status: 403 });
+  }
+}
 async function getUpdateManifest(channel, req) {
   validateUpdateChannel(channel);
   if (!pool) throw Object.assign(new Error('서버 데이터베이스가 구성되지 않았습니다.'), { status: 503 });
-  if (channel !== 'stable') {
+  let adminRequest = false;
+  if (channel === 'dev') {
     requireDatabase();
     await authenticateAdminSession(req);
     requireAdmin(req);
+    adminRequest = true;
+  } else {
+    // Public BETA/STABLE requests remain anonymous. An authenticated admin
+    // may inspect private manifests and preview PAID releases without using a
+    // customer license; this never grants access to non-admin callers.
+    requireDatabase();
+    adminRequest = await authenticateAdminSession(req);
+    if (adminRequest) requireAdmin(req);
   }
   const requestedVersion = parseRequestedUpdateVersion(req.url);
   const track = parseRequestedUpdateTrack(req.url);
+  if (track === 'PAID' && !adminRequest) await requirePaidUpdateEntitlement(req);
+  const compatibleTracks = track === 'PAID' ? ['PAID', 'LICENSE', 'PREMIUM'] : ['FREE'];
   let result;
   if (requestedVersion !== null) {
     result = await pool.query(
       `SELECT channel,track,version_code,version_name,object_key,sha256,signer_sha256,size_bytes,
          min_supported_version_code,release_notes,published_at
        FROM guardian_update_manifests
-       WHERE channel=$1 AND track=$2 AND version_code=$3 AND published=true
+       WHERE channel=$1 AND track=ANY($2::text[]) AND version_code=$3 AND published=true
+         AND ($4::boolean OR channel <> 'beta' OR public_to_users=true)
        LIMIT 1`,
-      [channel, track, requestedVersion]
+      [channel, compatibleTracks, requestedVersion, adminRequest]
     );
   } else {
     result = await pool.query(
       `SELECT channel,track,version_code,version_name,object_key,sha256,signer_sha256,size_bytes,
          min_supported_version_code,release_notes,published_at
        FROM guardian_update_manifests
-       WHERE channel=$1 AND track=$2 AND published=true
+       WHERE channel=$1 AND track=ANY($2::text[]) AND published=true
+         AND ($3::boolean OR channel <> 'beta' OR public_to_users=true)
        ORDER BY version_code DESC LIMIT 1`,
-      [channel, track]
+      [channel, compatibleTracks, adminRequest]
     );
   }
   if (!result.rowCount) return { update: null };
@@ -1253,7 +1400,7 @@ async function getUpdateManifest(channel, req) {
   });
   return {
     update: {
-      channel: row.channel, track: row.track, versionCode: row.version_code, versionName: row.version_name,
+      channel: row.channel, track: validateUpdateTrack(row.track), versionCode: row.version_code, versionName: row.version_name,
       sha256: row.sha256, signerSha256: row.signer_sha256, sizeBytes: Number(row.size_bytes),
       minSupportedVersionCode: row.min_supported_version_code,
       releaseNotes: row.release_notes, apkUrl: signed.url, urlExpiresAt: signed.expiresAt
@@ -1265,20 +1412,21 @@ async function listAdminUpdates(req, channel = null, track = null) {
   requireAdmin(req);
   if (channel !== null) validateUpdateChannel(channel);
   if (track !== null) validateUpdateTrack(track);
+  const compatibleTracks = track === 'PAID' ? ['PAID', 'LICENSE', 'PREMIUM'] : track === 'FREE' ? ['FREE'] : null;
   const result = channel && track
     ? await pool.query(
-        `SELECT channel,track,version_code,version_name,sha256,size_bytes,min_supported_version_code,published,published_at
-         FROM guardian_update_manifests WHERE channel=$1 AND track=$2 ORDER BY version_code DESC LIMIT 100`,
-        [channel, track]
+        `SELECT channel,track,version_code,version_name,sha256,size_bytes,min_supported_version_code,published,published_at,public_to_users
+         FROM guardian_update_manifests WHERE channel=$1 AND track=ANY($2::text[]) ORDER BY version_code DESC LIMIT 100`,
+        [channel, compatibleTracks]
       )
     : channel
       ? await pool.query(
-          `SELECT channel,track,version_code,version_name,sha256,size_bytes,min_supported_version_code,published,published_at
+          `SELECT channel,track,version_code,version_name,sha256,size_bytes,min_supported_version_code,published,published_at,public_to_users
            FROM guardian_update_manifests WHERE channel=$1 ORDER BY track,version_code DESC LIMIT 100`,
           [channel]
         )
       : await pool.query(
-          `SELECT channel,track,version_code,version_name,sha256,size_bytes,min_supported_version_code,published,published_at
+          `SELECT channel,track,version_code,version_name,sha256,size_bytes,min_supported_version_code,published,published_at,public_to_users
            FROM guardian_update_manifests ORDER BY channel,track,version_code DESC LIMIT 100`
         );
   return { updates: result.rows };
@@ -1449,9 +1597,11 @@ async function listAdminUpdates(req, channel = null, track = null) {
          JOIN activations a ON a.license_id=l.id
          JOIN products p ON p.id=l.product_id AND p.active=true
          WHERE a.device_binding=$1 AND l.license_ref=$2 AND a.deactivated_at IS NULL
-           AND l.status='active' AND l.expires_at>now()
+           AND l.status='active' AND (l.expires_at IS NULL OR l.expires_at>now())
          LIMIT 1`, [device, licenseRef]);
       result = r.rowCount ? { status: r.rows[0].status, expiresAt: r.rows[0].expires_at, licenseRef: r.rows[0].license_ref } : { status: 'free' };
+    } else if (/^\/v1\/admin\/licenses\/[^/]+\/reissue$/.test(url.pathname)) {
+      result = await reissueLicense(url.pathname.split('/')[4], req);
     } else if (/^\/v1\/admin\/licenses\/[^/]+\/email$/.test(url.pathname)) {
       result = await deliverIssuedLicenseEmail(url.pathname.split('/')[4], req);
     } else if (url.pathname === '/v1/admin/licenses' ) result = await createLicense({ ...body, req });

@@ -1,6 +1,6 @@
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash, generateKeyPairSync, randomUUID, verify } from 'node:crypto';
+import { createHash, generateKeyPairSync, randomUUID, sign, verify } from 'node:crypto';
 import { createServer as createNetServer } from 'node:net';
 import { readFileSync } from 'node:fs';
 import { createPostgresRateLimiter } from '../src/rate-limit.mjs';
@@ -85,8 +85,10 @@ if (!databaseUrl) {
     assert.equal(response.status, 200);
     return response.json();
   };
-  const assertSignedToken = token => {
+  const assertSignedToken = (token, expectedLicenseExpiresAt = undefined) => {
     assert.equal(typeof token.payload, 'string');
+    assert.equal(typeof token.signature, 'string');
+    assert.equal(token.data, undefined, 'activation response must expose the signed token at the top level');
     assert.equal(verify(
       'RSA-SHA256',
       Buffer.from(token.payload, 'utf8'),
@@ -96,8 +98,21 @@ if (!databaseUrl) {
     assert.ok(token.payload.startsWith(["tokenVersion=1", "product=guardian", "entitlement=pro"].join(String.fromCharCode(10))));
     const issuedAt = Number(/^issuedAt=(\d+)$/m.exec(token.payload)?.[1]);
     const expiresAt = Number(/^expiresAt=(\d+)$/m.exec(token.payload)?.[1]);
+    const licenseExpiryClaim = /^licenseExpiresAt=(\d+)$/m.exec(token.payload);
     assert.equal(token.expiresIn, expiresAt - issuedAt);
     assert.ok(token.expiresIn > 0 && token.expiresIn <= 24 * 60 * 60);
+    if (expectedLicenseExpiresAt === null) {
+      assert.ok(licenseExpiryClaim, 'perpetual license must carry the shared display sentinel');
+      assert.equal(Number(licenseExpiryClaim[1]), 253402300799);
+    } else {
+      assert.ok(licenseExpiryClaim, 'dated license must carry its independent calendar expiry');
+      const licenseExpiresAt = Number(licenseExpiryClaim[1]);
+      assert.ok(Number.isFinite(licenseExpiresAt) && licenseExpiresAt >= expiresAt);
+      assert.ok(licenseExpiresAt > issuedAt, 'underlying license expiry must be separate from the short refresh-token expiry');
+      if (expectedLicenseExpiresAt !== undefined) {
+        assert.equal(licenseExpiresAt, Math.floor(new Date(expectedLicenseExpiresAt).getTime() / 1000));
+      }
+    }
   };
 
   before(async () => {
@@ -252,6 +267,63 @@ if (!databaseUrl) {
     assert.deepEqual(events.rows.map(row => row.event_type), ['email_sent', 'email_sent', 'key_viewed']);
   });
 
+  test('admin reissue atomically revokes the old license, deactivates devices and emails a replacement key', async () => {
+    const email = `license-reissue-${randomUUID()}@example.test`;
+    const issuedResponse = await post('/v1/admin/licenses', {
+      validDays: 30,
+      maxDevices: 2,
+      customer: { name: 'Reissue Integration Customer', email, orderRef: 'ORDER-REISSUE' }
+    }, adminHeaders);
+    assert.equal(issuedResponse.status, 200);
+    const issued = await issuedResponse.json();
+    const oldKey = issued.licenseKey;
+    const oldId = issued.license.id;
+    const device = 'c'.repeat(64);
+
+    const activation = await post('/v1/licenses/activate', {
+      licenseKey: oldKey, deviceBinding: device, appVersion: 'reissue-integration-test'
+    });
+    assert.equal(activation.status, 200);
+
+    const reissueResponses = await Promise.all([
+      post(`/v1/admin/licenses/${encodeURIComponent(oldId)}/reissue`, {}, adminHeaders),
+      post(`/v1/admin/licenses/${encodeURIComponent(oldId)}/reissue`, {}, adminHeaders)
+    ]);
+    assert.deepEqual(reissueResponses.map(response => response.status).sort(), [200, 409]);
+    const reissueResponse = reissueResponses.find(response => response.status === 200);
+    const reissued = await reissueResponse.json();
+    assert.match(reissued.licenseKey, /^GDN-(?:[A-F0-9]{8}-){5}[A-F0-9]{8}$/);
+    assert.notEqual(reissued.licenseKey, oldKey);
+    assert.equal(reissued.emailSent, true);
+    assert.equal(reissued.recipient, email);
+    assert.equal(reissued.license.status, 'active');
+    assert.equal(new Date(reissued.license.expires_at).getTime(), new Date(issued.license.expires_at).getTime());
+
+    const rows = await pool.query(
+      'SELECT id,status,expires_at,key_hash,key_ciphertext,email_delivery_status FROM licenses WHERE id=ANY($1::uuid[]) ORDER BY created_at',
+      [[oldId, reissued.license.id]]
+    );
+    assert.equal(rows.rowCount, 2);
+    assert.equal(rows.rows.find(row => row.id === oldId).status, 'revoked');
+    assert.equal(rows.rows.find(row => row.id === reissued.license.id).status, 'active');
+    assert.ok(rows.rows.find(row => row.id === reissued.license.id).key_ciphertext);
+    assert.equal(rows.rows.find(row => row.id === reissued.license.id).email_delivery_status, 'sent');
+
+    const oldActivation = await pool.query(
+      'SELECT deactivated_at FROM activations WHERE license_id=$1 AND device_binding=$2',
+      [oldId, device]
+    );
+    assert.equal(oldActivation.rowCount, 1);
+    assert.ok(oldActivation.rows[0].deactivated_at);
+
+    const events = await pool.query(
+      "SELECT event_type FROM license_events WHERE license_id=ANY($1::uuid[]) AND event_type IN ('reissued','issued','email_sent') ORDER BY event_type",
+      [[oldId, reissued.license.id]]
+    );
+    assert.ok(events.rows.some(row => row.event_type === 'reissued'));
+    assert.ok(events.rows.some(row => row.event_type === 'email_sent'));
+  });
+
   test('database pool applies bounded connection, statement and transaction timeouts', () => {
     assert.equal(apiPool.options.max, 10);
     assert.equal(apiPool.options.connectionTimeoutMillis, 5_000);
@@ -305,7 +377,7 @@ if (!databaseUrl) {
       return originalFetch(input, init);
     };
     try {
-      for (const track of ['FREE', 'LICENSE', 'PREMIUM']) {
+      for (const track of ['FREE', 'PAID']) {
         const trackMetadata = { ...metadata, track };
         const upload = await post('/v1/admin/updates/upload-url', trackMetadata, adminHeaders);
         assert.equal(upload.status, 200);
@@ -329,7 +401,155 @@ if (!databaseUrl) {
 
       const privateWithoutToken = await fetch(`${baseUrl}/v1/updates/dev`);
       assert.equal(privateWithoutToken.status, 401);
-      for (const track of ['FREE', 'LICENSE', 'PREMIUM']) {
+
+      const betaMetadata = {
+        ...metadata,
+        channel: 'beta',
+        track: 'FREE',
+        versionName: '0.8.76-beta',
+        releaseNotes: 'beta public approval test'
+      };
+      const betaUpload = await post('/v1/admin/updates/upload-url', betaMetadata, adminHeaders);
+      assert.equal(betaUpload.status, 200);
+      const betaUploadInfo = await betaUpload.json();
+      const betaPublishPrivate = await post('/v1/admin/updates/publish', {
+        ...betaMetadata, objectKey: betaUploadInfo.objectKey, publicToUsers: false
+      }, adminHeaders);
+      assert.equal(betaPublishPrivate.status, 200);
+      const hiddenBeta = await fetch(`${baseUrl}/v1/updates/beta?track=FREE`);
+      assert.equal(hiddenBeta.status, 200);
+      assert.deepEqual(await hiddenBeta.json(), { update: null });
+
+      const betaPublishPublic = await post('/v1/admin/updates/publish', {
+        ...betaMetadata, objectKey: betaUploadInfo.objectKey, publicToUsers: true
+      }, adminHeaders);
+      assert.equal(betaPublishPublic.status, 200);
+      const visibleBeta = await fetch(`${baseUrl}/v1/updates/beta?track=FREE`);
+      assert.equal(visibleBeta.status, 200);
+      assert.equal((await visibleBeta.json()).update.versionName, '0.8.76-beta');
+
+      const paidStableWithoutEntitlement = await fetch(`${baseUrl}/v1/updates/stable?track=PAID`);
+      assert.equal(paidStableWithoutEntitlement.status, 401);
+
+      const paidStableMetadata = {
+        ...metadata,
+        channel: 'stable',
+        track: 'PAID',
+        versionName: '0.8.76',
+        releaseNotes: 'paid stable entitlement test'
+      };
+      const paidUpload = await post('/v1/admin/updates/upload-url', paidStableMetadata, adminHeaders);
+      assert.equal(paidUpload.status, 200);
+      const paidUploadInfo = await paidUpload.json();
+      const paidPublished = await post('/v1/admin/updates/publish', {
+        ...paidStableMetadata, objectKey: paidUploadInfo.objectKey
+      }, adminHeaders);
+      assert.equal(paidPublished.status, 200);
+
+      const issuedForUpdate = await issue(1);
+      const deviceBinding = '2'.repeat(64);
+      const activated = await post('/v1/licenses/activate', {
+        licenseKey: issuedForUpdate.licenseKey,
+        deviceBinding,
+        appVersion: '0.8.76'
+      });
+      assert.equal(activated.status, 200);
+      const entitlement = await activated.json();
+      const entitledStable = await fetch(`${baseUrl}/v1/updates/stable?track=PAID`, {
+        headers: {
+          'x-guardian-entitlement-payload': Buffer.from(entitlement.payload, 'utf8').toString('base64'),
+          'x-guardian-entitlement-signature': entitlement.signature
+        }
+      });
+      assert.equal(entitledStable.status, 200);
+      assert.equal((await entitledStable.json()).update.versionName, '0.8.76');
+
+      // NULL expiry is a valid lifetime entitlement; only its signed device token expires.
+      const lifetimeIssueResponse = await post('/v1/admin/licenses', {
+        planCode: 'lifetime', validDays: 0, maxDevices: 1
+      }, adminHeaders);
+      assert.equal(lifetimeIssueResponse.status, 200);
+      const lifetimeLicense = await lifetimeIssueResponse.json();
+      assert.equal(lifetimeLicense.license.expires_at, null);
+      const lifetimeDevice = 'f'.repeat(64);
+      const lifetimeActivation = await post('/v1/licenses/activate', {
+        licenseKey: lifetimeLicense.licenseKey, deviceBinding: lifetimeDevice, appVersion: 'lifetime-entitlement'
+      });
+      assert.equal(lifetimeActivation.status, 200);
+      const lifetimeToken = await lifetimeActivation.json();
+      assertSignedToken(lifetimeToken, null);
+      assert.match(lifetimeToken.payload, /^licenseExpiresAt=\d+$/m);
+      const lifetimeStatus = await post('/v1/licenses/status', {
+        deviceBinding: lifetimeDevice, licenseRef: lifetimeToken.licenseRef
+      });
+      const lifetimeStatusBody = await lifetimeStatus.json();
+      assert.equal(lifetimeStatusBody.status, 'active');
+      assert.equal(lifetimeStatusBody.expiresAt, null);
+      const lifetimeRefresh = await post('/v1/licenses/refresh', {
+        deviceBinding: lifetimeDevice, licenseRef: lifetimeToken.licenseRef
+      });
+      assert.equal(lifetimeRefresh.status, 200);
+      const lifetimeRefreshedToken = await lifetimeRefresh.json();
+      assertSignedToken(lifetimeRefreshedToken, null);
+      const lifetimePaidUpdate = await fetch(`${baseUrl}/v1/updates/stable?track=PAID`, {
+        headers: {
+          'x-guardian-entitlement-payload': Buffer.from(lifetimeRefreshedToken.payload, 'utf8').toString('base64'),
+          'x-guardian-entitlement-signature': lifetimeRefreshedToken.signature
+        }
+      });
+      assert.equal(lifetimePaidUpdate.status, 200);
+      assert.equal((await lifetimePaidUpdate.json()).update.versionName, '0.8.76');
+
+      await pool.query(
+        "UPDATE licenses SET expires_at=now()-interval '1 second' WHERE license_ref=$1",
+        [entitlement.licenseRef]
+      );
+      const expiredPaidUpdate = await fetch(`${baseUrl}/v1/updates/stable?track=PAID`, {
+        headers: {
+          'x-guardian-entitlement-payload': Buffer.from(entitlement.payload, 'utf8').toString('base64'),
+          'x-guardian-entitlement-signature': entitlement.signature
+        }
+      });
+      assert.equal(expiredPaidUpdate.status, 403);
+
+      const revokedLicense = await issue(1);
+      const revokedDevice = 'c'.repeat(64);
+      const revokedActivation = await post('/v1/licenses/activate', {
+        licenseKey: revokedLicense.licenseKey, deviceBinding: revokedDevice, appVersion: 'revoked-paid-update'
+      });
+      assert.equal(revokedActivation.status, 200);
+      const revokedEntitlement = await revokedActivation.json();
+      await pool.query("UPDATE licenses SET status='revoked' WHERE id=$1", [revokedLicense.license.id]);
+      const revokedPaidUpdate = await fetch(`${baseUrl}/v1/updates/stable?track=PAID`, {
+        headers: {
+          'x-guardian-entitlement-payload': Buffer.from(revokedEntitlement.payload, 'utf8').toString('base64'),
+          'x-guardian-entitlement-signature': revokedEntitlement.signature
+        }
+      });
+      assert.equal(revokedPaidUpdate.status, 403);
+
+      const deviceBoundLicense = await issue(1);
+      const registeredDevice = 'd'.repeat(64);
+      const wrongDevice = 'e'.repeat(64);
+      const deviceActivation = await post('/v1/licenses/activate', {
+        licenseKey: deviceBoundLicense.licenseKey, deviceBinding: registeredDevice, appVersion: 'wrong-device-paid-update'
+      });
+      assert.equal(deviceActivation.status, 200);
+      const deviceEntitlement = await deviceActivation.json();
+      const wrongDevicePayload = deviceEntitlement.payload.replace(
+        `deviceBinding=${registeredDevice}`,
+        `deviceBinding=${wrongDevice}`
+      );
+      const wrongDeviceSignature = sign('RSA-SHA256', Buffer.from(wrongDevicePayload, 'utf8'), privateKey).toString('base64');
+      const wrongDevicePaidUpdate = await fetch(`${baseUrl}/v1/updates/stable?track=PAID`, {
+        headers: {
+          'x-guardian-entitlement-payload': Buffer.from(wrongDevicePayload, 'utf8').toString('base64'),
+          'x-guardian-entitlement-signature': wrongDeviceSignature
+        }
+      });
+      assert.equal(wrongDevicePaidUpdate.status, 403);
+
+      for (const track of ['FREE', 'PAID']) {
         const listed = await fetch(`${baseUrl}/v1/admin/updates?channel=dev&track=${track}`, { headers: adminHeaders });
         assert.equal(listed.status, 200);
         const listedUpdates = (await listed.json()).updates;
@@ -895,14 +1115,14 @@ if (!databaseUrl) {
       licenseKey: applicationStatus.licenseKey, deviceBinding: 'd'.repeat(64), appVersion: 'application-approval-test'
     });
     assert.equal(activation.status, 200);
-    assertSignedToken(await activation.json());
+    assertSignedToken(await activation.json(), approval.license.expires_at);
     // Replaying the same activation is safe and returns a fresh signed token
     // while the application receipt has not acknowledged successful storage.
     const retryActivation = await post('/v1/licenses/activate', {
       licenseKey: applicationStatus.licenseKey, deviceBinding: 'd'.repeat(64), appVersion: 'application-approval-retry'
     });
     assert.equal(retryActivation.status, 200);
-    assertSignedToken(await retryActivation.json());
+    assertSignedToken(await retryActivation.json(), approval.license.expires_at);
 
     // Activation may commit while its HTTP response is lost. Keep the key
     // recoverable until the app confirms its signed entitlement was persisted.

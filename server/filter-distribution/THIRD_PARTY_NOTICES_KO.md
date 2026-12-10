@@ -1,6 +1,6 @@
 # Guardian AdBlock — 제3자 필터 라이선스 예비 목록
 
-검토 기준일: 2026-11-18  
+검토 기준일: 2026-12-10  
 적용 범위: `server/filter-distribution/sources.example.json`의 7개 필터 원본  
 상태: **예비 라이선스 목록이며 재배포 승인서가 아닙니다.**
 
@@ -15,8 +15,8 @@
 | `oisd_big` | OISD Blocklist Big | [HostlistsRegistry filter_27.txt](https://adguardteam.github.io/HostlistsRegistry/assets/filter_27.txt), upstream [big.oisd.nl](https://big.oisd.nl/) | [oisd](https://github.com/sjhgvr/oisd) — GPL-3.0 | upstream 저장소의 LICENSE 파일에 GPL-3.0 전문이 있습니다. HostlistsRegistry는 이 목록을 OISD Blocklist Big으로 식별합니다. 실제 재배포본의 동일성과 upstream 데이터 출처/고지를 점검해야 합니다. |
 | `hagezi_normal` | HaGeZi Normal | [HostlistsRegistry filter_34.txt](https://adguardteam.github.io/HostlistsRegistry/assets/filter_34.txt) | [HaGeZi DNS Blocklists](https://github.com/hagezi/dns-blocklists) — GPL-3.0 | upstream README는 목록을 GPL-3.0으로 배포하고 라이선스 사본을 재배포물에 포함하라고 안내합니다. 별도 upstream 입력 데이터는 그 자체의 권리 조건을 확인하라고 명시합니다. |
 | `hagezi_pro` | HaGeZi Pro | [HostlistsRegistry filter_48.txt](https://adguardteam.github.io/HostlistsRegistry/assets/filter_48.txt) | [HaGeZi DNS Blocklists](https://github.com/hagezi/dns-blocklists) — GPL-3.0 | Normal과 동일한 upstream 저장소/라이선스 검토가 필요합니다. 각 릴리스/원본 버전의 provenance를 보존해야 합니다. |
-| `security` | HaGeZi TIF Medium | [upstream TIF Medium](https://cdn.jsdelivr.net/gh/hagezi/dns-blocklists@latest/adblock/tif.medium.txt) | [HaGeZi DNS Blocklists](https://github.com/hagezi/dns-blocklists) — GPL-3.0 | HaGeZi의 별도 Threat Intelligence Feed입니다. 일반 목록과는 별도 원본으로 취급하고, 해당 feed에 포함된 제3자 threat-intelligence 데이터의 출처 및 이용 조건을 확인해야 합니다. |
-| `android_ads` | AWAvenue Ads Rule | [HostlistsRegistry filter_53.txt](https://adguardteam.github.io/HostlistsRegistry/assets/filter_53.txt), upstream [AWAvenue-Ads-Rule.txt](https://raw.githubusercontent.com/TG-Twilight/AWAvenue-Ads-Rule/main/AWAvenue-Ads-Rule.txt) | [AWAvenue-Ads-Rule](https://github.com/TG-Twilight/AWAvenue-Ads-Rule) — GPL-3.0 | upstream LICENSE는 GPL-3.0입니다. 공식 지원 페이지는 문서(CC BY-NC-SA 4.0)와 필터 규칙(GPLv3)을 구분해 표시합니다. 문서 콘텐츠를 제품에 복사하지 말고, 필터 파일의 원본 고지와 포함된 제3자 규칙을 별도 확인해야 합니다. |
+| `security` | HaGeZi TIF Medium | [TIF Medium 2026.1209.2254.22](https://raw.githubusercontent.com/hagezi/dns-blocklists/c4d94c8630c66513b2e3f06f0e41c930d70101a4/adblock/tif.medium.txt) — commit `c4d94c8630c66513b2e3f06f0e41c930d70101a4` | [HaGeZi DNS Blocklists](https://github.com/hagezi/dns-blocklists) — GPL-3.0 | 261,491개 항목을 포함한 별도 Threat Intelligence Feed입니다. upstream README는 GPL 사본을 재배포물에 포함하도록 요구하고, feed 입력에 포함된 제3자 threat-intelligence 데이터는 별도 조건을 확인하라고 명시합니다. 현재 URL은 immutable commit으로 고정했지만 재배포 승인은 아닙니다. |
+| `android_ads` | AWAvenue Ads Rule | [AWAvenue AdGuard format 1.7.9-release](https://raw.githubusercontent.com/TG-Twilight/AWAvenue-Ads-Rule/b70d71b65b83e0c152641bb6bb4dcf5375e286b7/Filters/AWAvenue-Ads-Rule-Adguard.txt) — commit `b70d71b65b83e0c152641bb6bb4dcf5375e286b7` | [AWAvenue-Ads-Rule](https://github.com/TG-Twilight/AWAvenue-Ads-Rule) — GPL-3.0 | 984개 규칙의 AdGuard 형식 파일을 immutable commit으로 고정했습니다. upstream LICENSE는 GPL-3.0이며, 공식 지원 페이지는 문서(CC BY-NC-SA 4.0)와 필터 규칙(GPLv3)을 구분합니다. 문서 콘텐츠를 제품에 복사하지 말고, 필터 파일의 원본 고지와 포함된 제3자 규칙을 별도 확인해야 합니다. 현재 고정은 재배포 승인이 아닙니다. |
 
 ## 검토 시 확인할 배포 의무
 

@@ -42,16 +42,19 @@ export function issueEntitlementToken({
   maxTtlSeconds = 24 * 60 * 60
 }) {
   const device = validateDeviceBinding(deviceBinding);
-  const licenseExpiry = Math.floor(new Date(expiresAt).getTime() / 1000);
   const issued = Math.floor(now / 1000);
   if (!Number.isInteger(maxTtlSeconds) || maxTtlSeconds < 1) {
     throw new Error('토큰 최대 유효기간이 올바르지 않습니다.');
   }
-  if (!Number.isFinite(licenseExpiry) || licenseExpiry <= issued) {
+  // NULL expiry represents a lifetime license. Use the shared year-9999
+  // sentinel in the signed claim so Android can display "영구"; the server
+  // still checks the authoritative NULL database expiry on every paid update.
+  const licenseExpiry = expiresAt === null
+    ? 253402300799
+    : Math.floor(new Date(expiresAt).getTime() / 1000);
+  if (Number.isNaN(licenseExpiry) || licenseExpiry <= issued) {
     throw new Error('라이선스 만료 시각이 올바르지 않습니다.');
   }
-  // A signed offline entitlement must never outlive the short refresh window,
-  // even when the underlying license is valid for months or years.
   const expiry = Math.min(licenseExpiry, issued + maxTtlSeconds);
   if (typeof licenseRef !== 'string' || !/^[a-zA-Z0-9._-]{8,128}$/.test(licenseRef)) {
     throw new Error('라이선스 참조 값이 올바르지 않습니다.');

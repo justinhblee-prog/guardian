@@ -142,6 +142,22 @@ class SafeFailureSummaryTest {
         assertFalse(SafeFailureSummary.describe(error).contains("private"))
     }
 
+    @Test fun licenseActivationConfigurationResponseAndTokenFailuresAreDistinct() {
+        val cases = listOf(
+            LicenseApiConfigurationException(IllegalArgumentException("private URL")) to
+                ("LICENSE_CONFIGURATION_INVALID" to "라이선스 API 주소 또는 앱 검증 공개키 설정 오류"),
+            LicenseApiResponseException(IllegalArgumentException("private response body")) to
+                ("LICENSE_RESPONSE_INVALID" to "라이선스 서버 응답 형식 오류 · 서버 응답 계약 확인 필요"),
+            LicenseTokenPayloadException(IllegalArgumentException("private token claims")) to
+                ("LICENSE_TOKEN_INVALID" to "서명된 라이선스 토큰의 기간·기기·필수 항목 검증 실패")
+        )
+        cases.forEach { (failure, expected) ->
+            assertEquals(expected.first, SafeFailureSummary.codeFor(failure))
+            assertEquals(expected.second, SafeFailureSummary.describe(failure))
+            assertFalse(SafeFailureSummary.describe(failure).contains("private"))
+        }
+    }
+
     @Test fun unknownLegacyOrArbitraryCodeIsGeneric() {
         assertEquals("원인을 안전하게 분류할 수 없는 오류", SafeFailureSummary.describeCode("https://token.invalid/key"))
     }

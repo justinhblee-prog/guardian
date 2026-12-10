@@ -12,12 +12,16 @@ test('Neon deployment guard consumes the same build-time key and API URL as Andr
   const workflow = await readFile(new URL('../../../.github/workflows/guardian-neon-production-deploy.yml', import.meta.url), 'utf8');
   assert.match(workflow, /current_setting\('neon\.project_id', true\)/);
   assert.match(workflow, /current_setting\('neon\.branch_id', true\)/);
-  assert.match(workflow, /NEON_DATABASE_URL is required to apply and verify production migrations 006 through 011/);
+  assert.match(workflow, /NEON_DATABASE_URL is required to apply and verify production migrations 006 through 013/);
   assert.match(workflow, /NEON_DATABASE_URL does not point to the configured Neon project\/branch/);
   assert.match(workflow, /migrations\/007_admin_email_otp_sessions\.sql/);
   assert.match(workflow, /migrations\/008_default_license_device_cap\.sql/);
   assert.match(workflow, /migrations\/009_license_applications\.sql/);
+  assert.match(workflow, /migrations\/010_lifetime_licenses\.sql/);
+  assert.match(workflow, /lifetime_nullable/);
   assert.match(workflow, /migrations\/011_issued_license_key_delivery\.sql/);
+  const schema = await readFile(new URL('../schema.sql', import.meta.url), 'utf8');
+  assert.match(schema, /expires_at timestamptz,\s*-- NULL means lifetime/);
   assert.ok(workflow.includes("GUARDIAN_ADMIN_SMTP_FROM: 'justinhb.lee@gmail.com'"));
   assert.ok(workflow.includes("GUARDIAN_ADMIN_SMTP_USER: 'justinhb.lee@gmail.com'"));
   assert.ok(!workflow.includes('justinhb.lee2@gmail.com'));
@@ -25,8 +29,13 @@ test('Neon deployment guard consumes the same build-time key and API URL as Andr
   assert.match(neonConfig, /auth: true/);
   // The Android/admin UI signs in through Neon Managed Auth. The legacy
   // Guardian-owned SMTP OTP fallback is optional and is not a deployment gate.
-  for (const key of ['GUARDIAN_ADMIN_EMAIL', 'GUARDIAN_ADMIN_AUTH_SECRET', 'GUARDIAN_ADMIN_SMTP_HOST', 'GUARDIAN_ADMIN_SMTP_USER', 'GUARDIAN_ADMIN_SMTP_PASS', 'GUARDIAN_ADMIN_SMTP_FROM']) {
-    assert.match(neonConfig, new RegExp(key + ': \\{ value: process\\.env\\.' + key + ', required: false \\}'));
+  for (const key of [
+    'GUARDIAN_ADMIN_TOKEN', 'GUARDIAN_ADMIN_EMAIL', 'GUARDIAN_ADMIN_AUTH_SECRET',
+    'GUARDIAN_ADMIN_SMTP_HOST', 'GUARDIAN_ADMIN_SMTP_PORT', 'GUARDIAN_ADMIN_SMTP_SECURE',
+    'GUARDIAN_ADMIN_SMTP_USER', 'GUARDIAN_ADMIN_SMTP_PASS', 'GUARDIAN_ADMIN_SMTP_FROM',
+    'GUARDIAN_LICENSE_LOOKUP_SECRET', 'GUARDIAN_LICENSE_PRIVATE_KEY'
+  ]) {
+    assert.match(neonConfig, new RegExp(key + ': \\{ value: process\\.env\\.' + key + ', required: false, onUndefined: \'skip\' \\}'));
   }
 
   const deployScript = await readFile(new URL('../scripts/deploy-neon-function.mjs', import.meta.url), 'utf8');

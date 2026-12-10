@@ -34,13 +34,14 @@ class DevUpdateManagerTest {
         assertFalse(DevUpdateManager.isSelectableDevVersion("dev", true, 3997, "0.7.88-dev", 54, 55))
     }
 
-    @Test fun matchesEachUpdateOnlyToItsSelectedProductTrack() {
+    @Test fun matchesLegacyUpdateNamesToTheSinglePaidEntitlement() {
         assertTrue(DevUpdateManager.isUpdateForTrack("FREE", GuardianUpdateTrack.FREE))
         assertFalse(DevUpdateManager.isUpdateForTrack("LICENSE", GuardianUpdateTrack.FREE))
-        assertTrue(DevUpdateManager.isUpdateForTrack("LICENSE", GuardianUpdateTrack.LICENSE))
-        assertFalse(DevUpdateManager.isUpdateForTrack("PREMIUM", GuardianUpdateTrack.LICENSE))
-        assertTrue(DevUpdateManager.isUpdateForTrack("PREMIUM", GuardianUpdateTrack.PREMIUM))
-        assertFalse(DevUpdateManager.isUpdateForTrack("FREE", GuardianUpdateTrack.PREMIUM))
+        assertFalse(DevUpdateManager.isUpdateForTrack("PREMIUM", GuardianUpdateTrack.FREE))
+        assertTrue(DevUpdateManager.isUpdateForTrack("PAID", GuardianUpdateTrack.PAID))
+        assertTrue(DevUpdateManager.isUpdateForTrack("LICENSE", GuardianUpdateTrack.PAID))
+        assertTrue(DevUpdateManager.isUpdateForTrack("PREMIUM", GuardianUpdateTrack.PAID))
+        assertFalse(DevUpdateManager.isUpdateForTrack("FREE", GuardianUpdateTrack.PAID))
         assertTrue(DevUpdateManager.isUpdateForTrack(null, GuardianUpdateTrack.FREE))
     }
 

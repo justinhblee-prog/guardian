@@ -1811,6 +1811,18 @@ class MainActivity : Activity() {
         val selectedUpdateTrack = GuardianUpdateTrack.fromName(
             getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE).getString("guardian_update_track_v1", "FREE")
         )
+        val updateChannels = if (developmentBuild) listOf("DEV", "BETA", "STABLE") else listOf("BETA", "STABLE")
+        val savedChannel = getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE)
+            .getString("guardian_update_channel_v1", if (developmentBuild) "DEV" else "STABLE")
+            ?.uppercase()
+        val selectedUpdateChannel = savedChannel?.takeIf { it in updateChannels }
+            ?: if (developmentBuild) "DEV" else "STABLE"
+        val channelSelector = Spinner(this).apply {
+            background = shape(inputSurface, 10)
+            setPopupBackgroundDrawable(shape(panel, 10))
+            adapter = updateSpinnerAdapter(updateChannels.map { it as Any })
+            setSelection(updateChannels.indexOf(selectedUpdateChannel).coerceAtLeast(0))
+        }
         trackSelector.setSelection(GuardianUpdateTrack.all.indexOf(selectedUpdateTrack).coerceAtLeast(0))
         val versionSelector = Spinner(this).apply {
             background = shape(inputSurface, 10)
@@ -1818,11 +1830,17 @@ class MainActivity : Activity() {
             adapter = updateSpinnerAdapter(listOf("버전 목록 조회 중…"))
             isEnabled = false
         }
-        if (developmentBuild) {
-            body.addView(text("설치 대상 선택", 13f, white, true).withTop(14))
+        val versionSelectorLabel = text("설치 버전 선택", 13f, white, true).withTop(10)
+        if (developmentBuild || stableUpdaterEnabled) {
+            body.addView(text("배포 채널 선택", 13f, white, true).withTop(14))
+            body.addView(withDropdownChevron(channelSelector), LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(6) })
+            body.addView(text("제품 권한", 13f, white, true).withTop(10))
             body.addView(withDropdownChevron(trackSelector), LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(6) })
-            body.addView(text("설치 버전 선택", 13f, white, true).withTop(10))
+            body.addView(versionSelectorLabel)
             body.addView(withDropdownChevron(versionSelector), LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(6) })
+            val showDevVersion = developmentBuild
+            versionSelectorLabel.visibility = if (showDevVersion) View.VISIBLE else View.GONE
+            versionSelector.visibility = if (showDevVersion) View.VISIBLE else View.GONE
         }
         var downloaded: File? = null
         fun setUpdateActionState(button: Button, enabled: Boolean) {
@@ -1842,7 +1860,7 @@ class MainActivity : Activity() {
             alpha = 0.88f
         }
         val checkButton = Button(this).apply {
-            text = if (developmentBuild) "개발 업데이트 확인" else "정식 업데이트 확인"
+            text = "업데이트 확인"
             isAllCaps = false
             val actionButton = this
             setTextColor(bg)
@@ -1856,16 +1874,19 @@ class MainActivity : Activity() {
                 setUpdateActionState(actionButton, false)
                 setUpdateActionState(installButton, false)
                 downloaded = null
-                val selectedTrack = if (developmentBuild) {
-                    GuardianUpdateTrack.all.getOrNull(trackSelector.selectedItemPosition) ?: GuardianUpdateTrack.FREE
-                } else GuardianUpdateTrack.FREE
-                val selectedVersionCode = if (developmentBuild) (versionSelector.selectedItem as? GuardianDevUpdateVersion)?.versionCode else null
-                feedback.text = if (developmentBuild) {
-                    if (selectedVersionCode == null) "${selectedTrack.name} 트랙의 최신 개발 릴리스를 확인합니다…" else "${selectedTrack.name} 트랙의 선택 버전 확인 중…"
-                } else "공식 정식 릴리스 확인 중…"
+                val selectedChannel = channelSelector.selectedItem?.toString()?.uppercase()
+                    ?: if (developmentBuild) "DEV" else "STABLE"
+                val selectedTrack = GuardianUpdateTrack.all.getOrNull(trackSelector.selectedItemPosition) ?: GuardianUpdateTrack.FREE
+                val selectedVersionCode = if (developmentBuild && versionSelector.visibility == View.VISIBLE) (versionSelector.selectedItem as? GuardianDevUpdateVersion)?.versionCode else null
+                feedback.text = when (selectedChannel) {
+                    "DEV" -> if (selectedVersionCode == null) "${selectedTrack.name} DEV 최신 버전을 확인합니다…" else "${selectedTrack.name} DEV 선택 버전을 확인합니다…"
+                    "BETA" -> "${selectedTrack.name} BETA 공개 업데이트를 확인합니다…"
+                    else -> "${selectedTrack.name} STABLE 정식 업데이트를 확인합니다…"
+                }
                 thread(name = "guardian-app-update-menu") {
                     try {
-                        if (developmentBuild) {
+                        if (selectedChannel == "DEV") {
+                            check(developmentBuild) { "DEV 업데이트는 관리자 개발 빌드에서만 사용할 수 있습니다." }
                             android.util.Log.i("GuardianDevUpdate", "Manual dev update request started")
                             val update = DevUpdateManager.checkForUpdate(this@MainActivity, selectedVersionCode, selectedTrack)
                             android.util.Log.i(
@@ -1890,20 +1911,25 @@ class MainActivity : Activity() {
                                 }
                             }
                         } else {
-                            val update = GuardianStableUpdateManager.checkForUpdate()
+                            val update = GuardianChannelUpdateManager.checkForUpdate(
+                                this@MainActivity,
+                                selectedChannel.lowercase(),
+                                selectedTrack,
+                                selectedVersionCode
+                            )
                             if (update == null) {
                                 runOnUiThread {
-                                    feedback.text = "현재 설치된 정식 버전이 최신입니다."
+                                    feedback.text = if (selectedChannel == "BETA") "현재 공개된 BETA 업데이트가 없거나 최신 버전입니다." else "현재 설치된 STABLE 버전이 최신입니다."
                                     setUpdateActionState(actionButton, true)
                                 }
                             } else {
                                 runOnUiThread {
-                                    feedback.text = "새 정식 버전 ${update.versionName} 발견 · APK 다운로드 및 검증 중…"
+                                    feedback.text = "새 ${selectedChannel} 버전 ${update.versionName} 발견 · APK 다운로드 및 검증 중…"
                                 }
                                 val apk = GuardianStableUpdateManager.download(this@MainActivity, update)
                                 runOnUiThread {
                                     downloaded = apk
-                                    feedback.text = "${update.versionName} 다운로드 완료 · SHA-256, 패키지 및 운영 서명 인증서 검증 통과."
+                                    feedback.text = "${update.versionName} 다운로드 완료 · SHA-256, 패키지 및 APK 서명 인증서 검증 통과."
                                     setUpdateActionState(installButton, true)
                                     setUpdateActionState(actionButton, true)
                                 }
@@ -1925,6 +1951,7 @@ class MainActivity : Activity() {
             }
         }
         body.addView(checkButton, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(14) })
+        var loadTrackVersionsAction: ((GuardianUpdateTrack) -> Unit)? = null
         if (developmentBuild) {
             setUpdateActionState(checkButton, false)
             var versionLoadGeneration = 0
@@ -1936,7 +1963,12 @@ class MainActivity : Activity() {
                 feedback.text = "${track.label} 배포 목록을 조회합니다."
                 thread(name = "guardian-update-track-${track.name.lowercase()}") {
                     try {
-                        val versions = DevUpdateManager.listAvailableVersions(this@MainActivity, track).take(3)
+                        val selectedChannel = channelSelector.selectedItem?.toString()?.lowercase() ?: "dev"
+                        val versions = if (selectedChannel == "dev") {
+                            DevUpdateManager.listAvailableVersions(this@MainActivity, track).take(3)
+                        } else {
+                            GuardianChannelUpdateManager.listAvailableVersions(this@MainActivity, selectedChannel, track)
+                        }
                         runOnUiThread {
                             if (generation != versionLoadGeneration ||
                                 GuardianUpdateTrack.all.getOrNull(trackSelector.selectedItemPosition) != track
@@ -1963,21 +1995,57 @@ class MainActivity : Activity() {
                     }
                 }
             }
+            loadTrackVersionsAction = ::loadTrackVersions
             trackSelector.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
                 override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
                 override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
                     val selected = GuardianUpdateTrack.all.getOrElse(position) { GuardianUpdateTrack.FREE }
                     getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE).edit()
                         .putString("guardian_update_track_v1", selected.name).apply()
+                    downloaded = null
+                    setUpdateActionState(installButton, false)
                     loadTrackVersions(selected)
                 }
             }
             loadTrackVersions(selectedUpdateTrack)
         }
+        if (!developmentBuild && stableUpdaterEnabled) {
+            trackSelector.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    val selected = GuardianUpdateTrack.all.getOrElse(position) { GuardianUpdateTrack.FREE }
+                    getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE).edit()
+                        .putString("guardian_update_track_v1", selected.name).apply()
+                    downloaded = null
+                    setUpdateActionState(installButton, false)
+                    feedback.text = "${selected.name} 업데이트 권한으로 다시 확인해 주세요."
+                }
+            }
+        }
+        if (developmentBuild || stableUpdaterEnabled) {
+            channelSelector.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    val selected = updateChannels.getOrElse(position) { if (developmentBuild) "DEV" else "STABLE" }
+                    getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE).edit()
+                        .putString("guardian_update_channel_v1", selected).apply()
+                    versionSelectorLabel.visibility = if (developmentBuild) View.VISIBLE else View.GONE
+                    versionSelector.visibility = if (developmentBuild) View.VISIBLE else View.GONE
+                    if (developmentBuild) {
+                        val track = GuardianUpdateTrack.all.getOrElse(trackSelector.selectedItemPosition) { GuardianUpdateTrack.FREE }
+                        loadTrackVersionsAction?.invoke(track)
+                    } else {
+                        versionSelector.isEnabled = false
+                        setUpdateActionState(checkButton, stableUpdaterEnabled)
+                        feedback.text = if (selected == "BETA") "관리자가 공개 승인한 BETA 업데이트를 확인합니다." else "정식 STABLE 업데이트를 확인합니다."
+                    }
+                }
+            }
+        }
         installButton.setOnClickListener {
             val apk = downloaded ?: return@setOnClickListener
             try {
-                val launched = if (developmentBuild) {
+                val launched = if (channelSelector.selectedItem?.toString() == "DEV") {
                     DevUpdateManager.install(this@MainActivity, apk)
                 } else {
                     GuardianStableUpdateManager.install(this@MainActivity, apk)
@@ -3095,7 +3163,7 @@ class MainActivity : Activity() {
             planSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
                 override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
                 override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
-                    val fixed = listOf(7, 30, 90, 365, 36500).getOrNull(position)
+                    val fixed = listOf(7, 30, 90, 365, 0).getOrNull(position)
                     if (fixed != null) daysInput.setText(fixed.toString())
                     daysInput.isEnabled = position == 5
                     daysInput.alpha = if (position == 5) 1f else 0.65f
@@ -3132,10 +3200,12 @@ class MainActivity : Activity() {
                 setTextColor(bg)
                 background = shape(accent, 12)
                 setOnClickListener {
-                    val days = daysInput.text.toString().toIntOrNull()
+                    val lifetime = planSpinner.selectedItemPosition == 4
+                    val days = if (lifetime) 0 else daysInput.text.toString().toIntOrNull()
                     val devices = devicesInput.text.toString().toIntOrNull()
-                    if (days == null || days !in 1..36_500 || devices == null || devices !in 1..20) {
-                        feedback.text = "유효 기간은 1~36500일, 기기 수는 1~20대로 입력하세요."
+                    if (days == null || (!lifetime && days !in 1..36_500) ||
+                        (lifetime && days != 0) || devices == null || devices !in 1..20) {
+                        feedback.text = "기간은 7·30·90·365일, 영구 또는 직접 입력으로 선택하고 기기 수는 1~20대로 지정하세요."
                         return@setOnClickListener
                     }
                     val name = customerName.text.toString().trim()
@@ -3230,7 +3300,7 @@ class MainActivity : Activity() {
                         val customerEmail = item.optString("customer_email")
                         val emailStatus = item.optString("email_delivery_status", "not_sent")
                         val keyAvailable = item.optBoolean("key_available", false)
-                        val expires = if (rawExpires.startsWith("9999-")) "영구" else rawExpires.ifBlank { "만료 정보 없음" }
+                        val expires = if (item.isNull("expires_at") || rawExpires.startsWith("9999-")) "영구" else rawExpires.ifBlank { "만료 정보 없음" }
                         val deliveryLabel = when (emailStatus) {
                             "sent" -> "발송 완료"
                             "failed" -> "발송 실패"
@@ -3276,6 +3346,57 @@ class MainActivity : Activity() {
                                 addView(text("이메일 주소가 등록되지 않아 재발송할 수 없습니다.", 10f, muted, false).withTop(5))
                             } else if (!keyAvailable) {
                                 addView(text("보안상 저장된 발급 키가 없어 재발송할 수 없습니다.", 10f, muted, false).withTop(5))
+                            }
+                            if (state == "active" && id.isNotBlank() && customerEmail.isNotBlank()) {
+                                addView(Button(this@MainActivity).apply {
+                                    text = "라이선스 키 재발급"
+                                    isAllCaps = false
+                                    setTextColor(white)
+                                    background = shape(panel2, 9)
+                                    setOnClickListener {
+                                        AlertDialog.Builder(this@MainActivity)
+                                            .setTitle("라이선스 키 재발급")
+                                            .setMessage("새 키를 발급하고 기존 키를 즉시 정지합니다. 새 키는 등록된 고객 이메일로 발송됩니다. 계속하시겠습니까?")
+                                            .setNegativeButton("취소", null)
+                                            .setPositiveButton("재발급") { _, _ ->
+                                                isEnabled = false
+                                                feedback?.text = "기존 키를 정지하고 새 라이선스를 발급하고 있습니다."
+                                                Thread({
+                                                    try {
+                                                        val result = GuardianAdminApiClient.reissueLicense(this@MainActivity, id)
+                                                        runOnUiThread {
+                                                            val key = result.optString("licenseKey")
+                                                            val sent = result.optBoolean("emailSent", false)
+                                                            feedback?.text = if (sent) {
+                                                                "새 라이선스 발급 및 이메일 발송 완료 · " + result.optString("recipient", customerEmail)
+                                                            } else {
+                                                                "새 라이선스 발급 완료 · 이메일 발송 실패 (" + result.optString("emailDeliveryError", "확인 필요") + ")"
+                                                            }
+                                                            if (key.isNotBlank()) {
+                                                                AlertDialog.Builder(this@MainActivity)
+                                                                    .setTitle("새 라이선스 키")
+                                                                    .setMessage(key + "\n\n" + if (sent) "고객 이메일로 발송했습니다." else "이메일 발송에 실패했습니다. 아래 키를 복사해 안전하게 전달해 주세요.")
+                                                                    .setPositiveButton("키 복사") { _, _ ->
+                                                                        val clipboard = getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                                                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Guardian license key", key))
+                                                                        Toast.makeText(this@MainActivity, "새 라이선스 키를 복사했습니다.", Toast.LENGTH_SHORT).show()
+                                                                    }
+                                                                    .setNegativeButton("닫기", null)
+                                                                    .show()
+                                                            }
+                                                            loadAdminLicenses(container, feedback)
+                                                        }
+                                                    } catch (error: Exception) {
+                                                        runOnUiThread {
+                                                            feedback?.text = "라이선스 재발급 실패: " + SafeFailureSummary.describeForOperation(error, "관리자 라이선스 재발급 중 예기치 않은 오류가 발생했습니다")
+                                                            isEnabled = true
+                                                        }
+                                                    }
+                                                }, "guardian-license-reissue").start()
+                                            }
+                                            .show()
+                                    }
+                                }, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(8) })
                             }
                             if (state != "revoked" && id.isNotBlank()) {
                                 addView(Button(this@MainActivity).apply {

@@ -33,6 +33,16 @@ internal class GuardianAdminAuthException(
     cause: Throwable
 ) : IOException("guardian_admin_auth_failed:${stage.id}", cause)
 
+/** Fixed, user-safe categories for license activation failures; raw causes are never shown. */
+internal class LicenseApiConfigurationException(cause: Throwable? = null) :
+    IllegalArgumentException("license_api_configuration_invalid", cause)
+
+internal class LicenseApiResponseException(cause: Throwable? = null) :
+    IllegalArgumentException("license_api_response_invalid", cause)
+
+internal class LicenseTokenPayloadException(cause: Throwable? = null) :
+    IllegalArgumentException("license_token_payload_invalid", cause)
+
 /** Stable, user-safe category for a server token whose RSA signature cannot be verified. */
 internal class LicenseTokenSignatureException(cause: Throwable? = null) :
     IllegalArgumentException("license_token_signature_invalid", cause)
@@ -66,6 +76,9 @@ internal object SafeFailureSummary {
                     in 500..599 -> "ADMIN_SERVER_ERROR"
                     else -> "ADMIN_REQUEST_FAILED"
                 }
+                is LicenseApiConfigurationException -> "LICENSE_CONFIGURATION_INVALID"
+                is LicenseApiResponseException -> "LICENSE_RESPONSE_INVALID"
+                is LicenseTokenPayloadException -> "LICENSE_TOKEN_INVALID"
                 is LicenseTokenSignatureException -> "LICENSE_SIGNATURE_INVALID"
                 is LicenseApiException -> when (current.statusCode) {
                     408 -> "NETWORK_TIMEOUT"
@@ -164,6 +177,9 @@ internal object SafeFailureSummary {
         "ADMIN_RATE_LIMITED" -> "관리자 요청이 많습니다. 잠시 후 다시 시도하세요"
         "ADMIN_SERVER_ERROR" -> "관리자 서버에서 일시적인 오류가 발생했습니다"
         "ADMIN_REQUEST_FAILED" -> "관리자 요청을 처리하지 못했습니다"
+        "LICENSE_CONFIGURATION_INVALID" -> "라이선스 API 주소 또는 앱 검증 공개키 설정 오류"
+        "LICENSE_RESPONSE_INVALID" -> "라이선스 서버 응답 형식 오류 · 서버 응답 계약 확인 필요"
+        "LICENSE_TOKEN_INVALID" -> "서명된 라이선스 토큰의 기간·기기·필수 항목 검증 실패"
         "LICENSE_SIGNATURE_INVALID" -> "라이선스 서버 서명 검증 실패 · 앱/서버 공개키 또는 토큰 서명 확인 필요"
         "LICENSE_REJECTED" -> "라이선스가 서버에서 거부되었습니다. 키·만료·정지 상태를 확인하세요"
         "LICENSE_CONFLICT" -> "라이선스 기기 등록 한도 또는 상태 충돌"

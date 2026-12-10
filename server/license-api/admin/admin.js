@@ -17,7 +17,7 @@ function setStatus(message, kind = "neutral") {
 }
 
 function dateLabel(value) {
-  if (typeof value === "string" && value.startsWith("9999-")) return "영구";
+  if (value == null) return "영구";
   const date = new Date(value);
   return Number.isFinite(date.getTime()) ? date.toLocaleString() : "정보 없음";
 }
@@ -152,7 +152,7 @@ function renderLicenseApplications() {
       const controls = document.createElement("div"); controls.className = "issue-grid";
       const planLabel = document.createElement("label"); planLabel.className = "field"; planLabel.textContent = "승인 기간";
       const plan = document.createElement("select");
-      for (const [value,label] of [["monthly_30d","월간 · 30일"],["quarterly_90d","분기 · 90일"],["annual_365d","연간 · 365일"],["short_7d","단기 · 7일"],["lifetime","영구"]]) {
+      for (const [value,label] of [["monthly_30d","월간 · 30일"],["quarterly_90d","분기 · 90일"],["annual_365d","연간 · 365일"],["short_7d","단기 · 7일"],["lifetime","영구 · 만료 없음"]]) {
         const option = document.createElement("option"); option.value = value; option.textContent = label; plan.append(option);
       }
       plan.value = "annual_365d"; planLabel.append(plan);
@@ -167,16 +167,10 @@ function renderLicenseApplications() {
         if (!Number.isInteger(count) || count < 1 || count > 20) { setStatus("최대 기기 수는 1~20대로 입력하세요.", "error"); return; }
         approve.disabled = true;
         try {
-          const result = await api("/v1/admin/licenses/applications/" + encodeURIComponent(item.id) + "/approve", {
+          await api("/v1/admin/licenses/applications/" + encodeURIComponent(item.id) + "/approve", {
             method: "POST", body: JSON.stringify({ planCode: plan.value, maxDevices: count, adminNote: adminNote.value.trim() })
           });
-          await load();
-          setStatus(
-            result.emailSent
-              ? "신청 승인 및 PRO 키 발급 완료. 고객 이메일 발송도 완료했습니다."
-              : "신청 승인 및 PRO 키 발급 완료. 이메일 발송은 실패했습니다. 라이선스 목록에서 키 확인 및 재발송을 진행하세요.",
-            result.emailDeliveryError ? "error" : "ok"
-          );
+          await load(); setStatus("신청 승인 및 PRO 키 발급 완료. 신청자는 앱에서 신청 상태 확인을 눌러 발급 키를 불러올 수 있습니다.", "ok");
         } catch (error) { setStatus(error.message, "error"); approve.disabled = false; }
       });
       const reject = createButton("거절", "danger", async () => {
@@ -226,18 +220,12 @@ function renderLicenses() {
     const meta = document.createElement("div");
     meta.className = "license-meta";
     const expiry = document.createElement("span");
-    expiry.textContent = `만료: ${dateLabel(item.expires_at)}`;
+    expiry.textContent = `만료: ${item.expires_at == null ? "영구" : dateLabel(item.expires_at)}`;
     const devices = document.createElement("span");
     devices.textContent = `활성 기기: ${Number(item.active_devices) || 0}/${Number(item.max_devices) || 1}`;
     const created = document.createElement("span");
     created.textContent = `발급: ${dateLabel(item.created_at)}`;
-    const customer = document.createElement("span");
-    customer.textContent = item.customer_email
-      ? `고객: ${item.customer_name || "이름 없음"} · ${item.customer_email}`
-      : "고객 정보 없음";
-    const emailState = document.createElement("span");
-    emailState.textContent = `이메일: ${item.email_delivery_status === "sent" ? "발송 완료" : item.email_delivery_status === "failed" ? "발송 실패" : "미발송"}`;
-    meta.append(expiry, devices, created, customer, emailState);
+    meta.append(expiry, devices, created);
 
     const actions = document.createElement("div");
     actions.className = "actions";
@@ -249,61 +237,6 @@ function renderLicenses() {
       if (!devicePanel.hidden) await loadActivations(item, devicePanel);
     });
     actions.append(deviceButton);
-
-    const keyPanel = document.createElement("div");
-    keyPanel.className = "key";
-    keyPanel.hidden = true;
-    const keyButton = createButton(item.key_available ? "발급 키 보기" : "기존 발급 키 조회 불가", "secondary", async () => {
-      if (!item.key_available) return;
-      keyButton.disabled = true;
-      try {
-        const result = await api(`/v1/admin/licenses/${encodeURIComponent(item.id)}/key`);
-        keyPanel.textContent = result.licenseKey;
-        keyPanel.hidden = false;
-        const copyButton = createButton("키 복사", "secondary", async () => {
-          try { await navigator.clipboard.writeText(result.licenseKey); setStatus("라이선스 키를 복사했습니다.", "ok"); }
-          catch { setStatus("복사할 수 없습니다. 표시된 키를 직접 선택해 복사하세요.", "error"); }
-        });
-        if (!keyPanel.nextSibling || keyPanel.nextSibling.id !== `copy-key-${item.id}`) {
-          copyButton.id = `copy-key-${item.id}`;
-          keyPanel.after(copyButton);
-        }
-        setStatus("관리자 인증으로 발급 키를 조회했습니다.", "ok");
-      } catch (error) { setStatus(error.message, "error"); }
-      finally { keyButton.disabled = false; }
-    });
-    keyButton.disabled = !item.key_available;
-    actions.append(keyButton);
-    if (!item.key_available) {
-      const legacyNote = document.createElement("div");
-      legacyNote.className = "notice";
-      legacyNote.textContent = "이전 발급 건은 당시 키 원문을 보관하지 않아 조회·재발송할 수 없습니다. 기존 라이선스와 활성화 상태는 그대로 유지됩니다.";
-      card.append(legacyNote);
-    }
-
-    const emailButton = createButton(
-      item.email_delivery_status === "sent" ? "이메일 재발송" : "이메일 발송",
-      "secondary",
-      async () => {
-        if (!item.key_available) return;
-        if (!item.customer_email) { setStatus("고객 이메일이 등록되어 있지 않습니다.", "error"); return; }
-        if (!confirm(`${item.customer_email} 주소로 라이선스 키를 ${item.email_delivery_status === "sent" ? "재발송" : "발송"}하시겠습니까?`)) return;
-        emailButton.disabled = true;
-        try {
-          const result = await api(`/v1/admin/licenses/${encodeURIComponent(item.id)}/email`, { method: "POST", body: "{}" });
-          await load();
-          setStatus(
-            result.emailSent
-              ? `라이선스 키 이메일 발송 완료: ${result.recipient}`
-              : `이메일 발송 실패 (${result.emailDeliveryError || "delivery_failed"}). SMTP 설정을 확인한 뒤 다시 시도하세요.`,
-            result.emailSent ? "ok" : "error"
-          );
-        } catch (error) { setStatus(error.message, "error"); emailButton.disabled = false; }
-      }
-    );
-    emailButton.disabled = !item.key_available || !item.customer_email;
-    actions.append(emailButton);
-
     if (status === "active") {
       const revokeButton = createButton("라이선스 정지", "danger", async () => {
         if (!confirm("이 라이선스를 정지하고 활성 기기를 모두 해제할까요?")) return;
@@ -316,7 +249,7 @@ function renderLicenses() {
       });
       actions.append(revokeButton);
     }
-    card.append(top, meta, actions, keyPanel, devicePanel);
+    card.append(top, meta, actions, devicePanel);
     root.append(card);
   }
 }
@@ -487,14 +420,6 @@ async function authConfiguration() {
   if (!config.enabled || typeof config.authBaseUrl !== 'string' || !config.authBaseUrl.startsWith('https://')) {
     throw new Error('Neon Managed Auth 설정을 확인할 수 없습니다.');
   }
-  const adminEmail = typeof config.adminEmail === 'string' ? config.adminEmail.trim() : '';
-  if (adminEmail) {
-    // A single configured administrator is authoritative; do not let a typo
-    // send an OTP to a different mailbox than the account checked by the API.
-    $('adminEmail').value = adminEmail;
-    $('adminEmail').readOnly = true;
-    $('adminEmail').setAttribute('aria-readonly', 'true');
-  }
   return config.authBaseUrl.replace(/\/+$/, '');
 }
 async function neonAuthRequest(authBaseUrl, path, method, body = null) {
@@ -511,22 +436,19 @@ async function neonAuthRequest(authBaseUrl, path, method, body = null) {
 }
 async function sendAdminOtp() {
   if (loading) return;
+  const email = $('adminEmail').value.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+    setStatus('관리자 이메일 주소를 확인하세요.', 'error');
+    return;
+  }
   setBusy(true);
   try {
     const authBaseUrl = await authConfiguration();
-    const email = $('adminEmail').value.trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
-      throw new Error('등록된 관리자 이메일 주소를 확인할 수 없습니다.');
-    }
-    // A resent OTP replaces the previous code; never leave an old code ready to submit.
-    $('adminOtp').value = '';
-    $('otpRow').hidden = true;
     await neonAuthRequest(authBaseUrl, '/email-otp/send-verification-otp', 'POST', { email, type: 'sign-in' });
     $('otpRow').hidden = false;
     $('adminOtp').focus();
-    setStatus('등록된 관리자 이메일로 새 인증 코드를 발송했습니다. 가장 최근에 도착한 코드를 입력하세요.', 'ok');
+    setStatus('관리자 이메일로 인증 코드를 발송했습니다. 받은 코드를 입력하세요.', 'ok');
   } catch (error) {
-    $('adminOtp').value = '';
     setStatus(error.message, 'error');
   } finally {
     setBusy(false);
@@ -534,17 +456,19 @@ async function sendAdminOtp() {
 }
 async function completeAdminOtpSignIn() {
   if (loading) return;
+  const email = $('adminEmail').value.trim();
+  const otp = $('adminOtp').value.trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+    setStatus('관리자 이메일 주소를 확인하세요.', 'error');
+    return;
+  }
+  if (!/^\d{4,8}$/.test(otp)) {
+    setStatus('이메일로 받은 4~8자리 인증 코드를 입력하세요.', 'error');
+    return;
+  }
   setBusy(true);
   try {
     const authBaseUrl = await authConfiguration();
-    const email = $('adminEmail').value.trim();
-    const otp = $('adminOtp').value.trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
-      throw new Error('등록된 관리자 이메일 주소를 확인할 수 없습니다.');
-    }
-    if (!/^\d{4,8}$/.test(otp)) {
-      throw new Error('가장 최근 이메일로 받은 4~8자리 인증 코드를 입력하세요.');
-    }
     await neonAuthRequest(authBaseUrl, '/sign-in/email-otp', 'POST', { email, otp });
     const sessionResponse = await neonAuthRequest(authBaseUrl, '/get-session', 'GET');
     const sessionToken = sessionResponse.session && sessionResponse.session.token;
@@ -558,8 +482,6 @@ async function completeAdminOtpSignIn() {
     await load();
   } catch (error) {
     adminSession = false;
-    $('adminOtp').value = '';
-    $('adminOtp').focus();
     setStatus(error.message, 'error');
   } finally {
     setBusy(false);
@@ -567,13 +489,20 @@ async function completeAdminOtpSignIn() {
 }
 $('sendCode').addEventListener('click', sendAdminOtp);
 $('connect').addEventListener('click', completeAdminOtpSignIn);
-$("planPreset").addEventListener("change", () => {
+function syncPlanPreset() {
   const preset = $("planPreset").value;
-  const daysByPlan = { annual_365d: 365, monthly_30d: 30, quarterly_90d: 90, short_7d: 7, lifetime: 36500 };
-  if (preset !== "custom") $("days").value = daysByPlan[preset];
-  $("days").disabled = preset !== "custom";
-});
-$("days").disabled = $("planPreset").value !== "custom";
+  if (preset === "lifetime") {
+    $("days").value = "0";
+    $("days").disabled = true;
+  } else if (preset === "custom") {
+    $("days").disabled = false;
+  } else {
+    $("days").value = ({ annual_365d: 365, monthly_30d: 30, quarterly_90d: 90, short_7d: 7 })[preset];
+    $("days").disabled = true;
+  }
+}
+$("planPreset").addEventListener("change", syncPlanPreset);
+syncPlanPreset();
 
 $("issue").addEventListener("click", async () => {
   if (!adminSession || loading) {
@@ -611,7 +540,7 @@ $("issue").addEventListener("click", async () => {
   $("issued").hidden = false;
   try {
     await load();
-    setStatus(data.emailSent ? "라이선스 발급 및 고객 이메일 발송 완료. 발급 키는 암호화 저장되어 목록에서 다시 확인할 수 있습니다." : data.emailDeliveryError ? "라이선스 발급 완료. 이메일 발송에 실패했습니다. 목록에서 키를 확인하고 재발송할 수 있습니다." : "라이선스 발급 완료. 키는 암호화 저장되어 목록에서 다시 확인할 수 있습니다.", data.emailDeliveryError ? "error" : "ok");
+    setStatus("발급 완료. 키는 지금 한 번만 표시됩니다.", "ok");
   } catch {
     setStatus("라이선스는 발급됐지만 목록 새로고침에 실패했습니다. 발급 키를 안전하게 보관하세요.", "error");
   }
