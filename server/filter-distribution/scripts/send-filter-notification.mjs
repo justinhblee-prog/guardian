@@ -71,7 +71,7 @@ export async function sendFilterNotification({ env = process.env, transporterFac
 if (process.argv[1] && import.meta.url === new URL(`file://${process.argv[1]}`).href) {
   const command = process.argv[2];
   if (command === 'verify') {
-    const result = await verifyFilterNotification();
+    const result = await verifyFilterNotification({});
     process.stdout.write(JSON.stringify(result) + '\n');
   } else {
     const status = command;
