@@ -578,6 +578,24 @@ jobs:
           GUARDIAN_UPDATE_OIDC_TOKEN="$(jq -er '.value' "$RUNNER_TEMP/guardian-stable-oidc.json")"
           test -n "$GUARDIAN_UPDATE_OIDC_TOKEN"
           API_BASE="${GUARDIAN_LICENSE_API_BASE_URL%/}"
+          curl --fail --silent --show-error \
+            -H "Authorization: Bearer $GUARDIAN_UPDATE_OIDC_TOKEN" \
+            -H "Accept: application/json" \
+            "$API_BASE/v1/admin/updates" > "$RUNNER_TEMP/guardian-update-manifests.json"
+          python3 - "$GUARDIAN_VERSION_CODE" "$RUNNER_TEMP/guardian-update-manifests.json" <<'PY'
+          import json, pathlib, sys
+          next_code = int(sys.argv[1])
+          updates = json.loads(pathlib.Path(sys.argv[2]).read_text()).get("updates", [])
+          published_codes = [
+              int(item["version_code"])
+              for item in updates
+              if item.get("published") is True and item.get("version_code") is not None
+          ]
+          latest = max(published_codes, default=0)
+          if next_code <= latest:
+              raise SystemExit(f"Production versionCode {next_code} must exceed every published channel versionCode ({latest}).")
+          print(f"Global update versionCode monotonicity passed: {next_code} > {latest}.")
+          PY
           DIRECT_APK='android/app/build/outputs/apk/direct/app-direct.apk'
           MANIFEST='release/guardian-android.json'
           CHANNEL="$GUARDIAN_RELEASE_CHANNEL"
