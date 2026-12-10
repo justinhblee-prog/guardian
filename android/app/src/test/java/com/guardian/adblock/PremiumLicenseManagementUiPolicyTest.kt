@@ -13,7 +13,7 @@ class PremiumLicenseManagementUiPolicyTest {
     }
 
     @Test fun rightChevronUsesReadableDimensions() {
-        assertEquals(18, PremiumLicenseManagementUiPolicy.CHEVRON_SIZE_DP)
-        assertEquals(12f, PremiumLicenseManagementUiPolicy.CHEVRON_TEXT_SP)
+        assertEquals(16, PremiumLicenseManagementUiPolicy.CHEVRON_SIZE_DP)
+        assertEquals(11f, PremiumLicenseManagementUiPolicy.CHEVRON_TEXT_SP)
     }
 }
