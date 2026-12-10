@@ -1223,8 +1223,22 @@ fi
 # Simulate an installation from a pre-restore-intent build. The new app must
 # migrate using the legacy active flag if the durable preference did not exist.
 legacy_prefs="$(read_prefs | sed 's|<boolean name="protection_restore_requested" value="true" />||g; s|<boolean name="protection_restore_requested" value="false" />||g; s|<boolean name="filter_auto_update" value="true" />|<boolean name="filter_auto_update" value="false" />|g')"
+# The fixture represents a real user's explicit OFF choice, not the legacy
+# default that the current app intentionally migrates to ON.
+if grep -q 'name="filter_auto_update_user_choice_v1"' <<<"$legacy_prefs"; then
+  legacy_prefs="$(sed 's|<boolean name="filter_auto_update_user_choice_v1" value="[^"]*" />|<boolean name="filter_auto_update_user_choice_v1" value="true" />|g' <<<"$legacy_prefs")"
+else
+  legacy_prefs="$(sed 's|</map>|    <boolean name="filter_auto_update_user_choice_v1" value="true" />\\n</map>|' <<<"$legacy_prefs")"
+fi
 printf '%s' "$legacy_prefs" | adb_cmd shell run-as "$PACKAGE" tee shared_prefs/guardian_settings.xml >/dev/null
-if grep -q 'name="protection_restore_requested"' <<<"$(read_prefs)"; then
+fixture_prefs="$(read_prefs)"
+if ! grep -q 'name="filter_auto_update"[^>]*value="false"' <<<"$fixture_prefs" ||
+   ! grep -q 'name="filter_auto_update_user_choice_v1"[^>]*value="true"' <<<"$fixture_prefs"; then
+  echo "Legacy upgrade fixture did not persist the explicit filter-update OFF choice."
+  read_prefs
+  exit 1
+fi
+if grep -q 'name="protection_restore_requested"' <<<"$fixture_prefs"; then
   echo "Legacy upgrade fixture unexpectedly retained the new restore-intent preference."
   read_prefs
   exit 1
