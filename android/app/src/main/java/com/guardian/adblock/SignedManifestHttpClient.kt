@@ -40,6 +40,22 @@ internal fun detachedManifestSignatureUrl(
     return signatureUrl.toExternalForm()
 }
 
+internal class SignedManifestNotPublishedException(
+    val sourceId: String,
+    cause: Throwable
+) : IllegalStateException("서명 필터 서버에 승인된 manifest가 없습니다: $sourceId", cause)
+
+/** Only a missing manifest endpoint permits a pinned optional-source fallback. */
+internal fun signedManifestNotPublishedException(
+    sourceId: String,
+    error: Throwable
+): SignedManifestNotPublishedException? =
+    if (error is IllegalArgumentException && error.message == "서버 HTTP 404") {
+        SignedManifestNotPublishedException(sourceId, error)
+    } else {
+        null
+    }
+
 internal const val MAX_FILTER_DOWNLOAD_BYTES = 32 * 1024 * 1024
 
 /**
@@ -69,7 +85,11 @@ internal class SignedManifestHttpClient(
         val manifestRequestUrl = if (manifestUri.host.equals("raw.githubusercontent.com", true)) {
             "$manifestUrl?guardian_cache_bust=$nowEpochSeconds"
         } else manifestUrl
-        val manifestResponse = get(manifestRequestUrl, 16 * 1024)
+        val manifestResponse = try {
+            get(manifestRequestUrl, 16 * 1024)
+        } catch (error: IllegalArgumentException) {
+            throw signedManifestNotPublishedException(expectedSourceId, error) ?: error
+        }
         // Static CDNs (GitHub raw, object storage, Pages) cannot attach our
         // custom response header. Prefer the authenticated server header, then
         // retrieve the version-bound detached signature beside the manifest.
