@@ -71,7 +71,7 @@ jobs:
           required=true
           if [[ -n "$BASE_SHA" ]] && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
             changed="$(git diff --name-only "$BASE_SHA" "$GITHUB_SHA")"
-            if printf '%s\\n' "$changed" | grep -Eq '^(android/|shared/|server/license-api/|server/filter-distribution/|gradle/|build[.]gradle|settings[.]gradle|gradle[.]properties$|gradlew$|scripts/verify_android_|scripts/test_android_vpn_emulator_script[.]py|scripts/test_android_navigation_compat[.]py|scripts/test_android_responsive_navigation_contract[.]py|scripts/resolve_android_)'; then
+            if printf '%s\\n' "$changed" | grep -Eq '^(android/|shared/|server/license-api/|server/filter-distribution/|gradle/|build[.]gradle|settings[.]gradle|gradle[.]properties$|gradlew$|scripts/verify_android_|scripts/test_android_vpn_emulator_script[.]py|scripts/test_android_navigation_compat[.]py|scripts/test_android_responsive_navigation_contract[.]py|scripts/test_android_direct_only_release_contract[.]py|[.]github/workflows/android-apk[.]yml$|scripts/resolve_android_)'; then
               required=true
             else
               required=false
