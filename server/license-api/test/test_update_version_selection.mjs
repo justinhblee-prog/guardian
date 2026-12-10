@@ -34,6 +34,8 @@ test('update manifest rejects unknown product values', () => {
 
 test('production migration canonicalizes legacy paid tracks and rejects ambiguous versions', async () => {
   const migration = await readFile(new URL('../migrations/013_public_beta_updates.sql', import.meta.url), 'utf8');
+  assert.match(migration, /^BEGIN;/);
+  assert.match(migration, /COMMIT;\\s*$/);
   assert.match(migration, /DROP CONSTRAINT IF EXISTS guardian_update_manifests_track_check/);
   assert.match(migration, /track IN \('LICENSE',\s*'PREMIUM'\)/);
   assert.match(migration, /SET track = 'PAID'/);
