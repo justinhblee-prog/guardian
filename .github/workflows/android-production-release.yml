@@ -265,7 +265,7 @@ jobs:
       GUARDIAN_RELEASE_KEY_PASSWORD: ${{ secrets.GUARDIAN_RELEASE_KEY_PASSWORD }}
       GUARDIAN_MANIFEST_BASE_URL: ${{ vars.GUARDIAN_MANIFEST_BASE_URL }}
       GUARDIAN_MANIFEST_PUBLIC_KEY: ${{ vars.GUARDIAN_MANIFEST_PUBLIC_KEY }}
-      GUARDIAN_LICENSE_API_BASE_URL: ${{ vars.GUARDIAN_LICENSE_API_BASE_URL }}
+      GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
       GUARDIAN_RELEASE_CHANNEL: ${{ inputs.release_channel || 'stable' }}
       GUARDIAN_BETA_PUBLIC_TO_USERS: ${{ inputs.beta_public_to_users || false }}
       GUARDIAN_VERSION_NAME: ${{ inputs.version_name || vars.GUARDIAN_VERSION_NAME }}
@@ -405,7 +405,7 @@ jobs:
       GUARDIAN_RELEASE_KEY_PASSWORD: ${{ secrets.GUARDIAN_RELEASE_KEY_PASSWORD }}
       GUARDIAN_MANIFEST_BASE_URL: ${{ vars.GUARDIAN_MANIFEST_BASE_URL }}
       GUARDIAN_MANIFEST_PUBLIC_KEY: ${{ vars.GUARDIAN_MANIFEST_PUBLIC_KEY }}
-      GUARDIAN_LICENSE_API_BASE_URL: ${{ vars.GUARDIAN_LICENSE_API_BASE_URL }}
+      GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
       GUARDIAN_RELEASE_CHANNEL: ${{ inputs.release_channel || 'stable' }}
       GUARDIAN_BETA_PUBLIC_TO_USERS: ${{ inputs.beta_public_to_users || false }}
       GUARDIAN_VERSION_NAME: ${{ inputs.version_name || vars.GUARDIAN_VERSION_NAME }}
