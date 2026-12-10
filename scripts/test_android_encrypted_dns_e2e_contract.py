@@ -52,9 +52,15 @@ class AndroidEncryptedDnsE2EContractTests(unittest.TestCase):
         )[0]
         for block in (dot, doh):
             self.assertIn("val protectedSocket = Socket()", block)
+            bind_index = block.index("protectedSocket.bind(InetSocketAddress(0))")
+            protect_index = block.index("protect(protectedSocket)")
+            connect_index = block.index("protectedSocket.connect(")
+            tls_wrap_index = block.index("factory.createSocket(protectedSocket,")
+            self.assertLess(bind_index, protect_index)
+            self.assertLess(protect_index, connect_index)
+            self.assertLess(connect_index, tls_wrap_index)
             self.assertIn("if (!protect(protectedSocket))", block)
-            self.assertLess(block.index("protect(protectedSocket)"), block.index("protectedSocket.connect("))
-            self.assertIn("factory.createSocket(protectedSocket,", block)
+            self.assertIn("vpnPrepared=", block)
             self.assertNotIn("protect(socket)", block)
 
     def test_emulator_exercises_real_dot_and_doh_upstream_queries(self):
