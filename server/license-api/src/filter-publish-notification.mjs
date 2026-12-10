@@ -1,5 +1,5 @@
-const EMAIL_PATTERN = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;
-const RUN_URL_PATTERN = /^https:\\/\\/github\\.com\\/justinhblee-prog\\/guardian\\/actions\\/runs\\/[0-9]+$/;
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const RUN_URL_PATTERN = /^https:\/\/github\.com\/justinhblee-prog\/guardian\/actions\/runs\/[0-9]+$/;
 const COMMIT_PATTERN = /^[a-f0-9]{40}$/i;
 
 export async function sendFilterPublishNotification({ environment, mailer, adminEmail, payload }) {
@@ -38,18 +38,18 @@ export async function sendFilterPublishNotification({ environment, mailer, admin
     }
     const label = status === 'success' ? '성공' : '실패';
     const message = [
-      `Guardian 필터 업데이트 ${label}`, '',
-      `상태: ${label}`,
-      `대상 필터 수: ${sourceCount}`,
-      `커밋: ${commit}`,
-      `실행 기록: ${runUrl}`, '',
+      'Guardian 필터 업데이트 ' + label, '',
+      '상태: ' + label,
+      '대상 필터 수: ' + sourceCount,
+      '커밋: ' + commit,
+      '실행 기록: ' + runUrl, '',
       '상세:', details || (status === 'success'
         ? '서명 검증을 통과한 Guardian 필터 업데이트가 공개 배포 저장소에 게시되었습니다.'
         : '필터 자동 업데이트 작업이 실패했습니다. GitHub Actions 실행 기록을 확인해 주세요.')
-    ].join('\\n');
+    ].join('\n');
     const result = await transport.sendMail({
       from, to,
-      subject: `[Guardian] 필터 업데이트 ${label}`,
+      subject: '[Guardian] 필터 업데이트 ' + label,
       text: message
     });
     if (!Array.isArray(result?.accepted) || !result.accepted.length) {
