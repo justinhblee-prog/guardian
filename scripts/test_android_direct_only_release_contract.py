@@ -1,0 +1,42 @@
+from pathlib import Path
+import unittest
+
+
+ROOT = Path(__file__).resolve().parents[1]
+WORKFLOW = ROOT / ".github/workflows/android-production-release.yml"
+GRADLE = ROOT / "android/app/build.gradle.kts"
+
+
+class DirectOnlyProductionReleaseContractTests(unittest.TestCase):
+    def test_production_release_builds_and_publishes_only_direct_apk(self):
+        source = WORKFLOW.read_text(encoding="utf-8")
+        for forbidden in ("assembleRelease", "bundleRelease", "bundleDirect", "app-release.aab", "PLAY_APK", "AAB", "Google Play"):
+            with self.subTest(forbidden=forbidden):
+                self.assertNotIn(forbidden, source)
+        self.assertIn("assembleDirect", source)
+        self.assertIn("app-direct.apk", source)
+        self.assertIn("guardian-android.apk", source)
+        self.assertIn("guardian-android.json", source)
+        self.assertIn("Publish immutable GitHub direct APK production release", source)
+
+    def test_manual_release_dispatch_is_dry_run_by_default_and_requires_preflight(self):
+        source = WORKFLOW.read_text(encoding="utf-8")
+        self.assertIn("publish_release:", source)
+        self.assertIn("default: false", source)
+        self.assertIn("production-preflight:", source)
+        self.assertIn("verify-production-approvals.mjs --from-env", source)
+        self.assertIn("GUARDIAN_RELEASE_KEYSTORE_BASE64", source)
+        self.assertIn("/v1/diagnostics/license-key", source)
+        self.assertIn("needs: production-preflight", source)
+        self.assertIn("inputs.publish_release == true", source)
+
+    def test_gradle_disables_non_direct_production_packaging(self):
+        source = GRADLE.read_text(encoding="utf-8")
+        self.assertIn('it.name in setOf("assembleRelease", "bundleRelease", "packageRelease", "bundleDirect")', source)
+        self.assertIn('tasks.register("verifyDirectOnlyDistribution")', source)
+        self.assertIn('listOf("assembleDirect", "packageDirect")', source)
+        self.assertIn("Guardian production APK requires", source)
+
+
+if __name__ == "__main__":
+    unittest.main()
