@@ -2,6 +2,7 @@ import { createCipheriv, createDecipheriv, createHash, createHmac, createPrivate
 import { verifyNeonAdminJwt } from './neon-admin-auth.mjs';
 import { resolveSmtpFrom } from '../scripts/smtp-sender.mjs';
 import nodemailer from 'nodemailer';
+import { sendFilterPublishNotification } from './filter-publish-notification.mjs';
 import { createPresignedObjectUrl } from './update-storage.mjs';
 import { readFile } from 'node:fs/promises';
 import pg from 'pg';
@@ -1465,6 +1466,16 @@ async function listAdminUpdates(req, channel = null, track = null) {
     }
     if (url.pathname.startsWith('/v1/admin/') && !['/v1/admin/auth/config','/v1/admin/auth/request-code','/v1/admin/auth/verify-code','/v1/admin/auth/neon-session'].includes(url.pathname)) {
       await authenticateAdminSession(req);
+    }
+    if (req.method === 'POST' && url.pathname === '/v1/internal/filter-notification') {
+      if (req.guardianFilterPublisherAuthenticated !== true) {
+        return json(res, 401, { error: 'filter_publisher_auth_required' });
+      }
+      const body = await readBody(req);
+      const result = await sendFilterPublishNotification({
+        environment, mailer, adminEmail: ADMIN_EMAIL, payload: body
+      });
+      return json(res, 200, result);
     }
     if (req.method === 'GET' && url.pathname === '/v1/admin/auth/config') {
       const enabled = NEON_AUTH_BASE_URL.startsWith('https://') && NEON_AUTH_JWKS_URL.startsWith('https://');
