@@ -995,7 +995,7 @@ jobs:
           print(f"{track} track private storage round-trip verified.")
           PY
           done
-          echo "FREE, LICENSE and PREMIUM update manifests are independently published and verified."
+          echo "FREE and PAID update manifests are independently published and verified."
 
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$TAG" "release/guardian-android-dev.apk" "$MANIFEST" --repo "$GITHUB_REPOSITORY" --clobber
