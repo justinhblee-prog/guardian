@@ -2499,6 +2499,22 @@ class MainActivity : Activity() {
                 "URL 휴리스틱과 APK Manifest·서명·DEX 민감 API 문자열을 기기 안에서 검사합니다. DEX 검사는 API 참조 단서만 찾으며 메서드 디컴파일·실행 행위 분석·온라인 평판 조회는 수행하지 않습니다.",
                 11f, muted, false
             ).withTop(6))
+            addView(Button(this@MainActivity).apply {
+                text = "URL 위험 신호 검사"
+                contentDescription = "URL 위험 신호 검사 열기"
+                isAllCaps = false
+                setTextColor(bg)
+                background = shape(accent, 10)
+                setOnClickListener { showPremiumUrlRiskScan() }
+            }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(10) })
+            addView(Button(this@MainActivity).apply {
+                text = "설치 앱 권한·서명·코드 점검"
+                contentDescription = "설치 앱 권한 서명 코드 점검 열기"
+                isAllCaps = false
+                setTextColor(bg)
+                background = shape(accent, 10)
+                setOnClickListener { showPremiumAppSecurityScan() }
+            }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
             addView(text("URL 휴리스틱 + APK Manifest/DEX 문자열 정적 분석 연결", 10f, Color.rgb(238, 176, 82), true).withTop(9))
         }.withTop(10))
         body.addView(card(panel, 16).apply {
@@ -2938,6 +2954,114 @@ class MainActivity : Activity() {
             "리포트는 기기 내부 DNS 누적·일별 카운터만 사용합니다. 일별 통계는 최근 30일만 보관하며 도메인·앱 식별자를 포함하지 않습니다. 최근 차단 도메인 요약은 활동 화면의 제한된 최근 기록 범위에 한정됩니다.",
             10f, muted, false
         ).withTop(14))
+    }
+
+    private fun showPremiumAppSecurityScan() {
+        // Installed-app inspection is PRO-gated in release builds; DEBUG is a non-entitling preview.
+        if (LicenseEntitlementStore.current(this) == null && !BuildConfig.DEBUG) {
+            Toast.makeText(this, "설치 앱 보안 점검은 PRO 라이선스 활성화 후 이용할 수 있습니다.", Toast.LENGTH_LONG).show()
+            showTab("license-activation")
+            return
+        }
+        val progress = AlertDialog.Builder(this)
+            .setTitle("설치 앱 보안 점검")
+            .setMessage("설치된 사용자 앱의 권한·서명 메타데이터와 APK DEX 위험 API 참조를 기기 안에서 확인하고 있습니다.")
+            .create()
+        progress.setCancelable(false)
+        progress.show()
+        Thread({
+            val result = runCatching { PremiumAppSecurityScanner.scan(this) }
+            runOnUiThread {
+                progress.dismiss()
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                val summary = result.getOrElse {
+                    Toast.makeText(this, "설치 앱 점검을 완료하지 못했습니다. 앱 목록 권한과 Android 상태를 확인해 주세요.", Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                val details = PremiumAppSecurityReportBuilder.build(summary)
+                AlertDialog.Builder(this)
+                    .setTitle("설치 앱 보안 점검 결과")
+                    .setMessage(details)
+                    .setNeutralButton("결과 복사") { _, _ ->
+                        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Guardian App Security Scan", details))
+                        Toast.makeText(this, "점검 결과를 복사했습니다.", Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton("공유") { _, _ ->
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, "Guardian 설치 앱 보안 점검")
+                            putExtra(Intent.EXTRA_TEXT, details)
+                        }
+                        startActivity(Intent.createChooser(shareIntent, "점검 결과 공유"))
+                    }
+                    .setPositiveButton("확인", null)
+                    .show()
+            }
+        }, "guardian-premium-app-scan").start()
+    }
+
+    private fun showPremiumUrlRiskScan() {
+        // PRO URL analysis must never be available in a production FREE build.
+        // DEBUG preview is intentionally retained for development and does not grant entitlement.
+        if (LicenseEntitlementStore.current(this) == null && !BuildConfig.DEBUG) {
+            Toast.makeText(this, "URL 위험 신호 검사는 PRO 라이선스 활성화 후 이용할 수 있습니다.", Toast.LENGTH_LONG).show()
+            showTab("license-activation")
+            return
+        }
+        val input = EditText(this).apply {
+            hint = "https://example.com"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            setSingleLine(true)
+        }
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(4))
+            addView(input, LinearLayout.LayoutParams(-1, dp(52)))
+            addView(text(
+                "기기 내 규칙 기반 1차 점검입니다. 입력한 주소는 외부 서버로 전송하지 않습니다. 실시간 평판 조회, 악성코드 판정 또는 자동 차단 기능은 아닙니다.",
+                11f, muted, false
+            ).withTop(8))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("URL 위험 신호 검사")
+            .setView(container)
+            .setNegativeButton("취소", null)
+            .setPositiveButton("검사") { _, _ ->
+                val result = PremiumUrlRiskScanner.scan(input.text?.toString().orEmpty())
+                val level = when (result.level) {
+                    UrlRiskLevel.LOW -> "낮음"
+                    UrlRiskLevel.REVIEW -> "주의"
+                    UrlRiskLevel.HIGH -> "높음"
+                }
+                val details = buildString {
+                    appendLine("위험 신호 수준: $level")
+                    result.host?.let { appendLine("호스트: $it") }
+                    if (result.indicators.isEmpty()) appendLine("탐지된 휴리스틱 위험 신호가 없습니다.")
+                    else result.indicators.forEach { appendLine("• $it") }
+                    appendLine()
+                    append("이 결과는 휴리스틱 참고 정보이며 안전을 보증하지 않습니다.")
+                }
+                AlertDialog.Builder(this)
+                    .setTitle("URL 검사 결과")
+                    .setMessage(details)
+                    .setNeutralButton("결과 복사") { _, _ ->
+                        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Guardian URL Scan", details))
+                        Toast.makeText(this, "검사 결과를 복사했습니다.", Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton("공유") { _, _ ->
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, "Guardian URL 위험 신호 검사")
+                            putExtra(Intent.EXTRA_TEXT, details)
+                        }
+                        startActivity(Intent.createChooser(shareIntent, "검사 결과 공유"))
+                    }
+                    .setPositiveButton("확인", null)
+                    .show()
+            }
+            .show()
     }
 
     private fun buildSettings(body: LinearLayout) {
