@@ -17,6 +17,15 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
         self.assertNotIn("tr -d '" + backslash * 2 + "r'", SCRIPT)
         self.assertIn("tr -d '" + backslash + "r'", SCRIPT)
 
+    def test_emulator_boot_wait_strips_carriage_return_from_getprop(self):
+        workflow = (
+            ROOT / ".github/workflows/android-apk.yml"
+        ).read_text(encoding="utf-8")
+        backslash = chr(92)
+        self.assertIn("getprop sys.boot_completed", workflow)
+        self.assertIn("tr -d '" + backslash + "r'", workflow)
+        self.assertNotIn("tr -d '" + backslash * 2 + "r'", workflow)
+
     def test_runner_dns_discovery_excludes_loopback_before_emulator_launch(self):
         workflow = (
             ROOT / ".github/workflows/android-apk.yml"
