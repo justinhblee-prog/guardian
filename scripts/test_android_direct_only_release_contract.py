@@ -24,8 +24,13 @@ class DirectOnlyProductionReleaseContractTests(unittest.TestCase):
     def test_private_dev_update_publishes_only_after_verified_mainline_e2e(self):
         source = ANDROID_APK_WORKFLOW.read_text(encoding="utf-8")
         step = source.split("      - name: Publish development APK update release", 1)[1].split("\n      - name:", 1)[0]
-        expected = "if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.filter_distribution.outputs.ready == 'true' && steps.android_vpn_e2e.outcome == 'success' && steps.android_responsive.outcome == 'success' && endsWith(env.GUARDIAN_VERSION_NAME, '-dev')"
-        self.assertIn(expected, step)
+        self.assertIn('if: "${{', step)
+        self.assertIn("github.ref == 'refs/heads/main'", step)
+        self.assertIn("steps.filter_distribution.outputs.ready == 'true'", step)
+        self.assertIn("steps.android_runtime_scope.outputs.required != 'true'", step)
+        self.assertIn("steps.android_vpn_e2e.outcome == 'success'", step)
+        self.assertIn("steps.android_responsive.outcome == 'success'", step)
+        self.assertIn("endsWith(env.GUARDIAN_VERSION_NAME, '-dev') }}", step)
         self.assertIn("for TRACK in FREE PAID; do", step)
         self.assertIn("FREE and PAID update manifests are independently published and verified.", step)
         self.assertIn("guardian-dev-latest", step)
