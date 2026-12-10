@@ -74,7 +74,7 @@ test('daily publisher treats SMTP notification as best-effort and passes CLI def
   assert.match(workflow, /id-token: write/);
   assert.match(workflow, /success-remote/);
   assert.match(workflow, /failure-remote/);
-  assert.match(workflow, /- name: Email filter update success\n        if: success\(\)\n        continue-on-error: true/);
+  assert.match(workflow, /- name: Email filter update success through Neon\n        if: success\(\)\n        continue-on-error: true/);
 });
 
 
