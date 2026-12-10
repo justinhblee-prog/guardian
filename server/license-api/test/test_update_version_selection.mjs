@@ -43,7 +43,7 @@ test('production migration canonicalizes legacy paid tracks and rejects ambiguou
 });
 
 test('production deployment applies nullable lifetime-license migration before API deployment', async () => {
-  const workflow = await readFile(new URL('../../../../.github/workflows/guardian-neon-production-deploy.yml', import.meta.url), 'utf8');
+  const workflow = await readFile(new URL('../../../.github/workflows/guardian-neon-production-deploy.yml', import.meta.url), 'utf8');
   const productionBlock = workflow.slice(workflow.indexOf('Verify Neon database URL targets the selected project'));
   const lifetime = productionBlock.indexOf('migrations/010_lifetime_licenses.sql');
   const issuance = productionBlock.indexOf('migrations/011_issued_license_key_delivery.sql');
