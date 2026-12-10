@@ -29,11 +29,15 @@ test('verified GitHub publisher may read back BETA and STABLE manifests for roun
     const req = await request('/v1/updates/' + channel + '?track=PAID');
     assert.equal(req.guardianUpdatePublisherAuthenticated, true);
   }
+  const adminList = await request('/v1/admin/updates');
+  assert.equal(adminList.guardianUpdatePublisherAuthenticated, true);
 });
 
 test('unverified callers do not receive publisher privileges on customer update routes', async () => {
   const req = await request('/v1/updates/stable?track=PAID', 'not-a-publisher-token');
   assert.equal(req.guardianUpdatePublisherAuthenticated, undefined);
+  const adminList = await request('/v1/admin/updates', 'not-a-publisher-token');
+  assert.equal(adminList.guardianUpdatePublisherAuthenticated, undefined);
 });
 
 test('publisher privileges remain limited to the explicitly verified update routes', async () => {
