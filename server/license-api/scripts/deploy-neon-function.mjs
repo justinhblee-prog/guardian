@@ -24,7 +24,7 @@ async function validateSecrets() {
     throw new Error(`Required deployment configuration is missing: ${missing.join(', ')}.`);
   }
   const values = Object.fromEntries(required.map(name => [name, requiredValue(name)]));
-  const publicKeyBase64 = values.GUARDIAN_LICENSE_PUBLIC_KEY.replace(/\\s+/g, '');
+  const publicKeyBase64 = values.GUARDIAN_LICENSE_PUBLIC_KEY.replace(/\s+/g, '');
   const publicKeyDer = Buffer.from(publicKeyBase64, 'base64');
   if (!publicKeyBase64 || publicKeyDer.toString('base64') !== publicKeyBase64) {
     throw new Error('GUARDIAN_LICENSE_PUBLIC_KEY must be a valid base64-encoded RSA SubjectPublicKeyInfo value.');
