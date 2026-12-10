@@ -31,8 +31,9 @@ test('Neon deployment guard consumes the same build-time key and API URL as Andr
 
   const deployScript = await readFile(new URL('../scripts/deploy-neon-function.mjs', import.meta.url), 'utf8');
   assert.match(deployScript, /GUARDIAN_LICENSE_API_BASE_URL/);
-  assert.match(deployScript, /Omit the environment field entirely/);
-  assert.doesNotMatch(deployScript, /form\.append\('environment'/);
+  assert.match(deployScript, /form\\.append\\('environment', JSON\\.stringify\\(functionEnvironment\\)\\)/);
+  assert.match(deployScript, /GUARDIAN_LICENSE_PUBLIC_KEY: values\\.GUARDIAN_LICENSE_PUBLIC_KEY/);
+  assert.doesNotMatch(deployScript, /GUARDIAN_ADMIN_AUTH_SECRET|GUARDIAN_ADMIN_SMTP_PASS/);
   assert.match(deployScript, /Cannot establish the active Function readiness state/);
   assert.match(deployScript, /expectedReadyStatus = beforeReady\.status/);
   assert.match(deployScript, /database and license readiness were preserved/);
