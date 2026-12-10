@@ -32,6 +32,19 @@ class DirectOnlyProductionReleaseContractTests(unittest.TestCase):
         self.assertIn("needs: production-preflight", source)
         self.assertIn("inputs.publish_release == true", source)
 
+    def test_release_channel_semver_patterns_accept_real_version_names(self):
+        source = WORKFLOW.read_text(encoding="utf-8")
+        stable = re.search(r'^\\s*\\[\\[ "\\$GUARDIAN_VERSION_NAME" =~ (.+?) \\]\\] \\|\\|', source, re.MULTILINE)
+        beta = re.search(r'^\\s*\\[\\[ "\\$GUARDIAN_VERSION_NAME" =~ (.+?) \\]\\] \\|\\|', source.split("beta)", 1)[1], re.MULTILINE)
+        self.assertIsNotNone(stable)
+        self.assertIsNotNone(beta)
+        for value, pattern in (("1.0.0", stable.group(1)), ("1.0.0-beta.1", beta.group(1))):
+            result = subprocess.run(
+                ["bash", "-c", f'value={value!r}; [[ "$value" =~ {pattern} ]]'],
+                text=True, capture_output=True
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_gradle_disables_non_direct_production_packaging(self):
         source = GRADLE.read_text(encoding="utf-8")
         self.assertIn('it.name in setOf("assembleRelease", "bundleRelease", "packageRelease", "bundleDirect")', source)
