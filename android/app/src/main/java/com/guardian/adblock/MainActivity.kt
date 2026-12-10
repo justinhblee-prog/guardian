@@ -1845,6 +1845,14 @@ class MainActivity : Activity() {
         var downloaded: File? = null
         var selectedVersionCode: Int? = null
         var updateSelectionGeneration = 0
+        fun setUpdaterSelectionEnabled(enabled: Boolean) {
+            channelSelector.isEnabled = enabled
+            trackSelector.isEnabled = enabled
+            val hasSelectableVersion = versionSelector.adapter?.let { adapter ->
+                adapter.count > 0 && adapter.getItem(0) is GuardianDevUpdateVersion
+            } == true
+            versionSelector.isEnabled = enabled && hasSelectableVersion
+        }
         fun setUpdateActionState(button: Button, enabled: Boolean) {
             button.isEnabled = enabled
             button.alpha = if (enabled) 1f else 0.88f
@@ -1875,6 +1883,7 @@ class MainActivity : Activity() {
                 )
                 setUpdateActionState(actionButton, false)
                 setUpdateActionState(installButton, false)
+                setUpdaterSelectionEnabled(false)
                 downloaded = null
                 val selectedChannel = channelSelector.selectedItem?.toString()?.uppercase()
                     ?: if (developmentBuild) "DEV" else "STABLE"
@@ -1900,6 +1909,7 @@ class MainActivity : Activity() {
                                 runOnUiThread {
                                     if (requestSelectionGeneration != updateSelectionGeneration) return@runOnUiThread
                                     feedback.text = "현재 설치된 개발 버전이 최신입니다."
+                                    setUpdaterSelectionEnabled(true)
                                     setUpdateActionState(actionButton, true)
                                 }
                             } else {
@@ -1914,6 +1924,7 @@ class MainActivity : Activity() {
                                         return@runOnUiThread
                                     }
                                     downloaded = apk
+                                    setUpdaterSelectionEnabled(true)
                                     feedback.text = "${update.versionName} 다운로드 완료 · SHA-256, 패키지 및 개발 서명 인증서 검증 통과."
                                     setUpdateActionState(installButton, true)
                                     setUpdateActionState(actionButton, true)
@@ -1930,6 +1941,7 @@ class MainActivity : Activity() {
                                 runOnUiThread {
                                     if (requestSelectionGeneration != updateSelectionGeneration) return@runOnUiThread
                                     feedback.text = if (selectedChannel == "BETA") "현재 공개된 BETA 업데이트가 없거나 최신 버전입니다." else "현재 설치된 STABLE 버전이 최신입니다."
+                                    setUpdaterSelectionEnabled(true)
                                     setUpdateActionState(actionButton, true)
                                 }
                             } else {
@@ -1944,6 +1956,7 @@ class MainActivity : Activity() {
                                         return@runOnUiThread
                                     }
                                     downloaded = apk
+                                    setUpdaterSelectionEnabled(true)
                                     feedback.text = "${update.versionName} 다운로드 완료 · SHA-256, 패키지 및 APK 서명 인증서 검증 통과."
                                     setUpdateActionState(installButton, true)
                                     setUpdateActionState(actionButton, true)
@@ -1958,6 +1971,7 @@ class MainActivity : Activity() {
                         runOnUiThread {
                             if (requestSelectionGeneration != updateSelectionGeneration) return@runOnUiThread
                             downloaded = null
+                            setUpdaterSelectionEnabled(true)
                             setUpdateActionState(installButton, false)
                             feedback.text = "업데이트 확인 또는 다운로드 실패: " + SafeFailureSummary.describeForOperation(error, "개발 업데이트 처리 중 예기치 않은 오류가 발생했습니다")
                             setUpdateActionState(actionButton, true)
