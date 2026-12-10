@@ -1509,7 +1509,7 @@ class MainActivity : Activity() {
 
         val securitySwitch = protectionSwitchCard(
             "악성코드 · 피싱 보호",
-            "HaGeZi Threat Intelligence 도메인 목록을 추가 적용합니다. 현재 승인된 서명 배포 원본이 게시되지 않아 추가 규칙은 아직 적용되지 않습니다.",
+            "HaGeZi Threat Intelligence 도메인 목록을 추가 적용합니다. 서명 배포 서버에 승인된 원본이 게시되어야 적용됩니다.",
             prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false),
             onToggleCreated = {
                 securityFilterSwitch = it
@@ -1531,7 +1531,7 @@ class MainActivity : Activity() {
 
         body.addView(protectionSwitchCard(
             "Android 앱 광고 SDK 필터",
-            "AWAvenue 목록으로 알려진 앱 광고 SDK 도메인을 추가 차단합니다. 현재 승인된 서명 배포 원본이 게시되지 않아 추가 규칙은 아직 적용되지 않습니다. 모든 앱 내부 광고를 제거하는 기능은 아닙니다.",
+            "AWAvenue 목록으로 알려진 앱 광고 SDK 도메인을 추가 차단합니다. 서명 배포 서버에 승인된 원본이 게시되어야 적용됩니다. 모든 앱 내부 광고를 제거하는 기능은 아닙니다.",
             prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false),
             onToggleCreated = {
                 androidAdsFilterSwitch = it
