@@ -63,7 +63,16 @@ guardian_e2e_run_phase() {
   "$phase_function"
 }
 
+guardian_e2e_signal() {
+  local signal="$1"
+  local exit_code="$2"
+  guardian_e2e_finish "$exit_code" "$LINENO" "received $signal"
+  exit "$exit_code"
+}
+
 trap 'guardian_e2e_finish "$?" "$LINENO" "$BASH_COMMAND"' EXIT
+trap 'guardian_e2e_signal SIGTERM 143' TERM
+trap 'guardian_e2e_signal SIGINT 130' INT
 
 # A stalled ADB command must not consume the entire emulator job timeout.
 adb_cmd() {
