@@ -23,9 +23,17 @@ class AndroidEncryptedDnsE2EContractTests(unittest.TestCase):
         self.assertEqual(source.count(r'<\/string>'), 3)
         self.assertNotIn(r'</string>.*/', source)
 
-    def test_same_pr_android_emulator_runs_are_queued_not_cancelled(self):
+    def test_new_commit_supersedes_stale_android_run_for_same_pr(self):
         workflow = (ROOT / ".github/workflows/android-apk.yml").read_text(encoding="utf-8")
-        self.assertIn("cancel-in-progress: false", workflow)
+        self.assertIn(
+            "group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}",
+            workflow,
+        )
+        self.assertIn(
+            "cancel-in-progress: ${{ github.event_name == 'pull_request' }}",
+            workflow,
+        )
+        self.assertNotIn("cancel-in-progress: false", workflow)
 
     def test_native_spinner_rows_are_selected_by_visible_bounds(self):
         source = SCRIPT.read_text(encoding="utf-8")
