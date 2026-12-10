@@ -771,7 +771,8 @@ class MainActivity : Activity() {
         val horizontalPadding = dp(ResponsiveLayoutPolicy.horizontalPaddingDp(screenWidthDp))
         val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(horizontalPadding, dp(20), horizontalPadding, dp(24))
+            // Premium contains a long feature list; reserve enough scroll tail so the final card's status and CTA can clear the bottom navigation on compact screens.
+            setPadding(horizontalPadding, dp(20), horizontalPadding, dp(if (tab == "premium") 96 else 24))
         }
         body.addView(header())
         settingsBackTarget(tab)?.let { target ->
