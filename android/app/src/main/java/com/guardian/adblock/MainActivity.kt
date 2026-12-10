@@ -3635,20 +3635,16 @@ class MainActivity : Activity() {
     }
 
     private fun accordionArrow(expanded: Boolean): TextView = TextView(this).apply {
-        text = if (expanded) "⌃" else "⌄"
+        text = if (expanded) "▴" else "▾"
         textSize = PremiumLicenseManagementUiPolicy.CHEVRON_TEXT_SP
         typeface = Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
-        setTextColor(Color.rgb(39, 52, 70))
+        setTextColor(accent)
         contentDescription = if (expanded) "위로 접기" else "아래로 펼치기"
-        background = GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            intArrayOf(Color.rgb(65, 205, 244), Color.rgb(13, 157, 218))
-        ).apply {
-            cornerRadius = dp(5).toFloat()
-            setStroke(dp(1), Color.rgb(48, 91, 132))
-        }
-        elevation = dp(3).toFloat()
+        // A bare, uniform triangle keeps Settings rows compact and avoids
+        // drawing a decorative button box around a non-interactive indicator.
+        background = null
+        elevation = 0f
         isClickable = false
         isFocusable = false
     }
