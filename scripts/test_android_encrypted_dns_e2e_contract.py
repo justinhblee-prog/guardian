@@ -22,6 +22,10 @@ class AndroidEncryptedDnsE2EContractTests(unittest.TestCase):
         self.assertEqual(source.count(r'<\/string>'), 3)
         self.assertNotIn(r'</string>.*/', source)
 
+    def test_same_pr_android_emulator_runs_are_queued_not_cancelled(self):
+        workflow = (ROOT / ".github/workflows/android-apk.yml").read_text(encoding="utf-8")
+        self.assertIn("cancel-in-progress: false", workflow)
+
     def test_emulator_exercises_real_dot_and_doh_upstream_queries(self):
         source = SCRIPT.read_text(encoding="utf-8")
         self.assertIn('verify_encrypted_upstream_transport "dot" "DNS-over-TLS · 암호화/853"', source)
