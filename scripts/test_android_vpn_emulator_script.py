@@ -261,6 +261,8 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
         self.assertIn("GUARDIAN_ANDROID_E2E_RESULT=failed", SCRIPT)
         self.assertIn("exit_code=%s line=%s command=%q", SCRIPT)
         self.assertIn("::error title=Guardian Android E2E failed::", SCRIPT)
+        self.assertIn("guardian_e2e_signal SIGTERM 143", SCRIPT)
+        self.assertIn("guardian_e2e_signal SIGINT 130", SCRIPT)
 
     def test_upgrade_fixture_persists_explicit_filter_update_off_choice(self):
         fixture = SCRIPT.split('legacy_prefs=', 1)[1].split('adb_cmd logcat -c', 1)[0]
