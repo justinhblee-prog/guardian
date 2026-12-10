@@ -3636,7 +3636,7 @@ class MainActivity : Activity() {
 
     private fun accordionArrow(expanded: Boolean): TextView = TextView(this).apply {
         text = if (expanded) "▴" else "▾"
-        textSize = PremiumLicenseManagementUiPolicy.CHEVRON_TEXT_SP
+        textSize = PremiumLicenseManagementUiPolicy.TRIANGLE_TEXT_SP
         typeface = Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
         setTextColor(accent)
@@ -3664,7 +3664,7 @@ class MainActivity : Activity() {
         }
         header.addView(text(title, 14f, white, true), LinearLayout.LayoutParams(0, dp(44), 1f))
         val arrow = accordionArrow(initiallyExpanded)
-        header.addView(arrow, LinearLayout.LayoutParams(dp(PremiumLicenseManagementUiPolicy.CHEVRON_SIZE_DP), dp(PremiumLicenseManagementUiPolicy.CHEVRON_SIZE_DP)))
+        header.addView(arrow, LinearLayout.LayoutParams(dp(PremiumLicenseManagementUiPolicy.TRIANGLE_SIZE_DP), dp(PremiumLicenseManagementUiPolicy.TRIANGLE_SIZE_DP)))
         val details = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             visibility = if (initiallyExpanded) View.VISIBLE else View.GONE
@@ -4088,7 +4088,7 @@ class MainActivity : Activity() {
         }
         updateHeader.addView(text("프로그램 업데이트 확인", 15f, white, true), LinearLayout.LayoutParams(0, dp(44), 1f))
         val updateArrow = accordionArrow(false)
-        updateHeader.addView(updateArrow, LinearLayout.LayoutParams(dp(PremiumLicenseManagementUiPolicy.CHEVRON_SIZE_DP), dp(PremiumLicenseManagementUiPolicy.CHEVRON_SIZE_DP)).apply {
+        updateHeader.addView(updateArrow, LinearLayout.LayoutParams(dp(PremiumLicenseManagementUiPolicy.TRIANGLE_SIZE_DP), dp(PremiumLicenseManagementUiPolicy.TRIANGLE_SIZE_DP)).apply {
             marginStart = dp(8)
         })
         updateSection.addView(updateHeader)
