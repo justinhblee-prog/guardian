@@ -41,6 +41,7 @@ const NEON_AUTH_JWKS_URL = String(environment.NEON_AUTH_JWKS_URL || '').trim();
 const ADMIN_EMAIL = String(environment.GUARDIAN_ADMIN_EMAIL || '').trim().toLowerCase();
 const ADMIN_AUTH_SECRET = environment.GUARDIAN_ADMIN_AUTH_SECRET || '';
 const PRIVATE_KEY = environment.GUARDIAN_LICENSE_PRIVATE_KEY;
+const PINNED_PUBLIC_KEY = String(environment.GUARDIAN_LICENSE_PUBLIC_KEY || '').replace(/\\s+/g, '');
 const LOOKUP_SECRET = environment.GUARDIAN_LICENSE_LOOKUP_SECRET;
 const TOKEN_TTL_SECONDS = 24 * 60 * 60;
 const BODY_LIMIT = 16 * 1024;
@@ -388,14 +389,21 @@ async function deactivateActivation(licenseId, activationId, req) {
 }
 function requireSigner() {
   if (!PRIVATE_KEY) throw Object.assign(new Error('라이선스 서명 키가 서버에 구성되지 않았습니다.'), { status: 503 });
+  if (environment.NODE_ENV === 'production' && !PINNED_PUBLIC_KEY) {
+    throw Object.assign(new Error('앱 고정 라이선스 공개키가 서버에 구성되지 않았습니다.'), { status: 503 });
+  }
   try {
     const key = createPrivateKey(PRIVATE_KEY.replace(/\\n/g, '\n'));
     if (key.asymmetricKeyType !== 'rsa' || (key.asymmetricKeyDetails?.modulusLength || 0) < 2048) {
       throw new Error('weak_or_non_rsa_key');
     }
+    const publicKeyInfo = licenseSigningPublicKeyInfo(key);
+    if (PINNED_PUBLIC_KEY && publicKeyInfo.publicKey !== PINNED_PUBLIC_KEY) {
+      throw new Error('pinned_public_key_mismatch');
+    }
     return key;
   } catch {
-    throw Object.assign(new Error('RSA 2048비트 이상의 라이선스 서명 키 구성이 올바르지 않습니다.'), { status: 503 });
+    throw Object.assign(new Error('RSA 서명 키가 앱에 고정된 공개키와 일치하지 않거나 구성이 올바르지 않습니다.'), { status: 503 });
   }
 }
 function tokenFor(row, deviceBinding) {
@@ -1409,7 +1417,7 @@ async function listAdminUpdates(req, channel = null, track = null) {
     if (req.method === 'GET' && url.pathname === '/ready') {
       try {
         requireEnv();
-        requireSigner();
+        const signerInfo = licenseSigningPublicKeyInfo(requireSigner());
         const schema = await pool.query(
           `SELECT
              to_regclass('public.products') AS products,
@@ -1429,7 +1437,7 @@ async function listAdminUpdates(req, channel = null, track = null) {
           throw new Error('license_database_schema_not_initialized');
         }
         await pool.query('SELECT 1');
-        return json(res, 200, { ok: true, service: 'guardian-license-api', database: 'ready', signer: 'ready' });
+        return json(res, 200, { ok: true, service: 'guardian-license-api', database: 'ready', signer: 'ready', licenseSigningPublicKeySha256: signerInfo.publicKeySha256 });
       } catch {
         return json(res, 503, { ok: false, error: 'not_ready' });
       }
