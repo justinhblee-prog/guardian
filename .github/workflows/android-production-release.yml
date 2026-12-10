@@ -578,15 +578,16 @@ jobs:
           API_BASE="${GUARDIAN_LICENSE_API_BASE_URL%/}"
           DIRECT_APK='android/app/build/outputs/apk/direct/app-direct.apk'
           MANIFEST='release/guardian-android.json'
+          CHANNEL="$GUARDIAN_RELEASE_CHANNEL"
           test -s "$DIRECT_APK" && test -s "$MANIFEST"
           for TRACK in FREE PAID; do
-            python3 - "$MANIFEST" "$DIRECT_APK" "$TRACK" "$GUARDIAN_VERSION_CODE" "$GUARDIAN_VERSION_NAME" "$GITHUB_SHA" > "$RUNNER_TEMP/guardian-stable-$TRACK.json" <<'PY'
+            python3 - "$MANIFEST" "$DIRECT_APK" "$TRACK" "$GUARDIAN_VERSION_CODE" "$GUARDIAN_VERSION_NAME" "$GITHUB_SHA" "$CHANNEL" "$GUARDIAN_BETA_PUBLIC_TO_USERS" > "$RUNNER_TEMP/guardian-$CHANNEL-$TRACK.json" <<'PY'
           import hashlib, json, pathlib, sys
-          manifest_path, apk_path, track, version_code, version_name, commit = sys.argv[1:]
+          manifest_path, apk_path, track, version_code, version_name, commit, channel, beta_public = sys.argv[1:]
           manifest = json.loads(pathlib.Path(manifest_path).read_text(encoding="utf-8"))
           apk = pathlib.Path(apk_path)
           payload = {
-              "channel": "stable",
+              "channel": channel,
               "track": track,
               "versionCode": int(version_code),
               "versionName": version_name,
@@ -594,24 +595,24 @@ jobs:
               "signerSha256": manifest["signerSha256"].lower(),
               "sizeBytes": apk.stat().st_size,
               "minSupportedVersionCode": 55,
-              "releaseNotes": f"Guardian AdBlock {version_name} production release · commit {commit}",
-              "publicToUsers": False
+              "releaseNotes": f"Guardian AdBlock {version_name} {channel.upper()} release · commit {commit}",
+              "publicToUsers": channel == "beta" and beta_public.lower() == "true"
           }
           assert payload["versionName"] == manifest["versionName"]
           assert payload["sha256"] == manifest["sha256"]
-          assert payload["channel"] == "stable" and payload["track"] == track
+          assert payload["channel"] == channel and payload["track"] == track
           print(json.dumps(payload, separators=(",", ":")))
           PY
             curl --silent --show-error --retry 2 --fail-with-body \
               -H "Authorization: Bearer $GUARDIAN_UPDATE_OIDC_TOKEN" \
               -H "Content-Type: application/json" \
-              --data-binary @"$RUNNER_TEMP/guardian-stable-$TRACK.json" \
-              "$API_BASE/v1/admin/updates/upload-url" > "$RUNNER_TEMP/guardian-stable-$TRACK-upload.json"
-            python3 - "$TRACK" "$GUARDIAN_VERSION_CODE" "$RUNNER_TEMP" <<'PY'
+              --data-binary @"$RUNNER_TEMP/guardian-$CHANNEL-$TRACK.json" \
+              "$API_BASE/v1/admin/updates/upload-url" > "$RUNNER_TEMP/guardian-$CHANNEL-$TRACK-upload.json"
+            python3 - "$TRACK" "$GUARDIAN_VERSION_CODE" "$RUNNER_TEMP" "$CHANNEL" <<'PY'
           import json, pathlib, sys
-          track, version_code, temp = sys.argv[1:]
+          track, version_code, temp, channel = sys.argv[1:]
           response = json.loads(pathlib.Path(temp, f"guardian-stable-{track}-upload.json").read_text())
-          expected_prefix = f"android/stable/{track.lower()}/{version_code}-"
+          expected_prefix = f"android/{channel}/{track.lower()}/{version_code}-"
           assert response.get("method") == "PUT"
           assert response.get("uploadUrl", "").startswith("https://")
           assert response.get("objectKey", "").startswith(expected_prefix)
@@ -620,10 +621,10 @@ jobs:
           PY
             curl --silent --show-error --retry 2 --fail-with-body \
               -X PUT -H "Content-Type: application/vnd.android.package-archive" \
-              --upload-file "$DIRECT_APK" "$(cat "$RUNNER_TEMP/guardian-stable-$TRACK-upload-url")"
-            python3 - "$TRACK" "$RUNNER_TEMP" <<'PY'
+              --upload-file "$DIRECT_APK" "$(cat "$RUNNER_TEMP/guardian-$CHANNEL-$TRACK-upload-url")"
+            python3 - "$TRACK" "$RUNNER_TEMP" "$CHANNEL" <<'PY'
           import json, pathlib, sys
-          track, temp = sys.argv[1:]
+          track, temp, channel = sys.argv[1:]
           metadata = json.loads(pathlib.Path(temp, f"guardian-stable-{track}.json").read_text())
           metadata["objectKey"] = pathlib.Path(temp, f"guardian-stable-{track}-object-key").read_text()
           pathlib.Path(temp, f"guardian-stable-{track}-publish.json").write_text(json.dumps(metadata, separators=(",", ":")))
@@ -631,39 +632,40 @@ jobs:
             curl --silent --show-error --retry 2 --fail-with-body \
               -H "Authorization: Bearer $GUARDIAN_UPDATE_OIDC_TOKEN" \
               -H "Content-Type: application/json" \
-              --data-binary @"$RUNNER_TEMP/guardian-stable-$TRACK-publish.json" \
-              "$API_BASE/v1/admin/updates/publish" > "$RUNNER_TEMP/guardian-stable-$TRACK-published.json"
+              --data-binary @"$RUNNER_TEMP/guardian-$CHANNEL-$TRACK-publish.json" \
+              "$API_BASE/v1/admin/updates/publish" > "$RUNNER_TEMP/guardian-$CHANNEL-$TRACK-published.json"
             curl --fail --silent --show-error \
               -H "Authorization: Bearer $GUARDIAN_UPDATE_OIDC_TOKEN" \
               -H "Accept: application/json" \
-              "$API_BASE/v1/updates/stable?track=$TRACK" > "$RUNNER_TEMP/guardian-stable-$TRACK-readback.json"
-            python3 - "$TRACK" "$GUARDIAN_VERSION_CODE" "$GUARDIAN_VERSION_NAME" "$RUNNER_TEMP" <<'PY'
+              "$API_BASE/v1/updates/$CHANNEL?track=$TRACK" > "$RUNNER_TEMP/guardian-$CHANNEL-$TRACK-readback.json"
+            python3 - "$TRACK" "$GUARDIAN_VERSION_CODE" "$GUARDIAN_VERSION_NAME" "$RUNNER_TEMP" "$CHANNEL" <<'PY'
           import json, pathlib, sys
-          track, expected_code, expected_name, temp = sys.argv[1:]
+          track, expected_code, expected_name, temp, channel = sys.argv[1:]
           update = json.loads(pathlib.Path(temp, f"guardian-stable-{track}-readback.json").read_text()).get("update")
           assert update, f"{track} STABLE manifest was not returned after publication."
-          assert update["channel"] == "stable" and update["track"] == track
+          assert update["channel"] == channel and update["track"] == track
           assert int(update["versionCode"]) == int(expected_code)
           assert update["versionName"] == expected_name
           assert update.get("apkUrl", "").startswith("https://")
           pathlib.Path(temp, f"guardian-stable-{track}-readback-url").write_text(update["apkUrl"])
           PY
             curl --fail --silent --show-error --retry 2 \
-              "$(cat "$RUNNER_TEMP/guardian-stable-$TRACK-readback-url")" \
-              --output "$RUNNER_TEMP/guardian-stable-$TRACK-readback.apk"
-            python3 - "$DIRECT_APK" "$RUNNER_TEMP/guardian-stable-$TRACK-readback.apk" "$TRACK" <<'PY'
+              "$(cat "$RUNNER_TEMP/guardian-$CHANNEL-$TRACK-readback-url")" \
+              --output "$RUNNER_TEMP/guardian-$CHANNEL-$TRACK-readback.apk"
+            python3 - "$DIRECT_APK" "$RUNNER_TEMP/guardian-$CHANNEL-$TRACK-readback.apk" "$TRACK" "$CHANNEL" <<'PY'
           import hashlib, pathlib, sys
           source = pathlib.Path(sys.argv[1])
           downloaded = pathlib.Path(sys.argv[2])
           track = sys.argv[3]
+          channel = sys.argv[4]
           original = source.read_bytes()
           copy = downloaded.read_bytes()
           assert len(copy) == len(original), f"{track} STABLE APK read-back size mismatch."
           assert hashlib.sha256(copy).digest() == hashlib.sha256(original).digest(), f"{track} STABLE APK read-back SHA-256 mismatch."
-          print(f"{track} STABLE manifest and APK round-trip verified.")
+          print(f"{track} {channel.upper()} manifest and APK round-trip verified.")
           PY
           done
-          echo "- Neon STABLE FREE and PAID manifests: published and read-back verified" >> release/VERIFICATION_SUMMARY_KO.md
+          echo "- Neon ${CHANNEL^^} FREE and PAID manifests: published and read-back verified" >> release/VERIFICATION_SUMMARY_KO.md
 
       - name: Upload signed direct APK and source package
         uses: actions/upload-artifact@v4
