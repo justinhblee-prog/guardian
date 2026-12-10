@@ -56,6 +56,7 @@ jobs:
     needs: validate-workflow
     permissions:
       contents: write
+      id-token: write
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -99,18 +100,12 @@ jobs:
           console.log('Cloud signing configuration present; configured third-party sources:', config.sources.length);
           NODE
 
-      - name: Verify SMTP notification delivery before publishing
+      - name: Verify Neon-backed filter notification channel before publishing
         continue-on-error: true
         working-directory: server/filter-distribution
         env:
-          GUARDIAN_FILTER_SMTP_HOST: ${{ secrets.GUARDIAN_FILTER_SMTP_HOST || secrets.GUARDIAN_ADMIN_SMTP_HOST }}
-          GUARDIAN_FILTER_SMTP_PORT: ${{ secrets.GUARDIAN_FILTER_SMTP_PORT || secrets.GUARDIAN_ADMIN_SMTP_PORT }}
-          GUARDIAN_FILTER_SMTP_SECURE: ${{ secrets.GUARDIAN_FILTER_SMTP_SECURE || secrets.GUARDIAN_ADMIN_SMTP_SECURE }}
-          GUARDIAN_FILTER_SMTP_USER: ${{ secrets.GUARDIAN_FILTER_SMTP_USER || secrets.GUARDIAN_ADMIN_SMTP_USER }}
-          GUARDIAN_FILTER_SMTP_PASS: ${{ secrets.GUARDIAN_FILTER_SMTP_PASS || secrets.GUARDIAN_ADMIN_SMTP_PASS }}
-          GUARDIAN_FILTER_SMTP_FROM: ${{ secrets.GUARDIAN_FILTER_SMTP_FROM || secrets.GUARDIAN_ADMIN_SMTP_FROM }}
-          GUARDIAN_FILTER_NOTIFY_EMAIL: ${{ vars.GUARDIAN_FILTER_NOTIFY_EMAIL || vars.GUARDIAN_ADMIN_EMAIL }}
-        run: node scripts/send-filter-notification.mjs verify
+          GUARDIAN_FILTER_NOTIFICATION_API_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech/v1/internal/filter-notification
+        run: node scripts/send-filter-notification.mjs verify-remote
 
       - name: Prepare existing public origin as publisher baseline
         env:
@@ -273,37 +268,25 @@ jobs:
           git -C "$origin" commit -m "Publish signed Guardian filters $(date -u +%Y-%m-%d)"
           git -C "$origin" push origin HEAD:refs/heads/guardian-filter-data
 
-      - name: Email filter update success
+      - name: Email filter update success through Neon
         if: success()
         continue-on-error: true
         working-directory: server/filter-distribution
         env:
-          GUARDIAN_FILTER_SMTP_HOST: ${{ secrets.GUARDIAN_FILTER_SMTP_HOST || secrets.GUARDIAN_ADMIN_SMTP_HOST }}
-          GUARDIAN_FILTER_SMTP_PORT: ${{ secrets.GUARDIAN_FILTER_SMTP_PORT || secrets.GUARDIAN_ADMIN_SMTP_PORT }}
-          GUARDIAN_FILTER_SMTP_SECURE: ${{ secrets.GUARDIAN_FILTER_SMTP_SECURE || secrets.GUARDIAN_ADMIN_SMTP_SECURE }}
-          GUARDIAN_FILTER_SMTP_USER: ${{ secrets.GUARDIAN_FILTER_SMTP_USER || secrets.GUARDIAN_ADMIN_SMTP_USER }}
-          GUARDIAN_FILTER_SMTP_PASS: ${{ secrets.GUARDIAN_FILTER_SMTP_PASS || secrets.GUARDIAN_ADMIN_SMTP_PASS }}
-          GUARDIAN_FILTER_SMTP_FROM: ${{ secrets.GUARDIAN_FILTER_SMTP_FROM || secrets.GUARDIAN_ADMIN_SMTP_FROM }}
-          GUARDIAN_FILTER_NOTIFY_EMAIL: ${{ vars.GUARDIAN_FILTER_NOTIFY_EMAIL || vars.GUARDIAN_ADMIN_EMAIL }}
+          GUARDIAN_FILTER_NOTIFICATION_API_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech/v1/internal/filter-notification
           GUARDIAN_FILTER_SOURCE_COUNT: ${{ steps.approved_sources.outputs.approved_count }}
           GUARDIAN_FILTER_NOTIFICATION_DETAILS: "서명 검증을 통과한 Guardian 필터 업데이트가 공개 배포 저장소에 게시되었습니다."
-        run: node scripts/send-filter-notification.mjs success
+        run: node scripts/send-filter-notification.mjs success-remote
 
-      - name: Email filter update failure
+      - name: Email filter update failure through Neon
         if: failure()
         continue-on-error: true
         working-directory: server/filter-distribution
         env:
-          GUARDIAN_FILTER_SMTP_HOST: ${{ secrets.GUARDIAN_FILTER_SMTP_HOST || secrets.GUARDIAN_ADMIN_SMTP_HOST }}
-          GUARDIAN_FILTER_SMTP_PORT: ${{ secrets.GUARDIAN_FILTER_SMTP_PORT || secrets.GUARDIAN_ADMIN_SMTP_PORT }}
-          GUARDIAN_FILTER_SMTP_SECURE: ${{ secrets.GUARDIAN_FILTER_SMTP_SECURE || secrets.GUARDIAN_ADMIN_SMTP_SECURE }}
-          GUARDIAN_FILTER_SMTP_USER: ${{ secrets.GUARDIAN_FILTER_SMTP_USER || secrets.GUARDIAN_ADMIN_SMTP_USER }}
-          GUARDIAN_FILTER_SMTP_PASS: ${{ secrets.GUARDIAN_FILTER_SMTP_PASS || secrets.GUARDIAN_ADMIN_SMTP_PASS }}
-          GUARDIAN_FILTER_SMTP_FROM: ${{ secrets.GUARDIAN_FILTER_SMTP_FROM || secrets.GUARDIAN_ADMIN_SMTP_FROM }}
-          GUARDIAN_FILTER_NOTIFY_EMAIL: ${{ vars.GUARDIAN_FILTER_NOTIFY_EMAIL || vars.GUARDIAN_ADMIN_EMAIL }}
+          GUARDIAN_FILTER_NOTIFICATION_API_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech/v1/internal/filter-notification
           GUARDIAN_FILTER_SOURCE_COUNT: ${{ steps.approved_sources.outputs.approved_count }}
           GUARDIAN_FILTER_NOTIFICATION_DETAILS: "필터 자동 업데이트 작업이 실패했습니다. GitHub Actions 실행 기록에서 실패 단계를 확인해 주세요."
-        run: node scripts/send-filter-notification.mjs failure
+        run: node scripts/send-filter-notification.mjs failure-remote
 
       - name: Remove temporary signing and source material
         if: always()
