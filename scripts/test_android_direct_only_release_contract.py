@@ -21,6 +21,13 @@ class DirectOnlyProductionReleaseContractTests(unittest.TestCase):
         self.assertIn("guardian-android.json", source)
         self.assertIn("Publish immutable GitHub direct APK production release", source)
 
+    def test_apk_checksum_manifest_uses_a_real_newline(self):
+        source = ANDROID_APK_WORKFLOW.read_text(encoding="utf-8")
+        expected = r"""printf '%s  %s\n' "$APK_SHA256" "$APK" | tee android/app/build/outputs/apk/debug/SHA256SUMS.txt"""
+        broken = r"""printf '%s  %s\\n' "$APK_SHA256" "$APK" | tee android/app/build/outputs/apk/debug/SHA256SUMS.txt"""
+        self.assertIn(expected, source)
+        self.assertNotIn(broken, source)
+
     def test_private_dev_update_publishes_only_after_verified_mainline_e2e(self):
         source = ANDROID_APK_WORKFLOW.read_text(encoding="utf-8")
         step = source.split("      - name: Publish development APK update release", 1)[1].split("\n      - name:", 1)[0]
