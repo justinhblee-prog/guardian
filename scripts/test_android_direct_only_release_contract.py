@@ -24,6 +24,8 @@ class DirectOnlyProductionReleaseContractTests(unittest.TestCase):
         self.assertIn("publish_release:", source)
         self.assertIn("default: false", source)
         self.assertIn("production-preflight:", source)
+        preflight = source.split("  production-preflight:", 1)[1].split("  production-release:", 1)[0]
+        self.assertIn("github.event_name == 'workflow_dispatch' && inputs.publish_release == true", preflight)
         self.assertIn("verify-production-approvals.mjs --from-env", source)
         self.assertIn("GUARDIAN_RELEASE_KEYSTORE_BASE64", source)
         self.assertIn("/v1/diagnostics/license-key", source)
