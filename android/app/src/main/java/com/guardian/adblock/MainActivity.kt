@@ -1907,20 +1907,30 @@ class MainActivity : Activity() {
                             )
                             if (update == null) {
                                 runOnUiThread {
-                                    if (requestSelectionGeneration != updateSelectionGeneration) return@runOnUiThread
+                                    if (requestSelectionGeneration != updateSelectionGeneration) {
+                                        setUpdaterSelectionEnabled(true)
+                                        setUpdateActionState(actionButton, true)
+                                        return@runOnUiThread
+                                    }
                                     feedback.text = "현재 설치된 개발 버전이 최신입니다."
                                     setUpdaterSelectionEnabled(true)
                                     setUpdateActionState(actionButton, true)
                                 }
                             } else {
                                 runOnUiThread {
-                                    if (requestSelectionGeneration != updateSelectionGeneration) return@runOnUiThread
+                                    if (requestSelectionGeneration != updateSelectionGeneration) {
+                                        setUpdaterSelectionEnabled(true)
+                                        setUpdateActionState(actionButton, true)
+                                        return@runOnUiThread
+                                    }
                                     feedback.text = "새 개발 버전 ${update.versionName} 발견 · APK 다운로드 및 검증 중…"
                                 }
                                 val apk = DevUpdateManager.download(this@MainActivity, update)
                                 runOnUiThread {
                                     if (requestSelectionGeneration != updateSelectionGeneration) {
                                         apk.delete()
+                                        setUpdaterSelectionEnabled(true)
+                                        setUpdateActionState(actionButton, true)
                                         return@runOnUiThread
                                     }
                                     downloaded = apk
@@ -1939,20 +1949,30 @@ class MainActivity : Activity() {
                             )
                             if (update == null) {
                                 runOnUiThread {
-                                    if (requestSelectionGeneration != updateSelectionGeneration) return@runOnUiThread
+                                    if (requestSelectionGeneration != updateSelectionGeneration) {
+                                        setUpdaterSelectionEnabled(true)
+                                        setUpdateActionState(actionButton, true)
+                                        return@runOnUiThread
+                                    }
                                     feedback.text = if (selectedChannel == "BETA") "현재 공개된 BETA 업데이트가 없거나 최신 버전입니다." else "현재 설치된 STABLE 버전이 최신입니다."
                                     setUpdaterSelectionEnabled(true)
                                     setUpdateActionState(actionButton, true)
                                 }
                             } else {
                                 runOnUiThread {
-                                    if (requestSelectionGeneration != updateSelectionGeneration) return@runOnUiThread
+                                    if (requestSelectionGeneration != updateSelectionGeneration) {
+                                        setUpdaterSelectionEnabled(true)
+                                        setUpdateActionState(actionButton, true)
+                                        return@runOnUiThread
+                                    }
                                     feedback.text = "새 ${selectedChannel} 버전 ${update.versionName} 발견 · APK 다운로드 및 검증 중…"
                                 }
                                 val apk = GuardianStableUpdateManager.download(this@MainActivity, update)
                                 runOnUiThread {
                                     if (requestSelectionGeneration != updateSelectionGeneration) {
                                         apk.delete()
+                                        setUpdaterSelectionEnabled(true)
+                                        setUpdateActionState(actionButton, true)
                                         return@runOnUiThread
                                     }
                                     downloaded = apk
@@ -1969,7 +1989,11 @@ class MainActivity : Activity() {
                             "Manual update check failed: failureCode=${SafeFailureSummary.codeFor(error)} causeTypes=${SafeFailureSummary.diagnosticTypeChain(error)}"
                         )
                         runOnUiThread {
-                            if (requestSelectionGeneration != updateSelectionGeneration) return@runOnUiThread
+                            if (requestSelectionGeneration != updateSelectionGeneration) {
+                                        setUpdaterSelectionEnabled(true)
+                                        setUpdateActionState(actionButton, true)
+                                        return@runOnUiThread
+                                    }
                             downloaded = null
                             setUpdaterSelectionEnabled(true)
                             setUpdateActionState(installButton, false)
