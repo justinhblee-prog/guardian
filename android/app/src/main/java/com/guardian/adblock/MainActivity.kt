@@ -542,6 +542,11 @@ class MainActivity : Activity() {
     }
 
     private fun inspectPremiumApk(uri: Uri) {
+        if (LicenseEntitlementStore.current(this) == null && !BuildConfig.DEBUG) {
+            Toast.makeText(this, "APK 정적 검사는 PRO 라이선스 활성화 후 이용할 수 있습니다.", Toast.LENGTH_LONG).show()
+            showTab("premium", focusLicenseActivation = true)
+            return
+        }
         Toast.makeText(this, "APK 파일을 기기 안에서 분석합니다.", Toast.LENGTH_SHORT).show()
         thread {
             var temp: File? = null
@@ -2871,6 +2876,11 @@ class MainActivity : Activity() {
                 typeface = Typeface.DEFAULT_BOLD
                 background = shape(accent, 12)
                 setOnClickListener {
+                    if (LicenseEntitlementStore.current(this@MainActivity) == null && !BuildConfig.DEBUG) {
+                        Toast.makeText(this@MainActivity, "APK 정적 검사는 PRO 라이선스 활성화 후 이용할 수 있습니다.", Toast.LENGTH_LONG).show()
+                        showTab("premium", focusLicenseActivation = true)
+                        return@setOnClickListener
+                    }
                     val picker = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                         addCategory(Intent.CATEGORY_OPENABLE)
                         type = "application/vnd.android.package-archive"
