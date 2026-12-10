@@ -32,6 +32,8 @@ class StableManifestPublishContractTests(unittest.TestCase):
         self.assertIn('"publicToUsers": channel == "beta" and beta_public.lower() == "true"', release)
         self.assertIn("/v1/admin/updates/upload-url", release)
         self.assertIn("/v1/admin/updates/publish", release)
+        self.assertIn('"$API_BASE/v1/admin/updates"', release)
+        self.assertIn("must exceed every published channel versionCode", release)
         self.assertIn("/v1/updates/$CHANNEL?track=$TRACK", release)
         self.assertIn("Neon ${CHANNEL^^} FREE and PAID manifests: published and read-back verified", release)
 
