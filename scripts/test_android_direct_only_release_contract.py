@@ -24,6 +24,8 @@ class DirectOnlyProductionReleaseContractTests(unittest.TestCase):
         source = WORKFLOW.read_text(encoding="utf-8")
         self.assertIn("publish_release:", source)
         self.assertIn("default: false", source)
+        version_code_input = source.split("      version_code:", 1)[1].split("permissions:", 1)[0]
+        self.assertIn('default: "2000000"', version_code_input)
         self.assertIn("production-preflight:", source)
         preflight = source.split("  production-preflight:", 1)[1].split("  production-release:", 1)[0]
         self.assertIn("github.event_name == 'workflow_dispatch' && inputs.publish_release == true", preflight)
