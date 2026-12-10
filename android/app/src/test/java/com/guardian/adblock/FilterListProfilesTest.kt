@@ -43,6 +43,14 @@ class FilterListProfilesTest {
         assertFalse(FilterListManager.isProfileCacheCurrent(true, "adguard", "adguard", false, true, true, false))
     }
 
+    @Test fun optionalSecurityFeedUrlsMustContainImmutableRawGithubCommitPins() {
+        listOf(FilterListManager.SECURITY_FILTER_URL, FilterListManager.ANDROID_ADS_URL).forEach { url ->
+            assertTrue(url.startsWith("https://raw.githubusercontent.com/"))
+            assertTrue(Regex("/[0-9a-f]{40}/").containsMatchIn(url))
+            assertFalse(url.contains("@latest"))
+        }
+    }
+
     @Test fun optionalSecurityFeedsUseTheSameImmutableUpstreamCommitsAsThePublisherManifest() {
         assertEquals(
             "https://raw.githubusercontent.com/hagezi/dns-blocklists/c4d94c8630c66513b2e3f06f0e41c930d70101a4/adblock/tif.medium.txt",
