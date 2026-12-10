@@ -34,6 +34,9 @@ class AndroidEncryptedDnsE2EContractTests(unittest.TestCase):
         self.assertIn("upstream_test_success", source)
         self.assertIn("upstream_test_transport", source)
         self.assertIn("Encrypted DNS upstream live query passed", source)
+        self.assertIn("tap_list_dialog_option()", source)
+        self.assertIn('tap_list_dialog_option "Cloudflare · IPv4 · 1.1.1.1"', source)
+        self.assertIn('tap_list_dialog_option "$option"', source)
 
 
 if __name__ == "__main__":
