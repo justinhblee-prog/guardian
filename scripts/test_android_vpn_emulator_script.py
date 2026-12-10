@@ -270,6 +270,7 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
         self.assertIn("\\n}\\n\\nrun_encrypted_dns_upstreams() {", SCRIPT[support_end:encrypted_start + 80])
         self.assertNotIn("expand_dns_upstream_settings() {", support_phase)
         self.assertIn("expand_dns_upstream_settings() {", encrypted_phase)
+        self.assertIn("    sleep 1\\n  fi\\n}\\n\\nopen_general_dns_settings() {", encrypted_phase)
         self.assertIn('if grep -Fq \'content-desc="DNS 업스트림 서버 · 암호화 연결 펼치기"\' <<<"$xml"; then', encrypted_phase)
         self.assertIn('tap_content_description "DNS 업스트림 서버 · 암호화 연결 펼치기"', encrypted_phase)
         self.assertIn('ensure_text_visible "$current_label"', encrypted_phase)
