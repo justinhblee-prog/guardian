@@ -1,6 +1,6 @@
 package com.guardian.adblock
 
-/** UI-only policy for the active PRO license management accordion. */
+/** Shared UI policy for compact Settings accordions and PRO license management. */
 internal object PremiumLicenseManagementUiPolicy {
     const val TRIANGLE_SIZE_DP = 16
     const val TRIANGLE_TEXT_SP = 11f
