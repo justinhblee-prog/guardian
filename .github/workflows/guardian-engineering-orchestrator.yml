@@ -378,4 +378,4 @@ jobs:
           test "$BACKEND_RESULT" = success
           test "$MOBILE_RESULT" = success
           test "$INTEGRITY_RESULT" = success
-          test "$LICENSE_DB_RESULT" = success\n          test "$LICENSE_DB_RESULT" = success
+          test "$LICENSE_DB_RESULT" = success
