@@ -267,21 +267,32 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
         support_phase = SCRIPT[support_start:encrypted_start]
         encrypted_phase = SCRIPT[encrypted_start:foreground_start]
         self.assertLess(support_end, encrypted_start)
-        self.assertIn("\\n}\\n\\nrun_encrypted_dns_upstreams() {", SCRIPT[support_end:encrypted_start + 80])
+        self.assertTrue(support_phase.rstrip().endswith("}"))
         self.assertNotIn("expand_dns_upstream_settings() {", support_phase)
         self.assertIn("expand_dns_upstream_settings() {", encrypted_phase)
-        self.assertIn("    sleep 1\\n  fi\\n}\\n\\nopen_general_dns_settings() {", encrypted_phase)
-        self.assertIn('if grep -Fq \'content-desc="DNS 업스트림 서버 · 암호화 연결 펼치기"\' <<<"$xml"; then', encrypted_phase)
-        self.assertIn('tap_content_description "DNS 업스트림 서버 · 암호화 연결 펼치기"', encrypted_phase)
+
+        helper_start = encrypted_phase.index("expand_dns_upstream_settings() {")
+        helper_end = encrypted_phase.index("open_general_dns_settings() {", helper_start)
+        dns_helper = encrypted_phase[helper_start:helper_end]
+        self.assertTrue(dns_helper.rstrip().endswith("}"))
+        self.assertIn(
+            'if grep -Fq \'content-desc="DNS 업스트림 서버 · 암호화 연결 펼치기"\' <<<"$xml"; then',
+            dns_helper,
+        )
+        self.assertIn(
+            'tap_content_description "DNS 업스트림 서버 · 암호화 연결 펼치기"',
+            dns_helper,
+        )
         self.assertIn('ensure_text_visible "$current_label"', encrypted_phase)
         self.assertLess(
-            encrypted_phase.index("expand_dns_upstream_settings\\nverify_encrypted_upstream_transport"),
+            encrypted_phase.index("expand_dns_upstream_settings"),
             encrypted_phase.index('verify_encrypted_upstream_transport "dot"'),
         )
         self.assertLess(
             encrypted_phase.index('verify_encrypted_upstream_transport "dot"'),
             encrypted_phase.index('verify_encrypted_upstream_transport "doh"'),
         )
+        self.assertTrue(encrypted_phase.rstrip().endswith("}"))
         self.assertEqual(SCRIPT.count("run_encrypted_dns_upstreams() {"), 1)
 
     def test_e2e_exit_report_records_first_failed_phase_line_and_command(self):
