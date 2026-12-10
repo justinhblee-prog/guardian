@@ -43,9 +43,17 @@ class FilterListProfilesTest {
         assertFalse(FilterListManager.isProfileCacheCurrent(true, "adguard", "adguard", false, true, true, false))
     }
 
-    @Test fun androidAppAdsFilterUsesOfficialAwaVenueRegistrySource() {
-        assertTrue(FilterListManager.ANDROID_ADS_URL.endsWith("/filter_53.txt"))
-        assertTrue(FilterListManager.SECURITY_FILTER_URL.endsWith("/adblock/tif.medium.txt"))
+    @Test fun optionalSecurityFeedsUseTheSameImmutableUpstreamCommitsAsThePublisherManifest() {
+        assertEquals(
+            "https://raw.githubusercontent.com/hagezi/dns-blocklists/c4d94c8630c66513b2e3f06f0e41c930d70101a4/adblock/tif.medium.txt",
+            FilterListManager.SECURITY_FILTER_URL
+        )
+        assertEquals(
+            "https://raw.githubusercontent.com/TG-Twilight/AWAvenue-Ads-Rule/b70d71b65b83e0c152641bb6bb4dcf5375e286b7/Filters/AWAvenue-Ads-Rule-Adguard.txt",
+            FilterListManager.ANDROID_ADS_URL
+        )
+        assertFalse(FilterListManager.SECURITY_FILTER_URL.contains("@latest"))
+        assertFalse(FilterListManager.ANDROID_ADS_URL.endsWith("/filter_53.txt"))
         assertTrue(FilterListManager.MIN_ANDROID_ADS_BLOCKS >= 100)
     }
 
