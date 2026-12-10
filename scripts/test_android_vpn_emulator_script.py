@@ -12,6 +12,31 @@ MAIN_ACTIVITY = (
 
 
 class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
+
+    def test_reboot_recovery_is_a_separate_final_runtime_phase(self):
+        self.assertIn("run_android_reboot_recovery() {", SCRIPT)
+        self.assertIn(
+            'guardian_e2e_run_phase "android_reboot_vpn_recovery" "run_android_reboot_recovery"',
+            SCRIPT,
+        )
+        self.assertLess(
+            SCRIPT.index('guardian_e2e_run_phase "home_protection_stop_toggle"'),
+            SCRIPT.index('guardian_e2e_run_phase "android_reboot_vpn_recovery"'),
+        )
+        reboot_phase = SCRIPT.split("run_android_reboot_recovery() {", 1)[1].split("\n}", 1)[0]
+        for marker in (
+            "protection_restore_requested",
+            "protection_recovery_requested_at",
+            "adb_cmd reboot",
+            "sys.boot_completed",
+            "protection_active",
+            "dns_queries",
+            "dns_blocked",
+            "doubleclick.net",
+            "dump_vpn_diagnostics",
+        ):
+            self.assertIn(marker, reboot_phase)
+
     def test_android_workflow_changes_require_runtime_e2e(self):
         workflow = (
             ROOT / ".github/workflows/android-apk.yml"

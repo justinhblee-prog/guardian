@@ -2842,6 +2842,104 @@ echo "Home protection start/stop toggle passed."
 
 }
 
+run_android_reboot_recovery() {
+  echo "Verifying automatic VPN protection recovery after a full Android device reboot."
+  adb_cmd shell monkey -p "$PACKAGE" 1 >/dev/null
+  sleep 1
+  if ! tap_text "보호 시작"; then
+    echo "Could not start Guardian protection before the reboot recovery check."
+    exit 1
+  fi
+  local prefs protection_started=0 before_restore_at before_dns before_blocked after_restore_at after_dns after_blocked
+  for attempt in $(seq 1 30); do
+    prefs="$(read_prefs)"
+    if grep -q 'name="protection_active"[^>]*value="true"' <<<"$prefs" &&
+       ! grep -q 'name="protection_recovery_pending"[^>]*value="true"' <<<"$prefs"; then
+      protection_started=1
+      break
+    fi
+    sleep 1
+  done
+  if [[ "$protection_started" -ne 1 ]]; then
+    echo "Could not establish VPN protection before the reboot recovery test."
+    read_prefs
+    exit 1
+  fi
+  local before_reboot_restore_at
+  before_reboot_restore_at="$(sed -n 's/.*name="protection_recovery_requested_at"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
+  before_reboot_restore_at="${before_reboot_restore_at:-0}"
+  if ! grep -q 'name="protection_restore_requested"[^>]*value="true"' <<<"$prefs"; then
+    echo "Reboot recovery requires the persisted user restore intent."
+    read_prefs
+    exit 1
+  fi
+  before_dns="$(sed -n 's/.*name="dns_queries"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
+  before_dns="${before_dns:-0}"
+  echo "Rebooting Android emulator with Guardian protection active."
+  adb_cmd reboot
+  timeout --signal=TERM --kill-after=2s 30s adb wait-for-device
+  local boot_completed=0 boot_state
+  for attempt in $(seq 1 60); do
+    boot_state="$(adb_poll shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+    if [[ "$boot_state" == "1" ]]; then boot_completed=1; break; fi
+    sleep 2
+  done
+  if [[ "$boot_completed" -ne 1 ]]; then
+    echo "Android emulator did not finish rebooting within the bounded recovery window."
+    dump_vpn_diagnostics
+    exit 1
+  fi
+  local recovery=0
+  for attempt in $(seq 1 60); do
+    prefs="$(read_prefs)"
+    after_restore_at="$(sed -n 's/.*name="protection_recovery_requested_at"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
+    after_restore_at="${after_restore_at:-0}"
+    if grep -q 'name="protection_active"[^>]*value="true"' <<<"$prefs" &&
+       ! grep -q 'name="protection_recovery_pending"[^>]*value="true"' <<<"$prefs" &&
+       (( after_restore_at > before_reboot_restore_at )); then
+      recovery=1
+      break
+    fi
+    sleep 2
+  done
+  if [[ "$recovery" -ne 1 ]]; then
+    echo "Guardian did not automatically restore VPN protection after Android reboot."
+    read_prefs
+    adb_cmd logcat -d -t 5000 | grep -E 'GuardianProtection|GuardianVpn|ProtectionRestoreReceiver|BOOT_COMPLETED|FATAL EXCEPTION|startForegroundService' | tail -300 || true
+    dump_vpn_diagnostics
+    exit 1
+  fi
+  before_dns="$(sed -n 's/.*name="dns_queries"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
+  before_dns="${before_dns:-0}"
+  adb_cmd shell ping -c 1 -W 5 "guardian-reboot-${GITHUB_RUN_ID:-test}.example.com" >/tmp/guardian-after-reboot-allowed-dns.txt 2>&1 || true
+  sleep 2
+  prefs="$(read_prefs)"
+  after_dns="$(sed -n 's/.*name="dns_queries"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
+  after_dns="${after_dns:-0}"
+  if (( after_dns <= before_dns )); then
+    echo "VPN service restored after reboot, but allowed DNS processing did not resume."
+    read_prefs
+    cat /tmp/guardian-after-reboot-allowed-dns.txt || true
+    exit 1
+  fi
+  before_blocked="$(sed -n 's/.*name="dns_blocked"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
+  before_blocked="${before_blocked:-0}"
+  adb_cmd shell ping -c 1 -W 5 "guardian-reboot-${GITHUB_RUN_ID:-test}.doubleclick.net" >/tmp/guardian-after-reboot-blocked-dns.txt 2>&1 || true
+  sleep 2
+  prefs="$(read_prefs)"
+  after_blocked="$(sed -n 's/.*name="dns_blocked"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
+  after_blocked="${after_blocked:-0}"
+  if (( after_blocked <= before_blocked )) ||
+     grep -Eq 'PING guardian-reboot-[^ ]*\.doubleclick\.net \([^)]*\)' /tmp/guardian-after-reboot-blocked-dns.txt; then
+    echo "VPN service restored after reboot, but DNS ad blocking did not resume."
+    read_prefs
+    cat /tmp/guardian-after-reboot-blocked-dns.txt || true
+    exit 1
+  fi
+  echo "Device reboot recovery passed: boot receiver restored VPN protection, allowed DNS resumed, and the ad test domain was blocked."
+}
+
+
 # Keep Android UI, VPN state, and persisted preferences continuous across
 # functional phases while recording each phase's own duration and result.
 guardian_e2e_run_phase "app_inventory_and_navigation" "run_app_inventory_and_navigation"
@@ -2857,3 +2955,4 @@ guardian_e2e_run_phase "customer_support_faq_inquiry_lookup" "run_customer_suppo
 guardian_e2e_run_phase "encrypted_dns_dot_doh_live_queries" "run_encrypted_dns_upstreams"
 guardian_e2e_run_phase "foreground_app_vpn_pause_and_resume" "run_foreground_app_vpn_pause_resume"
 guardian_e2e_run_phase "home_protection_stop_toggle" "run_home_protection_stop_toggle"
+guardian_e2e_run_phase "android_reboot_vpn_recovery" "run_android_reboot_recovery"
