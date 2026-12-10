@@ -310,7 +310,8 @@ async function exchangeNeonAdminSession(body) {
   requireDatabase();
   const sessionToken = typeof body.sessionToken === 'string' ? body.sessionToken : '';
   if (sessionToken.length < 32 || sessionToken.length > 512 || !/^[A-Za-z0-9._~-]+$/.test(sessionToken)) throw adminAuthError('Neon Auth 세션 형식이 올바르지 않습니다. 새 인증 코드를 요청하세요.', 401);
-  const verified = await pool.query(`SELECT u.email FROM neon_auth.session s JOIN neon_auth."user" u ON u.id=s."userId" WHERE s.token=$1 AND s."expiresAt">now() AND u.role='admin' AND u."emailVerified"=true AND COALESCE(u.banned,false)=false LIMIT 1`, [sessionToken]);
+  const verified = await pool.query(`SELECT u.email FROM neon_auth.session s JOIN neon_auth."user" u ON u.id=s."userId" WHERE s.token=$1 AND s."expiresAt">now() AND u.role='admin' AND u."emailVerified"=true
+     AND COALESCE(u.banned,false)=false AND (u."banExpires" IS NULL OR u."banExpires">now()) LIMIT 1`, [sessionToken]);
   if (!verified.rowCount) throw adminAuthError('Neon Auth 이메일 인증 또는 관리자 권한을 확인할 수 없습니다. 새 인증 코드를 요청하세요.', 401);
   const token = randomBytes(32).toString('base64url');
   await pool.query('INSERT INTO guardian_admin_sessions(token_hash,email,expires_at) VALUES($1,$2,now()+($3 * interval \'1 second\'))', [adminSessionHash(token), verified.rows[0].email, ADMIN_SESSION_TTL_SECONDS]);
