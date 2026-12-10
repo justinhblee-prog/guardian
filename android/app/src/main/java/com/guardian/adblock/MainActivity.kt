@@ -3011,8 +3011,13 @@ class MainActivity : Activity() {
         }
         val input = EditText(this).apply {
             hint = "https://example.com"
+            setHintTextColor(muted)
+            setTextColor(white)
+            textSize = 13f
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
             setSingleLine(true)
+            setPadding(dp(13), dp(12), dp(13), dp(12))
+            background = shape(inputSurface, 10).apply { setStroke(dp(1), inputStroke) }
         }
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
