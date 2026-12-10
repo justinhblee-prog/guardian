@@ -6175,7 +6175,6 @@ class MainActivity : Activity() {
         "기타 세부 분류(추정)  ·  악성코드/피싱 ${String.format(Locale.getDefault(), "%,d", malwarePhishing)}  ·  채굴 ${String.format(Locale.getDefault(), "%,d", cryptomining)}  ·  원격 측정 ${String.format(Locale.getDefault(), "%,d", telemetry)}  ·  기타 ${String.format(Locale.getDefault(), "%,d", misc)}"
 
     private fun refreshStatus() {
-        fun unusedRefreshAnchor() = Unit
         val prefs = getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE)
         // A persisted flag can outlive an Android process kill. Confirm this
         // process still owns the VPN tunnel before showing protection as active.
