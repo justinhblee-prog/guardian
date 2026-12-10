@@ -16,8 +16,14 @@ test('daily filter publication is restricted to the protected main branch', () =
   assert.doesNotMatch(publishJob, /github\.event_name != 'pull_request'/);
   assert.match(workflow, /push:\s*\n\s+branches: \[main\]/,
     'only main pushes may trigger a publication');
-  assert.match(workflow, /paths:\s*\n\s+- 'server\/filter-distribution\/scripts\/update-filters\.mjs'/,
-    'third-party publication is limited to the upstream updater and production publisher inputs');
+  assert.match(workflow, /paths:\s*\n\s+- '\.github\/workflows\/guardian-daily-filter-publish\.yml'/,
+    'workflow fixes merged to main must trigger the publisher validation and publish pipeline');
+  assert.match(workflow, /- 'server\/filter-distribution\/scripts\/update-filters\.mjs'/,
+    'upstream filter changes must trigger production publication');
+  assert.match(workflow, /- 'server\/filter-distribution\/scripts\/send-filter-notification\.mjs'/,
+    'notification fixes must trigger production publisher validation');
+  assert.match(workflow, /- 'server\/filter-distribution\/test\/notification\.test\.mjs'/,
+    'notification regression changes must trigger production publisher validation');
   assert.doesNotMatch(workflow, /server\/filter-distribution\/scripts\/\*\*/,
     'first-party publisher changes must not trigger the third-party redistribution workflow');
   assert.doesNotMatch(workflow, /guardian-first-party-filter-publish\.yml/,
