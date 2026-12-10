@@ -129,6 +129,7 @@ jobs:
           psql "$NEON_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/007_admin_email_otp_sessions.sql
           psql "$NEON_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/008_default_license_device_cap.sql
           psql "$NEON_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/009_license_applications.sql
+          psql "$NEON_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/010_lifetime_licenses.sql
           psql "$NEON_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/011_issued_license_key_delivery.sql
           psql "$NEON_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/012_update_product_tracks.sql
           psql "$NEON_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/013_public_beta_updates.sql
