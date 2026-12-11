@@ -25,6 +25,7 @@ class AndroidFinalVerificationReportTests(unittest.TestCase):
         self.assertIn("set_verification_stage apk_install", script)
         self.assertIn("set_verification_stage app_launch", script)
         self.assertIn("Last Android DNS probe:", script)
+        self.assertIn(r"grep -Eq 'PING adguardteam\.github\.io \([^)]*\)'", script)
         self.assertIn("steps.android_emulator_install.outputs.stage", source)
         self.assertIn("마지막 수행 단계:", source)
 
