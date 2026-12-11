@@ -2377,8 +2377,10 @@ class MainActivity : Activity() {
                 setOnClickListener {
                     if (proActive) {
                         showTab("premium", focusLicenseManagement = true)
-                        contentScrollView?.post {
-                            premiumLicenseManagementSection?.let { section ->
+                        premiumLicenseManagementSection?.let { section ->
+                            // Post from the actual accordion so scrolling waits until
+                            // the rebuilt premium screen has attached and laid it out.
+                            section.post {
                                 contentScrollView?.smoothScrollTo(0, section.top)
                             }
                         }
