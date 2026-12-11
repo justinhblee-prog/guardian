@@ -44,7 +44,7 @@ test('readiness succeeds only when every required table and secret exists', asyn
                 'products', 'customers', 'licenses', 'activations',
                 'license_events', 'support_tickets',
                 'guardian_admin_auth_challenges', 'guardian_admin_sessions',
-                'license_applications', 'guardian_update_manifests'
+                'license_applications', 'guardian_update_manifests', 'api_rate_limit_buckets'
               ].map((name) => ({ name }))
             };
           }
@@ -68,7 +68,7 @@ test('readiness remains unavailable when a required table is absent', async () =
   };
   const response = await handleRequest(request('/ready'), env);
   assert.equal(response.status, 503);
-  assert.equal((await response.json()).database.missingTables.length, 9);
+  assert.equal((await response.json()).database.missingTables.length, 10);
 });
 
 test('license activation fails closed when D1 rate-limit storage is unavailable', async () => {
