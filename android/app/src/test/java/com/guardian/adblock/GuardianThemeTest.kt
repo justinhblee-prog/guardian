@@ -38,6 +38,12 @@ class GuardianThemeTest {
         assertNotEquals(white.selectionSurface, white.text)
     }
 
+    @Test fun companyWordmarkMaintainsContrastAcrossThemes() {
+        assertEquals(0xFF19232F.toInt(), GuardianThemePalette.companyWordmarkColor(GuardianTheme.WHITE))
+        assertEquals(0xFFFFFFFF.toInt(), GuardianThemePalette.companyWordmarkColor(GuardianTheme.BLACK))
+        assertEquals(0xFFFFFFFF.toInt(), GuardianThemePalette.companyWordmarkColor(GuardianTheme.GUARDIAN))
+    }
+
     @Test fun guardianPalettePreservesCurrentBrandColors() {
         val palette = GuardianThemePalette.forTheme(GuardianTheme.GUARDIAN)
         assertEquals(0xFF0A101E.toInt(), palette.background)
