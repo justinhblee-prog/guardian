@@ -59,12 +59,17 @@ export async function activateDevice(db, input) {
       FROM licenses l
      WHERE l.key_lookup=? AND l.status='active'
        AND (l.expires_at IS NULL OR l.expires_at>?)
-       AND (SELECT count(*) FROM activations a
-             WHERE a.license_id=l.id AND a.deactivated_at IS NULL) < l.max_devices
+       AND (
+         EXISTS (SELECT 1 FROM activations existing
+                  WHERE existing.license_id=l.id AND existing.device_binding=?
+                    AND existing.deactivated_at IS NULL)
+         OR (SELECT count(*) FROM activations a
+              WHERE a.license_id=l.id AND a.deactivated_at IS NULL) < l.max_devices
+       )
     ON CONFLICT(license_id, device_binding) DO UPDATE
       SET last_seen_at=excluded.last_seen_at, app_version=excluded.app_version
       WHERE activations.deactivated_at IS NULL
-  `, [deviceBinding, appVersion, now, now, keyLookup, now]);
+  `, [deviceBinding, appVersion, now, now, keyLookup, now, deviceBinding]);
 
   const readState = statement(db, `
     SELECT l.id AS license_id, l.status, l.expires_at, l.max_devices,
