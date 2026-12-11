@@ -14,6 +14,7 @@ class D1Shim {
     this.sqlite = new DatabaseSync(':memory:');
     this.sqlite.exec(readFileSync(new URL('../migrations/0001_initial.sql', import.meta.url), 'utf8'));
     this.sqlite.exec(readFileSync(new URL('../migrations/0002_seed_guardian_pro.sql', import.meta.url), 'utf8'));
+    assert.equal(this.sqlite.prepare("SELECT count(*) AS n FROM products WHERE code='guardian-pro' AND active=1").get().n, 1);
   }
   prepare(sql) {
     const sqlite = this.sqlite;
