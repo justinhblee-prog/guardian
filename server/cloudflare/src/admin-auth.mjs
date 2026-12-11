@@ -56,7 +56,7 @@ function isEmailAddress(value) {
   const text = String(value || '').trim();
   const match = /<([^<>]+)>$/.exec(text);
   const address = match ? match[1].trim() : text;
-  return /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(address);
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address);
 }
 function authConfigured(env) {
   return Boolean(
