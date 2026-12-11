@@ -141,7 +141,7 @@ export async function handleRequest(request, env) {
     ]);
     const adminLicenseRoutes = request.method === 'GET' && url.pathname === '/v1/admin/licenses'
       || request.method === 'POST' && url.pathname === '/v1/admin/licenses'
-      || request.method === 'POST' && /^\/v1\/admin\/licenses\/[0-9a-f-]{36}\/revoke$/i.test(url.pathname);
+      || request.method === 'POST' && /^\/v1\/admin\/licenses\/[0-9a-f-]{36}\/(?:revoke|resend-email)$/i.test(url.pathname);
     if (publicLicenseRoutes.has(`${request.method} ${url.pathname}`)) {
       await enforceRateLimit(env, request, url.pathname);
       const body = await readJson(request);
@@ -160,8 +160,21 @@ export async function handleRequest(request, env) {
       if (request.method === 'GET') return json(200, await listD1Licenses(env.DB));
       if (url.pathname === '/v1/admin/licenses') {
         const body = await readJson(request);
-        return json(200, await issueD1License(env.DB, body, env));
+        const issued = await issueD1License(env.DB, body, env);
+        if (issued.customer?.email) {
+          try {
+            await resendD1LicenseEmail(env.DB, issued.license.id, env);
+            issued.emailStatus = 'sent';
+          } catch {
+            issued.emailStatus = 'failed';
+          }
+        } else {
+          issued.emailStatus = 'not_configured';
+        }
+        return json(200, issued);
       }
+      const resendMatch = /^\/v1\/admin\/licenses\/([0-9a-f-]{36})\/resend-email$/i.exec(url.pathname);
+      if (resendMatch) return json(200, await resendD1LicenseEmail(env.DB, resendMatch[1], env));
       const match = /^\/v1\/admin\/licenses\/([0-9a-f-]{36})\/revoke$/i.exec(url.pathname);
       return json(200, await revokeD1License(env.DB, match[1]));
     }
