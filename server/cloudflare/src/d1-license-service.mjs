@@ -138,6 +138,11 @@ export async function activateD1License(db, body, env, now = Date.now()) {
       !(await verifyCloudflareLicenseKey(body.licenseKey, license.key_salt, license.key_hash, env.GUARDIAN_LICENSE_LOOKUP_SECRET))) {
     fail('라이선스 키를 찾을 수 없거나 만료·정지되었습니다.', 403);
   }
+  const token = await createEntitlementToken({
+    licenseRef: license.license_ref, deviceBinding, expiresAt: license.expires_at === null
+      ? null : new Date(license.expires_at).toISOString(),
+    privateKeyPkcs8B64: env.GUARDIAN_LICENSE_PRIVATE_KEY_PKCS8_B64, now
+  });
   const activated = await activateDevice(db, {
     keyLookup: lookup, deviceBinding, appVersion, now
   });
@@ -145,11 +150,6 @@ export async function activateD1License(db, body, env, now = Date.now()) {
     const status = activated.reason === 'device_limit' ? 409 : 403;
     fail(activated.reason === 'device_limit' ? '허용된 활성화 기기 수를 초과했습니다.' : '라이선스를 활성화할 수 없습니다.', status);
   }
-  const token = await createEntitlementToken({
-    licenseRef: license.license_ref, deviceBinding, expiresAt: license.expires_at === null
-      ? null : new Date(license.expires_at).toISOString(),
-    privateKeyPkcs8B64: env.GUARDIAN_LICENSE_PRIVATE_KEY_PKCS8_B64, now
-  });
   return { ...token, licenseStatus: 'pro', licenseRef: license.license_ref };
 }
 
