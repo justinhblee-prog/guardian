@@ -5,7 +5,7 @@ set_verification_stage() {
   local stage="$1"
   echo "Android emulator verification stage: $stage"
   if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
-    printf 'stage=%s\\n' "$stage" >> "$GITHUB_OUTPUT"
+    printf 'stage=%s\n' "$stage" >> "$GITHUB_OUTPUT"
   fi
 }
 
