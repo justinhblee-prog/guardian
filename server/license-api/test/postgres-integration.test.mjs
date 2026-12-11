@@ -1071,6 +1071,8 @@ if (!databaseUrl) {
 
   test('existing license databases can apply migrations 002 through 014 repeatedly', async () => {
     await pool.query('DROP TABLE IF EXISTS license_applications; DROP TABLE IF EXISTS guardian_admin_sessions; DROP TABLE IF EXISTS guardian_admin_auth_challenges; DROP TABLE IF EXISTS guardian_update_manifests; DROP TABLE IF EXISTS support_tickets; DROP TABLE IF EXISTS api_rate_limit_buckets;');
+    // Simulate a pre-014 production schema so the upgrade proves it removes the old global switch.
+    await pool.query('ALTER TABLE products ADD COLUMN IF NOT EXISTS active boolean NOT NULL DEFAULT true');
     for (const migrationPath of [
       new URL('../migrations/002_shared_rate_limit_buckets.sql', import.meta.url),
       new URL('../migrations/003_support_tickets.sql', import.meta.url),
