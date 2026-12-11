@@ -119,7 +119,7 @@ export async function createEntitlementToken({
     `expiresAt=${claims.expiry}`,
     `licenseRef=${licenseRef}`,
     `deviceBinding=${claims.device}`
-  ].join('\\n');
+  ].join('\n');
   const signature = await crypto.subtle.sign(
     'RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(payload)
   );
