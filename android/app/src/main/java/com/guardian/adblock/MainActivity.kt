@@ -1083,7 +1083,7 @@ class MainActivity : Activity() {
             setPadding(dp(15), dp(14), dp(15), dp(14))
             addView(text("보호 범위", 14f, white, true))
             addView(text("IPv4 / IPv6 · UDP/53 + TCP/53 DNS", 12f, muted, false).withTop(8))
-            addView(text("Guardian 자체 DNS 업스트림은 DoT/DoH 암호화 전송을 지원합니다. 다른 앱이 직접 보내는 DoH/DoT 우회 요청은 복호화·도메인 검사를 하지 않습니다.", 11f, muted, false).withTop(6))
+            addView(text("Guardian 자체 DNS는 DoT/DoH 암호화 전송을 지원합니다. 다른 앱이 자체 암호화 DNS(DoH·DoT)를 사용하면 요청한 도메인을 확인할 수 없습니다.", 11f, muted, false).withTop(6))
         })
         val privateDns = privateDnsCompatibilityStatus()
         right.addView(card(homePanel, 14).apply {
@@ -1607,7 +1607,7 @@ class MainActivity : Activity() {
             red
         ))
         body.addView(text(
-            "이유: DoH는 일반 HTTPS(443), DoT는 TLS(853) 안에서 DNS 내용이 암호화됩니다. Guardian VPN은 TLS를 중간에서 복호화하거나 가짜 인증서를 설치하지 않으므로 해당 앱의 도메인 질의를 읽을 수 없습니다. 인증서 가로채기는 앱 보안과 개인정보 보호를 훼손할 수 있어 사용하지 않습니다. 대신 Guardian 자체 업스트림을 DoH/DoT로 설정하면 Guardian이 처리한 DNS 질의의 외부 전송은 암호화됩니다.",
+            "이유: 다른 앱이 DoH(HTTPS) 또는 DoT(TLS)를 사용하면 DNS 요청 내용이 암호화됩니다. Guardian은 다른 앱의 암호화 통신을 중간에서 복호화하거나 인증서를 가로채지 않으므로 해당 앱이 요청한 도메인을 확인할 수 없습니다. 이는 앱 보안과 개인정보 보호를 위한 설계입니다. Guardian 자체 DNS는 DoH/DoT로 암호화해 안전하게 전송할 수 있습니다.",
             11f, muted, false
         ).withTop(6))
         body.addView(text(
