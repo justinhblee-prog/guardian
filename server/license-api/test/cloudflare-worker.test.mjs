@@ -33,7 +33,7 @@ test('Cloudflare Worker readiness requires the complete D1 schema and all secret
   const names = [
     'products', 'customers', 'licenses', 'activations', 'license_events',
     'support_tickets', 'guardian_admin_auth_challenges', 'guardian_admin_sessions',
-    'license_applications', 'guardian_update_manifests'
+    'license_applications', 'guardian_update_manifests', 'api_rate_limit_buckets'
   ];
   const env = {
     ...allSecrets,
@@ -51,10 +51,10 @@ test('Cloudflare Worker readiness fails when a required D1 table is missing', as
   };
   const response = await handleRequest(request('/ready'), env);
   assert.equal(response.status, 503);
-  assert.equal((await response.json()).database.missingTables.length, 9);
+  assert.equal((await response.json()).database.missingTables.length, 10);
 });
 
-test('unimplemented license routes fail closed instead of returning placeholder success', async () => {
+test('license routes fail closed when D1 rate-limit storage is unavailable', async () => {
   const response = await handleRequest(request('/v1/licenses/activate'), allSecrets);
-  assert.equal(response.status, 404);
+  assert.equal(response.status, 503);
 });
