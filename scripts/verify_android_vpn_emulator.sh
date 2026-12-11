@@ -747,21 +747,27 @@ for node in root.iter("node"):
 # otherwise a second scenario can append to the first scenario's value and
 # report a false persistence failure.
 clear_focused_edit_text() {
-  local xml count index
-  adb_cmd shell input keyevent KEYCODE_MOVE_END
+  local xml
   adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
   xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
-  count="$(python3 -c 'import sys,xml.etree.ElementTree as ET
+  if ! python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
-for node in root.iter("node"):
-    if (node.attrib.get("class") == "android.widget.EditText"
-        and node.attrib.get("focused") == "true"):
-        print(min(len(node.attrib.get("text","")), 4096))
-        raise SystemExit(0)
-raise SystemExit("No focused rule editor field was found before clearing.")' <<<"$xml")" || return 1
-  for ((index=0; index<count; index++)); do
-    adb_cmd shell input keyevent KEYCODE_DEL
-  done
+if not any(node.attrib.get("class") == "android.widget.EditText"
+           and node.attrib.get("focused") == "true"
+           for node in root.iter("node")):
+    raise SystemExit("No focused rule editor field was found before clearing.")' <<<"$xml"; then
+    return 1
+  fi
+  adb_cmd shell input keycombination KEYCODE_CTRL_LEFT KEYCODE_A
+  adb_cmd shell input keyevent KEYCODE_DEL
+  adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
+  xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
+  python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+if any(node.attrib.get("class") == "android.widget.EditText"
+       and node.attrib.get("focused") == "true"
+       and node.attrib.get("text","") for node in root.iter("node")):
+    raise SystemExit("Focused rule editor field still contains text after Ctrl+A/Delete.")' <<<"$xml"
 }
 
 run_app_inventory_and_navigation() {
