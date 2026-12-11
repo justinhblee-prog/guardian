@@ -2,7 +2,7 @@ import {
   createHmac, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual
 } from 'node:crypto';
 import { promisify } from 'node:util';
-import { activateDevice, deactivateDevice } from './d1-license-repository.mjs';
+import { activateDevice } from './d1-license-repository.mjs';
 import { createEntitlementToken } from './entitlement-signer.mjs';
 
 const scrypt = promisify(scryptCallback);
@@ -18,9 +18,6 @@ function fail(message, status = 400) {
 }
 function statement(db, sql, values = []) {
   return db.prepare(sql).bind(...values);
-}
-function hex(bytes) {
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 function validatePepper(pepper) {
   if (typeof pepper !== 'string' || pepper.length < 32) {
@@ -192,14 +189,22 @@ export async function deactivateD1License(db, body, now = Date.now()) {
   if (typeof body?.licenseRef !== 'string' || !/^[a-zA-Z0-9._-]{8,128}$/.test(body.licenseRef)) {
     fail('라이선스 참조 값이 올바르지 않습니다.');
   }
-  const result = await db.prepare('SELECT id FROM licenses WHERE license_ref=? LIMIT 1').bind(body.licenseRef).all();
-  const id = result?.results?.[0]?.id;
-  if (!id) return { deactivated: 0 };
-  const changed = await db.prepare(`
-    UPDATE activations SET deactivated_at=?,last_seen_at=?
-     WHERE license_id=? AND device_binding=? AND deactivated_at IS NULL
-  `).bind(now, now, id, validateDevice(body.deviceBinding)).run();
-  return { deactivated: Number(changed?.meta?.changes || 0) };
+  const deviceBinding = validateDevice(body.deviceBinding);
+  const results = await db.batch([
+    statement(db, 'SELECT id FROM licenses WHERE license_ref=? LIMIT 1', [body.licenseRef]),
+    statement(db, `
+      UPDATE activations SET deactivated_at=?,last_seen_at=?
+       WHERE license_id=(SELECT id FROM licenses WHERE license_ref=?)
+         AND device_binding=? AND deactivated_at IS NULL
+    `, [now, now, body.licenseRef, deviceBinding]),
+    statement(db, `
+      INSERT INTO license_events(license_id,event_type,actor,metadata,created_at)
+      SELECT id,'deactivated','device','{}',? FROM licenses WHERE license_ref=?
+        AND EXISTS(SELECT 1 FROM activations WHERE license_id=licenses.id AND device_binding=? AND deactivated_at=?)
+    `, [now, body.licenseRef, deviceBinding, now])
+  ]);
+  if (!results?.[0]?.results?.length) return { deactivated: 0 };
+  return { deactivated: Number(results?.[1]?.meta?.changes || 0) };
 }
 
 export async function revokeD1License(db, licenseId, now = Date.now()) {
