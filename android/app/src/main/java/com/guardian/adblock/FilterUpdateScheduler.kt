@@ -10,6 +10,7 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import java.util.concurrent.TimeUnit
+import java.util.Calendar
 
 /**
  * First-run cache population is mandatory even when recurring updates are disabled.
@@ -38,11 +39,21 @@ object FilterUpdateScheduler {
     internal fun normalizeInterval(intervalMs: Long): Long = intervalMs.coerceAtLeast(MIN_INTERVAL_MS)
 
     /**
-     * The Activity performs the first-run download immediately. Delay the periodic
-     * worker's first execution by one full interval so it cannot race that initial
-     * download and redundantly fetch the same base list before optional lists run.
+     * Start the daily automatic refresh in the 05:00 local-time window.
+     * WorkManager is inexact: Doze, battery restrictions, and network availability
+     * may defer execution, but the scheduled window begins at 05:00.
      */
-    internal fun initialDelayMs(intervalMs: Long): Long = normalizeInterval(intervalMs)
+    internal fun initialDelayMs(nowMillis: Long = System.currentTimeMillis()): Long {
+        val now = Calendar.getInstance().apply { timeInMillis = nowMillis }
+        val nextRun = (now.clone() as Calendar).apply {
+            set(Calendar.HOUR_OF_DAY, 5)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+            if (timeInMillis <= nowMillis) add(Calendar.DAY_OF_YEAR, 1)
+        }
+        return (nextRun.timeInMillis - nowMillis).coerceAtLeast(0L)
+    }
 
     /** Preserve any supported interval in the settings spinner; use the daily default only for unknown values. */
     internal fun selectionIndex(intervalMs: Long, supportedIntervals: List<Long>, defaultIndex: Int): Int {
@@ -80,8 +91,8 @@ object FilterUpdateScheduler {
             return
         }
 
-        val interval = prefs.getLong(FilterListManager.KEY_UPDATE_INTERVAL_MS, DEFAULT_INTERVAL_MS)
-            .let(::normalizeInterval)
+        // Run once per day; each source still applies its own freshness check.
+        val interval = DEFAULT_INTERVAL_MS
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
