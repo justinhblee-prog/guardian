@@ -20,15 +20,16 @@ class D1Shim {
     const sqlite = this.sqlite;
     return {
       bind(...values) {
-        return {
+        const bound = {
           run() {
             const result = sqlite.prepare(sql).run(...values);
             return { success: true, meta: { changes: Number(result.changes) } };
-          },
-          all() {
-            return { results: sqlite.prepare(sql).all(...values) };
           }
         };
+        if (/^\s*(SELECT|PRAGMA)\b/i.test(sql) || /\bRETURNING\b/i.test(sql)) {
+          bound.all = () => ({ results: sqlite.prepare(sql).all(...values) });
+        }
+        return bound;
       }
     };
   }
