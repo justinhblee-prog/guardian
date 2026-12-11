@@ -763,9 +763,10 @@ if not any(node.attrib.get("class") == "android.widget.EditText"
   # bounded batch of Delete events so text is removed regardless of the
   # editor's prior caret position. Keep the post-clear hierarchy assertion.
   adb_cmd shell input keyevent KEYCODE_MOVE_END
-  local delete_events=()
-  for _ in $(seq 1 512); do delete_events+=(KEYCODE_DEL); done
-  adb_cmd shell input keyevent "${delete_events[@]}"
+  # The Android input CLI may drop repeated key codes passed as a single
+  # argument list on some emulator images. Keep one ADB shell session and
+  # issue each Delete event explicitly to guarantee key delivery.
+  adb_cmd shell 'i=0; while [ "$i" -lt 512 ]; do input keyevent KEYCODE_DEL; i=$((i + 1)); done'
   adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
   xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
   python3 -c 'import sys,xml.etree.ElementTree as ET
