@@ -18,7 +18,7 @@ class D1Shim {
   }
   prepare(sql) {
     const sqlite = this.sqlite;
-    return {
+    const prepared = {
       bind(...values) {
         const bound = {
           run() {
@@ -32,6 +32,10 @@ class D1Shim {
         return bound;
       }
     };
+    if (/^\s*(SELECT|PRAGMA)\b/i.test(sql)) {
+      prepared.all = () => ({ results: sqlite.prepare(sql).all() });
+    }
+    return prepared;
   }
   async batch(statements) {
     this.sqlite.exec('BEGIN IMMEDIATE');
