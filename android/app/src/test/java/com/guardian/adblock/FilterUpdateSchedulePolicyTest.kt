@@ -80,14 +80,23 @@ class FilterUpdateSchedulePolicyTest {
         assertEquals(FilterUpdateScheduler.DEFAULT_INTERVAL_MS, FilterUpdateScheduler.normalizeInterval(FilterUpdateScheduler.DEFAULT_INTERVAL_MS))
     }
 
-    @Test fun periodicFirstRunWaitsOneFullConfiguredInterval() {
-        assertEquals(6L * 60L * 60L * 1000L, FilterUpdateScheduler.initialDelayMs(6L * 60L * 60L * 1000L))
-        assertEquals(FilterUpdateScheduler.DEFAULT_INTERVAL_MS, FilterUpdateScheduler.initialDelayMs(FilterUpdateScheduler.DEFAULT_INTERVAL_MS))
+    @Test fun periodicFirstRunTargetsFiveAmLocalTimeBeforeTheWindow() {
+        val beforeWindow = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.DECEMBER, 11, 4, 30, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        assertEquals(30L * 60L * 1000L, FilterUpdateScheduler.initialDelayMs(beforeWindow.timeInMillis))
     }
 
-    @Test fun shortOrInvalidPeriodicInitialDelayUsesWorkManagerMinimum() {
-        assertEquals(FilterUpdateScheduler.MIN_INTERVAL_MS, FilterUpdateScheduler.initialDelayMs(0L))
-        assertEquals(FilterUpdateScheduler.MIN_INTERVAL_MS, FilterUpdateScheduler.initialDelayMs(60_000L))
+    @Test fun periodicFirstRunTargetsNextDayAfterFiveAm() {
+        val afterWindow = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.DECEMBER, 11, 5, 30, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        assertEquals(
+            23L * 60L * 60L * 1000L + 30L * 60L * 1000L,
+            FilterUpdateScheduler.initialDelayMs(afterWindow.timeInMillis)
+        )
     }
 
     @Test fun clampsInvalidOrTooShortIntervalsToWorkManagerMinimum() {
