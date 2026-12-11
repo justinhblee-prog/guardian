@@ -4920,39 +4920,8 @@ class MainActivity : Activity() {
             }
         }
         options.addView(autoUpdateCheck)
-        options.addView(text("필터 업데이트 주기", 12f, muted, false).withTop(8))
-        val intervals = listOf(
-            "6시간마다" to 6L * 60L * 60L * 1000L,
-            "12시간마다" to 12L * 60L * 60L * 1000L,
-            "24시간마다" to 24L * 60L * 60L * 1000L,
-            "7일마다" to 7L * 24L * 60L * 60L * 1000L
-        )
-        val intervalSpinner = Spinner(this)
-        val intervalAdapter = darkSpinnerAdapter(intervals.map { it.first })
-        intervalSpinner.background = shape(inputSurface, 12).apply { setStroke(dp(1), inputStroke) }
-        intervalSpinner.setPadding(dp(8), dp(3), dp(8), dp(3))
-        intervalSpinner.setPopupBackgroundDrawable(shape(panel, 12))
-        intervalSpinner.adapter = intervalAdapter
-        val currentInterval = prefs.getLong(FilterListManager.KEY_UPDATE_INTERVAL_MS, 24L * 60L * 60L * 1000L)
-        intervalSpinner.setSelection(
-            FilterUpdateScheduler.selectionIndex(currentInterval, intervals.map { it.second }, defaultIndex = 2)
-        )
-        // Spinner may emit the initial selection while the filters screen is being rendered.
-        // Only persist and reschedule when the user actually changes the interval.
-        var selectedInterval = currentInterval
-        intervalSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
-            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                val nextInterval = intervals[position].second
-                if (nextInterval == selectedInterval) return
-                selectedInterval = nextInterval
-                prefs.edit().putLong(FilterListManager.KEY_UPDATE_INTERVAL_MS, nextInterval).apply()
-                FilterUpdateScheduler.sync(this@MainActivity)
-            }
-        }
-        options.addView(withDropdownChevron(intervalSpinner))
         options.addView(text(
-            "설정한 주기에 따라 백그라운드에서 네트워크 연결 시 자동 갱신합니다. 앱 실행 시에도 만료된 목록을 확인합니다.",
+            "자동 업데이트는 매일 오전 5시부터 네트워크 연결 시 실행됩니다. 기기 절전이나 네트워크 상태에 따라 실제 갱신은 늦어질 수 있습니다. 자동 업데이트를 끄면 수동 업데이트만 실행됩니다.",
             10f, muted, false
         ).withTop(3))
         val securityCheck = CheckBox(this).apply {
