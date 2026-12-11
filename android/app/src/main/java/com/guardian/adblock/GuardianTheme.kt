@@ -94,5 +94,9 @@ data class GuardianThemePalette(
                 danger = 0xFFFF707D.toInt()
             )
         }
+
+        /** Uses dark readable lettering on white surfaces and white lettering on dark themes. */
+        fun companyWordmarkColor(theme: GuardianTheme): Int =
+            if (theme == GuardianTheme.WHITE) forTheme(theme).text else 0xFFFFFFFF.toInt()
     }
 }
