@@ -742,6 +742,66 @@ for node in root.iter("node"):
   adb_cmd shell input tap "$x" "$y"
 }
 
+# Reused editor screens can retain a draft across navigation or an in-place
+# upgrade. Clear the focused field before entering a new synthetic test rule;
+# otherwise a second scenario can append to the first scenario's value and
+# report a false persistence failure.
+clear_focused_edit_text() {
+  local xml
+  adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
+  xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
+  if ! python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+if not any(node.attrib.get("class") == "android.widget.EditText"
+           and node.attrib.get("focused") == "true"
+           for node in root.iter("node")):
+    raise SystemExit("No focused rule editor field was found before clearing.")' <<<"$xml"; then
+    return 1
+  fi
+  # Use the native text-selection action rather than synthetic keyboard
+  # shortcuts. Compose's multiline editor exposes Select all in its long-press
+  # context menu, while emulator Ctrl+A / cursor key events are unreliable.
+  local bounds x y menu_xml menu_bounds
+  bounds="$(python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+for node in root.iter("node"):
+    if node.attrib.get("class") == "android.widget.EditText" and node.attrib.get("focused") == "true":
+        parts=node.attrib.get("bounds","").strip("[]").split("][")
+        if len(parts)==2:
+            x1,y1=map(int,parts[0].split(",")); print(x1+24,y1+26); break' <<<"$xml")"
+  if [[ -z "$bounds" ]]; then
+    echo "Could not locate focused rule editor bounds before clearing."
+    return 1
+  fi
+  read -r x y <<<"$bounds"
+  adb_cmd shell input swipe "$x" "$y" "$x" "$y" 1000
+  sleep 0.5
+  menu_xml="$(dump_ui_hierarchy /sdcard/guardian-rule-editor-selection-menu.xml)"
+  menu_bounds="$(python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+for node in root.iter("node"):
+    if node.attrib.get("text","").strip() in {"Select all","모두 선택"}:
+        parts=node.attrib.get("bounds","").strip("[]").split("][")
+        if len(parts)==2:
+            x1,y1=map(int,parts[0].split(",")); x2,y2=map(int,parts[1].split(",")); print((x1+x2)//2,(y1+y2)//2); break' <<<"$menu_xml")"
+  if [[ -z "$menu_bounds" ]]; then
+    echo "Native Select all action did not appear in the rule editor context menu."
+    echo "$menu_xml"
+    return 1
+  fi
+  read -r x y <<<"$menu_bounds"
+  adb_cmd shell input tap "$x" "$y"
+  adb_cmd shell input keyevent KEYCODE_DEL
+  adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
+  xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
+  python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+if any(node.attrib.get("class") == "android.widget.EditText"
+       and node.attrib.get("focused") == "true"
+       and node.attrib.get("text","") for node in root.iter("node")):
+    raise SystemExit("Focused rule editor field still contains text after tapping its start and forward-deleting.")' <<<"$xml"
+}
+
 run_app_inventory_and_navigation() {
 echo "Verifying the app-exclusion search field is automatically revealed and filters installed apps."
 # The upgrade scenario starts on the previously published APK, whose
@@ -1868,8 +1928,26 @@ if not (any(node.attrib.get("content-desc","").strip()=="전체 필터 규칙 �
   fi
   sleep 1
 fi
-custom_block_domain="rotation-preserved-${GITHUB_RUN_ID:-${GITHUB_RUN_ATTEMPT:-local}}.invalid"
+custom_block_domain="rotation-preserved-${GITHUB_RUN_ID:-${GITHUB_RUN_ATTEMPT:-local}}-$(date +%s%N).invalid"
 tap_first_edit_text
+# Preserve any existing rule fixture instead of trying to clear a multiline
+# EditText through emulator-specific keyboard shortcuts. Tap its lower blank
+# area to place the caret at the end, then append a unique rule on a new line.
+rule_editor_end="$(adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1; adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r' | python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+for node in root.iter("node"):
+    if node.attrib.get("class") == "android.widget.EditText" and node.attrib.get("focused") == "true":
+        parts=node.attrib.get("bounds","").strip("[]").split("][")
+        if len(parts)==2:
+            x1,y1=map(int,parts[0].split(",")); x2,y2=map(int,parts[1].split(",")); print(x2-24,y2-24); break')"
+if [[ -z "$rule_editor_end" ]]; then
+  echo "Could not locate the focused rule editor end position."
+  exit 1
+fi
+read -r rule_x rule_y <<<"$rule_editor_end"
+adb_cmd shell input tap "$rule_x" "$rule_y"
+sleep 0.3
+adb_cmd shell input keyevent KEYCODE_ENTER
 adb_cmd shell input text "$custom_block_domain"
 adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
 before_rotation_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
@@ -1915,7 +1993,7 @@ tap_text "규칙 저장 및 적용"
 save_confirmed=0
 for attempt in $(seq 1 30); do
   prefs="$(read_prefs)"
-  if grep -Fq "name=\"user_block_domains\">$custom_block_domain</string>" <<<"$prefs"; then
+  if grep -Fq "$custom_block_domain" <<<"$prefs"; then
     completed_reloads_now="$(adb_cmd shell logcat -d -s Guardian:I | grep -cF 'VPN rules load completed' || true)"
     if (( completed_reloads_now > completed_reloads_before )); then
       save_confirmed=1
