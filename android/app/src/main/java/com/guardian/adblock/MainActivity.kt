@@ -110,6 +110,7 @@ class MainActivity : Activity() {
     private var contentScrollView: ScrollView? = null
     private var focusLicenseActivationOnBuild = false
     private var focusLicenseManagementOnBuild = false
+    private var premiumLicenseManagementSection: View? = null
     private var licenseKeyInput: EditText? = null
     private val filterUpdateRunning = AtomicBoolean(false)
     private val startupFilterCheckStarted = AtomicBoolean(false)
@@ -701,6 +702,7 @@ class MainActivity : Activity() {
             .apply()
         focusLicenseActivationOnBuild = focusLicenseActivation && tab == "premium"
         focusLicenseManagementOnBuild = focusLicenseManagement && tab == "premium"
+        premiumLicenseManagementSection = null
         focusAppExclusionsOnBuild = focusAppExclusions && tab == "settings"
         licenseKeyInput = null
         startButton = null
@@ -1126,59 +1128,11 @@ class MainActivity : Activity() {
         }
         body.addView(summary.withTop(18))
 
-        val adCount = prefs.getLong(GuardianVpnService.KEY_DNS_AD_BLOCKED, 0L)
-        val trackerCount = prefs.getLong(GuardianVpnService.KEY_DNS_TRACKER_BLOCKED, 0L)
-        val analyticsCount = prefs.getLong(GuardianVpnService.KEY_DNS_ANALYTICS_BLOCKED, 0L)
-        val telemetryCount = prefs.getLong(GuardianVpnService.KEY_DNS_TELEMETRY_BLOCKED, 0L)
-        val fingerprintingCount = prefs.getLong(GuardianVpnService.KEY_DNS_FINGERPRINTING_BLOCKED, 0L)
-        val socialCount = prefs.getLong(GuardianVpnService.KEY_DNS_SOCIAL_BLOCKED, 0L)
-        val otherCount = prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_BLOCKED, 0L)
-        val otherMalwarePhishingCount = prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_MALWARE_PHISHING_BLOCKED, 0L)
-        val otherCryptominingCount = prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_CRYPTOMINING_BLOCKED, 0L)
-        val otherTelemetryCount = prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_TELEMETRY_BLOCKED, 0L)
-        val otherMiscCount = prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_MISC_BLOCKED, 0L)
         val chartCard = card(panel, 16).apply {
             setPadding(dp(15), dp(15), dp(15), dp(15))
             addView(text("차단 활동 그래프", 14f, white, true))
             activityChart = ActivityStatsChart()
             addView(activityChart, LinearLayout.LayoutParams(-1, dp(178)).apply { topMargin = dp(12) })
-            fun categoryRow(left: View, right: View): LinearLayout = LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                addView(left, LinearLayout.LayoutParams(0, dp(68), 1f))
-                addView(space(8), LinearLayout.LayoutParams(dp(8), 1))
-                addView(right, LinearLayout.LayoutParams(0, dp(68), 1f))
-            }
-            adBlockedValue = text(String.format(Locale.getDefault(), "%,d", adCount), 16f, Color.rgb(255, 166, 94), true)
-            trackerBlockedValue = text(String.format(Locale.getDefault(), "%,d", trackerCount), 16f, Color.rgb(116, 167, 255), true)
-            analyticsBlockedValue = text(String.format(Locale.getDefault(), "%,d", analyticsCount), 16f, Color.rgb(132, 204, 22), true)
-            telemetryBlockedValue = text(String.format(Locale.getDefault(), "%,d", telemetryCount), 16f, Color.rgb(45, 212, 191), true)
-            fingerprintingBlockedValue = text(String.format(Locale.getDefault(), "%,d", fingerprintingCount), 16f, Color.rgb(192, 132, 252), true)
-            socialBlockedValue = text(String.format(Locale.getDefault(), "%,d", socialCount), 16f, Color.rgb(244, 114, 182), true)
-            otherBlockedValue = text(String.format(Locale.getDefault(), "%,d", otherCount), 16f, muted, true)
-            addView(categoryRow(
-                metricCard("광고", adBlockedValue!!, Color.rgb(255, 166, 94)),
-                metricCard("추적", trackerBlockedValue!!, Color.rgb(116, 167, 255))
-            ).withTop(10))
-            addView(categoryRow(
-                metricCard("분석", analyticsBlockedValue!!, Color.rgb(132, 204, 22)),
-                metricCard("원격 측정", telemetryBlockedValue!!, Color.rgb(45, 212, 191))
-            ).withTop(8))
-            addView(categoryRow(
-                metricCard("지문 추적", fingerprintingBlockedValue!!, Color.rgb(192, 132, 252)),
-                metricCard("소셜 추적", socialBlockedValue!!, Color.rgb(244, 114, 182))
-            ).withTop(8))
-            addView(categoryRow(
-                metricCard("기타", otherBlockedValue!!, muted),
-                text("", 12f, muted, false)
-            ).withTop(8))
-            otherSubcategoryValue = text(
-                otherSubcategorySummary(
-                    otherMalwarePhishingCount, otherCryptominingCount, otherTelemetryCount, otherMiscCount
-                ),
-                10f, muted, false
-            ).withTop(6) as TextView
-            addView(otherSubcategoryValue!!)
-            addView(text("분류는 도메인 이름 기반 추정이며 실제 규칙의 원본 분류가 아닙니다. 절약 데이터는 차단 1건당 24KB를 가정한 추정치입니다.", 10f, muted, false).withTop(10))
             addView(text("예상 절약 데이터", 11f, muted, false).withTop(14))
             savedDataValue = text(estimatedSavedDataLabel(prefs.getLong(GuardianVpnService.KEY_DNS_BLOCKED, 0L)), 18f, accent, true).withTop(4) as TextView
             addView(savedDataValue!!)
@@ -1707,31 +1661,23 @@ class MainActivity : Activity() {
             visibility = if (ruleEditorExpandedOnBuild) View.VISIBLE else View.GONE
         }
         ruleEditorPanel = editorPanel
-        val editorToggle = TextView(this).apply {
-            text = if (ruleEditorExpandedOnBuild) "⌃" else "⌄"
-            textSize = 20f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setTextColor(Color.rgb(39, 52, 70))
-            contentDescription = if (ruleEditorExpandedOnBuild) "전체 필터 규칙 편집 접기" else "전체 필터 규칙 편집 펼치기"
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.rgb(65, 205, 244), Color.rgb(13, 157, 218))
-            ).apply {
-                cornerRadius = dp(4).toFloat()
-                setStroke(dp(1), Color.rgb(48, 91, 132))
-            }
-            elevation = 0f
-            setOnClickListener {
-                ruleEditorExpandedOnBuild = editorPanel.visibility != View.VISIBLE
-                editorPanel.visibility = if (ruleEditorExpandedOnBuild) View.VISIBLE else View.GONE
-                text = if (ruleEditorExpandedOnBuild) "⌃" else "⌄"
-                contentDescription = if (ruleEditorExpandedOnBuild) "전체 필터 규칙 편집 접기" else "전체 필터 규칙 편집 펼치기"
-            }
-        }
-        editorHeader.addView(editorToggle, LinearLayout.LayoutParams(dp(34), dp(36)).apply {
+        val editorToggle = accordionArrow(ruleEditorExpandedOnBuild)
+        editorHeader.addView(editorToggle, LinearLayout.LayoutParams(
+            dp(PremiumLicenseManagementUiPolicy.TRIANGLE_SIZE_DP),
+            dp(PremiumLicenseManagementUiPolicy.TRIANGLE_SIZE_DP)
+        ).apply {
             marginStart = dp(10)
         })
+        editorHeader.isClickable = true
+        editorHeader.isFocusable = true
+        editorHeader.contentDescription = if (ruleEditorExpandedOnBuild) "전체 필터 규칙 편집 접기" else "전체 필터 규칙 편집 펼치기"
+        editorHeader.setOnClickListener {
+            ruleEditorExpandedOnBuild = editorPanel.visibility != View.VISIBLE
+            editorPanel.visibility = if (ruleEditorExpandedOnBuild) View.VISIBLE else View.GONE
+            editorToggle.text = if (ruleEditorExpandedOnBuild) "▴" else "▾"
+            editorToggle.contentDescription = if (ruleEditorExpandedOnBuild) "위로 접기" else "아래로 펼치기"
+            editorHeader.contentDescription = if (ruleEditorExpandedOnBuild) "전체 필터 규칙 편집 접기" else "전체 필터 규칙 편집 펼치기"
+        }
         editorCard.addView(editorHeader)
         editorPanel.addView(text("차단 도메인", 14f, white, true).withTop(16))
         editorPanel.addView(text("도메인 하나를 한 줄에 입력하세요. 하위 도메인도 함께 차단됩니다.", 12f, muted, false).withTop(5))
@@ -1813,14 +1759,12 @@ class MainActivity : Activity() {
                     }
                 }
             }
-        val trackSelector = Spinner(this).apply {
-            background = shape(inputSurface, 10)
-            setPopupBackgroundDrawable(shape(panel, 10))
-            adapter = updateSpinnerAdapter(GuardianUpdateTrack.all.map { it.label as Any })
+        // Product access is derived from the verified device-bound license, never user-selected.
+        val selectedUpdateTrack = if (LicenseEntitlementStore.current(this) != null) {
+            GuardianUpdateTrack.PAID
+        } else {
+            GuardianUpdateTrack.FREE
         }
-        val selectedUpdateTrack = GuardianUpdateTrack.fromName(
-            getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE).getString("guardian_update_track_v1", "FREE")
-        )
         val updateChannels = if (developmentBuild) listOf("DEV", "BETA", "STABLE") else listOf("BETA", "STABLE")
         val savedChannel = getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE)
             .getString("guardian_update_channel_v1", if (developmentBuild) "DEV" else "STABLE")
@@ -1833,7 +1777,6 @@ class MainActivity : Activity() {
             adapter = updateSpinnerAdapter(updateChannels.map { it as Any })
             setSelection(updateChannels.indexOf(selectedUpdateChannel).coerceAtLeast(0))
         }
-        trackSelector.setSelection(GuardianUpdateTrack.all.indexOf(selectedUpdateTrack).coerceAtLeast(0))
         val versionSelector = Spinner(this).apply {
             background = shape(inputSurface, 10)
             setPopupBackgroundDrawable(shape(panel, 10))
@@ -1844,8 +1787,6 @@ class MainActivity : Activity() {
         if (developmentBuild || stableUpdaterEnabled) {
             body.addView(text("배포 채널 선택", 13f, white, true).withTop(14))
             body.addView(withDropdownChevron(channelSelector), LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(6) })
-            body.addView(text("제품 권한", 13f, white, true).withTop(10))
-            body.addView(withDropdownChevron(trackSelector), LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(6) })
             body.addView(versionSelectorLabel)
             body.addView(withDropdownChevron(versionSelector), LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(6) })
             val showDevVersion = developmentBuild
@@ -1857,7 +1798,6 @@ class MainActivity : Activity() {
         var updateSelectionGeneration = 0
         fun setUpdaterSelectionEnabled(enabled: Boolean) {
             channelSelector.isEnabled = enabled
-            trackSelector.isEnabled = enabled
             val hasSelectableVersion = versionSelector.adapter?.let { adapter ->
                 adapter.count > 0 && adapter.getItem(0) is GuardianDevUpdateVersion
             } == true
@@ -1897,7 +1837,7 @@ class MainActivity : Activity() {
                 downloaded = null
                 val selectedChannel = channelSelector.selectedItem?.toString()?.uppercase()
                     ?: if (developmentBuild) "DEV" else "STABLE"
-                val selectedTrack = GuardianUpdateTrack.all.getOrNull(trackSelector.selectedItemPosition) ?: GuardianUpdateTrack.FREE
+                val selectedTrack = selectedUpdateTrack
                 val selectedVersionCodeAtRequest = if (developmentBuild && versionSelector.visibility == View.VISIBLE) (versionSelector.selectedItem as? GuardianDevUpdateVersion)?.versionCode else null
                 val requestSelectionGeneration = updateSelectionGeneration
                 feedback.text = when (selectedChannel) {
@@ -2040,7 +1980,7 @@ class MainActivity : Activity() {
                         )
                         runOnUiThread {
                             if (generation != versionLoadGeneration ||
-                                GuardianUpdateTrack.all.getOrNull(trackSelector.selectedItemPosition) != track
+                                selectedUpdateTrack != track
                             ) return@runOnUiThread
                             val items: List<Any> = if (versions.isEmpty()) listOf("선택 가능한 새 버전 없음") else versions
                             versionSelector.adapter = updateSpinnerAdapter(items)
@@ -2065,19 +2005,6 @@ class MainActivity : Activity() {
                 }
             }
             loadTrackVersionsAction = ::loadTrackVersions
-            trackSelector.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
-                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
-                    val selected = GuardianUpdateTrack.all.getOrElse(position) { GuardianUpdateTrack.FREE }
-                    getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE).edit()
-                        .putString("guardian_update_track_v1", selected.name).apply()
-                    updateSelectionGeneration++
-                    selectedVersionCode = null
-                    downloaded = null
-                    setUpdateActionState(installButton, false)
-                    loadTrackVersions(selected)
-                }
-            }
             versionSelector.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
                 override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
                 override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
@@ -2101,19 +2028,6 @@ class MainActivity : Activity() {
             loadTrackVersions(selectedUpdateTrack)
         }
         if (!developmentBuild && stableUpdaterEnabled) {
-            trackSelector.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
-                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
-                    val selected = GuardianUpdateTrack.all.getOrElse(position) { GuardianUpdateTrack.FREE }
-                    getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE).edit()
-                        .putString("guardian_update_track_v1", selected.name).apply()
-                    downloaded = null
-                    setUpdateActionState(installButton, false)
-                    feedback.text = "${selected.name} 업데이트 권한으로 다시 확인해 주세요."
-                    if (developmentBuild) loadTrackVersionsAction?.invoke(selected)
-                }
-            }
-
             channelSelector.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
                 override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
                 override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
@@ -2127,8 +2041,7 @@ class MainActivity : Activity() {
                     versionSelectorLabel.visibility = if (developmentBuild) View.VISIBLE else View.GONE
                     versionSelector.visibility = if (developmentBuild) View.VISIBLE else View.GONE
                     if (developmentBuild) {
-                        val track = GuardianUpdateTrack.all.getOrElse(trackSelector.selectedItemPosition) { GuardianUpdateTrack.FREE }
-                        loadTrackVersionsAction?.invoke(track)
+                        loadTrackVersionsAction?.invoke(selectedUpdateTrack)
                     } else {
                         versionSelector.isEnabled = false
                         setUpdateActionState(checkButton, stableUpdaterEnabled)
@@ -2462,8 +2375,16 @@ class MainActivity : Activity() {
                 setTextColor(bg)
                 background = shape(accent, 12)
                 setOnClickListener {
-                    if (proActive) showTab("premium", focusLicenseManagement = true)
-                    else showTab("premium", focusLicenseActivation = true)
+                    if (proActive) {
+                        showTab("premium", focusLicenseManagement = true)
+                        contentScrollView?.post {
+                            premiumLicenseManagementSection?.let { section ->
+                                contentScrollView?.smoothScrollTo(0, section.top)
+                            }
+                        }
+                    } else {
+                        showTab("premium", focusLicenseActivation = true)
+                    }
                 }
             }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(16) })
         }.withTop(16))
@@ -3830,14 +3751,16 @@ class MainActivity : Activity() {
                     }
                 }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
             }.withTop(12))
-            body.addView(settingsAccordion(
+            val managementSection = settingsAccordion(
                 "PRO 라이선스 관리",
                 licenseContent,
                 initiallyExpanded = PremiumLicenseManagementUiPolicy.shouldExpandManagement(
                     isProActive = verifiedLicense != null,
                     requestedByUser = focusLicenseManagementOnBuild
                 )
-            ).withTop(10))
+            )
+            premiumLicenseManagementSection = managementSection
+            body.addView(managementSection.withTop(10))
             return
         }
 
@@ -5008,7 +4931,29 @@ class MainActivity : Activity() {
         val profilePrefs = getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE)
         val filterProfiles = FilterListManager.availableProfiles()
         val profileSpinner = Spinner(this)
-        val profileAdapter = darkSpinnerAdapter(filterProfiles.map { it.label })
+        val profileAdapter = object : ArrayAdapter<String>(
+            this, android.R.layout.simple_spinner_item, filterProfiles.map { it.label }
+        ) {
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                return (super.getView(position, convertView, parent) as TextView).apply {
+                    setTextColor(white)
+                    textSize = 13f
+                    setPadding(dp(12), dp(9), dp(12), dp(9))
+                    // The Spinner owns the single visible outline; avoid a second
+                    // nested background on the selected-value TextView.
+                    background = null
+                }
+            }
+
+            override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
+                return (super.getDropDownView(position, convertView, parent) as TextView).apply {
+                    setTextColor(white)
+                    textSize = 13f
+                    setPadding(dp(14), dp(12), dp(14), dp(12))
+                    background = shape(panel, 0)
+                }
+            }
+        }
         profileSpinner.background = shape(inputSurface, 12).apply { setStroke(dp(1), inputStroke) }
         profileSpinner.setPadding(dp(8), dp(3), dp(8), dp(3))
         profileSpinner.setPopupBackgroundDrawable(shape(panel, 12))
