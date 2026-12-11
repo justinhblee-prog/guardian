@@ -742,6 +742,28 @@ for node in root.iter("node"):
   adb_cmd shell input tap "$x" "$y"
 }
 
+# Reused editor screens can retain a draft across navigation or an in-place
+# upgrade. Clear the focused field before entering a new synthetic test rule;
+# otherwise a second scenario can append to the first scenario's value and
+# report a false persistence failure.
+clear_focused_edit_text() {
+  local xml count
+  adb_cmd shell input keyevent KEYCODE_MOVE_END
+  adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
+  xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\\r')"
+  count="$(python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+for node in root.iter("node"):
+    if (node.attrib.get("class") == "android.widget.EditText"
+        and node.attrib.get("focused") == "true"):
+        print(min(len(node.attrib.get("text","")), 4096))
+        raise SystemExit(0)
+raise SystemExit("No focused rule editor field was found before clearing.")' <<<"$xml")" || return 1
+  for ((index=0; index<count; index++)); do
+    adb_cmd shell input keyevent KEYCODE_DEL
+  done
+}
+
 run_app_inventory_and_navigation() {
 echo "Verifying the app-exclusion search field is automatically revealed and filters installed apps."
 # The upgrade scenario starts on the previously published APK, whose
@@ -1868,8 +1890,9 @@ if not (any(node.attrib.get("content-desc","").strip()=="전체 필터 규칙 �
   fi
   sleep 1
 fi
-custom_block_domain="rotation-preserved-${GITHUB_RUN_ID:-${GITHUB_RUN_ATTEMPT:-local}}.invalid"
+custom_block_domain="rotation-preserved-${GITHUB_RUN_ID:-${GITHUB_RUN_ATTEMPT:-local}}-$(date +%s%N).invalid"
 tap_first_edit_text
+clear_focused_edit_text
 adb_cmd shell input text "$custom_block_domain"
 adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
 before_rotation_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
