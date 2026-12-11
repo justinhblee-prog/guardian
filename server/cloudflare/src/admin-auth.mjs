@@ -76,7 +76,7 @@ async function sendOtpEmail(env, code) {
       'content-type': 'application/json'
     },
     body: JSON.stringify({
-    isEmailAddress(env.GUARDIAN_EMAIL_FROM)
+      from: env.GUARDIAN_EMAIL_FROM,
       to: [String(env.GUARDIAN_ADMIN_EMAIL).trim().toLowerCase()],
       subject: '[Guardian] 관리자 로그인 인증 코드',
       text: `Guardian 관리자 로그인 인증 코드: ${code}\n유효 시간은 10분입니다. 요청하지 않았다면 이 메일을 무시하세요.`
