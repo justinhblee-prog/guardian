@@ -25,6 +25,7 @@ D1 binding과 migration을 먼저 스테이징 계정에 생성한 다음, 실�
 - `GUARDIAN_EMAIL_API_TOKEN`: 이메일 API bearer token
 - `GUARDIAN_EMAIL_FROM`: 이메일 provider에서 검증된 발신 주소
 - `GUARDIAN_LICENSE_LOOKUP_SECRET`: 기존 Neon 라이선스 키 조회 HMAC pepper와 동일한 값으로 이전할 때만 사용
+- `GUARDIAN_LICENSE_DELIVERY_SECRET`: 라이선스 키 AES-256-GCM 보관용 독립 랜덤 비밀값(32자 이상). Neon lookup pepper와 재사용하지 않습니다.
 - `GUARDIAN_LICENSE_PRIVATE_KEY_PKCS8_B64`: 기존 Android entitlement public key와 짝이 맞는 RSA PKCS#8 DER 개인키를 Base64로 인코딩한 값. Worker Web Crypto signer가 사용하며, 절대로 일반 환경변수·wrangler.toml·로그에 평문으로 기록하지 않습니다.
 
 예시 명령(실제 ID/비밀값은 계정에 맞춰 입력):
@@ -36,6 +37,7 @@ npx wrangler d1 migrations apply guardian-license-staging --local
 npx wrangler secret put GUARDIAN_ADMIN_AUTH_SECRET
 npx wrangler secret put GUARDIAN_EMAIL_API_TOKEN
 npx wrangler secret put GUARDIAN_LICENSE_LOOKUP_SECRET
+npx wrangler secret put GUARDIAN_LICENSE_DELIVERY_SECRET
 npx wrangler secret put GUARDIAN_LICENSE_PRIVATE_KEY_PKCS8_B64
 npx wrangler secret put GUARDIAN_ADMIN_EMAIL
 npx wrangler secret put GUARDIAN_EMAIL_API_URL
@@ -50,6 +52,7 @@ D1 생성 결과의 실제 database ID를 `wrangler.toml`의 placeholder 대신 
 
 - 관리자 발급: `POST /v1/admin/licenses` (인증 세션 필요, 키는 발급 응답에서 1회 반환)
 - 관리자 목록: `GET /v1/admin/licenses` (인증 세션 필요)
+- 관리자 이메일 재전송: `POST /v1/admin/licenses/{licenseId}/resend-email` (인증 세션 필요)
 - 관리자 폐기: `POST /v1/admin/licenses/{licenseId}/revoke` (인증 세션 필요)
 - 사용자 활성화: `POST /v1/licenses/activate`
 - 사용자 갱신: `POST /v1/licenses/refresh`
@@ -58,7 +61,7 @@ D1 생성 결과의 실제 database ID를 `wrangler.toml`의 placeholder 대신 
 
 라이선스 키는 기존 Neon과 동일한 scrypt(64-byte derived key) + HMAC-SHA256 lookup 형식으로 저장하며, Workers의 Node.js crypto 호환 런타임을 사용합니다. entitlement는 Android와 동일한 RSA-SHA256 payload로 서명합니다. API rate limit은 Cloudflare가 제공하는 `CF-Connecting-IP`와 D1 bucket으로 적용합니다.
 
-아직 기존 Neon과 동등하지 않은 항목: 재발급, 키 재전송 이메일, 관리자 이메일 발송 이력, 라이선스 신청 승인/거절, 감사 이벤트 전체 조회, 고객 검색, D1 마이그레이션·조정, 업데이트 manifest/R2 저장·서명·배포. 이 항목을 지원한다고 표시하거나 운영 API 전환을 하지 않습니다.
+발급 키는 D1에 AES-256-GCM 암호문·IV·인증 태그로 보관하며 `GUARDIAN_LICENSE_DELIVERY_SECRET`으로 복호화합니다. 평문 키는 저장하지 않습니다. 고객 이메일이 포함된 발급은 HTTPS provider로 자동 발송을 시도하고, 실패 시 관리자 응답에 `emailStatus=failed`를 표시하며 재전송 경로를 제공합니다. 관리자 목록에는 발송 상태와 마지막 발송 시각이 표시됩니다. 재전송은 `email_sent` 감사 이벤트를 남깁니다.\n\n아직 기존 Neon과 동등하지 않은 항목: 키 재발급, 라이선스 신청 승인/거절, 감사 이벤트 전체 조회, 고객 검색, D1 마이그레이션·조정, 업데이트 manifest/R2 저장·서명·배포. 이 항목을 지원한다고 표시하거나 운영 API 전환을 하지 않습니다.
 
 ## 이메일 전송 계약
 
