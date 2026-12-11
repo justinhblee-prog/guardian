@@ -6,7 +6,7 @@ import { createHash, generateKeyPairSync, verify } from 'node:crypto';
 import { hashLicenseKey } from '../../license-api/src/license-core.mjs';
 import {
   activateD1License, deactivateD1License, hashCloudflareLicenseKey, issueD1License,
-  listD1Licenses, refreshD1License, revokeD1License, verifyCloudflareLicenseKey
+  listD1Licenses, refreshD1License, resendD1LicenseEmail, revokeD1License, verifyCloudflareLicenseKey
 } from '../src/d1-license-service.mjs';
 
 class D1Shim {
@@ -14,6 +14,7 @@ class D1Shim {
     this.sqlite = new DatabaseSync(':memory:');
     this.sqlite.exec(readFileSync(new URL('../migrations/0001_initial.sql', import.meta.url), 'utf8'));
     this.sqlite.exec(readFileSync(new URL('../migrations/0002_seed_guardian_pro.sql', import.meta.url), 'utf8'));
+    this.sqlite.exec(readFileSync(new URL('../migrations/0003_encrypted_license_delivery.sql', import.meta.url), 'utf8'));
     assert.equal(this.sqlite.prepare("SELECT count(*) AS n FROM products WHERE code='guardian-pro' AND active=1").get().n, 1);
   }
   prepare(sql) {
@@ -56,7 +57,7 @@ class D1Shim {
 const pepper = 'guardian-cloudflare-test-pepper-at-least-32';
 const privatePair = generateKeyPairSync('rsa', { modulusLength: 2048, publicExponent: 0x10001 });
 const privateKeyPkcs8B64 = privatePair.privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64');
-const env = { GUARDIAN_LICENSE_LOOKUP_SECRET: pepper, GUARDIAN_LICENSE_PRIVATE_KEY_PKCS8_B64: privateKeyPkcs8B64 };
+const env = { GUARDIAN_LICENSE_LOOKUP_SECRET: pepper, GUARDIAN_LICENSE_DELIVERY_SECRET: 'guardian-delivery-secret-at-least-32-characters', GUARDIAN_LICENSE_PRIVATE_KEY_PKCS8_B64: privateKeyPkcs8B64, GUARDIAN_EMAIL_API_URL: 'https://mail.example.test/send', GUARDIAN_EMAIL_API_TOKEN: 'test-token-at-least-16', GUARDIAN_EMAIL_FROM: 'Guardian <noreply@example.test>' };
 const deviceA = 'a'.repeat(64);
 const deviceB = 'b'.repeat(64);
 
@@ -157,4 +158,40 @@ test('D1 revocation releases active devices and blocks subsequent entitlement re
     }, env, now + 4000), /활성 라이선스를 찾을 수 없습니다/);
     assert.equal(db.sqlite.prepare('SELECT count(*) AS n FROM activations WHERE deactivated_at IS NULL').get().n, 0);
   } finally { db.close(); }
+});
+
+test('issued license keys are AES-GCM encrypted at rest and can be emailed again without plaintext persistence', async () => {
+  const db = new D1Shim();
+  const originalFetch = globalThis.fetch;
+  const sent = [];
+  globalThis.fetch = async (url, init) => {
+    sent.push({ url, body: JSON.parse(init.body) });
+    return new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } });
+  };
+  try {
+    const now = Date.UTC(2026, 11, 11);
+    const issued = await issueD1License(db, {
+      planCode: 'annual_365d', validDays: 365,
+      customer: { name: 'Encrypted Delivery', email: 'delivery@example.com' }
+    }, env, now);
+    const stored = db.sqlite.prepare('SELECT * FROM license_key_deliveries WHERE license_id=?').get(issued.license.id);
+    assert.ok(stored);
+    assert.notEqual(stored.key_ciphertext, issued.licenseKey);
+    assert.equal(stored.send_status, 'pending');
+    assert.equal(JSON.stringify(stored).includes(issued.licenseKey), false);
+    const delivery = await resendD1LicenseEmail(db, issued.license.id, env, now + 1000);
+    assert.deepEqual(delivery, { sent: true, recipient: 'delivery@example.com' });
+    assert.equal(sent.length, 1);
+    assert.deepEqual(sent[0].body.to, ['delivery@example.com']);
+    assert.ok(sent[0].body.text.includes(issued.licenseKey));
+    const updated = db.sqlite.prepare('SELECT send_status,send_attempts,last_sent_at FROM license_key_deliveries WHERE license_id=?').get(issued.license.id);
+    assert.deepEqual(updated, { send_status: 'sent', send_attempts: 1, last_sent_at: now + 1000 });
+    assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM license_events WHERE event_type='email_sent'").get().n, 1);
+    await assert.rejects(() => resendD1LicenseEmail(db, issued.license.id, {
+      ...env, GUARDIAN_LICENSE_DELIVERY_SECRET: 'wrong-secret-at-least-32-characters'
+    }, now + 2000));
+  } finally {
+    globalThis.fetch = originalFetch;
+    db.close();
+  }
 });
