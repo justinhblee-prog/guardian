@@ -101,7 +101,7 @@ class AndroidControlSurfaceContractTests(unittest.TestCase):
             "private fun estimatedSavedDataLabel", 1
         )[0]
         self.assertIn("background = if (selectedItemOutline)", adapter)
-        self.assertIn("background = null", adapter)
+        self.assertIn("else {\n                        null\n                    }", adapter)
 
     def test_home_protection_action_has_high_contrast_start_and_stop_states(self):
         self.assertIn('text = "▶  보호 시작"', self.source)
@@ -117,7 +117,9 @@ class AndroidControlSurfaceContractTests(unittest.TestCase):
 
     def test_dark_spinner_selected_value_uses_the_same_input_surface(self):
         block = extract_apply_block(self.source, "private fun darkSpinnerAdapter")
-        self.assertIn("background = shape(inputSurface, 10).apply { setStroke(dp(1), inputStroke) }", block)
+        self.assertIn("selectedItemOutline: Boolean = true", block)
+        self.assertIn("shape(inputSurface, 10).apply { setStroke(dp(1), inputStroke) }", block)
+        self.assertIn("background = if (selectedItemOutline)", block)
         self.assertNotIn("background = shape(panel2", block)
 
     def test_app_exclusion_search_keeps_its_surface_when_focus_changes(self):
