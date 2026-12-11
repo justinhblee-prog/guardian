@@ -5,6 +5,7 @@
 ## 구성
 
 - Worker: `server/cloudflare/src/worker.mjs`
+- D1 license lifecycle: `server/cloudflare/src/d1-license-service.mjs` + `d1-license-repository.mjs`
 - D1 schema: `server/cloudflare/migrations/0001_initial.sql`
 - D1 binding: `DB`
 - 관리자 인증: `server/cloudflare/src/admin-auth.mjs`
@@ -42,6 +43,22 @@ npx wrangler secret put GUARDIAN_EMAIL_FROM
 ```
 
 D1 생성 결과의 실제 database ID를 `wrangler.toml`의 placeholder 대신 넣고, 그 후 `npx wrangler d1 migrations apply guardian-license-staging --remote`를 수행합니다. Production DB나 기존 Neon 프로젝트에는 실행하지 않습니다.
+
+## 현재 D1 라이선스 API 범위
+
+코드에 추가된 스테이징 전용 경로입니다.
+
+- 관리자 발급: `POST /v1/admin/licenses` (인증 세션 필요, 키는 발급 응답에서 1회 반환)
+- 관리자 목록: `GET /v1/admin/licenses` (인증 세션 필요)
+- 관리자 폐기: `POST /v1/admin/licenses/{licenseId}/revoke` (인증 세션 필요)
+- 사용자 활성화: `POST /v1/licenses/activate`
+- 사용자 갱신: `POST /v1/licenses/refresh`
+- 사용자 비활성화: `POST /v1/licenses/deactivate`
+- 공개키 진단: `GET /v1/diagnostics/license-key`
+
+라이선스 키는 기존 Neon과 동일한 scrypt(64-byte derived key) + HMAC-SHA256 lookup 형식으로 저장하며, Workers의 Node.js crypto 호환 런타임을 사용합니다. entitlement는 Android와 동일한 RSA-SHA256 payload로 서명합니다. API rate limit은 Cloudflare가 제공하는 `CF-Connecting-IP`와 D1 bucket으로 적용합니다.
+
+아직 기존 Neon과 동등하지 않은 항목: 재발급, 키 재전송 이메일, 관리자 이메일 발송 이력, 라이선스 신청 승인/거절, 감사 이벤트 전체 조회, 고객 검색, D1 마이그레이션·조정, 업데이트 manifest/R2 저장·서명·배포. 이 항목을 지원한다고 표시하거나 운영 API 전환을 하지 않습니다.
 
 ## 이메일 전송 계약
 
