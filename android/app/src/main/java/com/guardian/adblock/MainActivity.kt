@@ -106,7 +106,7 @@ class MainActivity : Activity() {
     private var receiverRegistered = false
     private var currentTab = "home"
     // Reused across tab rebuilds to keep navigation taps responsive.
-    private var companyLogoBitmap: android.graphics.Bitmap? = null
+    private val companyLogoBitmaps = mutableMapOf<GuardianTheme, android.graphics.Bitmap>()
     private var contentScrollView: ScrollView? = null
     private var focusLicenseActivationOnBuild = false
     private var focusLicenseManagementOnBuild = false
@@ -933,15 +933,15 @@ class MainActivity : Activity() {
         val companyMark = ImageView(this).apply {
             contentDescription = "주식회사 유진컨설팅 로고"
             scaleType = ImageView.ScaleType.FIT_CENTER
-            // The header is rebuilt on every tab change. Decode and recolor the
-            // company wordmark only once per Activity instead of doing a full
-            // bitmap pixel pass on every Settings/navigation tap.
-            val cachedLogo = companyLogoBitmap ?: run {
+            // Cache one recolored wordmark per theme: the company name must
+            // remain legible when users switch between light and dark surfaces.
+            val cachedLogo = companyLogoBitmaps[guardianTheme] ?: run {
                 val encoded = assets.open("eugene_consulting_logo.b64").bufferedReader().use { it.readText() }
                 val bytes = Base64.decode(encoded, Base64.DEFAULT)
                 val source = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
                 // Recolor only the Korean wordmark. Keep the symbol and English subtitle untouched.
                 val adjusted = source.copy(android.graphics.Bitmap.Config.ARGB_8888, true)
+                val wordmarkColor = GuardianThemePalette.companyWordmarkColor(guardianTheme)
                 for (y in 0 until adjusted.height.coerceAtMost(90)) {
                     for (x in 125 until adjusted.width) {
                         val pixel = adjusted.getPixel(x, y)
@@ -950,12 +950,17 @@ class MainActivity : Activity() {
                         val green = android.graphics.Color.green(pixel)
                         val blue = android.graphics.Color.blue(pixel)
                         if (alpha > 0 && red < 90 && green < 90 && blue < 180) {
-                            adjusted.setPixel(x, y, android.graphics.Color.argb(alpha, 255, 255, 255))
+                            adjusted.setPixel(x, y, android.graphics.Color.argb(
+                                alpha,
+                                android.graphics.Color.red(wordmarkColor),
+                                android.graphics.Color.green(wordmarkColor),
+                                android.graphics.Color.blue(wordmarkColor)
+                            ))
                         }
                     }
                 }
                 adjusted
-            }.also { companyLogoBitmap = it }
+            }.also { companyLogoBitmaps[guardianTheme] = it }
             setImageBitmap(cachedLogo)
         }
         val guardianMark = ImageView(this).apply {
