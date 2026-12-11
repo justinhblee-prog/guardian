@@ -758,8 +758,12 @@ if not any(node.attrib.get("class") == "android.widget.EditText"
     raise SystemExit("No focused rule editor field was found before clearing.")' <<<"$xml"; then
     return 1
   fi
-  adb_cmd shell input keycombination KEYCODE_CTRL_LEFT KEYCODE_A
-  adb_cmd shell input keyevent KEYCODE_DEL
+  # Android's emulator soft keyboard does not reliably honor Ctrl+A via
+  # adb input keycombination. Send a bounded batch of Delete key events instead;
+  # this clears multiline EditTexts without thousands of adb round trips.
+  local delete_events=()
+  for _ in $(seq 1 512); do delete_events+=(KEYCODE_DEL); done
+  adb_cmd shell input keyevent "${delete_events[@]}"
   adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
   xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
   python3 -c 'import sys,xml.etree.ElementTree as ET
