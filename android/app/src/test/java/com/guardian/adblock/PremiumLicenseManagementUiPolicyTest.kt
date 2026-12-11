@@ -13,8 +13,8 @@ class PremiumLicenseManagementUiPolicyTest {
     }
 
     @Test fun compactTriangleUsesUniformDimensions() {
-        assertEquals(16, PremiumLicenseManagementUiPolicy.TRIANGLE_SIZE_DP)
-        assertEquals(11f, PremiumLicenseManagementUiPolicy.TRIANGLE_TEXT_SP)
+        assertEquals(24, PremiumLicenseManagementUiPolicy.TRIANGLE_SIZE_DP)
+        assertEquals(16f, PremiumLicenseManagementUiPolicy.TRIANGLE_TEXT_SP)
         assertEquals(38, PremiumLicenseManagementUiPolicy.GENERAL_ROW_HEIGHT_DP)
         assertEquals(13f, PremiumLicenseManagementUiPolicy.GENERAL_ROW_TEXT_SP)
     }
