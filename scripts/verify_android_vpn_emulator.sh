@@ -758,10 +758,10 @@ if not any(node.attrib.get("class") == "android.widget.EditText"
     raise SystemExit("No focused rule editor field was found before clearing.")' <<<"$xml"; then
     return 1
   fi
-  # Put the caret at the first line's beginning using a real tap, then
-  # delete forward. This avoids depending on the soft keyboard's Ctrl+A or
-  # MOVE_END handling, which differs across emulator images.
-  local bounds x y
+  # Use the native text-selection action rather than synthetic keyboard
+  # shortcuts. Compose's multiline editor exposes Select all in its long-press
+  # context menu, while emulator Ctrl+A / cursor key events are unreliable.
+  local bounds x y menu_xml menu_bounds
   bounds="$(python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 for node in root.iter("node"):
@@ -774,11 +774,24 @@ for node in root.iter("node"):
     return 1
   fi
   read -r x y <<<"$bounds"
+  adb_cmd shell input swipe "$x" "$y" "$x" "$y" 1000
+  sleep 0.5
+  menu_xml="$(dump_ui_hierarchy /sdcard/guardian-rule-editor-selection-menu.xml)"
+  menu_bounds="$(python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+for node in root.iter("node"):
+    if node.attrib.get("text","").strip() in {"Select all","모두 선택"}:
+        parts=node.attrib.get("bounds","").strip("[]").split("][")
+        if len(parts)==2:
+            x1,y1=map(int,parts[0].split(",")); x2,y2=map(int,parts[1].split(",")); print((x1+x2)//2,(y1+y2)//2); break' <<<"$menu_xml")"
+  if [[ -z "$menu_bounds" ]]; then
+    echo "Native Select all action did not appear in the rule editor context menu."
+    echo "$menu_xml"
+    return 1
+  fi
+  read -r x y <<<"$menu_bounds"
   adb_cmd shell input tap "$x" "$y"
-  adb_cmd shell input keyevent KEYCODE_MOVE_HOME
-  # Pace forward-delete events: the emulator IME can drop a burst of
-  # synthetic key events when they are injected without a short interval.
-  adb_cmd shell 'i=0; while [ "$i" -lt 128 ]; do input keyevent KEYCODE_FORWARD_DEL; sleep 0.05; i=$((i + 1)); done'
+  adb_cmd shell input keyevent KEYCODE_DEL
   adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
   xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
   python3 -c 'import sys,xml.etree.ElementTree as ET
