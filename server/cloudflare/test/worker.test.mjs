@@ -72,6 +72,6 @@ test('readiness remains unavailable when a required table is absent', async () =
 });
 
 test('license activation fails closed when D1 rate-limit storage is unavailable', async () => {
-  const response = await handleRequest(request('/v1/licenses/activate'), allSecrets);
+  const response = await handleRequest(new Request('https://guardian-staging.example/v1/licenses/activate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }), allSecrets);
   assert.equal(response.status, 503);
 });
