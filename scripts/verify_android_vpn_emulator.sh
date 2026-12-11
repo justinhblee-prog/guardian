@@ -1930,7 +1930,24 @@ if not (any(node.attrib.get("content-desc","").strip()=="전체 필터 규칙 �
 fi
 custom_block_domain="rotation-preserved-${GITHUB_RUN_ID:-${GITHUB_RUN_ATTEMPT:-local}}-$(date +%s%N).invalid"
 tap_first_edit_text
-clear_focused_edit_text
+# Preserve any existing rule fixture instead of trying to clear a multiline
+# EditText through emulator-specific keyboard shortcuts. Tap its lower blank
+# area to place the caret at the end, then append a unique rule on a new line.
+rule_editor_end="$(adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1; adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r' | python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+for node in root.iter("node"):
+    if node.attrib.get("class") == "android.widget.EditText" and node.attrib.get("focused") == "true":
+        parts=node.attrib.get("bounds","").strip("[]").split("][")
+        if len(parts)==2:
+            x1,y1=map(int,parts[0].split(",")); x2,y2=map(int,parts[1].split(",")); print(x2-24,y2-24); break')"
+if [[ -z "$rule_editor_end" ]]; then
+  echo "Could not locate the focused rule editor end position."
+  exit 1
+fi
+read -r rule_x rule_y <<<"$rule_editor_end"
+adb_cmd shell input tap "$rule_x" "$rule_y"
+sleep 0.3
+adb_cmd shell input keyevent KEYCODE_ENTER
 adb_cmd shell input text "$custom_block_domain"
 adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
 before_rotation_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
@@ -1976,7 +1993,7 @@ tap_text "규칙 저장 및 적용"
 save_confirmed=0
 for attempt in $(seq 1 30); do
   prefs="$(read_prefs)"
-  if grep -Fq "name=\"user_block_domains\">$custom_block_domain</string>" <<<"$prefs"; then
+  if grep -Fq "$custom_block_domain" <<<"$prefs"; then
     completed_reloads_now="$(adb_cmd shell logcat -d -s Guardian:I | grep -cF 'VPN rules load completed' || true)"
     if (( completed_reloads_now > completed_reloads_before )); then
       save_confirmed=1
