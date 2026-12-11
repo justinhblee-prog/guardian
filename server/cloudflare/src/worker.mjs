@@ -1,3 +1,5 @@
+import { requestAdminOtp, verifyAdminOtp, authenticateAdminSession, logoutAdmin } from './admin-auth.mjs';
+
 const REQUIRED_TABLES = [
   'products',
   'customers',
@@ -20,7 +22,7 @@ const REQUIRED_SECRETS = [
   'GUARDIAN_EMAIL_API_TOKEN'
 ];
 
-function json(status, value) {
+function json(status, value, extraHeaders = {}) {
   return new Response(JSON.stringify(value), {
     status,
     headers: {
@@ -29,7 +31,8 @@ function json(status, value) {
       'x-content-type-options': 'nosniff',
       'x-frame-options': 'DENY',
       'referrer-policy': 'no-referrer',
-      'permissions-policy': 'camera=(), microphone=(), geolocation=()'
+      'permissions-policy': 'camera=(), microphone=(), geolocation=()',
+      ...extraHeaders
     }
   });
 }
@@ -57,31 +60,73 @@ async function inspectDatabase(db) {
   }
 }
 
+async function readJson(request) {
+  const declaredLength = Number(request.headers.get('content-length') || 0);
+  if (declaredLength > 16 * 1024) throw Object.assign(new Error('요청 크기가 너무 큽니다.'), { status: 413 });
+  const bytes = new Uint8Array(await request.arrayBuffer());
+  if (bytes.byteLength > 16 * 1024) throw Object.assign(new Error('요청 크기가 너무 큽니다.'), { status: 413 });
+  let value;
+  try { value = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); }
+  catch { throw Object.assign(new Error('JSON 요청 형식이 올바르지 않습니다.'), { status: 400 }); }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw Object.assign(new Error('JSON 요청 본문은 객체여야 합니다.'), { status: 400 });
+  }
+  return value;
+}
+
 export async function handleRequest(request, env) {
   const url = new URL(request.url);
-  if (request.method === 'GET' && url.pathname === '/health') {
-    return json(200, { ok: true, service: 'guardian-cloudflare-license-api', runtime: 'workers' });
-  }
+  try {
+    if (request.method === 'GET' && url.pathname === '/health') {
+      return json(200, { ok: true, service: 'guardian-cloudflare-license-api', runtime: 'workers' });
+    }
 
-  if (request.method === 'GET' && url.pathname === '/ready') {
-    const [database] = await Promise.all([inspectDatabase(env?.DB)]);
-    const secrets = configuredSecrets(env || {});
-    const missingSecrets = Object.entries(secrets)
-      .filter(([, configured]) => !configured)
-      .map(([name]) => name);
-    const ready = database.ok && missingSecrets.length === 0;
-    return json(ready ? 200 : 503, {
-      ok: ready,
-      service: 'guardian-cloudflare-license-api',
-      database,
-      secrets: Object.fromEntries(Object.entries(secrets).map(([name, configured]) => [name, configured])),
-      missingSecrets
-    });
-  }
+    if (request.method === 'GET' && url.pathname === '/ready') {
+      const [database] = await Promise.all([inspectDatabase(env?.DB)]);
+      const secrets = configuredSecrets(env || {});
+      const missingSecrets = Object.entries(secrets)
+        .filter(([, configured]) => !configured)
+        .map(([name]) => name);
+      const ready = database.ok && missingSecrets.length === 0;
+      return json(ready ? 200 : 503, {
+        ok: ready,
+        service: 'guardian-cloudflare-license-api',
+        database,
+        secrets: Object.fromEntries(Object.entries(secrets).map(([name, configured]) => [name, configured])),
+        missingSecrets
+      });
+    }
 
-  // No production API route is exposed until its D1/auth/crypto implementation
-  // has passed parity tests. Never fall through to the Neon implementation.
-  return json(404, { error: 'Not found' });
+    if (request.method === 'POST' && url.pathname === '/v1/admin/auth/request-code') {
+      const result = await requestAdminOtp(env, await readJson(request));
+      return json(200, result);
+    }
+
+    if (request.method === 'POST' && url.pathname === '/v1/admin/auth/verify-code') {
+      const result = await verifyAdminOtp(env, await readJson(request));
+      const { setCookie, ...body } = result;
+      return json(200, body, { 'set-cookie': setCookie });
+    }
+
+    if (request.method === 'GET' && url.pathname === '/v1/admin/auth/verify') {
+      const session = await authenticateAdminSession(env, request);
+      if (!session) return json(401, { authenticated: false });
+      return json(200, { authenticated: true, email: session.email });
+    }
+
+    if (request.method === 'POST' && url.pathname === '/v1/admin/auth/logout') {
+      const result = await logoutAdmin(env, request);
+      return json(200, { loggedOut: result.loggedOut }, { 'set-cookie': result.setCookie });
+    }
+
+    // License issuance, activation, signed entitlement, updates and ticket routes
+    // stay closed until their D1/WebCrypto parity suites are complete.
+    return json(404, { error: 'Not found' });
+  } catch (error) {
+    const status = Number.isInteger(error?.status) && error.status >= 400 && error.status <= 599
+      ? error.status : 500;
+    return json(status, { error: status === 500 ? '서버 내부 오류가 발생했습니다.' : error.message });
+  }
 }
 
 export default {
