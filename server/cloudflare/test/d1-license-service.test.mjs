@@ -13,10 +13,7 @@ class D1Shim {
   constructor() {
     this.sqlite = new DatabaseSync(':memory:');
     this.sqlite.exec(readFileSync(new URL('../migrations/0001_initial.sql', import.meta.url), 'utf8'));
-    this.sqlite.prepare(`
-      INSERT INTO products(id,code,name,entitlement,active,created_at)
-      VALUES('product-pro','guardian-pro','Guardian Pro','pro',1,1000)
-    `).run();
+    this.sqlite.exec(readFileSync(new URL('../migrations/0002_seed_guardian_pro.sql', import.meta.url), 'utf8'));
   }
   prepare(sql) {
     const sqlite = this.sqlite;
