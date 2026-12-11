@@ -6,7 +6,6 @@ CREATE TABLE IF NOT EXISTS products (
   code text NOT NULL UNIQUE,
   name text NOT NULL,
   entitlement text NOT NULL CHECK (entitlement IN ('pro')),
-  active boolean NOT NULL DEFAULT true,
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
