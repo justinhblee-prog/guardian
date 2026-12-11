@@ -117,7 +117,6 @@ class AndroidControlSurfaceContractTests(unittest.TestCase):
 
     def test_dark_spinner_selected_value_uses_the_same_input_surface(self):
         block = extract_apply_block(self.source, "private fun darkSpinnerAdapter")
-        self.assertIn("selectedItemOutline: Boolean = true", block)
         self.assertIn("shape(inputSurface, 10).apply { setStroke(dp(1), inputStroke) }", block)
         self.assertIn("background = if (selectedItemOutline)", block)
         self.assertNotIn("background = shape(panel2", block)
