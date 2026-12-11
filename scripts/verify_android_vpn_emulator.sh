@@ -776,9 +776,9 @@ for node in root.iter("node"):
   read -r x y <<<"$bounds"
   adb_cmd shell input tap "$x" "$y"
   adb_cmd shell input keyevent KEYCODE_MOVE_HOME
-  # Use one ADB shell session and explicit forward-delete events. This is
-  # reliable for multiline fields even when their caret starts mid-string.
-  adb_cmd shell 'i=0; while [ "$i" -lt 512 ]; do input keyevent KEYCODE_FORWARD_DEL; i=$((i + 1)); done'
+  # Pace forward-delete events: the emulator IME can drop a burst of
+  # synthetic key events when they are injected without a short interval.
+  adb_cmd shell 'i=0; while [ "$i" -lt 128 ]; do input keyevent KEYCODE_FORWARD_DEL; sleep 0.05; i=$((i + 1)); done'
   adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
   xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
   python3 -c 'import sys,xml.etree.ElementTree as ET
