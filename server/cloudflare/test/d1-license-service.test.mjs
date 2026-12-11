@@ -185,7 +185,7 @@ test('issued license keys are AES-GCM encrypted at rest and can be emailed again
     assert.deepEqual(sent[0].body.to, ['delivery@example.com']);
     assert.ok(sent[0].body.text.includes(issued.licenseKey));
     const updated = db.sqlite.prepare('SELECT send_status,send_attempts,last_sent_at FROM license_key_deliveries WHERE license_id=?').get(issued.license.id);
-    assert.deepEqual(updated, { send_status: 'sent', send_attempts: 1, last_sent_at: now + 1000 });
+    assert.deepEqual({ ...updated }, { send_status: 'sent', send_attempts: 1, last_sent_at: now + 1000 });
     assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM license_events WHERE event_type='email_sent'").get().n, 1);
     await assert.rejects(() => resendD1LicenseEmail(db, issued.license.id, {
       ...env, GUARDIAN_LICENSE_DELIVERY_SECRET: 'wrong-secret-at-least-32-characters'
