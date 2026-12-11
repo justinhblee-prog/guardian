@@ -135,7 +135,10 @@ export async function licenseSigningPublicKeyInfo(privateKeyPkcs8B64) {
     true, ['verify']
   );
   const details = await crypto.subtle.exportKey('jwk', key);
-  const modulusBits = decodeBase64(details.n.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - details.n.length % 4) % 4)).length * 8;
+  const modulus = decodeBase64(details.n.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - details.n.length % 4) % 4));
+  let leadingZeroBits = 0;
+  for (let mask = 0x80; mask > 0 && (modulus[0] & mask) === 0; mask >>= 1) leadingZeroBits += 1;
+  const modulusBits = modulus.length * 8 - leadingZeroBits;
   if (modulusBits < 2048) throw new Error('RSA 2048-bit license signing key is required.');
   const digest = await crypto.subtle.digest('SHA-256', spki);
   return {
