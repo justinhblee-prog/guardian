@@ -717,7 +717,7 @@ tap_first_edit_text() {
   local xml bounds
   for attempt in $(seq 1 5); do
     adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-    xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
+  xml="$(adb_cmd shell cat /sdcard/guardian-window.xml)"
     bounds="$(python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 for node in root.iter("node"):
@@ -747,10 +747,10 @@ for node in root.iter("node"):
 # otherwise a second scenario can append to the first scenario's value and
 # report a false persistence failure.
 clear_focused_edit_text() {
-  local xml count
+  local xml count index
   adb_cmd shell input keyevent KEYCODE_MOVE_END
   adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-  xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\\r')"
+  xml="$(adb_cmd shell cat /sdcard/guardian-window.xml)"
   count="$(python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 for node in root.iter("node"):
@@ -797,7 +797,7 @@ if duplicate:
 open_settings_menu_item "앱 제외 관리"
 sleep 1
 adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-app_inventory_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
+  xml="$(adb_cmd shell cat /sdcard/guardian-window.xml)"
 if grep -q '동의하고 계속' <<<"$app_inventory_xml"; then
   consent_bounds="$(python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
@@ -850,7 +850,7 @@ app_search_visible=0
 for attempt in $(seq 1 20); do
   adb_cmd shell rm -f /sdcard/guardian-window.xml
   adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-  app_inventory_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
+  xml="$(adb_cmd shell cat /sdcard/guardian-window.xml)"
   if python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 if any(node.attrib.get("class")=="android.widget.EditText"
@@ -879,7 +879,7 @@ inventory_ready=0
 for attempt in $(seq 1 30); do
   adb_cmd shell rm -f /sdcard/guardian-window.xml
   adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-  app_inventory_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
+  xml="$(adb_cmd shell cat /sdcard/guardian-window.xml)"
   if python3 -c 'import re,sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 for node in root.iter("node"):
@@ -901,7 +901,7 @@ if [[ "$inventory_ready" -ne 1 ]]; then
 fi
 sleep 1
 adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-app_inventory_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
+  xml="$(adb_cmd shell cat /sdcard/guardian-window.xml)"
 package_listing="$(adb_cmd shell pm list packages --user 0 | tr -d '\r')"
 installed_package_count="$(grep -c '^package:' <<<"$package_listing")"
 guardian_package_count="$(grep -c '^package:com.guardian.adblock$' <<<"$package_listing" || true)"
@@ -968,7 +968,7 @@ fi
 adb_cmd shell input keyevent KEYCODE_BACK || true
 sleep 1
 adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-app_filtered_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
+  xml="$(adb_cmd shell cat /sdcard/guardian-window.xml)"
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 nodes=list(root.iter("node"))
@@ -1012,7 +1012,7 @@ if [[ "$android_auto_path" == package:* ]]; then
   adb_cmd shell input keyevent KEYCODE_BACK || true
   sleep 1
   adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-  android_auto_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
+  xml="$(adb_cmd shell cat /sdcard/guardian-window.xml)"
   python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 if not any(node.attrib.get("text","").rstrip().rsplit("\n",1)[-1].strip()=="com.google.android.projection.gearhead"
@@ -1030,7 +1030,7 @@ if not any(node.attrib.get("text","").rstrip().rsplit("\n",1)[-1].strip()=="com.
   adb_cmd shell input keyevent KEYCODE_BACK || true
   sleep 1
   adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-  android_auto_name_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
+  xml="$(adb_cmd shell cat /sdcard/guardian-window.xml)"
   python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 if not any(node.attrib.get("text","").split("\n",1)[0].strip()=="Android Auto"
@@ -1184,7 +1184,7 @@ sleep 1
 # Assert the EditText actually received the query before hiding the IME;
 # a successful shell input command alone does not prove the UI accepted it.
 adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-app_inventory_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
+  xml="$(adb_cmd shell cat /sdcard/guardian-window.xml)"
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 if not any(node.attrib.get("class")=="android.widget.EditText"
@@ -1196,7 +1196,7 @@ if not any(node.attrib.get("class")=="android.widget.EditText"
 settings_visible=0
 for attempt in $(seq 1 10); do
   adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-  app_inventory_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
+  xml="$(adb_cmd shell cat /sdcard/guardian-window.xml)"
   if python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 raise SystemExit(0 if any(node.attrib.get("class")=="android.widget.CheckBox"
@@ -1895,7 +1895,7 @@ tap_first_edit_text
 clear_focused_edit_text
 adb_cmd shell input text "$custom_block_domain"
 adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-before_rotation_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
+  xml="$(adb_cmd shell cat /sdcard/guardian-window.xml)"
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 domain=sys.argv[1]
@@ -1905,7 +1905,7 @@ adb_cmd shell settings put system accelerometer_rotation 0
 adb_cmd shell settings put system user_rotation 1
 sleep 3
 adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-rotation_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
+  xml="$(adb_cmd shell cat /sdcard/guardian-window.xml)"
 python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 nodes=list(root.iter("node"))
@@ -2735,7 +2735,7 @@ compatibility_row_ready=0
 for attempt in $(seq 1 20); do
   adb_cmd shell rm -f /sdcard/guardian-window.xml
   adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-  auto_pause_picker_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
+  xml="$(adb_cmd shell cat /sdcard/guardian-window.xml)"
   if python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 if any(node.attrib.get("class")=="android.widget.CheckBox"
