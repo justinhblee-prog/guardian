@@ -81,6 +81,35 @@ class AndroidControlSurfaceContractTests(unittest.TestCase):
         self.assertIn("section.post {", self.source)
         self.assertIn("smoothScrollTo(0, section.top)", self.source)
 
+
+    def test_support_ticket_list_shows_subject_not_internal_reference(self):
+        lookup = self.source.split("private fun showSupportLookupDialog()", 1)[1].split(
+            "private fun defaultTlsHostForDns", 1
+        )[0]
+        self.assertIn("receipt.subject.isNotBlank()", lookup)
+        self.assertIn("문의 제목을 불러오는 중입니다", lookup)
+        self.assertIn('titledReceipts.map { it.subject.ifBlank { "문의 제목을 확인할 수 없습니다" } }', lookup)
+        self.assertNotIn("receipts.map { it.ticketRef }.toTypedArray()", lookup)
+        self.assertIn("SupportTicketStore.save(this@MainActivity, ticketRef, accessToken, title)", self.source)
+
+    def test_support_category_spinner_has_no_nested_selected_item_box(self):
+        submit = self.source.split("private fun showSupportSubmitDialog()", 1)[1].split(
+            "private fun showSupportLookupDialog()", 1
+        )[0]
+        self.assertIn("selectedItemOutline = false", submit)
+        adapter = self.source.split("private fun darkSpinnerAdapter(", 1)[1].split(
+            "private fun estimatedSavedDataLabel", 1
+        )[0]
+        self.assertIn("background = if (selectedItemOutline)", adapter)
+        self.assertIn("background = null", adapter)
+
+    def test_home_protection_action_has_high_contrast_start_and_stop_states(self):
+        self.assertIn('text = "▶  보호 시작"', self.source)
+        self.assertIn('active -> "■  보호 중지"', self.source)
+        self.assertIn("protectionActionBackground(active || compatibilityPaused)", self.source)
+        self.assertIn("setStroke(dp(2), outline)", self.source)
+        self.assertIn("startButton?.elevation = dp(7).toFloat()", self.source)
+
     def test_filter_auto_update_settings_use_the_fixed_daily_schedule(self):
         self.assertIn("매일 오전 5시부터", self.source)
         self.assertNotIn("필터 업데이트 주기", self.source)
