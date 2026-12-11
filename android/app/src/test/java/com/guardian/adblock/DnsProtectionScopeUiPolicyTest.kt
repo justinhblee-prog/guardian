@@ -12,9 +12,9 @@ class DnsProtectionScopeUiPolicyTest {
     }
 
     @Test
-    fun otherAppsDirectEncryptedDnsIsClearlySeparatedAsNotDecrypted() {
-        assertEquals("다른 앱의 직접 암호화 DNS", DnsProtectionScopeUiPolicy.OTHER_APP_DIRECT_TITLE)
-        assertEquals("복호화 검사 미지원", DnsProtectionScopeUiPolicy.OTHER_APP_DIRECT_STATUS)
-        assert(DnsProtectionScopeUiPolicy.OTHER_APP_DIRECT_DESCRIPTION.contains("VPN을 우회"))
+    fun otherAppsOwnEncryptedDnsHasClearUserFacingLimitation() {
+        assertEquals("다른 앱의 자체 암호화 DNS", DnsProtectionScopeUiPolicy.OTHER_APP_DIRECT_TITLE)
+        assertEquals("도메인 확인 제한", DnsProtectionScopeUiPolicy.OTHER_APP_DIRECT_STATUS)
+        assert(DnsProtectionScopeUiPolicy.OTHER_APP_DIRECT_DESCRIPTION.contains("도메인 내용을 확인할 수 없음"))
     }
 }
