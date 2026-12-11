@@ -1,5 +1,9 @@
 import { requestAdminOtp, verifyAdminOtp, authenticateAdminSession, logoutAdmin } from './admin-auth.mjs';
 import { licenseSigningPublicKeyInfo } from './entitlement-signer.mjs';
+import {
+  activateD1License, deactivateD1License, issueD1License, listD1Licenses,
+  refreshD1License, revokeD1License
+} from './d1-license-service.mjs';
 
 const REQUIRED_TABLES = [
   'products',
@@ -76,6 +80,25 @@ async function readJson(request) {
   return value;
 }
 
+async function enforceRateLimit(env, request, route, now = Date.now()) {
+  const ip = request.headers.get('cf-connecting-ip') || 'unknown';
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${ip}:${route}`));
+  const bucketKey = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+  const result = await env.DB.prepare(`
+    INSERT INTO api_rate_limit_buckets(bucket_key,window_started_at,request_count)
+    VALUES(?,?,1)
+    ON CONFLICT(bucket_key) DO UPDATE SET
+      request_count=CASE WHEN api_rate_limit_buckets.window_started_at<=? THEN 1 ELSE api_rate_limit_buckets.request_count+1 END,
+      window_started_at=CASE WHEN api_rate_limit_buckets.window_started_at<=? THEN excluded.window_started_at ELSE api_rate_limit_buckets.window_started_at END
+    RETURNING request_count,window_started_at
+  `).bind(bucketKey, now, now - 60000, now - 60000).all();
+  const bucket = result.results?.[0];
+  if (!bucket) throw Object.assign(new Error('요청 제한 저장소를 사용할 수 없습니다.'), { status: 503 });
+  if (Number(bucket.request_count) > 30) {
+    throw Object.assign(new Error('요청이 너무 많습니다. 잠시 후 다시 시도하세요.'), { status: 429 });
+  }
+}
+
 export async function handleRequest(request, env) {
   const url = new URL(request.url);
   try {
@@ -105,6 +128,36 @@ export async function handleRequest(request, env) {
         return json(503, { error: 'license_signer_not_configured' });
       }
       return json(200, { algorithm: 'RSA-SHA256', ...(await licenseSigningPublicKeyInfo(privateKey)) });
+    }
+
+    const publicLicenseRoutes = new Set([
+      'POST /v1/licenses/activate', 'POST /v1/licenses/refresh', 'POST /v1/licenses/deactivate'
+    ]);
+    const adminLicenseRoutes = request.method === 'GET' && url.pathname === '/v1/admin/licenses'
+      || request.method === 'POST' && url.pathname === '/v1/admin/licenses'
+      || request.method === 'POST' && /^\/v1\/admin\/licenses\/[0-9a-f-]{36}\/revoke$/i.test(url.pathname);
+    if (publicLicenseRoutes.has(`${request.method} ${url.pathname}`)) {
+      await enforceRateLimit(env, request, url.pathname);
+      const body = await readJson(request);
+      if (url.pathname === '/v1/licenses/activate') {
+        return json(200, await activateD1License(env.DB, body, env));
+      }
+      if (url.pathname === '/v1/licenses/refresh') {
+        return json(200, await refreshD1License(env.DB, body, env));
+      }
+      return json(200, await deactivateD1License(env.DB, body));
+    }
+    if (adminLicenseRoutes) {
+      const session = await authenticateAdminSession(env, request);
+      if (!session) return json(401, { error: 'admin_auth_required' });
+      await enforceRateLimit(env, request, url.pathname);
+      if (request.method === 'GET') return json(200, await listD1Licenses(env.DB));
+      const body = await readJson(request);
+      if (url.pathname === '/v1/admin/licenses') {
+        return json(200, await issueD1License(env.DB, body, env));
+      }
+      const match = /^\/v1\/admin\/licenses\/([0-9a-f-]{36})\/revoke$/i.exec(url.pathname);
+      return json(200, await revokeD1License(env.DB, match[1]));
     }
 
     if (request.method === 'POST' && url.pathname === '/v1/admin/auth/request-code') {
