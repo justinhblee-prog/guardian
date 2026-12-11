@@ -104,9 +104,9 @@ export async function issueD1License(db, body, env, now = Date.now()) {
   statements.push(statement(db, `
     INSERT INTO licenses
       (id,license_ref,product_id,customer_id,order_ref,key_salt,key_hash,key_lookup,status,expires_at,max_devices,created_at)
-    SELECT ?,?,p.id,?, ?,?,?,?,'active',?,?,?
+    SELECT ?,?,p.id,(SELECT id FROM customers WHERE lower(email)=lower(?)), ?,?,?,?,'active',?,?,?
       FROM products p WHERE p.code='guardian-pro' AND p.active=1
-  `, [id, licenseRef, customer?.id || null, customer?.orderRef || null,
+  `, [id, licenseRef, customer?.email || null, customer?.orderRef || null,
     hashed.saltHex, hashed.hashHex, hashed.keyLookup, expiresAt, maxDevices, now]));
   statements.push(statement(db, `
     INSERT INTO license_events(license_id,event_type,actor,metadata,created_at)
@@ -161,18 +161,25 @@ export async function refreshD1License(db, body, env, now = Date.now()) {
   if (typeof body?.licenseRef !== 'string' || !/^[a-zA-Z0-9._-]{8,128}$/.test(body.licenseRef)) {
     fail('라이선스 참조 값이 올바르지 않습니다.');
   }
-  const result = await db.prepare(`
-    SELECT l.license_ref,l.expires_at,l.status,a.device_binding
-      FROM licenses l JOIN activations a ON a.license_id=l.id
-      JOIN products p ON p.id=l.product_id
-     WHERE l.license_ref=? AND a.device_binding=? AND a.deactivated_at IS NULL
-       AND l.status='active' AND p.active=1 AND (l.expires_at IS NULL OR l.expires_at>?)
-     LIMIT 1
-  `).bind(body.licenseRef, deviceBinding, now).all();
-  const license = result?.results?.[0];
-  if (!license) fail('활성 라이선스를 찾을 수 없습니다.', 403);
-  await db.prepare('UPDATE activations SET last_seen_at=? WHERE license_id=(SELECT id FROM licenses WHERE license_ref=?) AND device_binding=? AND deactivated_at IS NULL')
-    .bind(now, body.licenseRef, deviceBinding).run();
+  const results = await db.batch([
+    statement(db, `
+      SELECT l.id,l.license_ref,l.expires_at,l.status,a.device_binding
+        FROM licenses l JOIN activations a ON a.license_id=l.id
+        JOIN products p ON p.id=l.product_id
+       WHERE l.license_ref=? AND a.device_binding=? AND a.deactivated_at IS NULL
+         AND l.status='active' AND p.active=1 AND (l.expires_at IS NULL OR l.expires_at>?)
+       LIMIT 1
+    `, [body.licenseRef, deviceBinding, now]),
+    statement(db, `
+      UPDATE activations SET last_seen_at=?
+       WHERE device_binding=? AND deactivated_at IS NULL
+         AND license_id=(SELECT id FROM licenses WHERE license_ref=? AND status='active'
+           AND (expires_at IS NULL OR expires_at>?)
+           AND EXISTS(SELECT 1 FROM products p WHERE p.id=licenses.product_id AND p.active=1))
+    `, [now, deviceBinding, body.licenseRef, now])
+  ]);
+  const license = results?.[0]?.results?.[0];
+  if (!license || Number(results?.[1]?.meta?.changes || 0) !== 1) fail('활성 라이선스를 찾을 수 없습니다.', 403);
   const token = await createEntitlementToken({
     licenseRef: license.license_ref, deviceBinding,
     expiresAt: license.expires_at === null ? null : new Date(license.expires_at).toISOString(),
@@ -200,7 +207,7 @@ export async function revokeD1License(db, licenseId, now = Date.now()) {
   const result = await db.batch([
     statement(db, "UPDATE licenses SET status='revoked',revoked_at=? WHERE id=? AND status<>'revoked'", [now, licenseId]),
     statement(db, 'UPDATE activations SET deactivated_at=? WHERE license_id=? AND deactivated_at IS NULL', [now, licenseId]),
-    statement(db, "INSERT INTO license_events(license_id,event_type,actor,metadata,created_at) SELECT ?,'revoked','admin','{}',? WHERE EXISTS(SELECT 1 FROM licenses WHERE id=? AND status='revoked')", [licenseId, now, licenseId])
+    statement(db, "INSERT INTO license_events(license_id,event_type,actor,metadata,created_at) SELECT ?,'revoked','admin','{}',? WHERE EXISTS(SELECT 1 FROM licenses WHERE id=? AND status='revoked' AND revoked_at=?)", [licenseId, now, licenseId, now])
   ]);
   return { revoked: Number(result?.[0]?.meta?.changes || 0) === 1 };
 }
