@@ -2,7 +2,7 @@ import { requestAdminOtp, verifyAdminOtp, authenticateAdminSession, logoutAdmin 
 import { licenseSigningPublicKeyInfo } from './entitlement-signer.mjs';
 import {
   activateD1License, deactivateD1License, issueD1License, listD1Licenses,
-  refreshD1License, revokeD1License
+  refreshD1License, resendD1LicenseEmail, revokeD1License
 } from './d1-license-service.mjs';
 
 const REQUIRED_TABLES = [
@@ -16,12 +16,14 @@ const REQUIRED_TABLES = [
   'guardian_admin_sessions',
   'license_applications',
   'guardian_update_manifests',
-  'api_rate_limit_buckets'
+  'api_rate_limit_buckets',
+  'license_key_deliveries'
 ];
 
 const REQUIRED_SECRETS = [
   'GUARDIAN_LICENSE_PRIVATE_KEY_PKCS8_B64',
   'GUARDIAN_LICENSE_LOOKUP_SECRET',
+  'GUARDIAN_LICENSE_DELIVERY_SECRET',
   'GUARDIAN_ADMIN_EMAIL',
   'GUARDIAN_ADMIN_AUTH_SECRET',
   'GUARDIAN_EMAIL_API_URL',
