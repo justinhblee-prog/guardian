@@ -1045,28 +1045,31 @@ if (!databaseUrl) {
     assert.equal(repeated.status, 409);
   });
 
-  test('status does not report Pro while the product is disabled', async () => {
+  test('FREE or PAID is derived only from the device license state, not a product permission flag', async () => {
     const created = await issue(1);
     const device = '9'.repeat(64);
     const activation = await post('/v1/licenses/activate', {
-      licenseKey: created.licenseKey, deviceBinding: device, appVersion: 'product-disable-test'
+      licenseKey: created.licenseKey, deviceBinding: device, appVersion: 'license-state-test'
     });
     assert.equal(activation.status, 200);
     const licenseRef = created.license.license_ref;
-    try {
-      await pool.query("UPDATE products SET active=false WHERE code='guardian-pro'");
-      const status = await post('/v1/licenses/status', { deviceBinding: device, licenseRef });
-      assert.equal(status.status, 200);
-      assert.equal((await status.json()).status, 'free');
-      const refresh = await post('/v1/licenses/refresh', { deviceBinding: device, licenseRef });
-      assert.equal(refresh.status, 403);
-    } finally {
-      await pool.query("UPDATE products SET active=true WHERE code='guardian-pro'");
-    }
+
+    const registered = await post('/v1/licenses/status', { deviceBinding: device, licenseRef });
+    assert.equal(registered.status, 200);
+    assert.equal((await registered.json()).status, 'active');
+    const refresh = await post('/v1/licenses/refresh', { deviceBinding: device, licenseRef });
+    assert.equal(refresh.status, 200);
+    assertSignedToken(await refresh.json());
+
+    const unregistered = await post('/v1/licenses/status', {
+      deviceBinding: device, licenseRef: '00000000-0000-4000-8000-000000000000'
+    });
+    assert.equal(unregistered.status, 200);
+    assert.equal((await unregistered.json()).status, 'free');
   });
 
 
-  test('existing license databases can apply migrations 002 through 009 repeatedly', async () => {
+  test('existing license databases can apply migrations 002 through 014 repeatedly', async () => {
     await pool.query('DROP TABLE IF EXISTS license_applications; DROP TABLE IF EXISTS guardian_admin_sessions; DROP TABLE IF EXISTS guardian_admin_auth_challenges; DROP TABLE IF EXISTS guardian_update_manifests; DROP TABLE IF EXISTS support_tickets; DROP TABLE IF EXISTS api_rate_limit_buckets;');
     for (const migrationPath of [
       new URL('../migrations/002_shared_rate_limit_buckets.sql', import.meta.url),
@@ -1075,14 +1078,15 @@ if (!databaseUrl) {
       new URL('../migrations/005_shared_guardian_product.sql', import.meta.url),
       new URL('../migrations/006_private_update_channels.sql', import.meta.url),
       new URL('../migrations/007_admin_email_otp_sessions.sql', import.meta.url),
-      new URL('../migrations/009_license_applications.sql', import.meta.url)
+      new URL('../migrations/009_license_applications.sql', import.meta.url),
+      new URL('../migrations/014_remove_product_permission_flag.sql', import.meta.url)
     ]) {
       const sql = readFileSync(migrationPath, 'utf8');
       await pool.query(sql);
       await pool.query(sql);
     }
     const tables = await pool.query(
-      "SELECT to_regclass('public.api_rate_limit_buckets') AS rate_limits, to_regclass('public.support_tickets') AS support_tickets, to_regclass('public.customers') AS customers, to_regclass('public.guardian_update_manifests') AS update_manifests, to_regclass('public.guardian_admin_auth_challenges') AS admin_challenges, to_regclass('public.guardian_admin_sessions') AS admin_sessions, to_regclass('public.license_applications') AS license_applications, (SELECT code FROM products WHERE code='guardian-pro' AND active=true LIMIT 1) AS shared_product"
+      "SELECT to_regclass('public.api_rate_limit_buckets') AS rate_limits, to_regclass('public.support_tickets') AS support_tickets, to_regclass('public.customers') AS customers, to_regclass('public.guardian_update_manifests') AS update_manifests, to_regclass('public.guardian_admin_auth_challenges') AS admin_challenges, to_regclass('public.guardian_admin_sessions') AS admin_sessions, to_regclass('public.license_applications') AS license_applications, (SELECT code FROM products WHERE code='guardian-pro' LIMIT 1) AS shared_product, (SELECT count(*) FROM information_schema.columns WHERE table_schema='public' AND table_name='products' AND column_name='active') AS product_permission_columns"
     );
     assert.equal(tables.rows[0].rate_limits, 'api_rate_limit_buckets');
     assert.equal(tables.rows[0].support_tickets, 'support_tickets');
@@ -1092,6 +1096,7 @@ if (!databaseUrl) {
     assert.equal(tables.rows[0].admin_sessions, 'guardian_admin_sessions');
     assert.equal(tables.rows[0].license_applications, 'license_applications');
     assert.equal(tables.rows[0].shared_product, 'guardian-pro');
+    assert.equal(Number(tables.rows[0].product_permission_columns), 0);
   });
 
   test('admin license issuance enforces plan duration and records the selected plan', async () => {
