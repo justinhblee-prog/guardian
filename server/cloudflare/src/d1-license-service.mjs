@@ -82,7 +82,7 @@ async function sendLicenseKeyEmail(env, recipient, key, licenseRef) {
     body: JSON.stringify({
       from: env.GUARDIAN_EMAIL_FROM, to: [recipient],
       subject: '[Guardian] 프리미엄 라이선스 발급 안내',
-      text: `Guardian 프리미엄 라이선스가 발급되었습니다.\\n라이선스 참조: ${licenseRef}\\n라이선스 키: ${key}\\n앱의 프리미엄 활성화 화면에 입력해 주세요.`
+      text: `Guardian 프리미엄 라이선스가 발급되었습니다.\n라이선스 참조: ${licenseRef}\n라이선스 키: ${key}\n앱의 프리미엄 활성화 화면에 입력해 주세요.`
     })
   });
   if (!response.ok) throw Object.assign(new Error('라이선스 이메일 발송에 실패했습니다.'), { status: 503 });
