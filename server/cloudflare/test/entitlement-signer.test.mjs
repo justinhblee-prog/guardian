@@ -34,7 +34,7 @@ test('Workers WebCrypto entitlement signature verifies with the existing Node An
     `expiresAt=${Math.floor(now / 1000) + 86400}`,
     'licenseRef=GDN-TEST-00000001',
     `deviceBinding=${'a'.repeat(64)}`
-  ].join('\\n'));
+  ].join('\n'));
   assert.equal(
     verify('RSA-SHA256', Buffer.from(result.payload, 'utf8'), publicKey, Buffer.from(result.signature, 'base64')),
     true
