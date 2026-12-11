@@ -1,4 +1,5 @@
 import { requestAdminOtp, verifyAdminOtp, authenticateAdminSession, logoutAdmin } from './admin-auth.mjs';
+import { licenseSigningPublicKeyInfo } from './entitlement-signer.mjs';
 
 const REQUIRED_TABLES = [
   'products',
@@ -96,6 +97,14 @@ export async function handleRequest(request, env) {
         secrets: Object.fromEntries(Object.entries(secrets).map(([name, configured]) => [name, configured])),
         missingSecrets
       });
+    }
+
+    if (request.method === 'GET' && url.pathname === '/v1/diagnostics/license-key') {
+      const privateKey = env?.GUARDIAN_LICENSE_PRIVATE_KEY_PKCS8_B64;
+      if (typeof privateKey !== 'string' || privateKey.length === 0) {
+        return json(503, { error: 'license_signer_not_configured' });
+      }
+      return json(200, { algorithm: 'RSA-SHA256', ...(await licenseSigningPublicKeyInfo(privateKey)) });
     }
 
     if (request.method === 'POST' && url.pathname === '/v1/admin/auth/request-code') {
