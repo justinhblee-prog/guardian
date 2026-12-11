@@ -6415,21 +6415,21 @@ class MainActivity : Activity() {
 
     private fun withDropdownChevron(spinner: Spinner): FrameLayout = FrameLayout(this).apply {
         // Keep the affordance visible without letting the arrow dominate compact form rows.
-        spinner.setPadding(spinner.paddingLeft, spinner.paddingTop, dp(10), spinner.paddingBottom)
+        spinner.setPadding(spinner.paddingLeft, spinner.paddingTop, dp(24), spinner.paddingBottom)
         addView(spinner, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT
         ))
         addView(TextView(this@MainActivity).apply {
             text = "▾"
-            textSize = 4f
+            textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setTextColor(accent)
             isClickable = false
             isFocusable = false
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-        }, FrameLayout.LayoutParams(dp(10), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END or Gravity.CENTER_VERTICAL))
+        }, FrameLayout.LayoutParams(dp(24), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END or Gravity.CENTER_VERTICAL))
     }
 
     private fun darkSpinnerAdapter(items: List<String>): ArrayAdapter<String> =
