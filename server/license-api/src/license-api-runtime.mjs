@@ -436,7 +436,7 @@ async function activate(body) {
     await client.query('BEGIN');
     const candidate = await hashLicenseKey(body.licenseKey, LOOKUP_SECRET, '00000000000000000000000000000000');
     const found = await client.query(
-      `SELECT l.*, p.code AS product_code, p.active AS product_active
+      `SELECT l.*
        FROM licenses l
        WHERE l.key_lookup=$1 AND l.status='active' AND (l.expires_at IS NULL OR l.expires_at>now())
        FOR UPDATE OF l`, [candidate.keyLookup]
@@ -960,7 +960,7 @@ async function reviewLicenseApplication(id, body, req, decision) {
       throw Object.assign(new Error('승인할 요금제 또는 기기 수가 올바르지 않습니다.'), { status: 400 });
     }
     const product = await client.query("SELECT id FROM products WHERE code='guardian-pro'");
-    if (!product.rowCount) throw Object.assign(new Error('활성 PRO 제품을 찾을 수 없습니다.'), { status: 503 });
+    if (!product.rowCount) throw Object.assign(new Error('Guardian Pro 라이선스 기준 정보를 찾을 수 없습니다.'), { status: 503 });
     const saved = await client.query(
       `INSERT INTO customers(name,email) VALUES($1,$2)
        ON CONFLICT (lower(email)) DO UPDATE SET name=EXCLUDED.name,updated_at=now()
@@ -1054,7 +1054,7 @@ async function createLicense(body) {
   try {
     await client.query('BEGIN');
     const product = await client.query("SELECT id FROM products WHERE code='guardian-pro'");
-    if (!product.rowCount) throw new Error('활성 제품을 찾을 수 없습니다.');
+    if (!product.rowCount) throw new Error('Guardian Pro 라이선스 기준 정보를 찾을 수 없습니다.');
     let customerId = null;
     if (customer) {
       const saved = await client.query(
@@ -1331,7 +1331,6 @@ async function requirePaidUpdateEntitlement(req) {
   const active = await pool.query(
     `SELECT l.expires_at FROM licenses l
      JOIN activations a ON a.license_id=l.id
-     JOIN products p ON p.id=l.product_id
      WHERE l.license_ref=$1 AND l.status='active' AND (l.expires_at IS NULL OR l.expires_at>now())
        AND a.device_binding=$2 AND a.deactivated_at IS NULL
      LIMIT 1`,
@@ -1606,7 +1605,6 @@ async function listAdminUpdates(req, channel = null, track = null) {
       const r = await pool.query(
         `SELECT l.status,l.expires_at,l.license_ref FROM licenses l
          JOIN activations a ON a.license_id=l.id
-         JOIN products p ON p.id=l.product_id
          WHERE a.device_binding=$1 AND l.license_ref=$2 AND a.deactivated_at IS NULL
            AND l.status='active' AND (l.expires_at IS NULL OR l.expires_at>now())
          LIMIT 1`, [device, licenseRef]);
