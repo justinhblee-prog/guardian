@@ -24,7 +24,7 @@ D1 binding과 migration을 먼저 스테이징 계정에 생성한 다음, 실�
 - `GUARDIAN_EMAIL_API_TOKEN`: 이메일 API bearer token
 - `GUARDIAN_EMAIL_FROM`: 이메일 provider에서 검증된 발신 주소
 - `GUARDIAN_LICENSE_LOOKUP_SECRET`: 기존 Neon 라이선스 키 조회 HMAC pepper와 동일한 값으로 이전할 때만 사용
-- `GUARDIAN_LICENSE_PRIVATE_KEY_PKCS8_B64`: 기존 Android entitlement public key와 짝이 맞는 PKCS#8 개인키를 Base64로 인코딩한 값. 아직 현재 Worker route에서 사용하지 않으며, signer parity 구현 후 별도 검증합니다.
+- `GUARDIAN_LICENSE_PRIVATE_KEY_PKCS8_B64`: 기존 Android entitlement public key와 짝이 맞는 RSA PKCS#8 DER 개인키를 Base64로 인코딩한 값. Worker Web Crypto signer가 사용하며, 절대로 일반 환경변수·wrangler.toml·로그에 평문으로 기록하지 않습니다.
 
 예시 명령(실제 ID/비밀값은 계정에 맞춰 입력):
 
@@ -57,6 +57,12 @@ Workers는 일반적인 SMTP TCP 연결을 사용할 수 없으므로 기존 Gma
 ```
 
 Resend 호환 endpoint를 사용할 경우 endpoint는 `https://api.resend.com/emails`이며 발신 도메인 검증이 선행되어야 합니다. 다른 이메일 API를 쓰면 동일한 JSON 계약을 제공하는 adapter가 필요합니다.
+
+## 서명키 진단 및 호환성
+
+- 공개키 진단: `GET /v1/diagnostics/license-key` (공개 endpoint). 응답은 `algorithm=RSA-SHA256`, SPKI DER Base64 공개키, SHA-256 fingerprint만 포함하며 개인키는 반환하지 않습니다.
+- entitlement 서명은 Web Crypto `RSASSA-PKCS1-v1_5` + SHA-256을 사용합니다. 기존 Android 검증기가 기대하는 UTF-8 `key=value` payload, 24시간 이하 토큰 TTL, 영구 라이선스 sentinel(`253402300799`)을 유지합니다.
+- 스테이징 배포 전 `/v1/diagnostics/license-key` fingerprint를 Android 앱에 고정된 공개키 fingerprint와 대조하고, 실제 발급 토큰을 Android 검증기에서 검증해야 합니다. CI의 Node 교차 검증은 실기기 검증을 대체하지 않습니다.
 
 ## 배포 전 승인 게이트
 
