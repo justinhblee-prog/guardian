@@ -25,23 +25,34 @@ internal object SupportTicketStore {
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     private const val IV_BYTES = 12
 
-    data class Receipt(val ticketRef: String, val accessToken: String)
+    data class Receipt(val ticketRef: String, val accessToken: String, val subject: String = "")
 
     internal fun isValidReceipt(ticketRef: String, accessToken: String): Boolean =
         ticketRef.matches(Regex("^GDN-[A-F0-9]{12}$")) &&
             accessToken.matches(Regex("^[A-Za-z0-9_-]{43}$"))
 
     @Synchronized
-    fun save(context: Context, ticketRef: String, accessToken: String) {
+    fun save(context: Context, ticketRef: String, accessToken: String, subject: String = "") {
         require(isValidReceipt(ticketRef, accessToken))
         val receipts = read(context).filterNot { it.ticketRef == ticketRef }.toMutableList()
-        receipts.add(0, Receipt(ticketRef, accessToken))
+        receipts.add(0, Receipt(ticketRef, accessToken, subject.trim().take(120)))
         require(receipts.size <= 100) { "저장된 문의가 너무 많습니다. 오래된 문의를 정리하세요." }
         write(context, receipts)
     }
 
     @Synchronized
     fun all(context: Context): List<Receipt> = read(context)
+
+    @Synchronized
+    fun updateSubject(context: Context, ticketRef: String, subject: String) {
+        val normalized = subject.trim().take(120)
+        if (normalized.isBlank()) return
+        val receipts = read(context)
+        val updated = receipts.map { receipt ->
+            if (receipt.ticketRef == ticketRef) receipt.copy(subject = normalized) else receipt
+        }
+        if (updated != receipts) write(context, updated)
+    }
 
     @Synchronized
     fun remove(context: Context, ticketRef: String) {
@@ -66,7 +77,7 @@ internal object SupportTicketStore {
                     val ref = item.optString("ticketRef")
                     val token = item.optString("accessToken")
                     if (isValidReceipt(ref, token)) {
-                        add(Receipt(ref, token))
+                        add(Receipt(ref, token, item.optString("subject").trim().take(120)))
                     }
                 }
             }
@@ -84,7 +95,8 @@ internal object SupportTicketStore {
         receipts.forEach { receipt ->
             array.put(JSONObject()
                 .put("ticketRef", receipt.ticketRef)
-                .put("accessToken", receipt.accessToken))
+                .put("accessToken", receipt.accessToken)
+                .put("subject", receipt.subject))
         }
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, secretKey())

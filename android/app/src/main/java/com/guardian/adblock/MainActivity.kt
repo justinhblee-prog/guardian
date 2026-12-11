@@ -110,6 +110,7 @@ class MainActivity : Activity() {
     private var contentScrollView: ScrollView? = null
     private var focusLicenseActivationOnBuild = false
     private var focusLicenseManagementOnBuild = false
+    private var premiumLicenseManagementSection: View? = null
     private var licenseKeyInput: EditText? = null
     private val filterUpdateRunning = AtomicBoolean(false)
     private val startupFilterCheckStarted = AtomicBoolean(false)
@@ -701,6 +702,7 @@ class MainActivity : Activity() {
             .apply()
         focusLicenseActivationOnBuild = focusLicenseActivation && tab == "premium"
         focusLicenseManagementOnBuild = focusLicenseManagement && tab == "premium"
+        premiumLicenseManagementSection = null
         focusAppExclusionsOnBuild = focusAppExclusions && tab == "settings"
         licenseKeyInput = null
         startButton = null
@@ -1012,12 +1014,16 @@ class MainActivity : Activity() {
         hero.addView(status)
 
         val power = Button(this).apply {
-            text = "보호 시작"
+            text = "▶  보호 시작"
             isAllCaps = false
-            textSize = 16f
-            setTextColor(bg)
-            background = shape(homeOrange, 28)
-            minHeight = dp(58)
+            textSize = 17f
+            typeface = Typeface.DEFAULT_BOLD
+            letterSpacing = 0.02f
+            setTextColor(Color.rgb(8, 30, 25))
+            setPadding(dp(18), dp(8), dp(18), dp(8))
+            minHeight = dp(66)
+            elevation = dp(7).toFloat()
+            background = protectionActionBackground(active = false)
             contentDescription = "DNS 보호 시작 또는 중지"
             setOnClickListener { onHomeProtectionButtonTapped() }
         }
@@ -1126,59 +1132,11 @@ class MainActivity : Activity() {
         }
         body.addView(summary.withTop(18))
 
-        val adCount = prefs.getLong(GuardianVpnService.KEY_DNS_AD_BLOCKED, 0L)
-        val trackerCount = prefs.getLong(GuardianVpnService.KEY_DNS_TRACKER_BLOCKED, 0L)
-        val analyticsCount = prefs.getLong(GuardianVpnService.KEY_DNS_ANALYTICS_BLOCKED, 0L)
-        val telemetryCount = prefs.getLong(GuardianVpnService.KEY_DNS_TELEMETRY_BLOCKED, 0L)
-        val fingerprintingCount = prefs.getLong(GuardianVpnService.KEY_DNS_FINGERPRINTING_BLOCKED, 0L)
-        val socialCount = prefs.getLong(GuardianVpnService.KEY_DNS_SOCIAL_BLOCKED, 0L)
-        val otherCount = prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_BLOCKED, 0L)
-        val otherMalwarePhishingCount = prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_MALWARE_PHISHING_BLOCKED, 0L)
-        val otherCryptominingCount = prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_CRYPTOMINING_BLOCKED, 0L)
-        val otherTelemetryCount = prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_TELEMETRY_BLOCKED, 0L)
-        val otherMiscCount = prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_MISC_BLOCKED, 0L)
         val chartCard = card(panel, 16).apply {
             setPadding(dp(15), dp(15), dp(15), dp(15))
             addView(text("차단 활동 그래프", 14f, white, true))
             activityChart = ActivityStatsChart()
             addView(activityChart, LinearLayout.LayoutParams(-1, dp(178)).apply { topMargin = dp(12) })
-            fun categoryRow(left: View, right: View): LinearLayout = LinearLayout(this@MainActivity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                addView(left, LinearLayout.LayoutParams(0, dp(68), 1f))
-                addView(space(8), LinearLayout.LayoutParams(dp(8), 1))
-                addView(right, LinearLayout.LayoutParams(0, dp(68), 1f))
-            }
-            adBlockedValue = text(String.format(Locale.getDefault(), "%,d", adCount), 16f, Color.rgb(255, 166, 94), true)
-            trackerBlockedValue = text(String.format(Locale.getDefault(), "%,d", trackerCount), 16f, Color.rgb(116, 167, 255), true)
-            analyticsBlockedValue = text(String.format(Locale.getDefault(), "%,d", analyticsCount), 16f, Color.rgb(132, 204, 22), true)
-            telemetryBlockedValue = text(String.format(Locale.getDefault(), "%,d", telemetryCount), 16f, Color.rgb(45, 212, 191), true)
-            fingerprintingBlockedValue = text(String.format(Locale.getDefault(), "%,d", fingerprintingCount), 16f, Color.rgb(192, 132, 252), true)
-            socialBlockedValue = text(String.format(Locale.getDefault(), "%,d", socialCount), 16f, Color.rgb(244, 114, 182), true)
-            otherBlockedValue = text(String.format(Locale.getDefault(), "%,d", otherCount), 16f, muted, true)
-            addView(categoryRow(
-                metricCard("광고", adBlockedValue!!, Color.rgb(255, 166, 94)),
-                metricCard("추적", trackerBlockedValue!!, Color.rgb(116, 167, 255))
-            ).withTop(10))
-            addView(categoryRow(
-                metricCard("분석", analyticsBlockedValue!!, Color.rgb(132, 204, 22)),
-                metricCard("원격 측정", telemetryBlockedValue!!, Color.rgb(45, 212, 191))
-            ).withTop(8))
-            addView(categoryRow(
-                metricCard("지문 추적", fingerprintingBlockedValue!!, Color.rgb(192, 132, 252)),
-                metricCard("소셜 추적", socialBlockedValue!!, Color.rgb(244, 114, 182))
-            ).withTop(8))
-            addView(categoryRow(
-                metricCard("기타", otherBlockedValue!!, muted),
-                text("", 12f, muted, false)
-            ).withTop(8))
-            otherSubcategoryValue = text(
-                otherSubcategorySummary(
-                    otherMalwarePhishingCount, otherCryptominingCount, otherTelemetryCount, otherMiscCount
-                ),
-                10f, muted, false
-            ).withTop(6) as TextView
-            addView(otherSubcategoryValue!!)
-            addView(text("분류는 도메인 이름 기반 추정이며 실제 규칙의 원본 분류가 아닙니다. 절약 데이터는 차단 1건당 24KB를 가정한 추정치입니다.", 10f, muted, false).withTop(10))
             addView(text("예상 절약 데이터", 11f, muted, false).withTop(14))
             savedDataValue = text(estimatedSavedDataLabel(prefs.getLong(GuardianVpnService.KEY_DNS_BLOCKED, 0L)), 18f, accent, true).withTop(4) as TextView
             addView(savedDataValue!!)
@@ -1707,31 +1665,23 @@ class MainActivity : Activity() {
             visibility = if (ruleEditorExpandedOnBuild) View.VISIBLE else View.GONE
         }
         ruleEditorPanel = editorPanel
-        val editorToggle = TextView(this).apply {
-            text = if (ruleEditorExpandedOnBuild) "⌃" else "⌄"
-            textSize = 20f
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setTextColor(Color.rgb(39, 52, 70))
-            contentDescription = if (ruleEditorExpandedOnBuild) "전체 필터 규칙 편집 접기" else "전체 필터 규칙 편집 펼치기"
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.rgb(65, 205, 244), Color.rgb(13, 157, 218))
-            ).apply {
-                cornerRadius = dp(4).toFloat()
-                setStroke(dp(1), Color.rgb(48, 91, 132))
-            }
-            elevation = 0f
-            setOnClickListener {
-                ruleEditorExpandedOnBuild = editorPanel.visibility != View.VISIBLE
-                editorPanel.visibility = if (ruleEditorExpandedOnBuild) View.VISIBLE else View.GONE
-                text = if (ruleEditorExpandedOnBuild) "⌃" else "⌄"
-                contentDescription = if (ruleEditorExpandedOnBuild) "전체 필터 규칙 편집 접기" else "전체 필터 규칙 편집 펼치기"
-            }
-        }
-        editorHeader.addView(editorToggle, LinearLayout.LayoutParams(dp(34), dp(36)).apply {
+        val editorToggle = accordionArrow(ruleEditorExpandedOnBuild)
+        editorHeader.addView(editorToggle, LinearLayout.LayoutParams(
+            dp(PremiumLicenseManagementUiPolicy.TRIANGLE_SIZE_DP),
+            dp(PremiumLicenseManagementUiPolicy.TRIANGLE_SIZE_DP)
+        ).apply {
             marginStart = dp(10)
         })
+        editorHeader.isClickable = true
+        editorHeader.isFocusable = true
+        editorHeader.contentDescription = if (ruleEditorExpandedOnBuild) "전체 필터 규칙 편집 접기" else "전체 필터 규칙 편집 펼치기"
+        editorHeader.setOnClickListener {
+            ruleEditorExpandedOnBuild = editorPanel.visibility != View.VISIBLE
+            editorPanel.visibility = if (ruleEditorExpandedOnBuild) View.VISIBLE else View.GONE
+            editorToggle.text = if (ruleEditorExpandedOnBuild) "▴" else "▾"
+            editorToggle.contentDescription = if (ruleEditorExpandedOnBuild) "위로 접기" else "아래로 펼치기"
+            editorHeader.contentDescription = if (ruleEditorExpandedOnBuild) "전체 필터 규칙 편집 접기" else "전체 필터 규칙 편집 펼치기"
+        }
         editorCard.addView(editorHeader)
         editorPanel.addView(text("차단 도메인", 14f, white, true).withTop(16))
         editorPanel.addView(text("도메인 하나를 한 줄에 입력하세요. 하위 도메인도 함께 차단됩니다.", 12f, muted, false).withTop(5))
@@ -1813,14 +1763,12 @@ class MainActivity : Activity() {
                     }
                 }
             }
-        val trackSelector = Spinner(this).apply {
-            background = shape(inputSurface, 10)
-            setPopupBackgroundDrawable(shape(panel, 10))
-            adapter = updateSpinnerAdapter(GuardianUpdateTrack.all.map { it.label as Any })
+        // Product access is derived from the verified device-bound license, never user-selected.
+        val selectedUpdateTrack = if (LicenseEntitlementStore.current(this) != null) {
+            GuardianUpdateTrack.PAID
+        } else {
+            GuardianUpdateTrack.FREE
         }
-        val selectedUpdateTrack = GuardianUpdateTrack.fromName(
-            getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE).getString("guardian_update_track_v1", "FREE")
-        )
         val updateChannels = if (developmentBuild) listOf("DEV", "BETA", "STABLE") else listOf("BETA", "STABLE")
         val savedChannel = getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE)
             .getString("guardian_update_channel_v1", if (developmentBuild) "DEV" else "STABLE")
@@ -1833,7 +1781,6 @@ class MainActivity : Activity() {
             adapter = updateSpinnerAdapter(updateChannels.map { it as Any })
             setSelection(updateChannels.indexOf(selectedUpdateChannel).coerceAtLeast(0))
         }
-        trackSelector.setSelection(GuardianUpdateTrack.all.indexOf(selectedUpdateTrack).coerceAtLeast(0))
         val versionSelector = Spinner(this).apply {
             background = shape(inputSurface, 10)
             setPopupBackgroundDrawable(shape(panel, 10))
@@ -1844,8 +1791,6 @@ class MainActivity : Activity() {
         if (developmentBuild || stableUpdaterEnabled) {
             body.addView(text("배포 채널 선택", 13f, white, true).withTop(14))
             body.addView(withDropdownChevron(channelSelector), LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(6) })
-            body.addView(text("제품 권한", 13f, white, true).withTop(10))
-            body.addView(withDropdownChevron(trackSelector), LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(6) })
             body.addView(versionSelectorLabel)
             body.addView(withDropdownChevron(versionSelector), LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(6) })
             val showDevVersion = developmentBuild
@@ -1857,7 +1802,6 @@ class MainActivity : Activity() {
         var updateSelectionGeneration = 0
         fun setUpdaterSelectionEnabled(enabled: Boolean) {
             channelSelector.isEnabled = enabled
-            trackSelector.isEnabled = enabled
             val hasSelectableVersion = versionSelector.adapter?.let { adapter ->
                 adapter.count > 0 && adapter.getItem(0) is GuardianDevUpdateVersion
             } == true
@@ -1897,7 +1841,7 @@ class MainActivity : Activity() {
                 downloaded = null
                 val selectedChannel = channelSelector.selectedItem?.toString()?.uppercase()
                     ?: if (developmentBuild) "DEV" else "STABLE"
-                val selectedTrack = GuardianUpdateTrack.all.getOrNull(trackSelector.selectedItemPosition) ?: GuardianUpdateTrack.FREE
+                val selectedTrack = selectedUpdateTrack
                 val selectedVersionCodeAtRequest = if (developmentBuild && versionSelector.visibility == View.VISIBLE) (versionSelector.selectedItem as? GuardianDevUpdateVersion)?.versionCode else null
                 val requestSelectionGeneration = updateSelectionGeneration
                 feedback.text = when (selectedChannel) {
@@ -2040,7 +1984,7 @@ class MainActivity : Activity() {
                         )
                         runOnUiThread {
                             if (generation != versionLoadGeneration ||
-                                GuardianUpdateTrack.all.getOrNull(trackSelector.selectedItemPosition) != track
+                                selectedUpdateTrack != track
                             ) return@runOnUiThread
                             val items: List<Any> = if (versions.isEmpty()) listOf("선택 가능한 새 버전 없음") else versions
                             versionSelector.adapter = updateSpinnerAdapter(items)
@@ -2065,19 +2009,6 @@ class MainActivity : Activity() {
                 }
             }
             loadTrackVersionsAction = ::loadTrackVersions
-            trackSelector.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
-                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
-                    val selected = GuardianUpdateTrack.all.getOrElse(position) { GuardianUpdateTrack.FREE }
-                    getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE).edit()
-                        .putString("guardian_update_track_v1", selected.name).apply()
-                    updateSelectionGeneration++
-                    selectedVersionCode = null
-                    downloaded = null
-                    setUpdateActionState(installButton, false)
-                    loadTrackVersions(selected)
-                }
-            }
             versionSelector.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
                 override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
                 override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
@@ -2101,19 +2032,6 @@ class MainActivity : Activity() {
             loadTrackVersions(selectedUpdateTrack)
         }
         if (!developmentBuild && stableUpdaterEnabled) {
-            trackSelector.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
-                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
-                    val selected = GuardianUpdateTrack.all.getOrElse(position) { GuardianUpdateTrack.FREE }
-                    getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE).edit()
-                        .putString("guardian_update_track_v1", selected.name).apply()
-                    downloaded = null
-                    setUpdateActionState(installButton, false)
-                    feedback.text = "${selected.name} 업데이트 권한으로 다시 확인해 주세요."
-                    if (developmentBuild) loadTrackVersionsAction?.invoke(selected)
-                }
-            }
-
             channelSelector.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
                 override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
                 override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
@@ -2127,8 +2045,7 @@ class MainActivity : Activity() {
                     versionSelectorLabel.visibility = if (developmentBuild) View.VISIBLE else View.GONE
                     versionSelector.visibility = if (developmentBuild) View.VISIBLE else View.GONE
                     if (developmentBuild) {
-                        val track = GuardianUpdateTrack.all.getOrElse(trackSelector.selectedItemPosition) { GuardianUpdateTrack.FREE }
-                        loadTrackVersionsAction?.invoke(track)
+                        loadTrackVersionsAction?.invoke(selectedUpdateTrack)
                     } else {
                         versionSelector.isEnabled = false
                         setUpdateActionState(checkButton, stableUpdaterEnabled)
@@ -2462,8 +2379,18 @@ class MainActivity : Activity() {
                 setTextColor(bg)
                 background = shape(accent, 12)
                 setOnClickListener {
-                    if (proActive) showTab("premium", focusLicenseManagement = true)
-                    else showTab("premium", focusLicenseActivation = true)
+                    if (proActive) {
+                        showTab("premium", focusLicenseManagement = true)
+                        premiumLicenseManagementSection?.let { section ->
+                            // Post from the actual accordion so scrolling waits until
+                            // the rebuilt premium screen has attached and laid it out.
+                            section.post {
+                                contentScrollView?.smoothScrollTo(0, section.top)
+                            }
+                        }
+                    } else {
+                        showTab("premium", focusLicenseActivation = true)
+                    }
                 }
             }, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(16) })
         }.withTop(16))
@@ -3830,14 +3757,16 @@ class MainActivity : Activity() {
                     }
                 }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
             }.withTop(12))
-            body.addView(settingsAccordion(
+            val managementSection = settingsAccordion(
                 "PRO 라이선스 관리",
                 licenseContent,
                 initiallyExpanded = PremiumLicenseManagementUiPolicy.shouldExpandManagement(
                     isProActive = verifiedLicense != null,
                     requestedByUser = focusLicenseManagementOnBuild
                 )
-            ).withTop(10))
+            )
+            premiumLicenseManagementSection = managementSection
+            body.addView(managementSection.withTop(10))
             return
         }
 
@@ -4678,7 +4607,7 @@ class MainActivity : Activity() {
             "라이선스 문의" to "license"
         )
         val category = Spinner(this).apply {
-            adapter = darkSpinnerAdapter(categories.map { it.first })
+            adapter = darkSpinnerAdapter(categories.map { it.first }, selectedItemOutline = false)
             background = shape(inputSurface, 10).apply { setStroke(dp(1), inputStroke) }
             setPadding(dp(10), dp(4), dp(10), dp(4))
         }
@@ -4737,7 +4666,7 @@ class MainActivity : Activity() {
                             val ticketRef = response.optString("ticketRef")
                             val accessToken = response.optString("accessToken")
                             val saved = runCatching {
-                                SupportTicketStore.save(this@MainActivity, ticketRef, accessToken)
+                                SupportTicketStore.save(this@MainActivity, ticketRef, accessToken, title)
                             }
                             dialog.dismiss()
                             val receiptMessage = if (saved.isSuccess) {
@@ -4767,58 +4696,82 @@ class MainActivity : Activity() {
         if (receipts.isEmpty()) {
             AlertDialog.Builder(this)
                 .setTitle("내 문의 답변 확인")
-                .setMessage("이 기기에 저장된 문의가 없습니다. 문의를 접수하면 접수 번호와 조회 정보가 자동 저장되어 여기에서 확인할 수 있습니다.")
+                .setMessage("이 기기에 저장된 문의가 없습니다. 문의를 접수하면 제목과 조회 정보가 자동 저장되어 여기에서 확인할 수 있습니다.")
                 .setPositiveButton("확인", null)
                 .show()
             return
         }
-        val labels = receipts.map { it.ticketRef }.toTypedArray()
-        AlertDialog.Builder(this)
-            .setTitle("내 문의 목록 · ${receipts.size}건")
-            .setItems(labels) { _, index ->
-                val receipt = receipts[index]
-                thread(name = "guardian-support-lookup") {
-                    val result = runCatching {
-                        LicenseApiClient.lookupSupportTicket(
+        val loading = android.app.ProgressDialog.show(
+            this, "문의 목록", "문의 제목을 불러오는 중입니다.", true, false
+        )
+        thread(name = "guardian-support-title-index") {
+            val titledReceipts = receipts.map { receipt ->
+                if (receipt.subject.isNotBlank()) {
+                    receipt
+                } else {
+                    runCatching {
+                        val response = LicenseApiClient.lookupSupportTicket(
                             this@MainActivity, receipt.ticketRef, receipt.accessToken
                         )
-                    }
-                    runOnUiThread {
-                        result.onSuccess { response ->
-                            val ticket = response.optJSONObject("ticket")
-                            if (ticket == null) {
-                                android.widget.Toast.makeText(this@MainActivity, "문의 정보를 읽을 수 없습니다.", Toast.LENGTH_LONG).show()
-                                return@onSuccess
-                            }
-                            val status = when (ticket.optString("status")) {
-                                "open" -> "접수"
-                                "in_progress" -> "처리 중"
-                                "answered" -> "답변 완료"
-                                "closed" -> "종료"
-                                else -> ticket.optString("status")
-                            }
-                            val details = "접수 번호: ${ticket.optString("ticket_ref", receipt.ticketRef)}\\n상태: $status\\n유형: ${ticket.optString("category")}\\n제목: ${ticket.optString("subject")}\\n\\n접수 내용:\\n${ticket.optString("message")}\\n\\n관리자 답변:\\n${ticket.optString("admin_reply").ifBlank { "아직 답변이 등록되지 않았습니다." }}"
-                            AlertDialog.Builder(this@MainActivity)
-                                .setTitle("문의 처리 현황")
-                                .setMessage(details)
-                                .setPositiveButton("확인", null)
-                                .setNegativeButton("목록에서 삭제") { _, _ ->
-                                    SupportTicketStore.remove(this@MainActivity, receipt.ticketRef)
-                                    android.widget.Toast.makeText(this@MainActivity, "이 기기에서 문의 조회 정보가 삭제되었습니다.", Toast.LENGTH_SHORT).show()
-                                }
-                                .show()
-                        }.onFailure { error ->
-                            android.widget.Toast.makeText(
-                                this@MainActivity,
-                                "문의 조회 실패: ${SafeFailureSummary.describe(error)}",
-                                Toast.LENGTH_LONG
-                            ).show()
-                        }
-                    }
+                        val subject = response.optJSONObject("ticket")?.optString("subject").orEmpty().trim()
+                        if (subject.isNotBlank()) {
+                            SupportTicketStore.updateSubject(this@MainActivity, receipt.ticketRef, subject)
+                            receipt.copy(subject = subject)
+                        } else receipt
+                    }.getOrDefault(receipt)
                 }
             }
-            .setNegativeButton("닫기", null)
-            .show()
+            runOnUiThread {
+                loading.dismiss()
+                val labels = titledReceipts.map { it.subject.ifBlank { "문의 제목을 확인할 수 없습니다" } }.toTypedArray()
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("내 문의 목록 · ${titledReceipts.size}건")
+                    .setItems(labels) { _, index ->
+                        val receipt = titledReceipts[index]
+                        thread(name = "guardian-support-lookup") {
+                            val result = runCatching {
+                                LicenseApiClient.lookupSupportTicket(
+                                    this@MainActivity, receipt.ticketRef, receipt.accessToken
+                                )
+                            }
+                            runOnUiThread {
+                                result.onSuccess { response ->
+                                    val ticket = response.optJSONObject("ticket")
+                                    if (ticket == null) {
+                                        android.widget.Toast.makeText(this@MainActivity, "문의 정보를 읽을 수 없습니다.", Toast.LENGTH_LONG).show()
+                                        return@onSuccess
+                                    }
+                                    val status = when (ticket.optString("status")) {
+                                        "open" -> "접수"
+                                        "in_progress" -> "처리 중"
+                                        "answered" -> "답변 완료"
+                                        "closed" -> "종료"
+                                        else -> ticket.optString("status")
+                                    }
+                                    val details = "접수 번호: ${ticket.optString("ticket_ref", receipt.ticketRef)}\\n상태: $status\\n유형: ${ticket.optString("category")}\\n제목: ${ticket.optString("subject")}\\n\\n접수 내용:\\n${ticket.optString("message")}\\n\\n관리자 답변:\\n${ticket.optString("admin_reply").ifBlank { "아직 답변이 등록되지 않았습니다." }}"
+                                    AlertDialog.Builder(this@MainActivity)
+                                        .setTitle(ticket.optString("subject").ifBlank { "문의 처리 현황" })
+                                        .setMessage(details)
+                                        .setPositiveButton("확인", null)
+                                        .setNegativeButton("목록에서 삭제") { _, _ ->
+                                            SupportTicketStore.remove(this@MainActivity, receipt.ticketRef)
+                                            android.widget.Toast.makeText(this@MainActivity, "이 기기에서 문의 조회 정보가 삭제되었습니다.", Toast.LENGTH_SHORT).show()
+                                        }
+                                        .show()
+                                }.onFailure { error ->
+                                    android.widget.Toast.makeText(
+                                        this@MainActivity,
+                                        "문의 조회 실패: ${SafeFailureSummary.describe(error)}",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                            }
+                        }
+                    }
+                    .setNegativeButton("닫기", null)
+                    .show()
+            }
+        }
     }
 
     private fun defaultTlsHostForDns(address: String): String? = when (address.lowercase()) {
@@ -5008,7 +4961,29 @@ class MainActivity : Activity() {
         val profilePrefs = getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE)
         val filterProfiles = FilterListManager.availableProfiles()
         val profileSpinner = Spinner(this)
-        val profileAdapter = darkSpinnerAdapter(filterProfiles.map { it.label })
+        val profileAdapter = object : ArrayAdapter<String>(
+            this, android.R.layout.simple_spinner_item, filterProfiles.map { it.label }
+        ) {
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                return (super.getView(position, convertView, parent) as TextView).apply {
+                    setTextColor(white)
+                    textSize = 13f
+                    setPadding(dp(12), dp(9), dp(12), dp(9))
+                    // The Spinner owns the single visible outline; avoid a second
+                    // nested background on the selected-value TextView.
+                    background = null
+                }
+            }
+
+            override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
+                return (super.getDropDownView(position, convertView, parent) as TextView).apply {
+                    setTextColor(white)
+                    textSize = 13f
+                    setPadding(dp(14), dp(12), dp(14), dp(12))
+                    background = shape(panel, 0)
+                }
+            }
+        }
         profileSpinner.background = shape(inputSurface, 12).apply { setStroke(dp(1), inputStroke) }
         profileSpinner.setPadding(dp(8), dp(3), dp(8), dp(3))
         profileSpinner.setPopupBackgroundDrawable(shape(panel, 12))
@@ -5989,6 +5964,19 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun protectionActionBackground(active: Boolean): GradientDrawable {
+        val colors = if (active) {
+            intArrayOf(Color.rgb(210, 69, 65), Color.rgb(244, 116, 74))
+        } else {
+            intArrayOf(Color.rgb(69, 190, 139), Color.rgb(106, 211, 161))
+        }
+        val outline = if (active) Color.rgb(255, 166, 145) else Color.rgb(153, 245, 201)
+        return GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, colors).apply {
+            cornerRadius = dp(18).toFloat()
+            setStroke(dp(2), outline)
+        }
+    }
+
     private fun onHomeProtectionButtonTapped() {
         val prefs = getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE)
         val active = ProtectionState.isActive(
@@ -6189,21 +6177,19 @@ class MainActivity : Activity() {
                 }
             )
             startButton?.text = when {
-                active -> "보호 중지"
-                compatibilityPaused -> "보호 완전 중지"
-                recoveryPending -> "보호 복구 중"
-                staleSession -> "다시 연결"
-                else -> "보호 시작"
+                active -> "■  보호 중지"
+                compatibilityPaused -> "■  보호 완전 중지"
+                recoveryPending -> "↻  보호 복구 중"
+                staleSession -> "↻  다시 연결"
+                else -> "▶  보호 시작"
             }
-            // The main protection control is a real toggle: while the tunnel is
-            // active it remains tappable and stops protection instead of looking
-            // disabled. Only suppress taps while an automatic recovery is running.
+            // Keep the primary action visually prominent in both states:
+            // emerald for starting protection, coral for stopping it.
             startButton?.isEnabled = !recoveryPending
-            startButton?.setTextColor(if (active || compatibilityPaused) white else bg)
-            startButton?.background = shape(
-                if (active || compatibilityPaused) panel2 else accent, 28
-            )
-            startButton?.alpha = if (recoveryPending) 0.58f else 1f
+            startButton?.setTextColor(if (active || compatibilityPaused) Color.WHITE else Color.rgb(8, 30, 25))
+            startButton?.background = protectionActionBackground(active || compatibilityPaused)
+            startButton?.elevation = dp(7).toFloat()
+            startButton?.alpha = if (recoveryPending) 0.68f else 1f
         }
         if (currentTab == "home" && ::status.isInitialized) {
             status.text = message ?: if (active) "DNS 보호 서비스가 실행 중입니다." else "보호 시작을 눌러 VPN 권한을 승인하세요."
@@ -6389,14 +6375,23 @@ class MainActivity : Activity() {
         }, FrameLayout.LayoutParams(dp(24), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END or Gravity.CENTER_VERTICAL))
     }
 
-    private fun darkSpinnerAdapter(items: List<String>): ArrayAdapter<String> =
+    private fun darkSpinnerAdapter(
+        items: List<String>,
+        selectedItemOutline: Boolean = true
+    ): ArrayAdapter<String> =
         object : ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, items) {
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
                 return (super.getView(position, convertView, parent) as TextView).apply {
                     setTextColor(white)
                     textSize = 13f
                     setPadding(dp(12), dp(9), dp(12), dp(9))
-                    background = shape(inputSurface, 10).apply { setStroke(dp(1), inputStroke) }
+                    // Some dropdowns already have an outlined Spinner surface.
+                    // Do not draw a second nested box inside that surface.
+                    background = if (selectedItemOutline) {
+                        shape(inputSurface, 10).apply { setStroke(dp(1), inputStroke) }
+                    } else {
+                        null
+                    }
                 }
             }
 
