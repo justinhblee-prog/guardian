@@ -97,7 +97,7 @@ object FilterUpdateScheduler {
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
         val request = PeriodicWorkRequestBuilder<FilterUpdateWorker>(interval, TimeUnit.MILLISECONDS)
-            .setInitialDelay(initialDelayMs(interval), TimeUnit.MILLISECONDS)
+            .setInitialDelay(initialDelayMs(), TimeUnit.MILLISECONDS)
             .setConstraints(constraints)
             .setBackoffCriteria(
                 androidx.work.BackoffPolicy.EXPONENTIAL,
