@@ -32,7 +32,6 @@ class AndroidControlSurfaceContractTests(unittest.TestCase):
                 self.assertNotIn(f"{selector}.background = shape(panel2", self.source)
 
         for selector, radius in (
-            ("val trackSelector = Spinner(this).apply", 10),
             ("val channelSelector = Spinner(this).apply", 10),
             ("val versionSelector = Spinner(this).apply", 10),
             ("val transportSpinner = Spinner(this).apply", 12),
@@ -42,6 +41,44 @@ class AndroidControlSurfaceContractTests(unittest.TestCase):
                 block = extract_apply_block(self.source, selector)
                 self.assertIn(f"background = shape(inputSurface, {radius})", block)
                 self.assertNotIn("background = shape(panel2", block)
+
+    def test_product_update_track_is_derived_from_verified_license(self):
+        self.assertNotIn("제품 권한", self.source)
+        self.assertNotIn("trackSelector", self.source)
+        self.assertIn("LicenseEntitlementStore.current(this) != null", self.source)
+        self.assertIn("GuardianUpdateTrack.PAID", self.source)
+        self.assertIn("GuardianUpdateTrack.FREE", self.source)
+
+    def test_filter_profile_spinner_uses_only_one_visible_outline(self):
+        self.assertIn("profileSpinner.background = shape(inputSurface, 12)", self.source)
+        profile_block = self.source.split("private fun buildFilterProfileSelector()", 1)[1].split(
+            "private fun buildCompatibilityPauseSection", 1
+        )[0]
+        self.assertIn("background = null", profile_block)
+        self.assertIn("The Spinner owns the single visible outline", profile_block)
+
+    def test_activity_chart_has_no_duplicate_category_stat_cards(self):
+        activity_block = self.source.split("private fun buildActivity", 1)[1].split(
+            "private fun buildRules", 1
+        )[0]
+        for label in ('metricCard("광고"', 'metricCard("추적"', 'metricCard("분석"', 'metricCard("기타"'):
+            self.assertNotIn(label, activity_block)
+        self.assertIn("차단 활동 그래프", activity_block)
+        self.assertIn("예상 절약 데이터", activity_block)
+
+    def test_filter_rule_accordion_uses_the_shared_plain_triangle(self):
+        rules_block = self.source.split("private fun buildRules", 1)[1].split(
+            "private fun buildUpdates", 1
+        )[0]
+        self.assertIn("val editorToggle = accordionArrow(ruleEditorExpandedOnBuild)", rules_block)
+        self.assertNotIn("GradientDrawable.Orientation.TOP_BOTTOM", rules_block)
+        self.assertIn("PremiumLicenseManagementUiPolicy.TRIANGLE_SIZE_DP", rules_block)
+
+    def test_pro_license_management_is_expanded_and_focused_when_requested(self):
+        self.assertIn("focusLicenseManagement = true", self.source)
+        self.assertIn("PremiumLicenseManagementUiPolicy.shouldExpandManagement(", self.source)
+        self.assertIn("premiumLicenseManagementSection?.let { section ->", self.source)
+        self.assertIn("smoothScrollTo(0, section.top)", self.source)
 
     def test_filter_auto_update_settings_use_the_fixed_daily_schedule(self):
         self.assertIn("매일 오전 5시부터", self.source)
