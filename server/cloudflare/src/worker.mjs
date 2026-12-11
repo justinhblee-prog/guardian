@@ -186,8 +186,8 @@ export async function handleRequest(request, env) {
       return json(200, { loggedOut: result.loggedOut }, { 'set-cookie': result.setCookie });
     }
 
-    // License issuance, activation, signed entitlement, updates and ticket routes
-    // stay closed until their D1/WebCrypto parity suites are complete.
+    // Update distribution, application review, support tickets, and email key
+    // delivery remain closed until their D1 parity suites are complete.
     return json(404, { error: 'Not found' });
   } catch (error) {
     const status = Number.isInteger(error?.status) && error.status >= 400 && error.status <= 599
