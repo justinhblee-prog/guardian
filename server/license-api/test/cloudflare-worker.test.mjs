@@ -55,6 +55,6 @@ test('Cloudflare Worker readiness fails when a required D1 table is missing', as
 });
 
 test('license routes fail closed when D1 rate-limit storage is unavailable', async () => {
-  const response = await handleRequest(request('/v1/licenses/activate'), allSecrets);
+  const response = await handleRequest(new Request('https://guardian-staging.example/v1/licenses/activate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }), allSecrets);
   assert.equal(response.status, 503);
 });
