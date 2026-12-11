@@ -288,23 +288,10 @@ class MainActivity : Activity() {
             android.util.Log.i("Guardian", "Startup filter readiness check started")
             try {
                 val autoUpdate = filterPrefs.getBoolean(FilterListManager.KEY_AUTO_UPDATE, true)
-                val lastUpdate = FilterListManager.lastUpdatedAt(this)
-                val updateInterval = filterPrefs.getLong(
-                    FilterListManager.KEY_UPDATE_INTERVAL_MS,
-                    24L * 60L * 60L * 1000L
-                )
                 val securityEnabled = filterPrefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false)
                 val profileChanged = FilterListManager.hasCachedFile(this) &&
                     FilterListManager.selectedProfile(this).key != FilterListManager.cachedProfile(this).key
-                val securityStale = securityEnabled && (
-                    !FilterListManager.hasCachedSecurityList(this) ||
-                        System.currentTimeMillis() - FilterListManager.lastSecurityUpdatedAt(this) >= updateInterval
-                    )
                 val androidAdsEnabled = filterPrefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false)
-                val androidAdsStale = androidAdsEnabled && (
-                    !FilterListManager.hasCachedAndroidAdsList(this) ||
-                        System.currentTimeMillis() - FilterListManager.lastAndroidAdsUpdatedAt(this) >= updateInterval
-                    )
                 val initialMainMissing = !FilterListManager.hasCachedList(this)
                 val initialSecurityMissing = securityEnabled && !FilterListManager.hasCachedSecurityList(this)
                 val initialAndroidAdsMissing = androidAdsEnabled && !FilterListManager.hasCachedAndroidAdsList(this)
@@ -312,13 +299,9 @@ class MainActivity : Activity() {
                     BuildConfig.FIRST_PARTY_FILTER_PUBLIC_KEY.isNotBlank()
                 val initialGuardianBaseMissing = signedFilterConfigured &&
                     !FilterListManager.hasCachedGuardianBaseList(this)
-                val guardianBaseStale = signedFilterConfigured &&
-                    (initialGuardianBaseMissing ||
-                        System.currentTimeMillis() - FilterListManager.lastGuardianBaseUpdatedAt(this) >= updateInterval)
-                val scheduledRefreshDue = autoUpdate && (
-                    System.currentTimeMillis() - lastUpdate >= updateInterval ||
-                        securityStale || androidAdsStale || guardianBaseStale || profileChanged
-                    )
+                // Age-based refreshes belong to the 05:00 WorkManager schedule.
+                // App launch only recovers missing first-run caches or a changed profile.
+                val scheduledRefreshDue = autoUpdate && profileChanged
                 val needsUpdate = FilterStartupPolicy.shouldRefresh(
                     mainCacheMissing = initialMainMissing,
                     securityCacheMissing = initialSecurityMissing,
@@ -1521,7 +1504,7 @@ class MainActivity : Activity() {
 
         body.addView(protectionSwitchCard(
             "자동 필터 업데이트",
-            "네트워크 연결 시 설정한 주기에 따라 광고·추적 필터를 갱신합니다.",
+            "자동 업데이트를 켜면 매일 오전 5시부터 네트워크 연결 시 광고·추적 필터를 갱신합니다. 기기 절전·네트워크 상태에 따라 실제 시작은 늦어질 수 있습니다.",
             prefs.getBoolean(FilterListManager.KEY_AUTO_UPDATE, true)
         ) { checked ->
             prefs.edit().putBoolean(FilterListManager.KEY_AUTO_UPDATE, checked).putBoolean("filter_auto_update_user_choice_v1", true).apply()
@@ -4937,39 +4920,8 @@ class MainActivity : Activity() {
             }
         }
         options.addView(autoUpdateCheck)
-        options.addView(text("필터 업데이트 주기", 12f, muted, false).withTop(8))
-        val intervals = listOf(
-            "6시간마다" to 6L * 60L * 60L * 1000L,
-            "12시간마다" to 12L * 60L * 60L * 1000L,
-            "24시간마다" to 24L * 60L * 60L * 1000L,
-            "7일마다" to 7L * 24L * 60L * 60L * 1000L
-        )
-        val intervalSpinner = Spinner(this)
-        val intervalAdapter = darkSpinnerAdapter(intervals.map { it.first })
-        intervalSpinner.background = shape(inputSurface, 12).apply { setStroke(dp(1), inputStroke) }
-        intervalSpinner.setPadding(dp(8), dp(3), dp(8), dp(3))
-        intervalSpinner.setPopupBackgroundDrawable(shape(panel, 12))
-        intervalSpinner.adapter = intervalAdapter
-        val currentInterval = prefs.getLong(FilterListManager.KEY_UPDATE_INTERVAL_MS, 24L * 60L * 60L * 1000L)
-        intervalSpinner.setSelection(
-            FilterUpdateScheduler.selectionIndex(currentInterval, intervals.map { it.second }, defaultIndex = 2)
-        )
-        // Spinner may emit the initial selection while the filters screen is being rendered.
-        // Only persist and reschedule when the user actually changes the interval.
-        var selectedInterval = currentInterval
-        intervalSpinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
-            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) {
-                val nextInterval = intervals[position].second
-                if (nextInterval == selectedInterval) return
-                selectedInterval = nextInterval
-                prefs.edit().putLong(FilterListManager.KEY_UPDATE_INTERVAL_MS, nextInterval).apply()
-                FilterUpdateScheduler.sync(this@MainActivity)
-            }
-        }
-        options.addView(withDropdownChevron(intervalSpinner))
         options.addView(text(
-            "설정한 주기에 따라 백그라운드에서 네트워크 연결 시 자동 갱신합니다. 앱 실행 시에도 만료된 목록을 확인합니다.",
+            "자동 업데이트는 매일 오전 5시부터 네트워크 연결 시 실행됩니다. 기기 절전이나 네트워크 상태에 따라 실제 갱신은 늦어질 수 있습니다. 자동 업데이트를 끄면 수동 업데이트만 실행됩니다.",
             10f, muted, false
         ).withTop(3))
         val securityCheck = CheckBox(this).apply {

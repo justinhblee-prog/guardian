@@ -26,7 +26,7 @@ class AndroidControlSurfaceContractTests(unittest.TestCase):
         cls.source = MAIN_ACTIVITY.read_text(encoding="utf-8")
 
     def test_all_settings_spinners_use_the_distinct_input_surface(self):
-        for selector in ("dnsSpinner", "intervalSpinner", "profileSpinner"):
+        for selector in ("dnsSpinner", "profileSpinner"):
             with self.subTest(selector=selector):
                 self.assertIn(f"{selector}.background = shape(inputSurface", self.source)
                 self.assertNotIn(f"{selector}.background = shape(panel2", self.source)
@@ -42,6 +42,11 @@ class AndroidControlSurfaceContractTests(unittest.TestCase):
                 block = extract_apply_block(self.source, selector)
                 self.assertIn(f"background = shape(inputSurface, {radius})", block)
                 self.assertNotIn("background = shape(panel2", block)
+
+    def test_filter_auto_update_settings_use_the_fixed_daily_schedule(self):
+        self.assertIn("매일 오전 5시부터", self.source)
+        self.assertNotIn("필터 업데이트 주기", self.source)
+        self.assertNotIn("intervalSpinner", self.source)
 
     def test_dark_spinner_selected_value_uses_the_same_input_surface(self):
         block = extract_apply_block(self.source, "private fun darkSpinnerAdapter")
