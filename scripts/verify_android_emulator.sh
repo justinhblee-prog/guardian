@@ -61,8 +61,8 @@ wait_for_package_service
 wait_for_network() {
   local last_probe=""
   for attempt in $(seq 1 30); do
+    last_probe="$(adb_cmd shell ping -c 1 -W 3 adguardteam.github.io 2>&1 || true)"
     if grep -Eq 'PING adguardteam\.github\.io \([^)]*\)' <<<"$last_probe"; then
-    if grep -Eq 'PING adguardteam\\.github\\.io \\([^)]*\\)' <<<"$last_probe"; then
       echo "Emulator DNS resolution ready: $last_probe"
       return 0
     fi
