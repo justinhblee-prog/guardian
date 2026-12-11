@@ -15,7 +15,8 @@ const REQUIRED_TABLES = [
   'guardian_admin_auth_challenges',
   'guardian_admin_sessions',
   'license_applications',
-  'guardian_update_manifests'
+  'guardian_update_manifests',
+  'api_rate_limit_buckets'
 ];
 
 const REQUIRED_SECRETS = [
@@ -81,6 +82,9 @@ async function readJson(request) {
 }
 
 async function enforceRateLimit(env, request, route, now = Date.now()) {
+  if (!env?.DB || typeof env.DB.prepare !== 'function') {
+    throw Object.assign(new Error('D1 요청 제한 저장소를 사용할 수 없습니다.'), { status: 503 });
+  }
   const ip = request.headers.get('cf-connecting-ip') || 'unknown';
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${ip}:${route}`));
   const bucketKey = Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
