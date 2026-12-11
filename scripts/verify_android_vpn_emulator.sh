@@ -759,8 +759,10 @@ if not any(node.attrib.get("class") == "android.widget.EditText"
     return 1
   fi
   # Android's emulator soft keyboard does not reliably honor Ctrl+A via
-  # adb input keycombination. Send a bounded batch of Delete key events instead;
-  # this clears multiline EditTexts without thousands of adb round trips.
+  # adb input keycombination. Move the caret to the end first, then send a
+  # bounded batch of Delete events so text is removed regardless of the
+  # editor's prior caret position. Keep the post-clear hierarchy assertion.
+  adb_cmd shell input keyevent KEYCODE_MOVE_END
   local delete_events=()
   for _ in $(seq 1 512); do delete_events+=(KEYCODE_DEL); done
   adb_cmd shell input keyevent "${delete_events[@]}"
@@ -771,7 +773,7 @@ root=ET.fromstring(sys.stdin.read())
 if any(node.attrib.get("class") == "android.widget.EditText"
        and node.attrib.get("focused") == "true"
        and node.attrib.get("text","") for node in root.iter("node")):
-    raise SystemExit("Focused rule editor field still contains text after Ctrl+A/Delete.")' <<<"$xml"
+    raise SystemExit("Focused rule editor field still contains text after moving caret to end and deleting.")' <<<"$xml"
 }
 
 run_app_inventory_and_navigation() {
