@@ -15,6 +15,18 @@ class SupportTicketStoreTest {
         )
     }
 
+
+    @Test
+    fun receiptCarriesHumanReadableSubjectSeparatelyFromInternalReference() {
+        val receipt = SupportTicketStore.Receipt(
+            "GDN-0123456789AB",
+            "A".repeat(43),
+            "광고 차단 오류 문의"
+        )
+        assertTrue(receipt.subject == "광고 차단 오류 문의")
+        assertTrue(receipt.ticketRef != receipt.subject)
+    }
+
     @Test
     fun rejectsMalformedReferencesAndShortOrUnsafeTokens() {
         assertFalse(SupportTicketStore.isValidReceipt("GDN-123", "A".repeat(43)))
