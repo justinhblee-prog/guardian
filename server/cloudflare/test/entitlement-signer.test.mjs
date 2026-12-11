@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, verify } from 'node:crypto';
+import { createHash, generateKeyPairSync, verify } from 'node:crypto';
 import { createEntitlementToken, licenseSigningPublicKeyInfo } from '../src/entitlement-signer.mjs';
 
 function fixture() {
@@ -44,7 +44,7 @@ test('Workers WebCrypto entitlement signature verifies with the existing Node An
 test('Cloudflare public-key diagnostic exports the exact SPKI and SHA-256 fingerprint', async () => {
   const { privateKeyPkcs8B64, publicKey } = fixture();
   const info = await licenseSigningPublicKeyInfo(privateKeyPkcs8B64);
-  const expectedDer = createPublicKey(publicKey).export({ type: 'spki', format: 'der' });
+  const expectedDer = publicKey.export({ type: 'spki', format: 'der' });
   assert.equal(Buffer.from(info.publicKey, 'base64').equals(expectedDer), true);
   assert.equal(info.publicKeySha256, createHash('sha256').update(expectedDer).digest('hex'));
 });
