@@ -5,6 +5,7 @@ import { handleRequest } from '../../cloudflare/src/worker.mjs';
 const allSecrets = {
   GUARDIAN_LICENSE_PRIVATE_KEY_PKCS8_B64: 'configured',
   GUARDIAN_LICENSE_LOOKUP_SECRET: 'configured',
+  GUARDIAN_LICENSE_DELIVERY_SECRET: 'configured',
   GUARDIAN_ADMIN_EMAIL: 'admin@example.invalid',
   GUARDIAN_ADMIN_AUTH_SECRET: 'configured',
   GUARDIAN_EMAIL_API_URL: 'https://mail.example.invalid/send',
@@ -25,15 +26,15 @@ test('Cloudflare Worker readiness fails closed without D1 and required secrets',
   assert.equal(response.status, 503);
   const body = await response.json();
   assert.equal(body.ok, false);
-  assert.equal(body.missingSecrets.length, 7);
+  assert.equal(body.missingSecrets.length, 8);
   assert.equal(body.database.ok, false);
 });
 
 test('Cloudflare Worker readiness requires the complete D1 schema and all secrets', async () => {
   const names = [
     'products', 'customers', 'licenses', 'activations', 'license_events',
-    'support_tickets', 'guardian_admin_auth_challenges', 'guardian_admin_sessions',
-    'license_applications', 'guardian_update_manifests'
+    'support_tickets', 'license_key_deliveries', 'guardian_admin_auth_challenges', 'guardian_admin_sessions',
+    'license_applications', 'guardian_update_manifests', 'api_rate_limit_buckets'
   ];
   const env = {
     ...allSecrets,
@@ -51,10 +52,10 @@ test('Cloudflare Worker readiness fails when a required D1 table is missing', as
   };
   const response = await handleRequest(request('/ready'), env);
   assert.equal(response.status, 503);
-  assert.equal((await response.json()).database.missingTables.length, 9);
+  assert.equal((await response.json()).database.missingTables.length, 11);
 });
 
-test('unimplemented license routes fail closed instead of returning placeholder success', async () => {
-  const response = await handleRequest(request('/v1/licenses/activate'), allSecrets);
-  assert.equal(response.status, 404);
+test('license routes fail closed when D1 rate-limit storage is unavailable', async () => {
+  const response = await handleRequest(new Request('https://guardian-staging.example/v1/licenses/activate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }), allSecrets);
+  assert.equal(response.status, 503);
 });

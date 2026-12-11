@@ -34,10 +34,9 @@ concurrency:
 
 jobs:
   impact:
-    name: Graphify impact analysis (non-blocking)
+    name: Graphify impact analysis (required)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    continue-on-error: true
     outputs:
       scope_ready: ${{ steps.scope.outputs.scope_ready }}
       android_unit: ${{ steps.scope.outputs.android_unit }}
@@ -135,12 +134,11 @@ jobs:
           retention-days: 14
 
   regression:
-    name: Graphify-selected regression tests (non-blocking)
+    name: Graphify-selected regression tests (required)
     if: needs.impact.outputs.scope_ready == 'true'
     needs: [impact]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
-    continue-on-error: true
     outputs:
       selected_tests_outcome: ${{ steps.run_selected_tests.outcome }}
     steps:
@@ -174,7 +172,6 @@ jobs:
           gradle-version: "8.9"
       - name: Run Graphify-selected tests
         id: run_selected_tests
-        continue-on-error: true
         shell: bash
         run: |
           set -euo pipefail
@@ -251,12 +248,12 @@ jobs:
         run: echo "Graphify-selected tests ran separately from the full baseline validation." >> "$GITHUB_STEP_SUMMARY"
 
   summary:
-    name: Graphify advisory summary
+    name: Graphify required verification summary
     if: always()
     needs: [impact, regression]
     runs-on: ubuntu-24.04
     steps:
-      - name: Record non-blocking Graphify outcomes
+      - name: Enforce required Graphify outcomes
         env:
           IMPACT_RESULT: ${{ needs.impact.result }}
           REGRESSION_RESULT: ${{ needs.regression.result }}
@@ -264,14 +261,19 @@ jobs:
           GRAPHIFY_OUTCOME: ${{ needs.impact.outputs.graphify_outcome }}
           SCOPE_OUTCOME: ${{ needs.impact.outputs.scope_outcome }}
           SELECTED_TESTS_OUTCOME: ${{ needs.regression.outputs.selected_tests_outcome }}
+          SCOPE_READY: ${{ needs.impact.outputs.scope_ready }}
         run: |
+          set -euo pipefail
+          if [[ "$IMPACT_RESULT" != "success" ]]; then echo "Graphify impact analysis failed: $IMPACT_RESULT"; exit 1; fi
+          if [[ "$SCOPE_READY" != "true" ]]; then echo "Graphify did not produce a valid regression scope."; exit 1; fi
+          if [[ "$REGRESSION_RESULT" != "success" ]]; then echo "Graphify-selected regression tests failed or were skipped: $REGRESSION_RESULT"; exit 1; fi
           {
-            echo "## Graphify advisory (non-blocking)"
+            echo "## Graphify required verification"
             echo "- Impact analysis job: $IMPACT_RESULT"
             echo "- Selected regression job: $REGRESSION_RESULT"
             echo "- Selected tests: ${SELECTED_COUNT:-unavailable}"
             echo "- Graph extraction step: ${GRAPHIFY_OUTCOME:-not-run}"
             echo "- Scope selection step: ${SCOPE_OUTCOME:-not-run}"
             echo "- Selected test step: ${SELECTED_TESTS_OUTCOME:-not-run}"
-            echo "- Existing full CI and deployment gates are independent of Graphify."
+            echo "- Graphify analysis and selected regression tests are required gates."
           } >> "$GITHUB_STEP_SUMMARY"

@@ -5,6 +5,7 @@ import { handleRequest } from '../src/worker.mjs';
 const allSecrets = {
   GUARDIAN_LICENSE_PRIVATE_KEY_PKCS8_B64: 'configured',
   GUARDIAN_LICENSE_LOOKUP_SECRET: 'configured',
+  GUARDIAN_LICENSE_DELIVERY_SECRET: 'configured',
   GUARDIAN_ADMIN_EMAIL: 'admin@example.invalid',
   GUARDIAN_ADMIN_AUTH_SECRET: 'configured',
   GUARDIAN_EMAIL_API_URL: 'https://mail.example.invalid/send',
@@ -27,7 +28,7 @@ test('readiness fails closed when D1 and secrets are missing', async () => {
   assert.equal(response.status, 503);
   const body = await response.json();
   assert.equal(body.ok, false);
-  assert.equal(body.missingSecrets.length, 7);
+  assert.equal(body.missingSecrets.length, 8);
   assert.equal(body.database.ok, false);
 });
 
@@ -42,9 +43,9 @@ test('readiness succeeds only when every required table and secret exists', asyn
             return {
               results: [
                 'products', 'customers', 'licenses', 'activations',
-                'license_events', 'support_tickets',
+                'license_events', 'support_tickets', 'license_key_deliveries',
                 'guardian_admin_auth_challenges', 'guardian_admin_sessions',
-                'license_applications', 'guardian_update_manifests'
+                'license_applications', 'guardian_update_manifests', 'api_rate_limit_buckets'
               ].map((name) => ({ name }))
             };
           }
@@ -68,10 +69,10 @@ test('readiness remains unavailable when a required table is absent', async () =
   };
   const response = await handleRequest(request('/ready'), env);
   assert.equal(response.status, 503);
-  assert.equal((await response.json()).database.missingTables.length, 9);
+  assert.equal((await response.json()).database.missingTables.length, 11);
 });
 
-test('unimplemented API routes never report success', async () => {
-  const response = await handleRequest(request('/v1/licenses/activate'), allSecrets);
-  assert.equal(response.status, 404);
+test('license activation fails closed when D1 rate-limit storage is unavailable', async () => {
+  const response = await handleRequest(new Request('https://guardian-staging.example/v1/licenses/activate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }), allSecrets);
+  assert.equal(response.status, 503);
 });

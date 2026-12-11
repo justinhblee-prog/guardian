@@ -10,6 +10,26 @@ reset_display() {
   adb_cmd shell wm density reset >/dev/null 2>&1 || true
 }
 trap reset_display EXIT
+dismiss_system_ui_anr() {
+  local xml="$1" bounds x y
+  bounds="$(python3 -c '
+import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+for node in root.iter("node"):
+    if node.attrib.get("resource-id") == "android:id/aerr_wait":
+        parts=node.attrib.get("bounds","").strip("[]").split("][")
+        if len(parts)==2:
+            x1,y1=map(int,parts[0].split(",")); x2,y2=map(int,parts[1].split(","))
+            print((x1+x2)//2,(y1+y2)//2)
+            break
+' <<<"$xml")"
+  [[ -n "$bounds" ]] || return 1
+  read -r x y <<<"$bounds"
+  echo "Android System UI reported an ANR during display reconfiguration; selecting Wait and retrying." >&2
+  adb_cmd shell input tap "$x" "$y"
+  sleep 3
+}
+
 dump_ui() {
   local remote="/sdcard/guardian-responsive.xml" output xml
   for attempt in $(seq 1 5); do
@@ -34,6 +54,11 @@ verify_layout() {
   grep -q 'Status: ok' <<<"$launch"
   sleep 1
   xml="$(dump_ui)"
+  for recovery_attempt in 1 2 3; do
+    if ! grep -q 'System UI isn.t responding' <<<"$xml"; then break; fi
+    dismiss_system_ui_anr "$xml" || break
+    xml="$(dump_ui)"
+  done
   python3 -c '
 import sys,xml.etree.ElementTree as ET
 mode=sys.argv[1]; root=ET.fromstring(sys.stdin.read()); nodes=list(root.iter("node"))
@@ -83,7 +108,7 @@ print("Navigation selection and destination content passed: "+label)
 ' "$label" <<<"$xml"
 }
 echo "Verify expanded tablet rail."
-verify_layout "1600x2560" 160 "rail" "expanded tablet"
+verify_layout "1344x1920" 160 "rail" "expanded tablet"
 tap_navigation "보호"
 echo "Resize to compact window and verify bottom navigation."
 verify_layout "700x1200" 160 "bottom" "compact window"

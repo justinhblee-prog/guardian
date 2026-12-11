@@ -1381,11 +1381,24 @@ if ! grep -q 'Status: ok' <<<"$launch_fixture_result"; then
   echo "Could not launch Guardian to clear the package-stopped state before update."
   exit 1
 fi
-fixture_launch_prefs="$(read_prefs)"
-if ! grep -q 'name="filter_auto_update"[^>]*value="false"' <<<"$fixture_launch_prefs" ||
-   ! grep -q 'name="filter_auto_update_user_choice_v1"[^>]*value="true"' <<<"$fixture_launch_prefs"; then
-  echo "Launching Guardian changed or failed to load the explicit filter-update OFF fixture."
-  read_prefs
+# Activity launch completion does not guarantee that the legacy preference
+# migration has finished writing SharedPreferences. Poll the actual persisted
+# values instead of treating the first post-launch read as authoritative.
+fixture_launch_prefs=""
+fixture_preferences_ready=0
+for attempt in $(seq 1 15); do
+  fixture_launch_prefs="$(read_prefs)"
+  if grep -q 'name="filter_auto_update"[^>]*value="false"' <<<"$fixture_launch_prefs" &&
+     grep -q 'name="filter_auto_update_user_choice_v1"[^>]*value="true"' <<<"$fixture_launch_prefs"; then
+    fixture_preferences_ready=1
+    break
+  fi
+  sleep 1
+done
+if [[ "$fixture_preferences_ready" -ne 1 ]]; then
+  echo "Launching Guardian did not preserve the explicit filter-update OFF fixture after 15 seconds."
+  printf '%s\\n' "$fixture_launch_prefs"
+  adb_cmd logcat -d -t 2500 | grep -E 'GuardianProtection|GuardianSettings|filter_auto_update|FATAL EXCEPTION' | tail -160 || true
   exit 1
 fi
 package_state="$(adb_cmd shell dumpsys package "$PACKAGE" | grep -m1 'User 0:' || true)"
