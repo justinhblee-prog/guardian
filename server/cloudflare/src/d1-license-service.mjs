@@ -1,5 +1,5 @@
 import {
-  createHmac, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual
+  createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomUUID, scrypt as scryptCallback, timingSafeEqual
 } from 'node:crypto';
 import { promisify } from 'node:util';
 import { activateDevice } from './d1-license-repository.mjs';
@@ -48,6 +48,69 @@ export async function verifyCloudflareLicenseKey(key, saltHex, expectedHashHex, 
   const actual = Buffer.from(actualHex.hashHex, 'hex');
   const expected = Buffer.from(expectedHashHex, 'hex');
   return actual.length === expected.length && timingSafeEqual(actual, expected);
+}
+
+
+function deliveryKey(secret) {
+  if (typeof secret !== 'string' || secret.length < 32) {
+    throw Object.assign(new Error('GUARDIAN_LICENSE_DELIVERY_SECRET must be at least 32 characters.'), { status: 503 });
+  }
+  return createHash('sha256').update('guardian-license-delivery:v1:').update(secret).digest();
+}
+function encryptLicenseKey(key, licenseId, secret) {
+  const iv = randomBytes(12);
+  const cipher = createCipheriv('aes-256-gcm', deliveryKey(secret), iv);
+  cipher.setAAD(Buffer.from(`guardian-license:${licenseId}`));
+  const ciphertext = Buffer.concat([cipher.update(key, 'utf8'), cipher.final()]);
+  return { ciphertext: ciphertext.toString('base64'), iv: iv.toString('hex'), tag: cipher.getAuthTag().toString('hex') };
+}
+function decryptLicenseKey(record, secret) {
+  const decipher = createDecipheriv('aes-256-gcm', deliveryKey(secret), Buffer.from(record.key_iv, 'hex'));
+  decipher.setAAD(Buffer.from(`guardian-license:${record.license_id}`));
+  decipher.setAuthTag(Buffer.from(record.key_tag, 'hex'));
+  return Buffer.concat([decipher.update(Buffer.from(record.key_ciphertext, 'base64')), decipher.final()]).toString('utf8');
+}
+async function sendLicenseKeyEmail(env, recipient, key, licenseRef) {
+  if (typeof env?.GUARDIAN_EMAIL_API_URL !== 'string' || !env.GUARDIAN_EMAIL_API_URL.startsWith('https://') ||
+      typeof env.GUARDIAN_EMAIL_API_TOKEN !== 'string' || env.GUARDIAN_EMAIL_API_TOKEN.length < 16 ||
+      typeof env.GUARDIAN_EMAIL_FROM !== 'string' || !env.GUARDIAN_EMAIL_FROM.trim()) {
+    throw Object.assign(new Error('HTTPS 라이선스 이메일 설정이 구성되지 않았습니다.'), { status: 503 });
+  }
+  const response = await fetch(env.GUARDIAN_EMAIL_API_URL, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${env.GUARDIAN_EMAIL_API_TOKEN}`, 'content-type': 'application/json' },
+    body: JSON.stringify({
+      from: env.GUARDIAN_EMAIL_FROM, to: [recipient],
+      subject: '[Guardian] 프리미엄 라이선스 발급 안내',
+      text: `Guardian 프리미엄 라이선스가 발급되었습니다.\\n라이선스 참조: ${licenseRef}\\n라이선스 키: ${key}\\n앱의 프리미엄 활성화 화면에 입력해 주세요.`
+    })
+  });
+  if (!response.ok) throw Object.assign(new Error('라이선스 이메일 발송에 실패했습니다.'), { status: 503 });
+}
+export async function resendD1LicenseEmail(db, licenseId, env, now = Date.now()) {
+  const result = await db.prepare(`
+    SELECT d.license_id,d.recipient_email,d.key_ciphertext,d.key_iv,d.key_tag,l.license_ref,l.status
+      FROM license_key_deliveries d JOIN licenses l ON l.id=d.license_id
+     WHERE d.license_id=? LIMIT 1
+  `).bind(licenseId).all();
+  const record = result.results?.[0];
+  if (!record || record.status !== 'active') fail('전송 가능한 활성 라이선스를 찾을 수 없습니다.', 404);
+  const key = decryptLicenseKey(record, env?.GUARDIAN_LICENSE_DELIVERY_SECRET);
+  await db.prepare(`UPDATE license_key_deliveries SET send_attempts=send_attempts+1,send_status='pending',updated_at=? WHERE license_id=?`)
+    .bind(now, licenseId).run();
+  try {
+    await sendLicenseKeyEmail(env, record.recipient_email, key, record.license_ref);
+    await db.batch([
+      statement(db, `UPDATE license_key_deliveries SET send_status='sent',last_sent_at=?,updated_at=? WHERE license_id=?`, [now, now, licenseId]),
+      statement(db, `INSERT INTO license_events(license_id,event_type,actor,metadata,created_at) VALUES(?,'email_sent','admin',?,?)`,
+        [licenseId, JSON.stringify({ recipient: record.recipient_email }), now])
+    ]);
+    return { sent: true, recipient: record.recipient_email };
+  } catch (error) {
+    await db.prepare(`UPDATE license_key_deliveries SET send_status='failed',updated_at=? WHERE license_id=?`)
+      .bind(now, licenseId).run();
+    throw error;
+  }
 }
 
 function validateIssueInput(body) {
@@ -105,6 +168,14 @@ export async function issueD1License(db, body, env, now = Date.now()) {
       FROM products p WHERE p.code='guardian-pro' AND p.active=1
   `, [id, licenseRef, customer?.email || null, customer?.orderRef || null,
     hashed.saltHex, hashed.hashHex, hashed.keyLookup, expiresAt, maxDevices, now]));
+  if (customer) {
+    const encrypted = encryptLicenseKey(key, id, env?.GUARDIAN_LICENSE_DELIVERY_SECRET);
+    statements.push(statement(db, `
+      INSERT INTO license_key_deliveries
+        (license_id,recipient_email,key_ciphertext,key_iv,key_tag,send_status,created_at,updated_at)
+      SELECT ?,?,?,?,?, 'pending',?,? WHERE EXISTS(SELECT 1 FROM licenses WHERE id=?)
+    `, [id, customer.email, encrypted.ciphertext, encrypted.iv, encrypted.tag, now, now, id]));
+  }
   statements.push(statement(db, `
     INSERT INTO license_events(license_id,event_type,actor,metadata,created_at)
     SELECT ?,'issued','admin',?,? WHERE EXISTS(SELECT 1 FROM licenses WHERE id=?)
@@ -221,8 +292,10 @@ export async function listD1Licenses(db) {
   const result = await db.prepare(`
     SELECT l.id,l.license_ref,l.status,l.expires_at,l.max_devices,l.created_at,
            c.name AS customer_name,c.email AS customer_email,
-           (SELECT count(*) FROM activations a WHERE a.license_id=l.id AND a.deactivated_at IS NULL) AS active_devices
+           (SELECT count(*) FROM activations a WHERE a.license_id=l.id AND a.deactivated_at IS NULL) AS active_devices,
+           d.send_status AS email_status,d.last_sent_at AS email_last_sent_at
       FROM licenses l LEFT JOIN customers c ON c.id=l.customer_id
+      LEFT JOIN license_key_deliveries d ON d.license_id=l.id
      ORDER BY l.created_at DESC LIMIT 200
   `).all();
   return { licenses: result.results || [] };
