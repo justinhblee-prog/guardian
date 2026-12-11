@@ -8,7 +8,8 @@ const allSecrets = {
   GUARDIAN_ADMIN_EMAIL: 'admin@example.invalid',
   GUARDIAN_ADMIN_AUTH_SECRET: 'configured',
   GUARDIAN_EMAIL_API_URL: 'https://mail.example.invalid/send',
-  GUARDIAN_EMAIL_API_TOKEN: 'configured'
+  GUARDIAN_EMAIL_API_TOKEN: 'configured',
+  GUARDIAN_EMAIL_FROM: 'Guardian <no-reply@example.invalid>'
 };
 
 const request = (path) => new Request(`https://guardian-staging.example${path}`);
@@ -24,7 +25,7 @@ test('Cloudflare Worker readiness fails closed without D1 and required secrets',
   assert.equal(response.status, 503);
   const body = await response.json();
   assert.equal(body.ok, false);
-  assert.equal(body.missingSecrets.length, 6);
+  assert.equal(body.missingSecrets.length, 7);
   assert.equal(body.database.ok, false);
 });
 
