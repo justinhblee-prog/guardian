@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createHash, generateKeyPairSync, verify } from 'node:crypto';
 import { hashLicenseKey } from '../../license-api/src/license-core.mjs';
 import {
-  activateD1License, hashCloudflareLicenseKey, issueD1License,
+  activateD1License, deactivateD1License, hashCloudflareLicenseKey, issueD1License,
   listD1Licenses, refreshD1License, revokeD1License, verifyCloudflareLicenseKey
 } from '../src/d1-license-service.mjs';
 
@@ -115,6 +115,26 @@ test('D1 activation signs the exact Android-compatible entitlement and refresh r
     await assert.rejects(() => activateD1License(db, {
       licenseKey: issued.licenseKey, deviceBinding: deviceB
     }, env, now + 4000), /허용된 활성화 기기 수/);
+  } finally { db.close(); }
+});
+
+test('D1 device deactivation releases one slot and records an audit event', async () => {
+  const db = new D1Shim();
+  try {
+    const now = Date.UTC(2026, 11, 11);
+    const issued = await issueD1License(db, { planCode: 'annual_365d', validDays: 365, maxDevices: 1 }, env, now);
+    await activateD1License(db, { licenseKey: issued.licenseKey, deviceBinding: deviceA }, env, now + 1000);
+    assert.deepEqual(await deactivateD1License(db, {
+      licenseRef: issued.license.licenseRef, deviceBinding: deviceA
+    }, now + 2000), { deactivated: 1 });
+    assert.deepEqual(await deactivateD1License(db, {
+      licenseRef: issued.license.licenseRef, deviceBinding: deviceA
+    }, now + 3000), { deactivated: 0 });
+    assert.equal(db.sqlite.prepare("SELECT count(*) AS n FROM license_events WHERE event_type='deactivated'").get().n, 1);
+    const next = await activateD1License(db, {
+      licenseKey: issued.licenseKey, deviceBinding: deviceB
+    }, env, now + 4000);
+    assert.equal(next.licenseRef, issued.license.licenseRef);
   } finally { db.close(); }
 });
 
