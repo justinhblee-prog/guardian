@@ -156,8 +156,8 @@ export async function handleRequest(request, env) {
       if (!session) return json(401, { error: 'admin_auth_required' });
       await enforceRateLimit(env, request, url.pathname);
       if (request.method === 'GET') return json(200, await listD1Licenses(env.DB));
-      const body = await readJson(request);
       if (url.pathname === '/v1/admin/licenses') {
+        const body = await readJson(request);
         return json(200, await issueD1License(env.DB, body, env));
       }
       const match = /^\/v1\/admin\/licenses\/([0-9a-f-]{36})\/revoke$/i.exec(url.pathname);
