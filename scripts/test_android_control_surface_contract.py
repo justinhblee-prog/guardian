@@ -78,6 +78,7 @@ class AndroidControlSurfaceContractTests(unittest.TestCase):
         self.assertIn("focusLicenseManagement = true", self.source)
         self.assertIn("PremiumLicenseManagementUiPolicy.shouldExpandManagement(", self.source)
         self.assertIn("premiumLicenseManagementSection?.let { section ->", self.source)
+        self.assertIn("section.post {", self.source)
         self.assertIn("smoothScrollTo(0, section.top)", self.source)
 
     def test_filter_auto_update_settings_use_the_fixed_daily_schedule(self):
