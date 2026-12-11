@@ -1,0 +1,16 @@
+name = "guardian-license-api-staging"
+main = "src/worker.mjs"
+compatibility_date = "2026-12-11"
+workers_dev = false
+preview_urls = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "guardian-license-staging"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+# Staging-only placeholders. Real IDs/secrets must be provisioned through the
+# Cloudflare account and Wrangler secret store; never commit credentials.
+[vars]
+GUARDIAN_ENVIRONMENT = "staging"
