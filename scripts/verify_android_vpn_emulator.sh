@@ -758,15 +758,27 @@ if not any(node.attrib.get("class") == "android.widget.EditText"
     raise SystemExit("No focused rule editor field was found before clearing.")' <<<"$xml"; then
     return 1
   fi
-  # Android's emulator soft keyboard does not reliably honor Ctrl+A via
-  # adb input keycombination. Move the caret to the end first, then send a
-  # bounded batch of Delete events so text is removed regardless of the
-  # editor's prior caret position. Keep the post-clear hierarchy assertion.
-  adb_cmd shell input keyevent KEYCODE_MOVE_END
-  # The Android input CLI may drop repeated key codes passed as a single
-  # argument list on some emulator images. Keep one ADB shell session and
-  # issue each Delete event explicitly to guarantee key delivery.
-  adb_cmd shell 'i=0; while [ "$i" -lt 512 ]; do input keyevent KEYCODE_DEL; i=$((i + 1)); done'
+  # Put the caret at the first line's beginning using a real tap, then
+  # delete forward. This avoids depending on the soft keyboard's Ctrl+A or
+  # MOVE_END handling, which differs across emulator images.
+  local bounds x y
+  bounds="$(python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+for node in root.iter("node"):
+    if node.attrib.get("class") == "android.widget.EditText" and node.attrib.get("focused") == "true":
+        parts=node.attrib.get("bounds","").strip("[]").split("][")
+        if len(parts)==2:
+            x1,y1=map(int,parts[0].split(",")); print(x1+24,y1+26); break' <<<"$xml")"
+  if [[ -z "$bounds" ]]; then
+    echo "Could not locate focused rule editor bounds before clearing."
+    return 1
+  fi
+  read -r x y <<<"$bounds"
+  adb_cmd shell input tap "$x" "$y"
+  adb_cmd shell input keyevent KEYCODE_MOVE_HOME
+  # Use one ADB shell session and explicit forward-delete events. This is
+  # reliable for multiline fields even when their caret starts mid-string.
+  adb_cmd shell 'i=0; while [ "$i" -lt 512 ]; do input keyevent KEYCODE_FORWARD_DEL; i=$((i + 1)); done'
   adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
   xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
   python3 -c 'import sys,xml.etree.ElementTree as ET
@@ -774,7 +786,7 @@ root=ET.fromstring(sys.stdin.read())
 if any(node.attrib.get("class") == "android.widget.EditText"
        and node.attrib.get("focused") == "true"
        and node.attrib.get("text","") for node in root.iter("node")):
-    raise SystemExit("Focused rule editor field still contains text after moving caret to end and deleting.")' <<<"$xml"
+    raise SystemExit("Focused rule editor field still contains text after tapping its start and forward-deleting.")' <<<"$xml"
 }
 
 run_app_inventory_and_navigation() {
