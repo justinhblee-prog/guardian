@@ -1014,12 +1014,16 @@ class MainActivity : Activity() {
         hero.addView(status)
 
         val power = Button(this).apply {
-            text = "보호 시작"
+            text = "▶  보호 시작"
             isAllCaps = false
-            textSize = 16f
-            setTextColor(bg)
-            background = shape(homeOrange, 28)
-            minHeight = dp(58)
+            textSize = 17f
+            typeface = Typeface.DEFAULT_BOLD
+            letterSpacing = 0.02f
+            setTextColor(Color.rgb(8, 30, 25))
+            setPadding(dp(18), dp(8), dp(18), dp(8))
+            minHeight = dp(66)
+            elevation = dp(7).toFloat()
+            background = protectionActionBackground(active = false)
             contentDescription = "DNS 보호 시작 또는 중지"
             setOnClickListener { onHomeProtectionButtonTapped() }
         }
@@ -4603,7 +4607,7 @@ class MainActivity : Activity() {
             "라이선스 문의" to "license"
         )
         val category = Spinner(this).apply {
-            adapter = darkSpinnerAdapter(categories.map { it.first })
+            adapter = darkSpinnerAdapter(categories.map { it.first }, selectedItemOutline = false)
             background = shape(inputSurface, 10).apply { setStroke(dp(1), inputStroke) }
             setPadding(dp(10), dp(4), dp(10), dp(4))
         }
@@ -4662,7 +4666,7 @@ class MainActivity : Activity() {
                             val ticketRef = response.optString("ticketRef")
                             val accessToken = response.optString("accessToken")
                             val saved = runCatching {
-                                SupportTicketStore.save(this@MainActivity, ticketRef, accessToken)
+                                SupportTicketStore.save(this@MainActivity, ticketRef, accessToken, title)
                             }
                             dialog.dismiss()
                             val receiptMessage = if (saved.isSuccess) {
@@ -4692,58 +4696,82 @@ class MainActivity : Activity() {
         if (receipts.isEmpty()) {
             AlertDialog.Builder(this)
                 .setTitle("내 문의 답변 확인")
-                .setMessage("이 기기에 저장된 문의가 없습니다. 문의를 접수하면 접수 번호와 조회 정보가 자동 저장되어 여기에서 확인할 수 있습니다.")
+                .setMessage("이 기기에 저장된 문의가 없습니다. 문의를 접수하면 제목과 조회 정보가 자동 저장되어 여기에서 확인할 수 있습니다.")
                 .setPositiveButton("확인", null)
                 .show()
             return
         }
-        val labels = receipts.map { it.ticketRef }.toTypedArray()
-        AlertDialog.Builder(this)
-            .setTitle("내 문의 목록 · ${receipts.size}건")
-            .setItems(labels) { _, index ->
-                val receipt = receipts[index]
-                thread(name = "guardian-support-lookup") {
-                    val result = runCatching {
-                        LicenseApiClient.lookupSupportTicket(
+        val loading = android.app.ProgressDialog.show(
+            this, "문의 목록", "문의 제목을 불러오는 중입니다.", true, false
+        )
+        thread(name = "guardian-support-title-index") {
+            val titledReceipts = receipts.map { receipt ->
+                if (receipt.subject.isNotBlank()) {
+                    receipt
+                } else {
+                    runCatching {
+                        val response = LicenseApiClient.lookupSupportTicket(
                             this@MainActivity, receipt.ticketRef, receipt.accessToken
                         )
-                    }
-                    runOnUiThread {
-                        result.onSuccess { response ->
-                            val ticket = response.optJSONObject("ticket")
-                            if (ticket == null) {
-                                android.widget.Toast.makeText(this@MainActivity, "문의 정보를 읽을 수 없습니다.", Toast.LENGTH_LONG).show()
-                                return@onSuccess
-                            }
-                            val status = when (ticket.optString("status")) {
-                                "open" -> "접수"
-                                "in_progress" -> "처리 중"
-                                "answered" -> "답변 완료"
-                                "closed" -> "종료"
-                                else -> ticket.optString("status")
-                            }
-                            val details = "접수 번호: ${ticket.optString("ticket_ref", receipt.ticketRef)}\\n상태: $status\\n유형: ${ticket.optString("category")}\\n제목: ${ticket.optString("subject")}\\n\\n접수 내용:\\n${ticket.optString("message")}\\n\\n관리자 답변:\\n${ticket.optString("admin_reply").ifBlank { "아직 답변이 등록되지 않았습니다." }}"
-                            AlertDialog.Builder(this@MainActivity)
-                                .setTitle("문의 처리 현황")
-                                .setMessage(details)
-                                .setPositiveButton("확인", null)
-                                .setNegativeButton("목록에서 삭제") { _, _ ->
-                                    SupportTicketStore.remove(this@MainActivity, receipt.ticketRef)
-                                    android.widget.Toast.makeText(this@MainActivity, "이 기기에서 문의 조회 정보가 삭제되었습니다.", Toast.LENGTH_SHORT).show()
-                                }
-                                .show()
-                        }.onFailure { error ->
-                            android.widget.Toast.makeText(
-                                this@MainActivity,
-                                "문의 조회 실패: ${SafeFailureSummary.describe(error)}",
-                                Toast.LENGTH_LONG
-                            ).show()
-                        }
-                    }
+                        val subject = response.optJSONObject("ticket")?.optString("subject").orEmpty().trim()
+                        if (subject.isNotBlank()) {
+                            SupportTicketStore.updateSubject(this@MainActivity, receipt.ticketRef, subject)
+                            receipt.copy(subject = subject)
+                        } else receipt
+                    }.getOrDefault(receipt)
                 }
             }
-            .setNegativeButton("닫기", null)
-            .show()
+            runOnUiThread {
+                loading.dismiss()
+                val labels = titledReceipts.map { it.subject.ifBlank { "문의 제목을 확인할 수 없습니다" } }.toTypedArray()
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("내 문의 목록 · ${titledReceipts.size}건")
+                    .setItems(labels) { _, index ->
+                        val receipt = titledReceipts[index]
+                        thread(name = "guardian-support-lookup") {
+                            val result = runCatching {
+                                LicenseApiClient.lookupSupportTicket(
+                                    this@MainActivity, receipt.ticketRef, receipt.accessToken
+                                )
+                            }
+                            runOnUiThread {
+                                result.onSuccess { response ->
+                                    val ticket = response.optJSONObject("ticket")
+                                    if (ticket == null) {
+                                        android.widget.Toast.makeText(this@MainActivity, "문의 정보를 읽을 수 없습니다.", Toast.LENGTH_LONG).show()
+                                        return@onSuccess
+                                    }
+                                    val status = when (ticket.optString("status")) {
+                                        "open" -> "접수"
+                                        "in_progress" -> "처리 중"
+                                        "answered" -> "답변 완료"
+                                        "closed" -> "종료"
+                                        else -> ticket.optString("status")
+                                    }
+                                    val details = "접수 번호: ${ticket.optString("ticket_ref", receipt.ticketRef)}\\n상태: $status\\n유형: ${ticket.optString("category")}\\n제목: ${ticket.optString("subject")}\\n\\n접수 내용:\\n${ticket.optString("message")}\\n\\n관리자 답변:\\n${ticket.optString("admin_reply").ifBlank { "아직 답변이 등록되지 않았습니다." }}"
+                                    AlertDialog.Builder(this@MainActivity)
+                                        .setTitle(ticket.optString("subject").ifBlank { "문의 처리 현황" })
+                                        .setMessage(details)
+                                        .setPositiveButton("확인", null)
+                                        .setNegativeButton("목록에서 삭제") { _, _ ->
+                                            SupportTicketStore.remove(this@MainActivity, receipt.ticketRef)
+                                            android.widget.Toast.makeText(this@MainActivity, "이 기기에서 문의 조회 정보가 삭제되었습니다.", Toast.LENGTH_SHORT).show()
+                                        }
+                                        .show()
+                                }.onFailure { error ->
+                                    android.widget.Toast.makeText(
+                                        this@MainActivity,
+                                        "문의 조회 실패: ${SafeFailureSummary.describe(error)}",
+                                        Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                            }
+                        }
+                    }
+                    .setNegativeButton("닫기", null)
+                    .show()
+            }
+        }
     }
 
     private fun defaultTlsHostForDns(address: String): String? = when (address.lowercase()) {
@@ -5936,6 +5964,19 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun protectionActionBackground(active: Boolean): GradientDrawable {
+        val colors = if (active) {
+            intArrayOf(Color.rgb(210, 69, 65), Color.rgb(244, 116, 74))
+        } else {
+            intArrayOf(Color.rgb(69, 190, 139), Color.rgb(106, 211, 161))
+        }
+        val outline = if (active) Color.rgb(255, 166, 145) else Color.rgb(153, 245, 201)
+        return GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, colors).apply {
+            cornerRadius = dp(18).toFloat()
+            setStroke(dp(2), outline)
+        }
+    }
+
     private fun onHomeProtectionButtonTapped() {
         val prefs = getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE)
         val active = ProtectionState.isActive(
@@ -6136,21 +6177,19 @@ class MainActivity : Activity() {
                 }
             )
             startButton?.text = when {
-                active -> "보호 중지"
-                compatibilityPaused -> "보호 완전 중지"
-                recoveryPending -> "보호 복구 중"
-                staleSession -> "다시 연결"
-                else -> "보호 시작"
+                active -> "■  보호 중지"
+                compatibilityPaused -> "■  보호 완전 중지"
+                recoveryPending -> "↻  보호 복구 중"
+                staleSession -> "↻  다시 연결"
+                else -> "▶  보호 시작"
             }
-            // The main protection control is a real toggle: while the tunnel is
-            // active it remains tappable and stops protection instead of looking
-            // disabled. Only suppress taps while an automatic recovery is running.
+            // Keep the primary action visually prominent in both states:
+            // emerald for starting protection, coral for stopping it.
             startButton?.isEnabled = !recoveryPending
-            startButton?.setTextColor(if (active || compatibilityPaused) white else bg)
-            startButton?.background = shape(
-                if (active || compatibilityPaused) panel2 else accent, 28
-            )
-            startButton?.alpha = if (recoveryPending) 0.58f else 1f
+            startButton?.setTextColor(if (active || compatibilityPaused) Color.WHITE else Color.rgb(8, 30, 25))
+            startButton?.background = protectionActionBackground(active || compatibilityPaused)
+            startButton?.elevation = dp(7).toFloat()
+            startButton?.alpha = if (recoveryPending) 0.68f else 1f
         }
         if (currentTab == "home" && ::status.isInitialized) {
             status.text = message ?: if (active) "DNS 보호 서비스가 실행 중입니다." else "보호 시작을 눌러 VPN 권한을 승인하세요."
@@ -6336,14 +6375,23 @@ class MainActivity : Activity() {
         }, FrameLayout.LayoutParams(dp(24), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END or Gravity.CENTER_VERTICAL))
     }
 
-    private fun darkSpinnerAdapter(items: List<String>): ArrayAdapter<String> =
+    private fun darkSpinnerAdapter(
+        items: List<String>,
+        selectedItemOutline: Boolean = true
+    ): ArrayAdapter<String> =
         object : ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, items) {
             override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
                 return (super.getView(position, convertView, parent) as TextView).apply {
                     setTextColor(white)
                     textSize = 13f
                     setPadding(dp(12), dp(9), dp(12), dp(9))
-                    background = shape(inputSurface, 10).apply { setStroke(dp(1), inputStroke) }
+                    // Some dropdowns already have an outlined Spinner surface.
+                    // Do not draw a second nested box inside that surface.
+                    background = if (selectedItemOutline) {
+                        shape(inputSurface, 10).apply { setStroke(dp(1), inputStroke) }
+                    } else {
+                        null
+                    }
                 }
             }
 
