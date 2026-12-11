@@ -288,23 +288,10 @@ class MainActivity : Activity() {
             android.util.Log.i("Guardian", "Startup filter readiness check started")
             try {
                 val autoUpdate = filterPrefs.getBoolean(FilterListManager.KEY_AUTO_UPDATE, true)
-                val lastUpdate = FilterListManager.lastUpdatedAt(this)
-                val updateInterval = filterPrefs.getLong(
-                    FilterListManager.KEY_UPDATE_INTERVAL_MS,
-                    24L * 60L * 60L * 1000L
-                )
                 val securityEnabled = filterPrefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false)
                 val profileChanged = FilterListManager.hasCachedFile(this) &&
                     FilterListManager.selectedProfile(this).key != FilterListManager.cachedProfile(this).key
-                val securityStale = securityEnabled && (
-                    !FilterListManager.hasCachedSecurityList(this) ||
-                        System.currentTimeMillis() - FilterListManager.lastSecurityUpdatedAt(this) >= updateInterval
-                    )
                 val androidAdsEnabled = filterPrefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false)
-                val androidAdsStale = androidAdsEnabled && (
-                    !FilterListManager.hasCachedAndroidAdsList(this) ||
-                        System.currentTimeMillis() - FilterListManager.lastAndroidAdsUpdatedAt(this) >= updateInterval
-                    )
                 val initialMainMissing = !FilterListManager.hasCachedList(this)
                 val initialSecurityMissing = securityEnabled && !FilterListManager.hasCachedSecurityList(this)
                 val initialAndroidAdsMissing = androidAdsEnabled && !FilterListManager.hasCachedAndroidAdsList(this)
@@ -312,13 +299,9 @@ class MainActivity : Activity() {
                     BuildConfig.FIRST_PARTY_FILTER_PUBLIC_KEY.isNotBlank()
                 val initialGuardianBaseMissing = signedFilterConfigured &&
                     !FilterListManager.hasCachedGuardianBaseList(this)
-                val guardianBaseStale = signedFilterConfigured &&
-                    (initialGuardianBaseMissing ||
-                        System.currentTimeMillis() - FilterListManager.lastGuardianBaseUpdatedAt(this) >= updateInterval)
-                val scheduledRefreshDue = autoUpdate && (
-                    System.currentTimeMillis() - lastUpdate >= updateInterval ||
-                        securityStale || androidAdsStale || guardianBaseStale || profileChanged
-                    )
+                // Age-based refreshes belong to the 05:00 WorkManager schedule.
+                // App launch only recovers missing first-run caches or a changed profile.
+                val scheduledRefreshDue = autoUpdate && profileChanged
                 val needsUpdate = FilterStartupPolicy.shouldRefresh(
                     mainCacheMissing = initialMainMissing,
                     securityCacheMissing = initialSecurityMissing,
