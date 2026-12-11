@@ -12,6 +12,19 @@ import {
   validateDeviceBinding, verifyLicenseKey
 } from './license-core.mjs';
 
+// pg-connection-string currently aliases require/prefer/verify-ca to verify-full,
+// but emits a security warning because pg v9 will adopt weaker libpq semantics.
+// Pin the existing strict certificate-verification behavior explicitly now.
+export function normalizeNeonDatabaseUrl(connectionString) {
+  if (!connectionString) return connectionString;
+  const parsed = new URL(connectionString);
+  const sslMode = parsed.searchParams.get('sslmode')?.toLowerCase();
+  if (['prefer', 'require', 'verify-ca'].includes(sslMode)) {
+    parsed.searchParams.set('sslmode', 'verify-full');
+  }
+  return parsed.toString();
+}
+
 function validateUpdateTrack(track) {
   const normalized = String(track || '').toUpperCase();
   if (normalized === 'FREE') return 'FREE';
@@ -40,7 +53,7 @@ export function createLicenseApiRuntime(environment = process.env, options = {})
 const { Pool } = pg;
 const mailer = options.nodemailer ?? nodemailer;
 const fetchObject = options.fetch ?? ((...args) => globalThis.fetch(...args));
-const DATABASE_URL = environment.DATABASE_URL;
+const DATABASE_URL = normalizeNeonDatabaseUrl(environment.DATABASE_URL);
 const ADMIN_TOKEN = environment.GUARDIAN_ADMIN_TOKEN;
 const NEON_AUTH_BASE_URL = String(environment.NEON_AUTH_BASE_URL || '').trim().replace(/\/+$/, '');
 const NEON_AUTH_JWKS_URL = String(environment.NEON_AUTH_JWKS_URL || '').trim();

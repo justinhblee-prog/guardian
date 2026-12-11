@@ -2,6 +2,27 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createNeonLicenseHandler } from '../functions/guardianapi/index.mjs';
 
+test('Neon database URLs pin the current strict TLS behavior explicitly', () => {
+  const normalized = new URL(normalizeNeonDatabaseUrl(
+    'postgresql://guardian:encoded%40password@ep-example.ap-southeast-1.aws.neon.tech/guardian?sslmode=require&application_name=guardian'
+  ));
+  assert.equal(normalized.searchParams.get('sslmode'), 'verify-full');
+  assert.equal(normalized.searchParams.get('application_name'), 'guardian');
+  assert.equal(normalized.username, 'guardian');
+  assert.equal(normalized.password, 'encoded%40password');
+  assert.equal(normalized.hostname, 'ep-example.ap-southeast-1.aws.neon.tech');
+  assert.equal(normalized.pathname, '/guardian');
+});
+
+test('Neon database URL normalization preserves explicit non-legacy SSL modes', () => {
+  const disabled = new URL(normalizeNeonDatabaseUrl('postgres://guardian:pw@localhost/db?sslmode=disable'));
+  assert.equal(disabled.searchParams.get('sslmode'), 'disable');
+  const absent = new URL(normalizeNeonDatabaseUrl('postgres://guardian:pw@localhost/db'));
+  assert.equal(absent.searchParams.has('sslmode'), false);
+  assert.equal(normalizeNeonDatabaseUrl(''), '');
+});
+import { normalizeNeonDatabaseUrl } from '../src/license-api-runtime.mjs';
+
 const handler = createNeonLicenseHandler({
   NODE_ENV: 'test',
   DATABASE_URL: '',
