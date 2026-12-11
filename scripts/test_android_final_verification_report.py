@@ -18,6 +18,16 @@ class AndroidFinalVerificationReportTests(unittest.TestCase):
         self.assertIn("scripts/test_android_vpn_emulator_script[.]py", source)
         self.assertIn("Android 실동작 검증 범위:", source)
 
+    def test_emulator_report_identifies_the_last_preflight_stage(self):
+        source = WORKFLOW.read_text(encoding="utf-8")
+        script = (ROOT / "scripts/verify_android_emulator.sh").read_text(encoding="utf-8")
+        self.assertIn("set_verification_stage network_preflight", script)
+        self.assertIn("set_verification_stage apk_install", script)
+        self.assertIn("set_verification_stage app_launch", script)
+        self.assertIn("Last Android DNS probe:", script)
+        self.assertIn("steps.android_emulator_install.outputs.stage", source)
+        self.assertIn("마지막 수행 단계:", source)
+
     def test_final_report_reuses_the_verified_checksum_after_emulator_cleanup(self):
         source = WORKFLOW.read_text(encoding="utf-8")
         section = source.split("- name: Write final runtime verification result", 1)[1]
