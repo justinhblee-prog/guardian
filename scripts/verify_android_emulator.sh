@@ -1,6 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+set_verification_stage() {
+  local stage="$1"
+  echo "Android emulator verification stage: $stage"
+  if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
+    printf 'stage=%s\n' "$stage" >> "$GITHUB_OUTPUT"
+  fi
+}
+
+set_verification_stage emulator_readiness
+
 # Bound every ADB call so an offline emulator cannot stall the whole CI job.
 adb_cmd() {
   timeout --signal=TERM --kill-after=2s 30s adb "$@"
@@ -49,21 +59,30 @@ wait_for_boot
 wait_for_package_service
 
 wait_for_network() {
+  local last_probe=""
   for attempt in $(seq 1 30); do
-    local result
-    result="$(adb_cmd shell ping -c 1 -W 3 adguardteam.github.io 2>&1 || true)"
-    if grep -Eq 'PING adguardteam\.github\.io \([^)]*\)' <<<"$result"; then
-      echo "Emulator DNS/network ready: $result"
+    last_probe="$(adb_cmd shell ping -c 1 -W 3 adguardteam.github.io 2>&1 || true)"
+    if grep -Eq 'PING adguardteam\.github\.io \([^)]*\)' <<<"$last_probe"; then
+      echo "Emulator DNS resolution ready: $last_probe"
       return 0
     fi
     sleep 2
   done
-  echo "Emulator has no working DNS/network connection to the filter host."
+  echo "Emulator DNS/network preflight failed before APK installation."
+  echo "Last Android DNS probe: $last_probe"
+  echo "=== Android routes ==="
+  adb_cmd shell ip route || true
+  echo "=== Android gateway probe ==="
+  adb_cmd shell ping -c 1 -W 2 10.0.2.2 || true
+  echo "=== Android DNS proxy probe ==="
+  adb_cmd shell ping -c 1 -W 2 10.0.2.3 || true
+  echo "=== Android connectivity ==="
   adb_cmd shell dumpsys connectivity || true
   adb_cmd shell ip addr show || true
   adb_cmd shell getprop | grep -E 'net\.dns|dhcp' || true
   return 1
 }
+set_verification_stage network_preflight
 wait_for_network
 adb_cmd logcat -c
 
@@ -72,8 +91,10 @@ PREVIOUS_VERSION_CODE="${GUARDIAN_PREVIOUS_VERSION_CODE:-38}"
 PREVIOUS_VERSION_NAME="${GUARDIAN_PREVIOUS_VERSION_NAME:-0.7.25-dev}"
 CURRENT_VERSION_CODE="${GUARDIAN_CURRENT_VERSION_CODE:-39}"
 CURRENT_VERSION_NAME="${GUARDIAN_CURRENT_VERSION_NAME:-0.7.26-dev}"
+set_verification_stage apk_metadata
 python3 scripts/verify_apk_metadata.py "$PREVIOUS_APK" "$PREVIOUS_VERSION_CODE" "$PREVIOUS_VERSION_NAME" android/app/build/outputs/apk/debug/app-debug.apk "$CURRENT_VERSION_CODE" "$CURRENT_VERSION_NAME"
 
+set_verification_stage apk_install
 previous_installed=0
 for attempt in 1 2 3; do
   if adb_cmd shell service check package 2>/dev/null | grep -q 'found' &&
@@ -115,9 +136,11 @@ adb_cmd shell run-as com.guardian.adblock mkdir -p shared_prefs
 printf '%s' '<map><boolean name="security_filter_enabled" value="true" /><boolean name="filter_auto_update" value="false" /><boolean name="filter_auto_update_default_off_v1" value="true" /><string name="upstream_dns">10.0.2.3</string><string name="upstream_transport">udp</string><string name="upstream_tls_host">cloudflare-dns.com</string></map>' |
   adb_cmd shell run-as com.guardian.adblock tee shared_prefs/guardian_settings.xml >/dev/null
 
+set_verification_stage app_launch
 adb_cmd shell am start -n com.guardian.adblock/.MainActivity
 sleep 8
 adb_cmd shell dumpsys activity activities | tee /tmp/guardian-activities.txt
 grep -F 'com.guardian.adblock' /tmp/guardian-activities.txt
 adb_cmd logcat -d -t 5000 | tee /tmp/guardian-logcat.txt
 python3 scripts/verify_guardian_crash_log.py /tmp/guardian-logcat.txt
+set_verification_stage complete

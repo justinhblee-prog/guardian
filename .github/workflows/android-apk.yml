@@ -864,7 +864,8 @@ jobs:
           - Android 실동작 검증 범위: ${{ steps.android_runtime_scope.outputs.required }}
           - 에뮬레이터 부팅: ${{ steps.android_emulator_boot.outcome }}
           - VPN/DNS 단계별 결과: ANDROID_E2E_PHASES.txt에 기능별 수행시간과 최초 실패 위치를 기록합니다.
-          - 이전 APK 설치 및 앱 실행: ${{ steps.android_emulator_install.outcome }}
+          - 에뮬레이터 사전검증/이전 APK 설치/앱 실행 스크립트 결과: ${{ steps.android_emulator_install.outcome }}
+          - 위 스크립트의 마지막 수행 단계: ${{ steps.android_emulator_install.outputs.stage || 'not_started' }}
           - VPN/DNS E2E: ${{ steps.android_vpn_e2e.outcome }}
           - 반응형 UI 검증: ${{ steps.android_responsive.outcome }}
           - 서명 필터 배포 원본 확인: ${{ steps.filter_distribution.outputs.ready || 'PR 검증에서 미실행' }}
