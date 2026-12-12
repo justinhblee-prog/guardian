@@ -1,6 +1,8 @@
 from pathlib import Path
 import unittest
 
+from extract_dns_probe_domain import extract_probe_domain
+
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPT = ROOT / "scripts/verify_android_vpn_emulator.sh"
@@ -107,6 +109,20 @@ class AndroidEncryptedDnsE2EContractTests(unittest.TestCase):
         self.assertIn("upstream_test_success", source)
         self.assertIn("upstream_test_transport", source)
         self.assertIn("Encrypted DNS upstream live query passed", source)
+
+
+    def test_hagezi_probe_domain_extractor_matches_parser_host_formats(self):
+        self.assertEqual(
+            extract_probe_domain(["||ads.example.test^$important"]),
+            "ads.example.test",
+        )
+        self.assertEqual(
+            extract_probe_domain(["127.0.0.1 localhost ads.example.test"]),
+            "ads.example.test",
+        )
+        self.assertIsNone(
+            extract_probe_domain(["@@||allowed.example.test^", "||192.0.2.1^"])
+        )
 
 
 if __name__ == "__main__":
