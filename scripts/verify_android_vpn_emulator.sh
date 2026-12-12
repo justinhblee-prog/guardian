@@ -1480,7 +1480,7 @@ for node in root.iter("node"):
   fi
 
   # Read the committed raw source before extracting a domain for the DNS probe.
-  if ! cache_content="$(adb_cmd shell run-as "$PACKAGE" cat "$APP_DATA/files/$MAIN_CACHE" | tr -d '\\r')"; then
+  if ! cache_content="$(adb_cmd shell run-as "$PACKAGE" cat "$APP_DATA/files/$MAIN_CACHE" | tr -d '\r')"; then
     echo "Could not read the committed HaGeZi Pro cache file: $MAIN_CACHE"
     adb_cmd shell run-as "$PACKAGE" ls -l "$APP_DATA/files/$MAIN_CACHE" || true
     exit 1
