@@ -1442,8 +1442,8 @@ run_hagezi_pro_profile_dns() {
     exit 1
   fi
 
-  probe_line="$(adb_cmd shell run-as "$PACKAGE" grep -m 1 -E '^\\|\\|[A-Za-z0-9.-]+\\^' "$APP_DATA/files/$MAIN_CACHE" | tr -d '\r')"
-  probe_domain="$(sed -E 's/^\\|\\|([A-Za-z0-9.-]+)\\^.*$/\1/' <<<"$probe_line")"
+  probe_line="$(adb_cmd shell run-as "$PACKAGE" grep -m 1 -E '^\|\|[A-Za-z0-9.-]+\^' "$APP_DATA/files/$MAIN_CACHE" | tr -d '\r')"
+  probe_domain="$(sed -E 's/^\|\|([A-Za-z0-9.-]+)\^.*$/\1/' <<<"$probe_line")"
   if [[ -z "$probe_domain" || "$probe_domain" == "$probe_line" ]]; then
     echo "Could not extract a DNS-anchored domain from the committed HaGeZi Pro cache."
     echo "Probe line: $probe_line"
