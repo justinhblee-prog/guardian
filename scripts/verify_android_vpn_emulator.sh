@@ -764,7 +764,7 @@ if not any(node.attrib.get("class") == "android.widget.EditText"
   # otherwise a clean editor incorrectly opens a Select all menu that does not exist.
   if ! python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
-hints={"ads.example.com\\ntracker.example.net","trusted.example.com"}
+hints={"ads.example.com\ntracker.example.net","trusted.example.com"}
 if not any(node.attrib.get("class") == "android.widget.EditText"
            and node.attrib.get("focused") == "true"
            and node.attrib.get("text","").strip() not in hints
@@ -812,7 +812,7 @@ for node in root.iter("node"):
   xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
   python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
-hints={"ads.example.com\\ntracker.example.net","trusted.example.com"}
+hints={"ads.example.com\ntracker.example.net","trusted.example.com"}
 if any(node.attrib.get("class") == "android.widget.EditText"
        and node.attrib.get("focused") == "true"
        and node.attrib.get("text","").strip() not in hints
