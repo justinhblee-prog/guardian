@@ -2877,6 +2877,15 @@ ensure_text_visible "앱 실행 중 VPN 자동 일시중지"
 }
 
 run_foreground_app_vpn_pause_resume() {
+# The preceding HaGeZi phase deliberately leaves Settings > Filtering open.
+# Re-select General in the fixed Settings rail before opening its VPN auto-pause accordion.
+tap_content_description "일반 설정"
+sleep 1
+if ! grep -Fq "Guardian 앱 업데이트와 운영 서버 연결을 관리합니다." "$(dump_ui_hierarchy /sdcard/guardian-general-before-auto-pause.xml)"; then
+  echo "Could not switch from Settings > Filtering to Settings > General before foreground-app verification."
+  dump_ui_hierarchy /sdcard/guardian-general-before-auto-pause.xml
+  exit 1
+fi
 tap_content_description "앱 실행 중 VPN 자동 일시중지 펼치기"
 sleep 1
 auto_pause_picker_visible=0
