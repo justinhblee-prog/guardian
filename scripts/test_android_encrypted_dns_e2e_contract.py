@@ -57,6 +57,16 @@ class AndroidEncryptedDnsE2EContractTests(unittest.TestCase):
         self.assertIn("Starting filter update for hagezi_pro", phase)
         self.assertIn("preference-file flush", phase)
 
+    def test_hagezi_dns_probe_accepts_all_filter_parser_host_formats(self):
+        source = SCRIPT.read_text(encoding="utf-8")
+        phase = source.split("run_hagezi_pro_profile_dns() {", 1)[1].split(
+            "\n}", 1
+        )[0]
+        self.assertIn("FilterRuleParser accepts both Adblock hostname anchors and hosts-file", phase)
+        self.assertIn(r"127\.0\.0\.1", phase)
+        self.assertIn('probe_line="$probe_domain"', phase)
+        self.assertNotIn("grep -m 1 -E", phase)
+
     def test_dot_and_doh_protect_the_raw_socket_before_tls_wrapping(self):
         source = SERVICE.read_text(encoding="utf-8")
         dot = source.split("private fun forwardDnsOverTls", 1)[1].split(
