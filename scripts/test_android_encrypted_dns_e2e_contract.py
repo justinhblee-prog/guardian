@@ -52,6 +52,10 @@ class AndroidEncryptedDnsE2EContractTests(unittest.TestCase):
         self.assertIn('tap_spinner_item "HaGeZi Pro · 매우 강력"', phase)
         self.assertNotIn('tee shared_prefs/guardian_settings.xml', phase)
         self.assertIn("profile-change download callback", phase)
+        self.assertIn("SharedPreferences.apply() updates the in-memory value immediately", phase)
+        self.assertIn("for attempt in $(seq 1 20)", phase)
+        self.assertIn("Starting filter update for hagezi_pro", phase)
+        self.assertIn("preference-file flush", phase)
 
     def test_dot_and_doh_protect_the_raw_socket_before_tls_wrapping(self):
         source = SERVICE.read_text(encoding="utf-8")
