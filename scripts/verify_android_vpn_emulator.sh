@@ -1479,8 +1479,26 @@ for node in root.iter("node"):
     exit 1
   fi
 
-  probe_line="$(adb_cmd shell run-as "$PACKAGE" grep -m 1 -E '^\|\|[A-Za-z0-9.-]+\^' "$APP_DATA/files/$MAIN_CACHE" | tr -d '\r')"
-  probe_domain="$(sed -E 's/^\|\|([A-Za-z0-9.-]+)\^.*$/\1/' <<<"$probe_line")"
+  # FilterRuleParser accepts both Adblock hostname anchors and hosts-file
+  # entries. Select a DNS hostname from either supported representation.
+  probe_domain="$(adb_cmd shell run-as "$PACKAGE" awk '
+    /^\|\|[A-Za-z0-9.-]+\^/ {
+      line=$0
+      sub(/^\|\|/, "", line)
+      sub(/\^.*$/, "", line)
+      print line
+      exit
+    }
+    /^(0\.0\.0\.0|127\.0\.0\.1|::|::1)[[:space:]]+/ {
+      for (i=2; i<=NF; i++) {
+        if ($i != "localhost" && $i ~ /^[A-Za-z0-9.-]+\.[A-Za-z0-9.-]+$/) {
+          print $i
+          exit
+        }
+      }
+    }
+  ' "$APP_DATA/files/$MAIN_CACHE" | tr -d '\r')"
+  probe_line="$probe_domain"
   if [[ -z "$probe_domain" || "$probe_domain" == "$probe_line" ]]; then
     echo "Could not extract a DNS-anchored domain from the committed HaGeZi Pro cache."
     echo "Probe line: $probe_line"
