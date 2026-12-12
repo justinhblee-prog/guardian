@@ -759,16 +759,19 @@ if not any(node.attrib.get("class") == "android.widget.EditText"
     raise SystemExit("No focused rule editor field was found before clearing.")' <<<"$xml"; then
     return 1
   fi
-  # A clean install has no draft to clear. Avoid relying on the native
-  # Select all context action when the editor is already empty.
+  # Accessibility dumps expose EditText hint text through the text attribute
+  # on this emulator image. Treat the built-in examples as empty-field hints;
+  # otherwise a clean editor incorrectly opens a Select all menu that does not exist.
   if ! python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
+hints={"ads.example.com\\ntracker.example.net","trusted.example.com"}
 if not any(node.attrib.get("class") == "android.widget.EditText"
            and node.attrib.get("focused") == "true"
+           and node.attrib.get("text","").strip() not in hints
            and node.attrib.get("text","").strip()
            for node in root.iter("node")):
     raise SystemExit(1)' <<<"$xml"; then
-    echo "Rule editor is already empty; no clearing is needed."
+    echo "Rule editor is empty (placeholder hints are not user-entered text); no clearing is needed."
     return 0
   fi
   # Use the native text-selection action rather than synthetic keyboard
@@ -809,10 +812,12 @@ for node in root.iter("node"):
   xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
   python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
+hints={"ads.example.com\\ntracker.example.net","trusted.example.com"}
 if any(node.attrib.get("class") == "android.widget.EditText"
        and node.attrib.get("focused") == "true"
-       and node.attrib.get("text","") for node in root.iter("node")):
-    raise SystemExit("Focused rule editor field still contains text after tapping its start and forward-deleting.")' <<<"$xml"
+       and node.attrib.get("text","").strip() not in hints
+       and node.attrib.get("text","").strip() for node in root.iter("node")):
+    raise SystemExit("Focused rule editor field still contains user-entered text after clearing.")' <<<"$xml"
 }
 
 run_app_inventory_and_navigation() {
