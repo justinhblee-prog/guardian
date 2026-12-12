@@ -1490,7 +1490,10 @@ for node in root.iter("node"):
   # Parse the same DNS-safe hostname forms as FilterRuleParser. Keep this
   # extraction in a tested Python helper rather than relying on awk escaping
   # for Adblock's leading "||" token on different runner implementations.
-  probe_domain="$(printf '%s\n' "$cache_content" | python3 "$SCRIPT_DIR/extract_dns_probe_domain.py")"
+  probe_input_file="$(mktemp)"
+  printf '%s\n' "$cache_content" > "$probe_input_file"
+  probe_domain="$(python3 "$SCRIPT_DIR/extract_dns_probe_domain.py" < "$probe_input_file")"
+  rm -f "$probe_input_file"
   if [[ -z "$probe_domain" ]]; then
     echo "Could not extract a DNS-anchored domain from the committed HaGeZi Pro cache."
     exit 1
