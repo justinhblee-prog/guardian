@@ -1461,6 +1461,7 @@ class MainActivity : Activity() {
         protectionFeedback = feedback
 
         body.addView(buildFilterUpdatePreferenceCard(prefs, feedback).withTop(10))
+        body.addView(buildFilterNotificationSettingsCard(prefs).withTop(10))
 
         val securitySwitch = protectionSwitchCard(
             "악성코드 · 피싱 보호",
@@ -1552,6 +1553,42 @@ class MainActivity : Activity() {
             "DNS 이외의 네트워크 트래픽은 중계하지 않습니다. IPv6 확장 헤더와 IP 조각화, HTTPS 내부 광고 요소, 앱에 직접 내장된 광고 콘텐츠는 필터링하지 못할 수 있습니다.",
             11f, muted, false
         ).withTop(8))
+    }
+
+    private fun buildFilterNotificationSettingsCard(
+        prefs: android.content.SharedPreferences
+    ): View {
+        val card = card(panel, 20).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(16), dp(18), dp(16))
+        }
+        card.addView(text("필터 업데이트 알림", 16f, white, true))
+        card.addView(text(
+            "실제로 필터 갱신이 완료되거나 실패했을 때 알려드립니다.",
+            12f, muted, false
+        ).withTop(5))
+        fun addOption(title: String, description: String, key: String, defaultValue: Boolean) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            copy.addView(text(title, 14f, white, true))
+            copy.addView(text(description, 11f, muted, false).withTop(3))
+            row.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
+            val toggle = Switch(this).apply {
+                isChecked = prefs.getBoolean(key, defaultValue)
+                contentDescription = title
+                setOnCheckedChangeListener { _, checked ->
+                    prefs.edit().putBoolean(key, checked).apply()
+                }
+            }
+            row.addView(toggle, LinearLayout.LayoutParams(dp(64), dp(46)))
+            card.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+        }
+        addOption("업데이트 실패 알림", "필터 갱신에 실패하면 알림을 표시합니다.", GuardianEventNotifications.KEY_FILTER_FAILURE, true)
+        addOption("업데이트 완료 알림", "새 필터가 실제로 적용된 경우에만 알립니다.", GuardianEventNotifications.KEY_FILTER_SUCCESS, false)
+        return card
     }
 
     private fun buildFilterUpdatePreferenceCard(
