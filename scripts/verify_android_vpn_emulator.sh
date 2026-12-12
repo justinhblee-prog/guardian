@@ -114,7 +114,7 @@ adb_cmd shell settings delete global private_dns_specifier >/dev/null 2>&1 || tr
 # cancels the very downloads this readiness gate is waiting for. Bring the
 # existing Activity back to the foreground and verify that Android accepted it.
 launch_result="$(adb_cmd shell am start -W -n "$PACKAGE/.MainActivity" 2>&1 || true)"
-printf '%s\\n' "$launch_result"
+printf '%s\n' "$launch_result"
 if ! grep -q 'Status: ok' <<<"$launch_result"; then
   echo "am start -W did not return its normal status line; verifying the resumed Activity directly."
 fi
@@ -1482,7 +1482,7 @@ for node in root.iter("node"):
   # Parse the same DNS-safe hostname forms as FilterRuleParser. Keep this
   # extraction in a tested Python helper rather than relying on awk escaping
   # for Adblock's leading "||" token on different runner implementations.
-  probe_domain="$(printf '%s\\n' "$cache_content" | python3 "$ROOT/scripts/extract_dns_probe_domain.py")"
+  probe_domain="$(printf '%s\n' "$cache_content" | python3 "$ROOT/scripts/extract_dns_probe_domain.py")"
   if [[ -z "$probe_domain" ]]; then
     echo "Could not extract a DNS-anchored domain from the committed HaGeZi Pro cache."
     exit 1
@@ -1579,7 +1579,7 @@ for attempt in $(seq 1 15); do
 done
 if [[ "$fixture_preferences_ready" -ne 1 ]]; then
   echo "Launching Guardian did not preserve the explicit filter-update OFF fixture after 15 seconds."
-  printf '%s\\n' "$fixture_launch_prefs"
+  printf '%s\n' "$fixture_launch_prefs"
   adb_cmd logcat -d -t 2500 | grep -E 'GuardianProtection|GuardianSettings|filter_auto_update|FATAL EXCEPTION' | tail -160 || true
   exit 1
 fi
