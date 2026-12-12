@@ -75,10 +75,11 @@ class AndroidEncryptedDnsE2EContractTests(unittest.TestCase):
         self.assertIn('if [[ -z "$probe_domain" ]]; then', phase)
         self.assertNotIn('run-as "$PACKAGE" awk', phase)
         self.assertNotIn("grep -m 1 -E", phase)
-        self.assertIn('name="dns_blocked"', phase)
-        self.assertIn("aggregate blocked counter", phase)
-        self.assertNotIn('name="dns_ad_blocked"', phase)
-        self.assertIn('PING $probe_domain (', phase)
+        self.assertIn('dns_[^"]*_blocked', phase)
+        self.assertIn('uniqueProbe=$probe_query', phase)
+        self.assertIn('probe_query="ci-${GITHUB_RUN_ID:-test}-${RANDOM}.${probe_domain}"', phase)
+        self.assertIn('PING $probe_query (', phase)
+        self.assertNotIn('name="dns_blocked"', phase)
 
     def test_emulator_network_preflight_recovers_a_route_less_virtual_wifi(self):
         source = (ROOT / "scripts/verify_android_emulator.sh").read_text(encoding="utf-8")
