@@ -23,6 +23,27 @@ class ExtractDnsProbeDomainTests(unittest.TestCase):
             "supported.example.test",
         )
 
+    def test_skips_candidates_removed_by_badfilter_or_parent_allow(self):
+        self.assertEqual(
+            extract_probe_domain([
+                "||allowed.child.example.test^",
+                "@@||example.test^",
+                "||disabled.example.test^",
+                "||disabled.example.test^$badfilter",
+                "||active.example.test^",
+            ]),
+            "active.example.test",
+        )
+
+    def test_important_block_precedes_parent_allow(self):
+        self.assertEqual(
+            extract_probe_domain([
+                "@@||example.test^",
+                "||important.child.example.test^$important",
+            ]),
+            "important.child.example.test",
+        )
+
     def test_extracts_hosts_file_hostname_and_skips_localhost(self):
         self.assertEqual(
             extract_probe_domain(["127.0.0.1 localhost ads.example.test tracker.example.test"]),
