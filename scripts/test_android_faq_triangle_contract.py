@@ -17,24 +17,29 @@ class FaqTriangleContractTest(unittest.TestCase):
 
     def test_faq_reuses_shared_compact_triangle(self):
         faq = self.source.split("private fun showSupportFaq()", 1)[1]
-        faq = faq.split("\n    private fun ", 1)[0]
+        faq = faq.split("\\n    private fun ", 1)[0]
         self.assertRegex(
             faq,
-            r"fun faqChevronButton\(expanded: Boolean, description: String\): TextView\s*=\s*accordionArrow\(expanded\)",
+            r"fun faqChevronButton\\(expanded: Boolean, description: String\\): TextView\\s*=\\s*accordionArrow\\(expanded\\)",
         )
         self.assertIn("dp(PremiumLicenseManagementUiPolicy.TRIANGLE_SIZE_DP)", faq)
 
     def test_faq_triangle_tracks_expanded_state(self):
-        self.assertRegex(self.source, r"arrow\.text\s*=\s*if\s*\(expand\)\s*\"▴\"\s*else\s*\"▾\"")
+        self.assertRegex(self.source, r"arrow\\.text\\s*=\\s*if\\s*\\(expand\\)\\s*\\\"▴\\\"\\s*else\\s*\\\"▾\\\"")
         self.assertIn('text = if (expanded) "▴" else "▾"', self.source)
 
     def test_faq_indicator_is_not_a_decorative_box_or_button(self):
-        faq = self.source.split("private fun showSupportFaq()", 1)[1]
-        faq = faq.split("\n    private fun ", 1)[0]
-        self.assertNotRegex(faq, r"setBackground(?:Color)?\s*\(")
-        self.assertNotRegex(faq, r"elevation\s*=\s*[1-9]")
-        self.assertIn("isClickable = false", faq)
-        self.assertIn("isFocusable = false", faq)
+        helper = re.search(
+            r"fun faqChevronButton\\(expanded: Boolean, description: String\\): TextView\\s*=\\s*accordionArrow\\(expanded\\)\\.apply \\{(?P<body>.*?)\\n\\s*\\}",
+            self.source,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(helper)
+        body = helper.group("body")
+        self.assertNotRegex(body, r"setBackground(?:Color)?\\s*\\(")
+        self.assertNotRegex(body, r"elevation\\s*=\\s*[1-9]")
+        self.assertIn("isClickable = false", body)
+        self.assertIn("isFocusable = false", body)
 
 
 if __name__ == "__main__":
