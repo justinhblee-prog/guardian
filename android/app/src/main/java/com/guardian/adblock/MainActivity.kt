@@ -4617,18 +4617,10 @@ class MainActivity : Activity() {
         val faqText = if (guardianTheme == GuardianTheme.BLACK) white else Color.rgb(43, 41, 46)
         val faqAnswer = if (guardianTheme == GuardianTheme.BLACK) muted else Color.rgb(78, 73, 77)
         val faqArrow = if (guardianTheme == GuardianTheme.BLACK) white else Color.rgb(39, 52, 70)
-        fun faqChevronButton(label: String, description: String, size: Int = 34): TextView =
-            text(label, 20f, faqArrow, true).apply {
-                gravity = Gravity.CENTER
+        fun faqChevronButton(expanded: Boolean, description: String): TextView =
+            accordionArrow(expanded).apply {
+                setTextColor(faqArrow)
                 contentDescription = description
-                background = GradientDrawable(
-                    GradientDrawable.Orientation.TOP_BOTTOM,
-                    intArrayOf(Color.rgb(65, 205, 244), Color.rgb(13, 157, 218))
-                ).apply {
-                    cornerRadius = dp(5).toFloat()
-                    setStroke(dp(1), Color.rgb(48, 91, 132))
-                }
-                elevation = dp(3).toFloat()
                 isClickable = false
                 isFocusable = false
             }
@@ -4666,8 +4658,11 @@ class MainActivity : Activity() {
                 topMargin = dp(7)
                 bottomMargin = dp(7)
             })
-            val arrow = faqChevronButton("⌄", "$question 답변 펼치기")
-            header.addView(arrow, LinearLayout.LayoutParams(dp(34), dp(36)))
+            val arrow = faqChevronButton(false, "$question 답변 펼치기")
+            header.addView(arrow, LinearLayout.LayoutParams(
+                dp(PremiumLicenseManagementUiPolicy.TRIANGLE_SIZE_DP),
+                dp(PremiumLicenseManagementUiPolicy.TRIANGLE_SIZE_DP)
+            ))
             item.addView(header)
             val answer = text(answers[index], 13f, faqAnswer, false).apply {
                 setTextColor(faqAnswer)
@@ -4682,7 +4677,7 @@ class MainActivity : Activity() {
                 android.transition.TransitionManager.beginDelayedTransition(list, android.transition.AutoTransition())
                 answer.visibility = if (expand) View.VISIBLE else View.GONE
                 answer.animate().alpha(if (expand) 1f else 0f).setDuration(180).start()
-                arrow.text = if (expand) "⌃" else "⌄"
+                arrow.text = if (expand) "▴" else "▾"
                 arrow.contentDescription = "$question " + if (expand) "답변 접기" else "답변 펼치기"
                 header.contentDescription = "$question " + if (expand) "답변 접기" else "답변 펼치기"
             }
