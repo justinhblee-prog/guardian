@@ -35,6 +35,8 @@ internal object FilterStartupPolicy {
 object FilterUpdateScheduler {
     const val UNIQUE_WORK_NAME = "guardian_periodic_filter_update"
     const val DEFAULT_INTERVAL_MS = 24L * 60L * 60L * 1000L
+    const val KEY_UPDATE_HOUR = "filter_auto_update_hour_v1"
+    const val KEY_UPDATE_MINUTE = "filter_auto_update_minute_v1"
     const val MIN_INTERVAL_MS = 15L * 60L * 1000L
     internal fun normalizeInterval(intervalMs: Long): Long = intervalMs.coerceAtLeast(MIN_INTERVAL_MS)
 
@@ -43,11 +45,15 @@ object FilterUpdateScheduler {
      * WorkManager is inexact: Doze, battery restrictions, and network availability
      * may defer execution, but the scheduled window begins at 05:00.
      */
-    internal fun initialDelayMs(nowMillis: Long = System.currentTimeMillis()): Long {
+    internal fun initialDelayMs(
+        nowMillis: Long = System.currentTimeMillis(),
+        hourOfDay: Int = 5,
+        minuteOfHour: Int = 0
+    ): Long {
         val now = Calendar.getInstance().apply { timeInMillis = nowMillis }
         val nextRun = (now.clone() as Calendar).apply {
-            set(Calendar.HOUR_OF_DAY, 5)
-            set(Calendar.MINUTE, 0)
+            set(Calendar.HOUR_OF_DAY, hourOfDay.coerceIn(0, 23))
+            set(Calendar.MINUTE, minuteOfHour.coerceIn(0, 59))
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
             if (timeInMillis <= nowMillis) add(Calendar.DAY_OF_YEAR, 1)
@@ -93,11 +99,13 @@ object FilterUpdateScheduler {
 
         // Run once per day; each source still applies its own freshness check.
         val interval = DEFAULT_INTERVAL_MS
+        val scheduledHour = prefs.getInt(KEY_UPDATE_HOUR, 5).coerceIn(0, 23)
+        val scheduledMinute = prefs.getInt(KEY_UPDATE_MINUTE, 0).coerceIn(0, 59)
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
         val request = PeriodicWorkRequestBuilder<FilterUpdateWorker>(interval, TimeUnit.MILLISECONDS)
-            .setInitialDelay(initialDelayMs(), TimeUnit.MILLISECONDS)
+            .setInitialDelay(initialDelayMs(hourOfDay = scheduledHour, minuteOfHour = scheduledMinute), TimeUnit.MILLISECONDS)
             .setConstraints(constraints)
             .setBackoffCriteria(
                 androidx.work.BackoffPolicy.EXPONENTIAL,
