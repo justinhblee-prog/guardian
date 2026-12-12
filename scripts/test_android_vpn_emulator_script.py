@@ -230,11 +230,10 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
 
     def test_rule_editor_placeholder_newline_matches_decoded_uiautomator_xml(self):
         helper = SCRIPT.split("clear_focused_edit_text() {", 1)[1].split(
-            "\\ntap_first_edit_text()", 1
+            "\\n}\\n\\nrun_app_inventory_and_navigation()", 1
         )[0]
         # ElementTree decodes the XML character reference into an actual newline.
-        # The shell-embedded Python literal must therefore use one backslash-n,
-        # not a literal backslash followed by the letter n.
+        # The embedded Python literal must use one backslash-n, not two.
         self.assertIn('hints={"ads.example.com\\\\ntracker.example.net"', helper)
         self.assertNotIn('hints={"ads.example.com\\\\\\\\ntracker.example.net"', helper)
 
