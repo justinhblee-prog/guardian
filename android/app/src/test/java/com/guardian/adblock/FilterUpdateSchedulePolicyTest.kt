@@ -88,6 +88,43 @@ class FilterUpdateSchedulePolicyTest {
         assertEquals(30L * 60L * 1000L, FilterUpdateScheduler.initialDelayMs(beforeWindow.timeInMillis))
     }
 
+    @Test fun periodicFirstRunTargetsUserSelectedTimeBeforeTheWindow() {
+        val beforeWindow = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.DECEMBER, 11, 4, 30, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        assertEquals(
+            2L * 60L * 60L * 1000L + 30L * 60L * 1000L,
+            FilterUpdateScheduler.initialDelayMs(beforeWindow.timeInMillis, hourOfDay = 7, minuteOfHour = 0)
+        )
+    }
+
+    @Test fun periodicFirstRunTargetsNextDayWhenSelectedTimeHasPassed() {
+        val afterWindow = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.DECEMBER, 11, 7, 30, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        assertEquals(
+            23L * 60L * 60L * 1000L + 30L * 60L * 1000L,
+            FilterUpdateScheduler.initialDelayMs(afterWindow.timeInMillis, hourOfDay = 7, minuteOfHour = 0)
+        )
+    }
+
+    @Test fun selectedMinutesAreHonoredAndInvalidTimesAreClamped() {
+        val beforeWindow = java.util.Calendar.getInstance().apply {
+            set(2026, java.util.Calendar.DECEMBER, 11, 4, 30, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        assertEquals(
+            30L * 60L * 1000L,
+            FilterUpdateScheduler.initialDelayMs(beforeWindow.timeInMillis, hourOfDay = 4, minuteOfHour = 60)
+        )
+        assertEquals(
+            23L * 60L * 60L * 1000L + 30L * 60L * 1000L,
+            FilterUpdateScheduler.initialDelayMs(beforeWindow.timeInMillis, hourOfDay = -1, minuteOfHour = -1)
+        )
+    }
+
     @Test fun periodicFirstRunTargetsNextDayAfterFiveAm() {
         val afterWindow = java.util.Calendar.getInstance().apply {
             set(2026, java.util.Calendar.DECEMBER, 11, 5, 30, 0)
