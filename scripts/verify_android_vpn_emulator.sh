@@ -1391,6 +1391,90 @@ read_prefs
 
 }
 
+run_hagezi_pro_profile_dns() {
+  echo "Selecting HaGeZi Pro, waiting for the app's real downloader/parser/cache commit, then probing a domain taken from that cache."
+  adb_cmd shell am force-stop "$PACKAGE"
+  local prefs selected cached count update_error probe_line probe_domain before_blocked after_blocked
+  prefs="$(read_prefs)"
+  if grep -q 'name="filter_profile"' <<<"$prefs"; then
+    prefs="$(sed 's|<string name="filter_profile">[^<]*</string>|<string name="filter_profile">hagezi_pro</string>|' <<<"$prefs")"
+  else
+    prefs="$(sed 's|</map>|    <string name="filter_profile">hagezi_pro</string>\n</map>|' <<<"$prefs")"
+  fi
+  printf '%s' "$prefs" | adb_cmd shell run-as "$PACKAGE" tee shared_prefs/guardian_settings.xml >/dev/null
+  prefs="$(read_prefs)"
+  grep -q 'name="filter_profile">hagezi_pro</string>' <<<"$prefs" || {
+    echo "Could not persist the HaGeZi Pro profile selection."
+    read_prefs
+    exit 1
+  }
+
+  local launch_result
+  launch_result="$(adb_cmd shell am start -W -n "$PACKAGE/.MainActivity" 2>&1)"
+  printf '%s\n' "$launch_result"
+  grep -q 'Status: ok' <<<"$launch_result" || {
+    echo "Guardian did not launch after selecting HaGeZi Pro."
+    exit 1
+  }
+
+  local ready=0
+  for attempt in $(seq 1 180); do
+    prefs="$(read_prefs)"
+    selected="$(sed -n 's/.*name="filter_profile">\([^<]*\)<\/string>.*/\1/p' <<<"$prefs" | tail -1)"
+    cached="$(sed -n 's/.*name="filter_cached_profile">\([^<]*\)<\/string>.*/\1/p' <<<"$prefs" | tail -1)"
+    count="$(sed -n 's/.*name="filter_list_block_count"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
+    update_error="$(sed -n 's/.*name="filter_list_last_error">\([^<]*\)<\/string>.*/\1/p' <<<"$prefs" | tail -1)"
+    if [[ "$selected" == "hagezi_pro" && "$cached" == "hagezi_pro" && "${count:-0}" -ge 10000 ]]; then
+      ready=1
+      break
+    fi
+    if (( attempt % 15 == 0 )); then
+      echo "HaGeZi Pro app update wait: $((attempt * 2))s selected=${selected:-missing} cached=${cached:-missing} parsedRules=${count:-0} error=${update_error:-none}"
+      adb_cmd logcat -d -s Guardian:I | grep -E 'Filter download|Filter HTTP|Filter bytes|Filter parsing|Filter cache|filter' | tail -30 || true
+    fi
+    sleep 2
+  done
+  if [[ "$ready" -ne 1 ]]; then
+    echo "Guardian did not download and commit HaGeZi Pro within 360 seconds."
+    read_prefs
+    adb_cmd shell run-as "$PACKAGE" ls -lh "$APP_DATA/files" || true
+    adb_cmd logcat -d -s Guardian:I | tail -160 || true
+    exit 1
+  fi
+
+  probe_line="$(adb_cmd shell run-as "$PACKAGE" grep -m 1 -E '^\\|\\|[A-Za-z0-9.-]+\\^' "$APP_DATA/files/$MAIN_CACHE" | tr -d '\r')"
+  probe_domain="$(sed -E 's/^\\|\\|([A-Za-z0-9.-]+)\\^.*$/\1/' <<<"$probe_line")"
+  if [[ -z "$probe_domain" || "$probe_domain" == "$probe_line" ]]; then
+    echo "Could not extract a DNS-anchored domain from the committed HaGeZi Pro cache."
+    echo "Probe line: $probe_line"
+    exit 1
+  fi
+  before_blocked="$(sed -n 's/.*name="dns_ad_blocked"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
+  before_blocked="${before_blocked:-0}"
+  echo "HaGeZi Pro cache committed: parsedRules=$count, probeDomain=$probe_domain, previousBlocked=$before_blocked"
+  adb_cmd shell ping -c 1 -W 2 "$probe_domain" > /tmp/guardian-hagezi-probe-dns.txt 2>&1 || true
+
+  local blocked=0
+  for attempt in $(seq 1 20); do
+    prefs="$(read_prefs)"
+    after_blocked="$(sed -n 's/.*name="dns_ad_blocked"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
+    after_blocked="${after_blocked:-0}"
+    if (( after_blocked > before_blocked )); then
+      blocked=1
+      break
+    fi
+    sleep 0.5
+  done
+  if [[ "$blocked" -ne 1 ]] || grep -Fq "PING $probe_domain (" /tmp/guardian-hagezi-probe-dns.txt; then
+    echo "HaGeZi Pro runtime DNS assertion failed: cache domain did not increment the ad-block counter."
+    cat /tmp/guardian-hagezi-probe-dns.txt || true
+    read_prefs
+    exit 1
+  fi
+  echo "HaGeZi Pro runtime passed: selected=cached=hagezi_pro parsedRules=$count; cache-derived DNS probe $probe_domain incremented dns_ad_blocked to $after_blocked."
+  cat /tmp/guardian-hagezi-probe-dns.txt || true
+}
+
 run_package_update_recovery() {
 echo "Verifying automatic VPN protection recovery after an in-place app update."
 before_update_queries="$(sed -n 's/.*name="dns_queries"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
@@ -3044,6 +3128,7 @@ guardian_e2e_run_phase "current_apk_navigation_compatibility" "run_current_apk_n
 guardian_e2e_run_phase "settings_general_and_private_updater_auth" "run_settings_and_private_updater_auth"
 guardian_e2e_run_phase "customer_support_faq_inquiry_lookup" "run_customer_support_center"
 guardian_e2e_run_phase "encrypted_dns_dot_doh_live_queries" "run_encrypted_dns_upstreams"
+guardian_e2e_run_phase "hagezi_pro_profile_download_parse_and_dns_block" "run_hagezi_pro_profile_dns"
 guardian_e2e_run_phase "foreground_app_vpn_pause_and_resume" "run_foreground_app_vpn_pause_resume"
 guardian_e2e_run_phase "home_protection_stop_toggle" "run_home_protection_stop_toggle"
 guardian_e2e_run_phase "android_reboot_vpn_recovery" "run_android_reboot_recovery"
