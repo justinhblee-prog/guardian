@@ -2881,7 +2881,8 @@ run_foreground_app_vpn_pause_resume() {
 # Re-select General in the fixed Settings rail before opening its VPN auto-pause accordion.
 tap_content_description "일반 설정"
 sleep 1
-if ! grep -Fq "Guardian 앱 업데이트와 운영 서버 연결을 관리합니다." "$(dump_ui_hierarchy /sdcard/guardian-general-before-auto-pause.xml)"; then
+general_settings_xml="$(dump_ui_hierarchy /sdcard/guardian-general-before-auto-pause.xml)"
+if ! grep -Fq "Guardian 앱 업데이트와 운영 서버 연결을 관리합니다." <<<"$general_settings_xml"; then
   echo "Could not switch from Settings > Filtering to Settings > General before foreground-app verification."
   dump_ui_hierarchy /sdcard/guardian-general-before-auto-pause.xml
   exit 1
