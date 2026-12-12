@@ -86,11 +86,11 @@ class DirectOnlyProductionReleaseContractTests(unittest.TestCase):
 
     def test_signed_filter_origins_are_separated_by_publication_status(self):
         source = ANDROID_APK_WORKFLOW.read_text(encoding="utf-8")
-        readiness = source.split("      - name: Check signed filter distribution readiness for mainline APKs", 1)[1].split("\\n      - name: Assemble current debug APK", 1)[0]
+        readiness = source.split("      - name: Check signed filter distribution readiness for mainline APKs", 1)[1].split("\n      - name: Assemble current debug APK", 1)[0]
         self.assertIn("for candidate in guardian_base; do", readiness)
         self.assertIn('echo "first_party_ready=true" >> "$GITHUB_OUTPUT"', readiness)
         self.assertIn('echo "community_ready=false" >> "$GITHUB_OUTPUT"', readiness)
-        build = source.split("      - name: Assemble current debug APK for build verification", 1)[1].split("\\n      - name:", 1)[0]
+        build = source.split("      - name: Assemble current debug APK for build verification", 1)[1].split("\n      - name:", 1)[0]
         self.assertIn("outputs.community_ready == 'true'", build)
         self.assertIn("outputs.first_party_ready == 'true'", build)
         gradle = GRADLE.read_text(encoding="utf-8")
