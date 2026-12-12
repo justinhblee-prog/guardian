@@ -1499,9 +1499,9 @@ for node in root.iter("node"):
     exit 1
   fi
   # HaGeZi's DNS-compatible feed includes ads, trackers, telemetry, and
-  # miscellaneous categories. Assert the aggregate blocked counter because
+  # miscellaneous categories. Assert Guardian's total blocked counter because
   # a valid blocked hostname is not guaranteed to map to the AD reporting bucket.
-  before_blocked="$(python3 -c 'import re,sys; print(sum(int(v) for v in re.findall("<(?:int|long) name=\\\"dns_[^\\\"]*_blocked\\\" value=\\\"([0-9]+)\\\"", sys.stdin.read())))' <<<"$prefs")"
+  before_blocked="$(sed -n 's/.*name="dns_blocked"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
   before_blocked="${before_blocked:-0}"
   probe_query="ci-${GITHUB_RUN_ID:-test}-${RANDOM}.${probe_domain}"
   echo "HaGeZi Pro cache committed: parsedRules=$count, probeDomain=$probe_domain, uniqueProbe=$probe_query, previousTotalBlocked=$before_blocked"
@@ -1510,7 +1510,7 @@ for node in root.iter("node"):
   local blocked=0
   for attempt in $(seq 1 20); do
     prefs="$(read_prefs)"
-    after_blocked="$(python3 -c 'import re,sys; print(sum(int(v) for v in re.findall("<(?:int|long) name=\\\"dns_[^\\\"]*_blocked\\\" value=\\\"([0-9]+)\\\"", sys.stdin.read())))' <<<"$prefs")"
+    after_blocked="$(sed -n 's/.*name="dns_blocked"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
     after_blocked="${after_blocked:-0}"
     if (( after_blocked > before_blocked )); then
       blocked=1
@@ -1524,7 +1524,7 @@ for node in root.iter("node"):
     read_prefs
     exit 1
   fi
-  echo "HaGeZi Pro runtime passed: selected=cached=hagezi_pro parsedRules=$count; cache-derived DNS probe $probe_domain incremented dns_blocked to $after_blocked with no resolved address."
+  echo "HaGeZi Pro runtime passed: selected=cached=hagezi_pro parsedRules=$count; cache-derived DNS probe $probe_domain incremented total dns_blocked to $after_blocked with no resolved address."
 }
 
 run_package_update_recovery() {
