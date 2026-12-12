@@ -13,6 +13,16 @@ class ExtractDnsProbeDomainTests(unittest.TestCase):
             "ads.example.test",
         )
 
+    def test_skips_rules_with_modifiers_not_supported_by_app_parser(self):
+        self.assertEqual(
+            extract_probe_domain([
+                "||unsupported.example.test^$third-party",
+                "||disabled.example.test^$badfilter",
+                "||supported.example.test^$important",
+            ]),
+            "supported.example.test",
+        )
+
     def test_extracts_hosts_file_hostname_and_skips_localhost(self):
         self.assertEqual(
             extract_probe_domain(["127.0.0.1 localhost ads.example.test tracker.example.test"]),
