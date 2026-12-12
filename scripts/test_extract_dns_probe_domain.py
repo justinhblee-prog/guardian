@@ -1,5 +1,6 @@
-from extract_dns_probe_domain import extract_probe_domain
 import unittest
+
+from extract_dns_probe_domain import extract_probe_domain
 
 
 class ExtractDnsProbeDomainTests(unittest.TestCase):
@@ -27,7 +28,7 @@ class ExtractDnsProbeDomainTests(unittest.TestCase):
 
     def test_handles_bom_crlf_and_comments(self):
         self.assertEqual(
-            extract_probe_domain(["\\ufeff! title\\r\\n", "0.0.0.0 pixel.example.test # comment"]),
+            extract_probe_domain(["\ufeff! title\r\n", "0.0.0.0 pixel.example.test # comment"]),
             "pixel.example.test",
         )
 
