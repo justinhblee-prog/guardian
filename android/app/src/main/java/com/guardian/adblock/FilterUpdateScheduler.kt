@@ -41,9 +41,9 @@ object FilterUpdateScheduler {
     internal fun normalizeInterval(intervalMs: Long): Long = intervalMs.coerceAtLeast(MIN_INTERVAL_MS)
 
     /**
-     * Start the daily automatic refresh at the user-selected local time (05:00 by default).
+     * Start the daily automatic refresh at the selected local time (05:00 by default).
      * WorkManager is inexact: Doze, battery restrictions, and network availability
-     * may defer execution, but the scheduled window begins at 05:00.
+     * may defer execution beyond the selected local time.
      */
     internal fun initialDelayMs(
         nowMillis: Long = System.currentTimeMillis(),
