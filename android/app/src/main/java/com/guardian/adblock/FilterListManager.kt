@@ -52,7 +52,7 @@ object FilterListManager {
     data class FilterProfile(val key: String, val label: String, val url: String, val minimumRules: Int)
 
     private val profiles = listOf(
-        FilterProfile("adguard", "AdGuard DNS Filter · 권장", FILTER_URL, 1000),
+        FilterProfile("adguard", "기본 광고·추적 차단 필터 · 권장", FILTER_URL, 1000),
         FilterProfile("1hosts_lite", "1Hosts Lite · 균형", "https://adguardteam.github.io/HostlistsRegistry/assets/filter_24.txt", 100),
         FilterProfile("oisd_big", "OISD Big · 강력", "https://adguardteam.github.io/HostlistsRegistry/assets/filter_27.txt", 100),
         FilterProfile("hagezi_normal", "HaGeZi Normal · 강력", "https://adguardteam.github.io/HostlistsRegistry/assets/filter_34.txt", 100),
