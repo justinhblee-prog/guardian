@@ -205,8 +205,8 @@ jobs:
             -PguardianReleaseStorePassword="$STORE_PASSWORD" \
             -PguardianReleaseKeyAlias="$KEY_ALIAS" \
             -PguardianReleaseKeyPassword="$KEY_PASSWORD" \
-            -PguardianManifestBaseUrl="https://filters.validation.invalid/guardian" \
-            -PguardianManifestPublicKey="$FILTER_PUBLIC_KEY" \
+            -PguardianFirstPartyFilterBaseUrl="https://filters.validation.invalid/guardian" \
+            -PguardianFirstPartyFilterPublicKey="$FILTER_PUBLIC_KEY" \
             -PguardianLicenseApiBaseUrl="https://license.validation.invalid" \
             -PguardianLicensePublicKey="$LICENSE_PUBLIC_KEY" \
             -PguardianVersionName="1.0.0" \
