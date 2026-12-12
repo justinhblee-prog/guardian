@@ -17,6 +17,7 @@ class FilterUpdateWorker(
         if (!forceRefresh && !prefs.getBoolean(FilterListManager.KEY_AUTO_UPDATE, true)) return Result.success()
 
         var guardianBaseUpdated = false
+        var anySourceUpdated = false
         return try {
             val now = System.currentTimeMillis()
             val interval = FilterUpdateScheduler.normalizeInterval(
@@ -36,6 +37,7 @@ class FilterUpdateWorker(
                     try {
                         FilterListManager.updateGuardianBase(applicationContext)
                         guardianBaseUpdated = true
+                        anySourceUpdated = true
                         prefs.edit().remove(FilterListManager.KEY_GUARDIAN_BASE_LAST_ERROR).apply()
                     } catch (error: Exception) {
                         prefs.edit().putString(
@@ -66,6 +68,7 @@ class FilterUpdateWorker(
                 try {
                     FilterListManager.update(applicationContext)
                     baseUpdateSucceeded = true
+                    anySourceUpdated = true
                 } catch (error: Exception) {
                     prefs.edit().putString(
                         FilterListManager.KEY_LAST_ERROR,
@@ -91,6 +94,7 @@ class FilterUpdateWorker(
                 ))) {
                 try {
                     FilterListManager.updateSecurity(applicationContext)
+                    anySourceUpdated = true
                     prefs.edit().remove(FilterListManager.KEY_SECURITY_LAST_ERROR).apply()
                 } catch (e: Exception) {
                     optionalFailure = FilterUpdatePolicy.accumulateRetryNeeded(
@@ -112,6 +116,7 @@ class FilterUpdateWorker(
                 ))) {
                 try {
                     FilterListManager.updateAndroidAds(applicationContext)
+                    anySourceUpdated = true
                     prefs.edit().remove(FilterListManager.KEY_ANDROID_ADS_LAST_ERROR).apply()
                 } catch (e: Exception) {
                     optionalFailure = FilterUpdatePolicy.accumulateRetryNeeded(
@@ -138,7 +143,13 @@ class FilterUpdateWorker(
             applicationContext.sendBroadcast(
                 Intent(ACTION_FILTERS_CHANGED).setPackage(applicationContext.packageName)
             )
-            if (optionalFailure) Result.retry() else Result.success()
+            if (optionalFailure) {
+                GuardianEventNotifications.showFilterUpdateResult(applicationContext, success = false)
+                Result.retry()
+            } else {
+                if (anySourceUpdated) GuardianEventNotifications.showFilterUpdateResult(applicationContext, success = true)
+                Result.success()
+            }
         } catch (e: Exception) {
             android.util.Log.e("Guardian", "Scheduled filter update failed: ${SafeFailureSummary.codeFor(e)}; causeTypes=${SafeFailureSummary.diagnosticTypeChain(e)}")
             if (guardianBaseUpdated && ProtectionState.isActive(
@@ -150,6 +161,7 @@ class FilterUpdateWorker(
                         .setAction(GuardianVpnService.ACTION_RELOAD_RULES)
                 )
             }
+            GuardianEventNotifications.showFilterUpdateResult(applicationContext, success = false)
             prefs.edit().putString(
                 FilterListManager.KEY_LAST_ERROR,
                 SafeFailureSummary.codeFor(e)
