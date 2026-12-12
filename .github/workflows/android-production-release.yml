@@ -264,8 +264,10 @@ jobs:
       GUARDIAN_RELEASE_STORE_PASSWORD: ${{ secrets.GUARDIAN_RELEASE_STORE_PASSWORD }}
       GUARDIAN_RELEASE_KEY_ALIAS: ${{ secrets.GUARDIAN_RELEASE_KEY_ALIAS }}
       GUARDIAN_RELEASE_KEY_PASSWORD: ${{ secrets.GUARDIAN_RELEASE_KEY_PASSWORD }}
-      GUARDIAN_MANIFEST_BASE_URL: ${{ vars.GUARDIAN_MANIFEST_BASE_URL }}
-      GUARDIAN_MANIFEST_PUBLIC_KEY: ${{ vars.GUARDIAN_MANIFEST_PUBLIC_KEY }}
+      GUARDIAN_MANIFEST_BASE_URL: ''
+      GUARDIAN_FIRST_PARTY_FILTER_BASE_URL: ${{ vars.GUARDIAN_MANIFEST_BASE_URL }}
+      GUARDIAN_MANIFEST_PUBLIC_KEY: ''
+      GUARDIAN_FIRST_PARTY_FILTER_PUBLIC_KEY: ${{ vars.GUARDIAN_MANIFEST_PUBLIC_KEY }}
       GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
       GUARDIAN_RELEASE_CHANNEL: ${{ inputs.release_channel || 'stable' }}
       GUARDIAN_BETA_PUBLIC_TO_USERS: ${{ inputs.beta_public_to_users || false }}
@@ -291,8 +293,8 @@ jobs:
           test -n "$GUARDIAN_RELEASE_STORE_PASSWORD"
           test -n "$GUARDIAN_RELEASE_KEY_ALIAS"
           test -n "$GUARDIAN_RELEASE_KEY_PASSWORD"
-          test -n "$GUARDIAN_MANIFEST_BASE_URL"
-          test -n "$GUARDIAN_MANIFEST_PUBLIC_KEY"
+          test -n "$GUARDIAN_FIRST_PARTY_FILTER_BASE_URL"
+          test -n "$GUARDIAN_FIRST_PARTY_FILTER_PUBLIC_KEY"
           test -n "$GUARDIAN_LICENSE_API_BASE_URL"
           test -n "$GUARDIAN_VERSION_NAME"
           test -n "$GUARDIAN_VERSION_CODE"
@@ -310,9 +312,9 @@ jobs:
             echo "::error::Production versionCode must be at least 2000000."
             exit 1
           fi
-          case "$GUARDIAN_MANIFEST_BASE_URL" in https://*) ;; *) echo "::error::Manifest origin must use HTTPS."; exit 1 ;; esac
+          case "$GUARDIAN_FIRST_PARTY_FILTER_BASE_URL" in https://*) ;; *) echo "::error::Guardian first-party manifest origin must use HTTPS."; exit 1 ;; esac
           case "$GUARDIAN_LICENSE_API_BASE_URL" in https://*) ;; *) echo "::error::License API must use HTTPS."; exit 1 ;; esac
-          printf '%s' "$GUARDIAN_MANIFEST_PUBLIC_KEY" | base64 --decode > "$RUNNER_TEMP/guardian-filter-public.der"
+          printf '%s' "$GUARDIAN_FIRST_PARTY_FILTER_PUBLIC_KEY" | base64 --decode > "$RUNNER_TEMP/guardian-filter-public.der"
           openssl pkey -pubin -inform DER -in "$RUNNER_TEMP/guardian-filter-public.der" -noout
           rm -f "$RUNNER_TEMP/guardian-filter-public.der"
           echo "Production release variables and signing secret presence passed."
@@ -404,8 +406,10 @@ jobs:
       GUARDIAN_RELEASE_STORE_PASSWORD: ${{ secrets.GUARDIAN_RELEASE_STORE_PASSWORD }}
       GUARDIAN_RELEASE_KEY_ALIAS: ${{ secrets.GUARDIAN_RELEASE_KEY_ALIAS }}
       GUARDIAN_RELEASE_KEY_PASSWORD: ${{ secrets.GUARDIAN_RELEASE_KEY_PASSWORD }}
-      GUARDIAN_MANIFEST_BASE_URL: ${{ vars.GUARDIAN_MANIFEST_BASE_URL }}
-      GUARDIAN_MANIFEST_PUBLIC_KEY: ${{ vars.GUARDIAN_MANIFEST_PUBLIC_KEY }}
+      GUARDIAN_MANIFEST_BASE_URL: ''
+      GUARDIAN_FIRST_PARTY_FILTER_BASE_URL: ${{ vars.GUARDIAN_MANIFEST_BASE_URL }}
+      GUARDIAN_MANIFEST_PUBLIC_KEY: ''
+      GUARDIAN_FIRST_PARTY_FILTER_PUBLIC_KEY: ${{ vars.GUARDIAN_MANIFEST_PUBLIC_KEY }}
       GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
       GUARDIAN_RELEASE_CHANNEL: ${{ inputs.release_channel || 'stable' }}
       GUARDIAN_BETA_PUBLIC_TO_USERS: ${{ inputs.beta_public_to_users || false }}
@@ -479,8 +483,8 @@ jobs:
           test -n "$GUARDIAN_RELEASE_STORE_PASSWORD"
           test -n "$GUARDIAN_RELEASE_KEY_ALIAS"
           test -n "$GUARDIAN_RELEASE_KEY_PASSWORD"
-          test -n "$GUARDIAN_MANIFEST_BASE_URL"
-          test -n "$GUARDIAN_MANIFEST_PUBLIC_KEY"
+          test -n "$GUARDIAN_FIRST_PARTY_FILTER_BASE_URL"
+          test -n "$GUARDIAN_FIRST_PARTY_FILTER_PUBLIC_KEY"
           test -n "$GUARDIAN_LICENSE_PUBLIC_KEY"
           test -n "$GUARDIAN_LICENSE_API_BASE_URL"
           [[ "$GUARDIAN_VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.-]+)?$ ]]
@@ -497,7 +501,7 @@ jobs:
           fi
           case "$GUARDIAN_MANIFEST_BASE_URL" in https://*) ;; *) echo "Manifest base URL must use HTTPS."; exit 1 ;; esac
           case "$GUARDIAN_LICENSE_API_BASE_URL" in https://*) ;; *) echo "License API URL must use HTTPS."; exit 1 ;; esac
-          printf '%s' "$GUARDIAN_MANIFEST_PUBLIC_KEY" | base64 --decode > /tmp/guardian-manifest-public.der
+          printf '%s' "$GUARDIAN_FIRST_PARTY_FILTER_PUBLIC_KEY" | base64 --decode > /tmp/guardian-manifest-public.der
           printf '%s' "$GUARDIAN_LICENSE_PUBLIC_KEY" | base64 --decode > /tmp/guardian-license-public.der
           for PUBLIC_KEY in /tmp/guardian-manifest-public.der /tmp/guardian-license-public.der; do
             openssl pkey -pubin -inform DER -in "$PUBLIC_KEY" -text -noout > /tmp/guardian-public-key-details.txt
