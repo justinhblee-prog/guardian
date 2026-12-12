@@ -2886,6 +2886,36 @@ if ! grep -Fq "Guardian 앱 업데이트와 운영 서버 연결을 관리합니
   dump_ui_hierarchy /sdcard/guardian-general-before-auto-pause.xml
   exit 1
 fi
+# The General settings content is vertically scrollable. On a fresh navigation,
+# the auto-pause accordion is below the initially visible theme/update controls.
+# Scroll the content pane until the real clickable accordion is exposed instead
+# of treating an off-screen control as an app failure.
+auto_pause_accordion_visible=0
+auto_pause_accordion_xml=""
+for attempt in $(seq 1 24); do
+  auto_pause_accordion_xml="$(dump_ui_hierarchy /sdcard/guardian-auto-pause-accordion.xml)"
+  if python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+if any(node.attrib.get("content-desc")=="앱 실행 중 VPN 자동 일시중지 펼치기"
+       and node.attrib.get("class")=="android.widget.LinearLayout"
+       and node.attrib.get("visible-to-user","true")=="true"
+       and node.attrib.get("clickable")=="true"
+       and node.attrib.get("enabled")=="true"
+       for node in root.iter("node")):
+    raise SystemExit(0)
+raise SystemExit(1)' <<<"$auto_pause_accordion_xml"; then
+    auto_pause_accordion_visible=1
+    echo "Foreground-app auto-pause accordion found after $attempt scroll checks."
+    break
+  fi
+  adb_cmd shell input swipe 700 1500 700 650 450
+  sleep 0.5
+done
+if [[ "$auto_pause_accordion_visible" -ne 1 ]]; then
+  echo "Foreground-app auto-pause accordion was not visible after scrolling Settings > General."
+  echo "$auto_pause_accordion_xml"
+  exit 1
+fi
 tap_content_description "앱 실행 중 VPN 자동 일시중지 펼치기"
 sleep 1
 auto_pause_picker_visible=0
