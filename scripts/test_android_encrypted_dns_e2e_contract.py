@@ -42,6 +42,17 @@ class AndroidEncryptedDnsE2EContractTests(unittest.TestCase):
         self.assertIn('tap_spinner_item "$option"', source)
         self.assertIn('node.attrib.get("text","").strip() == sys.argv[1]', source)
 
+    def test_hagezi_pro_e2e_uses_the_real_profile_change_callback(self):
+        source = SCRIPT.read_text(encoding="utf-8")
+        phase = source.split("run_hagezi_pro_profile_dns() {", 1)[1].split(
+            "\\n}", 1
+        )[0]
+        self.assertIn('tap_content_description "설정"', phase)
+        self.assertIn('tap_content_description "필터링 설정"', phase)
+        self.assertIn('tap_spinner_item "HaGeZi Pro · 매우 강력"', phase)
+        self.assertNotIn('tee shared_prefs/guardian_settings.xml', phase)
+        self.assertIn("profile-change download callback", phase)
+
     def test_dot_and_doh_protect_the_raw_socket_before_tls_wrapping(self):
         source = SERVICE.read_text(encoding="utf-8")
         dot = source.split("private fun forwardDnsOverTls", 1)[1].split(
