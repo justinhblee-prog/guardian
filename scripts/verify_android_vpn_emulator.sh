@@ -4,6 +4,7 @@
 set -euo pipefail
 
 PACKAGE="com.guardian.adblock"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP_DATA="/data/user/0/$PACKAGE"
 PREFS="$APP_DATA/shared_prefs/guardian_settings.xml"
 MAIN_CACHE="adguard_dns_filter.txt"
