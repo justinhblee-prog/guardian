@@ -45,7 +45,7 @@ class AndroidEncryptedDnsE2EContractTests(unittest.TestCase):
     def test_hagezi_pro_e2e_uses_the_real_profile_change_callback(self):
         source = SCRIPT.read_text(encoding="utf-8")
         phase = source.split("run_hagezi_pro_profile_dns() {", 1)[1].split(
-            "\\n}", 1
+            "\n}", 1
         )[0]
         self.assertIn('tap_content_description "설정"', phase)
         self.assertIn('tap_content_description "필터링 설정"', phase)
