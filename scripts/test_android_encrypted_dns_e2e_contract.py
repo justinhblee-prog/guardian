@@ -65,6 +65,9 @@ class AndroidEncryptedDnsE2EContractTests(unittest.TestCase):
             "\n}", 1
         )[0]
         self.assertIn("extract_dns_probe_domain.py", phase)
+        self.assertIn('SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"', source)
+        self.assertIn('python3 "$SCRIPT_DIR/extract_dns_probe_domain.py"', phase)
+        self.assertNotIn('python3 "$ROOT/extract_dns_probe_domain.py"', phase)
         self.assertIn('run-as "$PACKAGE" cat "$APP_DATA/files/$MAIN_CACHE"', phase)
         self.assertIn("cache_content", phase)
         self.assertIn('if [[ -z "$probe_domain" ]]; then', phase)
