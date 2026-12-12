@@ -38,6 +38,10 @@ jobs:
         with:
           node-version: '22'
 
+      - name: Install filter-distribution dependencies
+        working-directory: server/filter-distribution
+        run: npm install --ignore-scripts --no-audit --no-fund
+
       - name: Validate local publisher and regression tests
         working-directory: server/filter-distribution
         run: |
