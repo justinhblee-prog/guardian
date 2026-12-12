@@ -14,6 +14,7 @@ on:
       - 'VERIFY_ANDROID_CORE.sh'
       - 'android/core-checks/**'
       - 'scripts/verify_apk_metadata.py'
+      - 'scripts/verify_hagezi_pro_feed.py'
       - 'scripts/resolve_guardian_dev_version.py'
       - 'scripts/test_resolve_guardian_dev_version.py'
       - 'server/license-api/**'
@@ -104,6 +105,9 @@ jobs:
 
       - name: Verify shared DNS filter rules
         run: test -s shared/filter_rules.txt
+
+      - name: Verify the live official HaGeZi Pro DNS feed
+        run: python3 scripts/verify_hagezi_pro_feed.py
 
       - name: Validate standalone Android core smoke script syntax
         run: |
@@ -339,7 +343,7 @@ jobs:
           SOURCE_ID=""
           MANIFEST=""
           HTTP_STATUS=""
-          for candidate in adguard guardian_base; do
+          for candidate in guardian_base; do
             candidate_manifest="$RUNNER_TEMP/$candidate.manifest"
             for attempt in $(seq 1 30); do
               HTTP_STATUS="$(curl --silent --output "$candidate_manifest" --write-out '%{http_code}' --connect-timeout 10 --max-time 15 "$BASE/$candidate.manifest?guardian_probe=$(date +%s)-$attempt" || true)"
@@ -353,7 +357,7 @@ jobs:
             fi
           done
           if [[ -z "$SOURCE_ID" ]]; then
-            echo "::warning::Neither an approved community manifest nor the Guardian first-party core manifest is published (last HTTP ${HTTP_STATUS:-no-response}). APK build and emulator checks will continue with bundled filters; development update publishing is blocked."
+            echo "::warning::The Guardian first-party core manifest is not published (last HTTP ${HTTP_STATUS:-no-response}). APK build and emulator checks will continue with bundled filters; development update publishing is blocked."
             echo "ready=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -373,6 +377,8 @@ jobs:
           printf '%s  %s\n' "$EXPECTED_SHA" "$FILTER_FILE" | sha256sum --check --status
           echo "Published signed filter source $SOURCE_ID: RSA signature and SHA-256 content digest are valid."
           echo "ready=true" >> "$GITHUB_OUTPUT"
+          echo "first_party_ready=true" >> "$GITHUB_OUTPUT"
+          echo "community_ready=false" >> "$GITHUB_OUTPUT"
 
       - name: Assemble current debug APK for build verification
         shell: bash
@@ -380,13 +386,12 @@ jobs:
           # Public verification keys and HTTPS service origins are safe to embed in the APK.
           # Never pass the license signing private key or Android release keystore here.
           GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
-          # Use the same public signed-filter origin as production. The publishing
-          # workflow creates/refreshes this immutable-data branch before the emulator
-          # reaches its VPN/DNS acceptance checks.
-          GUARDIAN_MANIFEST_BASE_URL: ${{ steps.filter_distribution.outputs.ready == 'true' && (vars.GUARDIAN_MANIFEST_BASE_URL || 'https://raw.githubusercontent.com/justinhblee-prog/guardian/guardian-filter-data') || '' }}
-          GUARDIAN_MANIFEST_PUBLIC_KEY: ${{ steps.filter_distribution.outputs.ready == 'true' && (vars.GUARDIAN_MANIFEST_PUBLIC_KEY || secrets.GUARDIAN_MANIFEST_PUBLIC_KEY) || '' }}
-          GUARDIAN_FIRST_PARTY_FILTER_BASE_URL: ${{ steps.filter_distribution.outputs.ready == 'true' && (vars.GUARDIAN_MANIFEST_BASE_URL || 'https://raw.githubusercontent.com/justinhblee-prog/guardian/guardian-filter-data') || '' }}
-          GUARDIAN_FIRST_PARTY_FILTER_PUBLIC_KEY: ${{ steps.filter_distribution.outputs.ready == 'true' && (vars.GUARDIAN_MANIFEST_PUBLIC_KEY || secrets.GUARDIAN_MANIFEST_PUBLIC_KEY) || '' }}
+          # The Guardian-owned feed is signed independently. Community sources stay on
+          # their configured upstream HTTPS origins until separately approved/published.
+          GUARDIAN_MANIFEST_BASE_URL: ${{ steps.filter_distribution.outputs.community_ready == 'true' && (vars.GUARDIAN_MANIFEST_BASE_URL || 'https://raw.githubusercontent.com/justinhblee-prog/guardian/guardian-filter-data') || '' }}
+          GUARDIAN_MANIFEST_PUBLIC_KEY: ${{ steps.filter_distribution.outputs.community_ready == 'true' && (vars.GUARDIAN_MANIFEST_PUBLIC_KEY || secrets.GUARDIAN_MANIFEST_PUBLIC_KEY) || '' }}
+          GUARDIAN_FIRST_PARTY_FILTER_BASE_URL: ${{ steps.filter_distribution.outputs.first_party_ready == 'true' && (vars.GUARDIAN_MANIFEST_BASE_URL || 'https://raw.githubusercontent.com/justinhblee-prog/guardian/guardian-filter-data') || '' }}
+          GUARDIAN_FIRST_PARTY_FILTER_PUBLIC_KEY: ${{ steps.filter_distribution.outputs.first_party_ready == 'true' && (vars.GUARDIAN_MANIFEST_PUBLIC_KEY || secrets.GUARDIAN_MANIFEST_PUBLIC_KEY) || '' }}
         run: |
           set -euo pipefail
           echo "License API URL configured: $([[ -n "$GUARDIAN_LICENSE_API_BASE_URL" ]] && echo yes || echo no)"

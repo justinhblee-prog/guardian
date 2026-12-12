@@ -17,7 +17,7 @@ Guardian은 Android `VpnService`를 사용해 기기 안에서 DNS 질의를 필
 - 시스템 가상 DNS 주소를 기본 경로로 사용
 - IPv4/IPv6 UDP DNS 질의 파싱, 응답 패킷 생성 및 IPv6 UDP checksum 처리
 - 차단 도메인은 NXDOMAIN, 업스트림 장애는 SERVFAIL 응답
-- Cloudflare, Google, Quad9, AdGuard DNS 및 사용자 지정 IPv4/IPv6 숫자 주소를 업스트림으로 사용
+- Cloudflare, Google, Quad9 및 사용자 지정 IPv4/IPv6 DNS 주소를 업스트림으로 사용
 - 보호된 업스트림 UDP 소켓, 응답 발신지·transaction ID·질문 검증
 - 업스트림 UDP 응답이 잘린 경우 TCP/53으로 재시도
 - VPN 경로를 적용하기 전에 실제 업스트림 DNS 질의를 사전 검증하며, 모든 후보 DNS가 응답하지 않으면 VPN 라우트를 활성화하지 않아 일반 인터넷 연결을 유지
@@ -27,7 +27,7 @@ Guardian은 Android `VpnService`를 사용해 기기 안에서 DNS 질의를 필
 - 패킷 처리 루프가 중단되면 활성 상태를 해제하고 실패 사유 기록
 
 ### 필터와 사용자 옵션
-- 공식 DNS 필터 프로필: AdGuard DNS Filter, 1Hosts Lite, OISD Big, HaGeZi Normal, HaGeZi Pro
+- DNS 필터 프로필: 기본 광고·추적 차단, 1Hosts Lite, OISD Big, HaGeZi Normal, HaGeZi Pro
 - PRO 전용 HaGeZi Threat Intelligence 악성코드·피싱 도메인 목록 (무료 버전에서는 잠금 안내 표시)
 - 기본 활성화된 AWAvenue Android Ads Rule SDK 도메인 목록 (신규 설치 시 자동 다운로드)
 - 사용자 차단/허용 도메인 목록(각 최대 1,000개)
@@ -167,7 +167,7 @@ WorkManager 2.12.0의 고유 주기 작업이 설정한 6/12/24시간 또는 7�
 
 
 ## IPv6 DNS 업스트림 선택
-설정에서 Cloudflare, Google, Quad9 및 AdGuard DNS의 IPv4/IPv6 업스트림 프리셋을 선택할 수 있습니다. AdGuard 기본 IPv6 주소도 고급 직접 DNS 포착 경로 목록에 포함했습니다. IPv6 업스트림은 현재 네트워크에서 IPv6 연결을 제공해야 정상 동작합니다.
+설정에서 Cloudflare, Google, Quad9 및 광고·추적 차단용 외부 DNS의 IPv4/IPv6 업스트림 프리셋을 선택할 수 있습니다. 해당 IPv6 주소도 고급 직접 DNS 포착 경로 목록에 포함했습니다. IPv6 업스트림은 현재 네트워크에서 IPv6 연결을 제공해야 정상 동작합니다.
 
 
 ## 최신 검증 — IPv6 DNS 프리셋
@@ -228,7 +228,7 @@ WorkManager 2.12.0의 고유 주기 작업이 설정한 6/12/24시간 또는 7�
 
 ## 암호화 DNS 업스트림
 
-- DNS 업스트림 전송 방식을 UDP/53, TCP/53, DNS-over-TLS/853 중 선택할 수 있습니다. Cloudflare·Google·Quad9·AdGuard 계열은 TLS 호스트 이름을 자동 선택하고, 사용자 지정 IP는 인증서 호스트 이름을 별도로 입력할 수 있습니다.
+- DNS 업스트림 전송 방식을 UDP/53, TCP/53, DNS-over-TLS/853 중 선택할 수 있습니다. Cloudflare·Google·Quad9 및 광고·추적 차단용 외부 DNS 프리셋은 TLS 호스트 이름을 자동 선택하고, 사용자 지정 IP는 인증서 호스트 이름을 별도로 입력할 수 있습니다.
 - DoT는 SNI 및 TLS 인증서 호스트 이름 검증을 수행합니다. VPN 서비스 자체 소켓을 보호해 터널 재귀를 피합니다.
 - 이는 업스트림 연결만 암호화합니다. 앱이 직접 사용하는 DoH/DoT 우회 요청을 가로채거나 차단하는 기능은 아닙니다. 외부 DNS 서버와의 실기기 TLS 연결은 아직 별도 검증이 필요합니다.
 

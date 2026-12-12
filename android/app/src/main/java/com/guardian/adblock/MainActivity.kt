@@ -1514,7 +1514,7 @@ class MainActivity : Activity() {
 
         body.addView(protectionSwitchCard(
             "공용 DNS 직접 포착 · 고급",
-            "Cloudflare·Google·Quad9·AdGuard 등 알려진 DNS 서버 IP를 포착합니다. 같은 IP로 가는 비DNS 연결에도 영향을 줄 수 있어 기본값은 꺼져 있습니다.",
+            "Cloudflare·Google·Quad9 등 공개 DNS 서버 IP를 포착합니다. 같은 IP로 가는 비DNS 연결에도 영향을 줄 수 있어 기본값은 꺼져 있습니다.",
             prefs.getBoolean(GuardianVpnService.KEY_DIRECT_DNS_CAPTURE, GuardianVpnService.DEFAULT_DIRECT_DNS_CAPTURE)
         ) { checked ->
             prefs.edit().putBoolean(GuardianVpnService.KEY_DIRECT_DNS_CAPTURE, checked).apply()
@@ -4246,10 +4246,10 @@ class MainActivity : Activity() {
             "Google · IPv6 · 2001:4860:4860::8888" to "2001:4860:4860::8888",
             "Quad9 · IPv4 · 9.9.9.9" to "9.9.9.9",
             "Quad9 · IPv6 · 2620:fe::fe" to "2620:fe::fe",
-            "AdGuard DNS · IPv4 · 광고/추적 차단" to "94.140.14.14",
-            "AdGuard DNS · IPv6 · 광고/추적 차단" to "2a10:50c0::ad1:ff",
-            "AdGuard DNS 가족 보호 · IPv4 · 성인 콘텐츠 차단" to "94.140.14.15",
-            "AdGuard DNS 가족 보호 · IPv6 · 성인 콘텐츠 차단" to "2a10:50c0::bad1:ff"
+            "광고·추적 차단 DNS · IPv4" to "94.140.14.14",
+            "광고·추적 차단 DNS · IPv6" to "2a10:50c0::ad1:ff",
+            "가족 보호 DNS · IPv4 · 성인 콘텐츠 차단" to "94.140.14.15",
+            "가족 보호 DNS · IPv6 · 성인 콘텐츠 차단" to "2a10:50c0::bad1:ff"
         )
         val currentDns = dnsPrefs.getString(GuardianVpnService.KEY_UPSTREAM_DNS, GuardianVpnService.DEFAULT_UPSTREAM_DNS)
             ?: GuardianVpnService.DEFAULT_UPSTREAM_DNS

@@ -66,7 +66,15 @@ wait_for_network() {
       echo "Emulator DNS resolution ready: $last_probe"
       return 0
     fi
-    sleep 2
+    if (( attempt % 10 == 0 && attempt < 30 )); then
+      echo "Emulator network is not routed yet; recycling virtual Wi-Fi (attempt $attempt/30)."
+      adb_cmd shell svc wifi disable || true
+      sleep 2
+      adb_cmd shell svc wifi enable || true
+      sleep 5
+    else
+      sleep 2
+    fi
   done
   echo "Emulator DNS/network preflight failed before APK installation."
   echo "Last Android DNS probe: $last_probe"

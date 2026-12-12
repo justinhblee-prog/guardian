@@ -125,21 +125,48 @@ fun validateGuardianRsaPublicKey(encoded: String, variableName: String) {
 
 val validateGuardianReleaseServices by tasks.registering {
     doLast {
-        check(guardianManifestBaseUrl.isNotBlank()) {
-            "Guardian production APK requires GUARDIAN_MANIFEST_BASE_URL for signed filter delivery."
+        // Guardian-owned rules and community feeds are separate trust domains.
+        // The first-party signed feed is mandatory; third-party signed delivery
+        // is optional until a source has an explicit redistribution approval.
+        check(guardianFirstPartyFilterBaseUrl.isNotBlank()) {
+            "Guardian production APK requires GUARDIAN_FIRST_PARTY_FILTER_BASE_URL for signed Guardian-owned filters."
         }
-        val manifestUri = try {
-            URI(guardianManifestBaseUrl.trimEnd('/'))
+        val firstPartyUri = try {
+            URI(guardianFirstPartyFilterBaseUrl.trimEnd('/'))
         } catch (error: Exception) {
-            throw GradleException("GUARDIAN_MANIFEST_BASE_URL must be a valid HTTPS URL.", error)
+            throw GradleException("GUARDIAN_FIRST_PARTY_FILTER_BASE_URL must be a valid HTTPS URL.", error)
         }
-        check(manifestUri.scheme.equals("https", ignoreCase = true) &&
-            !manifestUri.host.isNullOrBlank() && manifestUri.userInfo == null &&
-            manifestUri.query == null && manifestUri.fragment == null) {
-            "GUARDIAN_MANIFEST_BASE_URL must be an HTTPS origin/path without credentials, query or fragment."
+        check(firstPartyUri.scheme.equals("https", ignoreCase = true) &&
+            !firstPartyUri.host.isNullOrBlank() && firstPartyUri.userInfo == null &&
+            firstPartyUri.query == null && firstPartyUri.fragment == null) {
+            "GUARDIAN_FIRST_PARTY_FILTER_BASE_URL must be an HTTPS origin/path without credentials, query or fragment."
         }
-        check(guardianManifestPublicKey.isNotBlank()) {
-            "Guardian production APK requires GUARDIAN_MANIFEST_PUBLIC_KEY."
+        check(guardianFirstPartyFilterPublicKey.isNotBlank()) {
+            "Guardian production APK requires GUARDIAN_FIRST_PARTY_FILTER_PUBLIC_KEY."
+        }
+        validateGuardianRsaPublicKey(guardianFirstPartyFilterPublicKey, "GUARDIAN_FIRST_PARTY_FILTER_PUBLIC_KEY")
+
+        // Community manifests are enabled only when the corresponding source
+        // is actually published. Never infer their availability from guardian_base.
+        if (guardianManifestBaseUrl.isBlank()) {
+            check(guardianManifestPublicKey.isBlank()) {
+                "GUARDIAN_MANIFEST_PUBLIC_KEY cannot be set without GUARDIAN_MANIFEST_BASE_URL."
+            }
+        } else {
+            val communityUri = try {
+                URI(guardianManifestBaseUrl.trimEnd('/'))
+            } catch (error: Exception) {
+                throw GradleException("GUARDIAN_MANIFEST_BASE_URL must be a valid HTTPS URL.", error)
+            }
+            check(communityUri.scheme.equals("https", ignoreCase = true) &&
+                !communityUri.host.isNullOrBlank() && communityUri.userInfo == null &&
+                communityUri.query == null && communityUri.fragment == null) {
+                "GUARDIAN_MANIFEST_BASE_URL must be an HTTPS origin/path without credentials, query or fragment."
+            }
+            check(guardianManifestPublicKey.isNotBlank()) {
+                "GUARDIAN_MANIFEST_PUBLIC_KEY is required when signed community delivery is enabled."
+            }
+            validateGuardianRsaPublicKey(guardianManifestPublicKey, "GUARDIAN_MANIFEST_PUBLIC_KEY")
         }
         check(guardianLicenseApiBaseUrl.isNotBlank()) {
             "Guardian production APK requires GUARDIAN_LICENSE_API_BASE_URL."
@@ -157,7 +184,6 @@ val validateGuardianReleaseServices by tasks.registering {
         check(guardianLicensePublicKey.isNotBlank()) {
             "Guardian production APK requires GUARDIAN_LICENSE_PUBLIC_KEY."
         }
-        validateGuardianRsaPublicKey(guardianManifestPublicKey, "GUARDIAN_MANIFEST_PUBLIC_KEY")
         validateGuardianRsaPublicKey(guardianLicensePublicKey, "GUARDIAN_LICENSE_PUBLIC_KEY")
     }
 }

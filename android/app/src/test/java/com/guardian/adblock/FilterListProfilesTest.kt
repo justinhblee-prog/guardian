@@ -12,6 +12,16 @@ class FilterListProfilesTest {
         assertTrue(profiles.all { it.url.startsWith("https://adguardteam.github.io/HostlistsRegistry/assets/filter_") })
     }
 
+    @Test fun hageziProUsesTheOfficialHostlistsRegistryFeedAndStrictThreshold() {
+        val profile = FilterListManager.availableProfiles().single { it.key == "hagezi_pro" }
+        assertEquals(
+            "https://adguardteam.github.io/HostlistsRegistry/assets/filter_48.txt",
+            profile.url
+        )
+        assertTrue("HaGeZi Pro · 매우 강력" in profile.label)
+        assertTrue("HaGeZi Pro must reject truncated or unrelated feeds", profile.minimumRules >= 10_000)
+    }
+
     @Test fun everyProfileHasAReasonableMinimumValidationThreshold() {
         FilterListManager.availableProfiles().forEach { profile ->
             assertTrue(profile.minimumRules >= 100)

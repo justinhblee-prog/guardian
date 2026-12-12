@@ -4,6 +4,7 @@
 set -euo pipefail
 
 PACKAGE="com.guardian.adblock"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP_DATA="/data/user/0/$PACKAGE"
 PREFS="$APP_DATA/shared_prefs/guardian_settings.xml"
 MAIN_CACHE="adguard_dns_filter.txt"
@@ -114,7 +115,7 @@ adb_cmd shell settings delete global private_dns_specifier >/dev/null 2>&1 || tr
 # cancels the very downloads this readiness gate is waiting for. Bring the
 # existing Activity back to the foreground and verify that Android accepted it.
 launch_result="$(adb_cmd shell am start -W -n "$PACKAGE/.MainActivity" 2>&1 || true)"
-printf '%s\\n' "$launch_result"
+printf '%s\n' "$launch_result"
 if ! grep -q 'Status: ok' <<<"$launch_result"; then
   echo "am start -W did not return its normal status line; verifying the resumed Activity directly."
 fi
@@ -1391,6 +1392,167 @@ read_prefs
 
 }
 
+run_hagezi_pro_profile_dns() {
+  echo "Selecting HaGeZi Pro through Guardian's real settings UI so the profile-change listener starts the downloader."
+  local prefs selected cached count update_error probe_domain before_blocked after_blocked cache_content
+  local launch_result bounds rules_loads_before rules_loads_after rules_ready
+  # Record the completed VPN rules-load count before changing profiles. The
+  # filter cache commit and VPN engine reload are asynchronous; probing between
+  # those events tests the previous ruleset and can produce a false failure.
+  rules_loads_before="$(adb_cmd logcat -d -s Guardian:I | grep -c 'VPN rules load completed; blocked=' || true)"
+  rules_loads_before="${rules_loads_before:-0}"
+  launch_result="$(adb_cmd shell am start -W -n "$PACKAGE/.MainActivity" 2>&1)"
+  printf '%s\n' "$launch_result"
+  grep -q 'Status: ok' <<<"$launch_result" || {
+    echo "Guardian did not launch before selecting HaGeZi Pro."
+    exit 1
+  }
+
+  # The filter selector is under Settings > Filtering. Do not edit the
+  # SharedPreferences fixture directly: doing so bypasses the Spinner's
+  # onItemSelected listener, which is the production path that starts a refresh.
+  tap_content_description "설정"
+  tap_content_description "필터링 설정"
+  bounds="$(dump_ui_hierarchy /sdcard/guardian-filter-spinner.xml | python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+for node in root.iter("node"):
+    if node.attrib.get("class")=="android.widget.Spinner" and node.attrib.get("visible-to-user","true")=="true" and node.attrib.get("enabled")=="true":
+        parts=node.attrib.get("bounds","").strip("[]").split("][")
+        if len(parts)==2:
+            x1,y1=map(int,parts[0].split(",")); x2,y2=map(int,parts[1].split(","))
+            if x2>x1 and y2>y1:
+                print((x1+x2)//2,(y1+y2)//2)
+                break')"
+  if [[ -z "$bounds" ]]; then
+    echo "Could not locate the real filter profile Spinner in Settings > Filtering."
+    dump_ui_hierarchy /sdcard/guardian-filter-spinner.xml
+    exit 1
+  fi
+  read -r x y <<<"$bounds"
+  adb_cmd shell input tap "$x" "$y"
+  tap_spinner_item "HaGeZi Pro · 매우 강력"
+
+  # SharedPreferences.apply() updates the in-memory value immediately but
+  # writes the XML file asynchronously. read_prefs() uses run-as/cat from a
+  # separate adb process, so an immediate disk read can race that write even
+  # after onItemSelected has already started the real download.
+  local selection_persisted=0
+  for attempt in $(seq 1 20); do
+    prefs="$(read_prefs)"
+    if grep -q 'name="filter_profile">hagezi_pro</string>' <<<"$prefs"; then
+      selection_persisted=1
+      break
+    fi
+    if adb_cmd logcat -d -s Guardian:I | grep -q 'Starting filter update for hagezi_pro'; then
+      echo "HaGeZi Pro profile-change callback observed; waiting for asynchronous preference-file flush."
+    fi
+    sleep 0.5
+  done
+  if [[ "$selection_persisted" -ne 1 ]]; then
+    if adb_cmd logcat -d -s Guardian:I | grep -q 'Starting filter update for hagezi_pro'; then
+      echo "HaGeZi Pro callback started; preference XML did not flush within 10 seconds. Continuing to verify the committed cache."
+    else
+      echo "The real profile selector did not persist HaGeZi Pro or start its update callback."
+      read_prefs
+      adb_cmd logcat -d -s Guardian:I | tail -100 || true
+      exit 1
+    fi
+  fi
+  echo "HaGeZi Pro selected through UI; production profile-change download callback confirmed."
+
+  local ready=0
+  for attempt in $(seq 1 180); do
+    prefs="$(read_prefs)"
+    selected="$(sed -n 's/.*name="filter_profile">\([^<]*\)<\/string>.*/\1/p' <<<"$prefs" | tail -1)"
+    cached="$(sed -n 's/.*name="filter_cached_profile">\([^<]*\)<\/string>.*/\1/p' <<<"$prefs" | tail -1)"
+    count="$(sed -n 's/.*name="filter_list_block_count"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
+    update_error="$(sed -n 's/.*name="filter_list_last_error">\([^<]*\)<\/string>.*/\1/p' <<<"$prefs" | tail -1)"
+    if [[ "$selected" == "hagezi_pro" && "$cached" == "hagezi_pro" && "${count:-0}" -ge 10000 ]]; then
+      ready=1
+      break
+    fi
+    if (( attempt % 15 == 0 )); then
+      echo "HaGeZi Pro app update wait: $((attempt * 2))s selected=${selected:-missing} cached=${cached:-missing} parsedRules=${count:-0} error=${update_error:-none}"
+      adb_cmd logcat -d -s Guardian:I | grep -E 'Filter download|Filter HTTP|Filter bytes|Filter parsing|Filter cache|filter' | tail -30 || true
+    fi
+    sleep 2
+  done
+  if [[ "$ready" -ne 1 ]]; then
+    echo "Guardian did not download and commit HaGeZi Pro within 360 seconds."
+    read_prefs
+    adb_cmd shell run-as "$PACKAGE" ls -lh "$APP_DATA/files" || true
+    adb_cmd logcat -d -s Guardian:I | tail -160 || true
+    exit 1
+  fi
+
+  # Read the committed raw source before extracting a domain for the DNS probe.
+  if ! cache_content="$(adb_cmd shell run-as "$PACKAGE" cat "$APP_DATA/files/$MAIN_CACHE" | tr -d '\r')"; then
+    echo "Could not read the committed HaGeZi Pro cache file: $MAIN_CACHE"
+    adb_cmd shell run-as "$PACKAGE" ls -l "$APP_DATA/files/$MAIN_CACHE" || true
+    exit 1
+  fi
+
+  # Parse the same DNS-safe hostname forms as FilterRuleParser. Keep this
+  # extraction in a tested Python helper rather than relying on awk escaping
+  # for Adblock's leading "||" token on different runner implementations.
+  probe_input_file="$(mktemp)"
+  printf '%s\n' "$cache_content" > "$probe_input_file"
+  probe_domain="$(python3 "$SCRIPT_DIR/extract_dns_probe_domain.py" < "$probe_input_file")"
+  rm -f "$probe_input_file"
+  if [[ -z "$probe_domain" ]]; then
+    echo "Could not extract a DNS-anchored domain from the committed HaGeZi Pro cache."
+    exit 1
+  fi
+  # FilterListManager commits the downloaded file before the VPN service has
+  # finished rebuilding its in-memory matcher. Wait for a *new* completed load
+  # after this profile change; otherwise the probe races the old ruleset.
+  rules_ready=0
+  for attempt in $(seq 1 60); do
+    rules_loads_after="$(adb_cmd logcat -d -s Guardian:I | grep -c 'VPN rules load completed; blocked=' || true)"
+    rules_loads_after="${rules_loads_after:-0}"
+    if (( rules_loads_after > rules_loads_before )); then
+      rules_ready=1
+      break
+    fi
+    sleep 0.5
+  done
+  if [[ "$rules_ready" -ne 1 ]]; then
+    echo "HaGeZi Pro cache committed, but the VPN engine did not report a new completed rules load."
+    adb_cmd logcat -d -s Guardian:I | grep -E 'VPN rules load|Filter update|Filter cache' | tail -100 || true
+    read_prefs
+    exit 1
+  fi
+  echo "HaGeZi Pro VPN matcher reload confirmed: completedLoads=$rules_loads_after (before=$rules_loads_before)."
+
+  # HaGeZi's DNS-compatible feed includes ads, trackers, telemetry, and
+  # miscellaneous categories. Assert Guardian's total blocked counter because
+  # a valid blocked hostname is not guaranteed to map to the AD reporting bucket.
+  before_blocked="$(sed -n 's/.*name="dns_blocked"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
+  before_blocked="${before_blocked:-0}"
+  probe_query="ci-${GITHUB_RUN_ID:-test}-${RANDOM}.${probe_domain}"
+  echo "HaGeZi Pro cache committed: parsedRules=$count, probeDomain=$probe_domain, uniqueProbe=$probe_query, previousTotalBlocked=$before_blocked"
+  adb_cmd shell ping -c 1 -W 2 "$probe_query" > /tmp/guardian-hagezi-probe-dns.txt 2>&1 || true
+
+  local blocked=0
+  for attempt in $(seq 1 20); do
+    prefs="$(read_prefs)"
+    after_blocked="$(sed -n 's/.*name="dns_blocked"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
+    after_blocked="${after_blocked:-0}"
+    if (( after_blocked > before_blocked )); then
+      blocked=1
+      break
+    fi
+    sleep 0.5
+  done
+  if [[ "$blocked" -ne 1 ]] || grep -Fq "PING $probe_query (" /tmp/guardian-hagezi-probe-dns.txt; then
+    echo "HaGeZi Pro runtime DNS assertion failed: cache domain did not increment the aggregate blocked counter or resolved to an address."
+    cat /tmp/guardian-hagezi-probe-dns.txt || true
+    read_prefs
+    exit 1
+  fi
+  echo "HaGeZi Pro runtime passed: selected=cached=hagezi_pro parsedRules=$count; cache-derived DNS probe $probe_domain incremented total dns_blocked to $after_blocked with no resolved address."
+}
+
 run_package_update_recovery() {
 echo "Verifying automatic VPN protection recovery after an in-place app update."
 before_update_queries="$(sed -n 's/.*name="dns_queries"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
@@ -1457,7 +1619,7 @@ for attempt in $(seq 1 15); do
 done
 if [[ "$fixture_preferences_ready" -ne 1 ]]; then
   echo "Launching Guardian did not preserve the explicit filter-update OFF fixture after 15 seconds."
-  printf '%s\\n' "$fixture_launch_prefs"
+  printf '%s\n' "$fixture_launch_prefs"
   adb_cmd logcat -d -t 2500 | grep -E 'GuardianProtection|GuardianSettings|filter_auto_update|FATAL EXCEPTION' | tail -160 || true
   exit 1
 fi
@@ -2715,6 +2877,46 @@ ensure_text_visible "앱 실행 중 VPN 자동 일시중지"
 }
 
 run_foreground_app_vpn_pause_resume() {
+# The preceding HaGeZi phase deliberately leaves Settings > Filtering open.
+# Re-select General in the fixed Settings rail before opening its VPN auto-pause accordion.
+tap_content_description "일반 설정"
+sleep 1
+general_settings_xml="$(dump_ui_hierarchy /sdcard/guardian-general-before-auto-pause.xml)"
+if ! grep -Fq "Guardian 앱 업데이트와 운영 서버 연결을 관리합니다." <<<"$general_settings_xml"; then
+  echo "Could not switch from Settings > Filtering to Settings > General before foreground-app verification."
+  dump_ui_hierarchy /sdcard/guardian-general-before-auto-pause.xml
+  exit 1
+fi
+# The General settings content is vertically scrollable. On a fresh navigation,
+# the auto-pause accordion is below the initially visible theme/update controls.
+# Scroll the content pane until the real clickable accordion is exposed instead
+# of treating an off-screen control as an app failure.
+auto_pause_accordion_visible=0
+auto_pause_accordion_xml=""
+for attempt in $(seq 1 24); do
+  auto_pause_accordion_xml="$(dump_ui_hierarchy /sdcard/guardian-auto-pause-accordion.xml)"
+  if python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+if any(node.attrib.get("content-desc")=="앱 실행 중 VPN 자동 일시중지 펼치기"
+       and node.attrib.get("class")=="android.widget.LinearLayout"
+       and node.attrib.get("visible-to-user","true")=="true"
+       and node.attrib.get("clickable")=="true"
+       and node.attrib.get("enabled")=="true"
+       for node in root.iter("node")):
+    raise SystemExit(0)
+raise SystemExit(1)' <<<"$auto_pause_accordion_xml"; then
+    auto_pause_accordion_visible=1
+    echo "Foreground-app auto-pause accordion found after $attempt scroll checks."
+    break
+  fi
+  adb_cmd shell input swipe 700 1500 700 650 450
+  sleep 0.5
+done
+if [[ "$auto_pause_accordion_visible" -ne 1 ]]; then
+  echo "Foreground-app auto-pause accordion was not visible after scrolling Settings > General."
+  echo "$auto_pause_accordion_xml"
+  exit 1
+fi
 tap_content_description "앱 실행 중 VPN 자동 일시중지 펼치기"
 sleep 1
 auto_pause_picker_visible=0
@@ -3044,6 +3246,7 @@ guardian_e2e_run_phase "current_apk_navigation_compatibility" "run_current_apk_n
 guardian_e2e_run_phase "settings_general_and_private_updater_auth" "run_settings_and_private_updater_auth"
 guardian_e2e_run_phase "customer_support_faq_inquiry_lookup" "run_customer_support_center"
 guardian_e2e_run_phase "encrypted_dns_dot_doh_live_queries" "run_encrypted_dns_upstreams"
+guardian_e2e_run_phase "hagezi_pro_profile_download_parse_and_dns_block" "run_hagezi_pro_profile_dns"
 guardian_e2e_run_phase "foreground_app_vpn_pause_and_resume" "run_foreground_app_vpn_pause_resume"
 guardian_e2e_run_phase "home_protection_stop_toggle" "run_home_protection_stop_toggle"
 guardian_e2e_run_phase "android_reboot_vpn_recovery" "run_android_reboot_recovery"

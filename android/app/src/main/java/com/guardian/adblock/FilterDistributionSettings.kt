@@ -8,11 +8,30 @@ internal object FilterDistributionSettings {
     private const val PREFS = "guardian_server_settings"
     private const val KEY_FILTER_MANIFEST_BASE_URL = "filter_manifest_base_url"
 
-    fun configuredBaseUrl(context: Context): String =
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    fun configuredBaseUrl(context: Context): String {
+        val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .getString(KEY_FILTER_MANIFEST_BASE_URL, null)
-            ?.takeIf { it.isNotBlank() }
-            ?: BuildConfig.FILTER_MANIFEST_BASE_URL
+        return resolveCommunityBaseUrl(
+            compiledBaseUrl = BuildConfig.FILTER_MANIFEST_BASE_URL,
+            compiledPublicKey = BuildConfig.FILTER_MANIFEST_PUBLIC_KEY,
+            savedBaseUrl = saved
+        )
+    }
+
+    /**
+     * Ignore legacy user-saved community origins when this APK has no pinned
+     * community key and no compiled community origin. Older builds persisted
+     * the Guardian-owned feed URL in this preference; carrying it across an
+     * upgrade must not silently force every public filter through signed mode.
+     */
+    internal fun resolveCommunityBaseUrl(
+        compiledBaseUrl: String,
+        compiledPublicKey: String,
+        savedBaseUrl: String?
+    ): String {
+        if (compiledBaseUrl.isBlank() && compiledPublicKey.isBlank()) return ""
+        return savedBaseUrl?.takeIf { it.isNotBlank() } ?: compiledBaseUrl
+    }
 
     /** Separate signed origin for Guardian-authored rules; it must not enable third-party signed mode. */
     fun configuredGuardianOwnedBaseUrl(context: Context): String =

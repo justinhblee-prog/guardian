@@ -24,6 +24,7 @@ object FilterListManager {
     const val MIN_GUARDIAN_BASE_BLOCKS = 10
     private const val MAX_BYTES = MAX_FILTER_DOWNLOAD_BYTES
     const val MIN_SECURITY_BLOCKS = 100
+    const val MIN_HAGEZI_PRO_BLOCKS = 10_000
     const val MIN_ANDROID_ADS_BLOCKS = 100
     private const val PREFS = "guardian_settings"
     const val KEY_UPDATED_AT = "filter_list_updated_at"
@@ -51,11 +52,11 @@ object FilterListManager {
     data class FilterProfile(val key: String, val label: String, val url: String, val minimumRules: Int)
 
     private val profiles = listOf(
-        FilterProfile("adguard", "AdGuard DNS Filter · 권장", FILTER_URL, 1000),
+        FilterProfile("adguard", "기본 광고·추적 차단 필터 · 권장", FILTER_URL, 1000),
         FilterProfile("1hosts_lite", "1Hosts Lite · 균형", "https://adguardteam.github.io/HostlistsRegistry/assets/filter_24.txt", 100),
         FilterProfile("oisd_big", "OISD Big · 강력", "https://adguardteam.github.io/HostlistsRegistry/assets/filter_27.txt", 100),
         FilterProfile("hagezi_normal", "HaGeZi Normal · 강력", "https://adguardteam.github.io/HostlistsRegistry/assets/filter_34.txt", 100),
-        FilterProfile("hagezi_pro", "HaGeZi Pro · 매우 강력", "https://adguardteam.github.io/HostlistsRegistry/assets/filter_48.txt", 100)
+        FilterProfile("hagezi_pro", "HaGeZi Pro · 매우 강력", "https://adguardteam.github.io/HostlistsRegistry/assets/filter_48.txt", MIN_HAGEZI_PRO_BLOCKS)
     )
 
     fun availableProfiles(): List<FilterProfile> = profiles

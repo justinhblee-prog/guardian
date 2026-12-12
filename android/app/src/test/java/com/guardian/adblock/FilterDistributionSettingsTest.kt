@@ -61,6 +61,30 @@ class FilterDistributionSettingsTest {
     }
 
     @Test
+    fun ignoresLegacySavedCommunityOriginWhenSignedCommunityFeedIsDisabled() {
+        assertEquals(
+            "",
+            FilterDistributionSettings.resolveCommunityBaseUrl(
+                compiledBaseUrl = "",
+                compiledPublicKey = "",
+                savedBaseUrl = "https://raw.githubusercontent.com/guardian/guardian-filter-data"
+            )
+        )
+    }
+
+    @Test
+    fun retainsSavedCommunityOriginWhenPinnedCommunityKeyIsConfigured() {
+        assertEquals(
+            "https://filters.example.com",
+            FilterDistributionSettings.resolveCommunityBaseUrl(
+                compiledBaseUrl = "",
+                compiledPublicKey = "pinned-community-key",
+                savedBaseUrl = "https://filters.example.com"
+            )
+        )
+    }
+
+    @Test
     fun acceptsHttpsOriginAndOptionalPathPrefix() {
         assertEquals(
             "https://filters.example.com",
