@@ -72,6 +72,15 @@ class AndroidEncryptedDnsE2EContractTests(unittest.TestCase):
         self.assertNotIn('"$probe_domain" == "$probe_line"', phase)
         self.assertNotIn("grep -m 1 -E", phase)
 
+    def test_emulator_network_preflight_recovers_a_route_less_virtual_wifi(self):
+        source = (ROOT / "scripts/verify_android_emulator.sh").read_text(encoding="utf-8")
+        phase = source.split("wait_for_network() {", 1)[1].split(
+            "\\n}\\nset_verification_stage network_preflight", 1
+        )[0]
+        self.assertIn("attempt % 10 == 0 && attempt < 30", phase)
+        self.assertIn("svc wifi disable", phase)
+        self.assertIn("svc wifi enable", phase)
+
     def test_dot_and_doh_protect_the_raw_socket_before_tls_wrapping(self):
         source = SERVICE.read_text(encoding="utf-8")
         dot = source.split("private fun forwardDnsOverTls", 1)[1].split(
