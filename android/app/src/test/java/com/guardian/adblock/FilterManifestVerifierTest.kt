@@ -136,6 +136,46 @@ class FilterManifestVerifierTest {
         } catch (_: IllegalArgumentException) { }
     }
 
+    @Test fun acceptsExactManifestReplayButRejectsSameTimestampMutationAndRollback() {
+        val pair = keyPair()
+        val bytes = payload()
+        val publicKey = Base64.getEncoder().encodeToString(pair.public.encoded)
+        val manifest = FilterManifestVerifier.parseAndVerify(
+            bytes,
+            signed(bytes, pair),
+            publicKey,
+            nowEpochSeconds = 1794650000L,
+            minimumGeneratedAtExclusive = 1794649999L
+        )
+        val hash = "a".repeat(64)
+
+        // Re-downloading the exact accepted version is a valid no-op refresh.
+        FilterManifestVerifier.requireMonotonicManifest(
+            manifest.generatedAt, manifest.sourceVersion, hash, manifest
+        )
+
+        try {
+            FilterManifestVerifier.requireMonotonicManifest(
+                manifest.generatedAt, manifest.sourceVersion, hash,
+                manifest.copy(sha256 = "b".repeat(64))
+            )
+            fail("same timestamp with different content hash must be rejected")
+        } catch (_: IllegalArgumentException) { }
+
+        try {
+            FilterManifestVerifier.requireMonotonicManifest(
+                manifest.generatedAt, manifest.sourceVersion, hash,
+                manifest.copy(generatedAt = manifest.generatedAt - 1L)
+            )
+            fail("older signed manifest must be rejected")
+        } catch (_: IllegalArgumentException) { }
+
+        FilterManifestVerifier.requireMonotonicManifest(
+            manifest.generatedAt, manifest.sourceVersion, hash,
+            manifest.copy(generatedAt = manifest.generatedAt + 1L, sourceVersion = "2026.11.15")
+        )
+    }
+
     @Test fun rejectsManifestGeneratedTooFarInTheFuture() {
         val pair = keyPair()
         val bytes = String(payload(), StandardCharsets.UTF_8)

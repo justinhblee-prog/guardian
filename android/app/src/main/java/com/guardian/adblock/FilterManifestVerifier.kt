@@ -147,6 +147,29 @@ internal object FilterManifestVerifier {
         }
     }
 
+    /** Accept an identical signed manifest idempotently, but never accept a same-time mutation. */
+    fun requireMonotonicManifest(
+        previousGeneratedAt: Long,
+        previousSourceVersion: String?,
+        previousSha256: String?,
+        next: Manifest
+    ) {
+        require(previousGeneratedAt >= 0L) { "저장된 manifest 시각이 올바르지 않습니다." }
+        require(next.generatedAt >= previousGeneratedAt) {
+            "이전 manifest보다 오래된 manifest는 적용할 수 없습니다."
+        }
+        if (previousGeneratedAt > 0L && next.generatedAt == previousGeneratedAt) {
+            require(
+                previousSourceVersion == next.sourceVersion &&
+                    previousSha256 != null &&
+                    previousSha256.matches(Regex("[a-fA-F0-9]{64}")) &&
+                    previousSha256.equals(next.sha256, ignoreCase = true)
+            ) {
+                "동일한 manifest 시각에 다른 필터 콘텐츠가 연결되어 있습니다."
+            }
+        }
+    }
+
     fun matchesSha256(content: ByteArray, expectedHex: String): Boolean {
         if (!expectedHex.matches(Regex("[a-fA-F0-9]{64}"))) return false
         val actual = MessageDigest.getInstance("SHA-256").digest(content)
