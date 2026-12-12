@@ -1600,27 +1600,16 @@ class MainActivity : Activity() {
         scheduleRow.isFocusable = true
         scheduleRow.contentDescription = "자동 업데이트 시간 변경"
         scheduleRow.setOnClickListener {
-            android.app.TimePickerDialog(this, { _, selectedHour, selectedMinute ->
-                this@MainActivity.let {
-                    prefs.edit()
-                        .putInt(FilterUpdateScheduler.KEY_UPDATE_HOUR, selectedHour)
-                        .putInt(FilterUpdateScheduler.KEY_UPDATE_MINUTE, selectedMinute)
-                        .apply()
-                }
-                this@MainActivity.run {
-                    this@MainActivity.let { }
-                }
-                timeLabel.text = String.format(Locale.getDefault(), "%02d:%02d", selectedHour, selectedMinute)
+            android.app.TimePickerDialog(this, { _, chosenHour, chosenMinute ->
+                selectedHour = chosenHour
+                selectedMinute = chosenMinute
+                prefs.edit()
+                    .putInt(FilterUpdateScheduler.KEY_UPDATE_HOUR, chosenHour)
+                    .putInt(FilterUpdateScheduler.KEY_UPDATE_MINUTE, chosenMinute)
+                    .apply()
+                timeLabel.text = String.format(Locale.getDefault(), "%02d:%02d", chosenHour, chosenMinute)
                 FilterUpdateScheduler.sync(this)
                 feedback.text = "필터 자동 업데이트 시간을 저장했습니다."
-                this@MainActivity.let {
-                    // Keep the next dialog in sync with the latest saved selection.
-                    this@MainActivity.run {
-                        // Local mutable values are updated below after the callback returns.
-                    }
-                }
-                selectedHour = selectedHour.coerceIn(0, 23)
-                selectedMinute = selectedMinute.coerceIn(0, 59)
             }, selectedHour, selectedMinute, true).show()
         }
         card.addView(scheduleRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
