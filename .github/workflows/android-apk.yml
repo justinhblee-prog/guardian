@@ -14,6 +14,7 @@ on:
       - 'VERIFY_ANDROID_CORE.sh'
       - 'android/core-checks/**'
       - 'scripts/verify_apk_metadata.py'
+      - 'scripts/verify_hagezi_pro_feed.py'
       - 'scripts/resolve_guardian_dev_version.py'
       - 'scripts/test_resolve_guardian_dev_version.py'
       - 'server/license-api/**'
@@ -104,6 +105,9 @@ jobs:
 
       - name: Verify shared DNS filter rules
         run: test -s shared/filter_rules.txt
+
+      - name: Verify the live official HaGeZi Pro DNS feed
+        run: python3 scripts/verify_hagezi_pro_feed.py
 
       - name: Validate standalone Android core smoke script syntax
         run: |
