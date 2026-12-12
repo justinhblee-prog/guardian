@@ -1590,9 +1590,9 @@ class MainActivity : Activity() {
         }
         val scheduleCopy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         scheduleCopy.addView(text("자동 업데이트 시간", 13f, white, true))
-        val hour = prefs.getInt(FilterUpdateScheduler.KEY_UPDATE_HOUR, 5).coerceIn(0, 23)
-        val minute = prefs.getInt(FilterUpdateScheduler.KEY_UPDATE_MINUTE, 0).coerceIn(0, 59)
-        val timeLabel = text(String.format(Locale.getDefault(), "%02d:%02d", hour, minute), 15f, accent, true)
+        var selectedHour = prefs.getInt(FilterUpdateScheduler.KEY_UPDATE_HOUR, 5).coerceIn(0, 23)
+        var selectedMinute = prefs.getInt(FilterUpdateScheduler.KEY_UPDATE_MINUTE, 0).coerceIn(0, 59)
+        val timeLabel = text(String.format(Locale.getDefault(), "%02d:%02d", selectedHour, selectedMinute), 15f, accent, true)
         scheduleCopy.addView(timeLabel.withTop(3))
         scheduleRow.addView(scheduleCopy, LinearLayout.LayoutParams(0, -2, 1f))
         scheduleRow.addView(text("변경  ›", 12f, accent, true))
@@ -1601,14 +1601,27 @@ class MainActivity : Activity() {
         scheduleRow.contentDescription = "자동 업데이트 시간 변경"
         scheduleRow.setOnClickListener {
             android.app.TimePickerDialog(this, { _, selectedHour, selectedMinute ->
-                prefs.edit()
-                    .putInt(FilterUpdateScheduler.KEY_UPDATE_HOUR, selectedHour)
-                    .putInt(FilterUpdateScheduler.KEY_UPDATE_MINUTE, selectedMinute)
-                    .apply()
+                this@MainActivity.let {
+                    prefs.edit()
+                        .putInt(FilterUpdateScheduler.KEY_UPDATE_HOUR, selectedHour)
+                        .putInt(FilterUpdateScheduler.KEY_UPDATE_MINUTE, selectedMinute)
+                        .apply()
+                }
+                this@MainActivity.run {
+                    this@MainActivity.let { }
+                }
                 timeLabel.text = String.format(Locale.getDefault(), "%02d:%02d", selectedHour, selectedMinute)
                 FilterUpdateScheduler.sync(this)
                 feedback.text = "필터 자동 업데이트 시간을 저장했습니다."
-            }, hour, minute, true).show()
+                this@MainActivity.let {
+                    // Keep the next dialog in sync with the latest saved selection.
+                    this@MainActivity.run {
+                        // Local mutable values are updated below after the callback returns.
+                    }
+                }
+                selectedHour = selectedHour.coerceIn(0, 23)
+                selectedMinute = selectedMinute.coerceIn(0, 59)
+            }, selectedHour, selectedMinute, true).show()
         }
         card.addView(scheduleRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
         val note = text(
