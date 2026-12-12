@@ -499,7 +499,7 @@ jobs:
             echo "Production versionCode must exceed the current development versionCode ($DEVELOPMENT_VERSION_CODE)."
             exit 1
           fi
-          case "$GUARDIAN_MANIFEST_BASE_URL" in https://*) ;; *) echo "Manifest base URL must use HTTPS."; exit 1 ;; esac
+          case "$GUARDIAN_FIRST_PARTY_FILTER_BASE_URL" in https://*) ;; *) echo "Guardian first-party manifest base URL must use HTTPS."; exit 1 ;; esac
           case "$GUARDIAN_LICENSE_API_BASE_URL" in https://*) ;; *) echo "License API URL must use HTTPS."; exit 1 ;; esac
           printf '%s' "$GUARDIAN_FIRST_PARTY_FILTER_PUBLIC_KEY" | base64 --decode > /tmp/guardian-manifest-public.der
           printf '%s' "$GUARDIAN_LICENSE_PUBLIC_KEY" | base64 --decode > /tmp/guardian-license-public.der
