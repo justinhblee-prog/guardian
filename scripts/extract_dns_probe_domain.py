@@ -9,7 +9,7 @@ import sys
 
 
 DOMAIN_RE = re.compile(
-    r"^(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\\.)+"
+    r"^(?=.{1,253}$)(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+"
     r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$"
 )
 
@@ -27,7 +27,7 @@ def is_dns_hostname(value: str) -> bool:
 
 def extract_probe_domain(lines) -> str | None:
     for raw in lines:
-        line = raw.removeprefix("\\ufeff").split("#", 1)[0].strip()
+        line = raw.removeprefix("\ufeff").split("#", 1)[0].strip()
         if not line or line.startswith(("!", "[")):
             continue
         if line.startswith("@@||"):
