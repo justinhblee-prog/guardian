@@ -382,9 +382,8 @@ jobs:
           # Public verification keys and HTTPS service origins are safe to embed in the APK.
           # Never pass the license signing private key or Android release keystore here.
           GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
-          # Use the same public signed-filter origin as production. The publishing
-          # workflow creates/refreshes this immutable-data branch before the emulator
-          # reaches its VPN/DNS acceptance checks.
+          # The Guardian-owned feed is signed independently. Community sources stay on
+          # their configured upstream HTTPS origins until separately approved/published.
           GUARDIAN_MANIFEST_BASE_URL: ${{ steps.filter_distribution.outputs.community_ready == 'true' && (vars.GUARDIAN_MANIFEST_BASE_URL || 'https://raw.githubusercontent.com/justinhblee-prog/guardian/guardian-filter-data') || '' }}
           GUARDIAN_MANIFEST_PUBLIC_KEY: ${{ steps.filter_distribution.outputs.community_ready == 'true' && (vars.GUARDIAN_MANIFEST_PUBLIC_KEY || secrets.GUARDIAN_MANIFEST_PUBLIC_KEY) || '' }}
           GUARDIAN_FIRST_PARTY_FILTER_BASE_URL: ${{ steps.filter_distribution.outputs.first_party_ready == 'true' && (vars.GUARDIAN_MANIFEST_BASE_URL || 'https://raw.githubusercontent.com/justinhblee-prog/guardian/guardian-filter-data') || '' }}
