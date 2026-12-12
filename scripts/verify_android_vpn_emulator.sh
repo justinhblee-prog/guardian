@@ -1501,15 +1501,16 @@ for node in root.iter("node"):
   # HaGeZi's DNS-compatible feed includes ads, trackers, telemetry, and
   # miscellaneous categories. Assert the aggregate blocked counter because
   # a valid blocked hostname is not guaranteed to map to the AD reporting bucket.
-  before_blocked="$(sed -n 's/.*name="dns_blocked"[^>]*value="\\([0-9]*\\)".*/\\1/p' <<<"$prefs" | tail -1)"
+  before_blocked="$(python3 -c 'import re,sys; s=sys.stdin.read(); print(sum(map(int, re.findall(r"<(?:int|long) name=\\"dns_[^\\"]*_blocked\\" value=\\"([0-9]+)\\" ", s))))' <<<"$prefs")"
   before_blocked="${before_blocked:-0}"
-  echo "HaGeZi Pro cache committed: parsedRules=$count, probeDomain=$probe_domain, previousTotalBlocked=$before_blocked"
-  adb_cmd shell ping -c 1 -W 2 "$probe_domain" > /tmp/guardian-hagezi-probe-dns.txt 2>&1 || true
+  probe_query="ci-${GITHUB_RUN_ID:-test}-${RANDOM}.${probe_domain}"
+  echo "HaGeZi Pro cache committed: parsedRules=$count, probeDomain=$probe_domain, uniqueProbe=$probe_query, previousTotalBlocked=$before_blocked"
+  adb_cmd shell ping -c 1 -W 2 "$probe_query" > /tmp/guardian-hagezi-probe-dns.txt 2>&1 || true
 
   local blocked=0
   for attempt in $(seq 1 20); do
     prefs="$(read_prefs)"
-    after_blocked="$(sed -n 's/.*name="dns_blocked"[^>]*value="\\([0-9]*\\)".*/\\1/p' <<<"$prefs" | tail -1)"
+    after_blocked="$(python3 -c 'import re,sys; s=sys.stdin.read(); print(sum(map(int, re.findall(r"<(?:int|long) name=\\"dns_[^\\"]*_blocked\\" value=\\"([0-9]+)\\" ", s))))' <<<"$prefs")"
     after_blocked="${after_blocked:-0}"
     if (( after_blocked > before_blocked )); then
       blocked=1
@@ -1517,7 +1518,7 @@ for node in root.iter("node"):
     fi
     sleep 0.5
   done
-  if [[ "$blocked" -ne 1 ]] || grep -Fq "PING $probe_domain (" /tmp/guardian-hagezi-probe-dns.txt; then
+  if [[ "$blocked" -ne 1 ]] || grep -Fq "PING $probe_query (" /tmp/guardian-hagezi-probe-dns.txt; then
     echo "HaGeZi Pro runtime DNS assertion failed: cache domain did not increment the aggregate blocked counter or resolved to an address."
     cat /tmp/guardian-hagezi-probe-dns.txt || true
     read_prefs
