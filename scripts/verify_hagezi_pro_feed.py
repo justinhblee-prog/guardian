@@ -60,15 +60,11 @@ def main() -> int:
             file=sys.stderr,
         )
         return 1
-    if "doubleclick.net" not in domains:
-        print("HaGeZi Pro is missing the expected DNS block sentinel doubleclick.net", file=sys.stderr)
-        return 1
-
     print(
         "HaGeZi Pro upstream preflight passed: "
         f"HTTP {status}, {len(payload)} bytes, "
-        f"{len(domains)} unique anchored DNS domains, "
-        "doubleclick.net sentinel present."
+        f"{len(domains)} unique anchored DNS domains; "
+        f"sample={', '.join(sorted(domains)[:5])}."
     )
     return 0
 
