@@ -1460,15 +1460,7 @@ class MainActivity : Activity() {
         val feedback = text("변경한 필터 옵션은 현재 보호 상태에 맞춰 적용됩니다.", 11f, muted, false).withTop(8) as TextView
         protectionFeedback = feedback
 
-        body.addView(protectionSwitchCard(
-            "자동 필터 업데이트",
-            "자동 업데이트를 켜면 매일 오전 5시부터 네트워크 연결 시 광고·추적 필터를 갱신합니다. 기기 절전·네트워크 상태에 따라 실제 시작은 늦어질 수 있습니다.",
-            prefs.getBoolean(FilterListManager.KEY_AUTO_UPDATE, true)
-        ) { checked ->
-            prefs.edit().putBoolean(FilterListManager.KEY_AUTO_UPDATE, checked).putBoolean("filter_auto_update_user_choice_v1", true).apply()
-            FilterUpdateScheduler.sync(this)
-            feedback.text = if (checked) "자동 업데이트를 켰습니다." else "자동 업데이트를 껐습니다."
-        }.withTop(10))
+        body.addView(buildFilterUpdatePreferenceCard(prefs, feedback).withTop(10))
 
         val securitySwitch = protectionSwitchCard(
             "악성코드 · 피싱 보호",
@@ -1562,6 +1554,83 @@ class MainActivity : Activity() {
         ).withTop(8))
     }
 
+    private fun buildFilterUpdatePreferenceCard(
+        prefs: android.content.SharedPreferences,
+        feedback: TextView
+    ): View {
+        val card = card(panel, 20).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18), dp(16), dp(18), dp(16))
+        }
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        copy.addView(text("필터 자동 업데이트", 16f, white, true))
+        copy.addView(text(
+            "켜면 매일 지정한 시간대에 새 필터를 확인합니다. 끄면 필요할 때 직접 업데이트합니다.",
+            12f, muted, false
+        ).withTop(5))
+        row.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
+        val enabled = Switch(this).apply {
+            isChecked = prefs.getBoolean(FilterListManager.KEY_AUTO_UPDATE, true)
+            val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+            thumbTintList = ColorStateList(states, intArrayOf(accent, muted))
+            trackTintList = ColorStateList(states, intArrayOf(Color.rgb(38, 112, 92), Color.rgb(78, 91, 112)))
+            contentDescription = "필터 자동 업데이트"
+        }
+        row.addView(enabled, LinearLayout.LayoutParams(dp(64), dp(46)))
+        card.addView(row)
+        val scheduleRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = shape(inputSurface, 14).apply { setStroke(dp(1), inputStroke) }
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+        }
+        val scheduleCopy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        scheduleCopy.addView(text("자동 업데이트 시간", 13f, white, true))
+        val hour = prefs.getInt(FilterUpdateScheduler.KEY_UPDATE_HOUR, 5).coerceIn(0, 23)
+        val minute = prefs.getInt(FilterUpdateScheduler.KEY_UPDATE_MINUTE, 0).coerceIn(0, 59)
+        val timeLabel = text(String.format(Locale.getDefault(), "%02d:%02d", hour, minute), 15f, accent, true)
+        scheduleCopy.addView(timeLabel.withTop(3))
+        scheduleRow.addView(scheduleCopy, LinearLayout.LayoutParams(0, -2, 1f))
+        scheduleRow.addView(text("변경  ›", 12f, accent, true))
+        scheduleRow.isClickable = true
+        scheduleRow.isFocusable = true
+        scheduleRow.contentDescription = "자동 업데이트 시간 변경"
+        scheduleRow.setOnClickListener {
+            android.app.TimePickerDialog(this, { _, selectedHour, selectedMinute ->
+                prefs.edit()
+                    .putInt(FilterUpdateScheduler.KEY_UPDATE_HOUR, selectedHour)
+                    .putInt(FilterUpdateScheduler.KEY_UPDATE_MINUTE, selectedMinute)
+                    .apply()
+                timeLabel.text = String.format(Locale.getDefault(), "%02d:%02d", selectedHour, selectedMinute)
+                FilterUpdateScheduler.sync(this)
+                feedback.text = "필터 자동 업데이트 시간을 저장했습니다."
+            }, hour, minute, true).show()
+        }
+        card.addView(scheduleRow, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+        val note = text(
+            "Android 절전 모드와 네트워크 연결 상태에 따라 실제 실행은 설정한 시각보다 늦어질 수 있습니다.",
+            11f, muted, false
+        ).withTop(9)
+        card.addView(note)
+        enabled.setOnCheckedChangeListener { _, checked ->
+            prefs.edit()
+                .putBoolean(FilterListManager.KEY_AUTO_UPDATE, checked)
+                .putBoolean("filter_auto_update_user_choice_v1", true)
+                .apply()
+            scheduleRow.isEnabled = checked
+            scheduleRow.alpha = if (checked) 1f else 0.45f
+            FilterUpdateScheduler.sync(this)
+            feedback.text = if (checked) "자동 업데이트를 켰습니다." else "수동 업데이트만 실행하도록 변경했습니다."
+        }
+        scheduleRow.isEnabled = enabled.isChecked
+        scheduleRow.alpha = if (enabled.isChecked) 1f else 0.45f
+        return card
+    }
+
     private fun protectionSwitchCard(
         title: String,
         description: String,
@@ -1569,15 +1638,15 @@ class MainActivity : Activity() {
         onToggleCreated: ((Switch) -> Unit)? = null,
         onChanged: (Boolean) -> Unit
     ): View {
-        val card = card(panel, 14).apply {
+        val card = card(panel, 20).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setPadding(dp(18), dp(16), dp(18), dp(16))
         }
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        row.addView(text(title, 13f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(text(title, 15f, white, true), LinearLayout.LayoutParams(0, -2, 1f))
         val toggle = Switch(this).apply {
             isChecked = checked
             val toggleStates = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
@@ -1587,11 +1656,11 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, enabled -> onChanged(enabled) }
         }
         onToggleCreated?.invoke(toggle)
-        row.addView(toggle, LinearLayout.LayoutParams(dp(58), dp(42)))
+        row.addView(toggle, LinearLayout.LayoutParams(dp(64), dp(46)))
         row.isClickable = true
         row.setOnClickListener { toggle.isChecked = !toggle.isChecked }
         card.addView(row)
-        card.addView(text(description, 10f, muted, false).withTop(4))
+        card.addView(text(description, 12f, muted, false).withTop(7))
         card.isClickable = true
         card.setOnClickListener { toggle.isChecked = !toggle.isChecked }
         return card
