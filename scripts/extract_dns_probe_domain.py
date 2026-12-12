@@ -35,6 +35,15 @@ def extract_probe_domain(lines) -> str | None:
         if line.startswith("||"):
             expression = line[2:]
             separator = expression.find("$")
+            modifiers = (
+                set()
+                if separator < 0
+                else {token.strip().lower() for token in expression[separator + 1 :].split(",")}
+            )
+            # Match FilterRuleParser.adblockDomain exactly. Unsupported modifiers
+            # are ignored by the app parser, and badfilter disables rather than blocks.
+            if modifiers - {"important", "all"}:
+                continue
             host_expression = (expression if separator < 0 else expression[:separator]).rstrip(".")
             if host_expression.endswith("^"):
                 host = host_expression[:-1]
