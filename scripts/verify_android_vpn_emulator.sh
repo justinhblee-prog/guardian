@@ -759,6 +759,18 @@ if not any(node.attrib.get("class") == "android.widget.EditText"
     raise SystemExit("No focused rule editor field was found before clearing.")' <<<"$xml"; then
     return 1
   fi
+  # A clean install has no draft to clear. Avoid relying on the native
+  # Select all context action when the editor is already empty.
+  if ! python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+if not any(node.attrib.get("class") == "android.widget.EditText"
+           and node.attrib.get("focused") == "true"
+           and node.attrib.get("text","").strip()
+           for node in root.iter("node")):
+    raise SystemExit(1)' <<<"$xml"; then
+    echo "Rule editor is already empty; no clearing is needed."
+    return 0
+  fi
   # Use the native text-selection action rather than synthetic keyboard
   # shortcuts. Compose's multiline editor exposes Select all in its long-press
   # context menu, while emulator Ctrl+A / cursor key events are unreliable.
@@ -2092,6 +2104,10 @@ if not (any(node.attrib.get("content-desc","").strip()=="전체 필터 규칙 �
 fi
 custom_block_domain="rotation-preserved-${GITHUB_RUN_ID:-${GITHUB_RUN_ATTEMPT:-local}}-$(date +%s%N).invalid"
 tap_first_edit_text
+# Reused editor destinations can retain a draft from earlier E2E scenarios or
+# the pre-upgrade app. Start from an empty field so this rotation fixture is
+# exactly one domain and cannot be contaminated by a previous scenario.
+clear_focused_edit_text
 # Preserve any existing rule fixture instead of trying to clear a multiline
 # EditText through emulator-specific keyboard shortcuts. Tap its lower blank
 # area to place the caret at the end, then append a unique rule on a new line.
