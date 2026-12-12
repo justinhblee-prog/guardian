@@ -83,6 +83,8 @@ class DirectOnlyProductionReleaseContractTests(unittest.TestCase):
         self.assertIn('tasks.register("verifyDirectOnlyDistribution")', source)
         self.assertIn('listOf("assembleDirect", "packageDirect")', source)
         self.assertIn("Guardian production APK requires", source)
+        self.assertIn("-PguardianFirstPartyFilterBaseUrl=", WORKFLOW.read_text(encoding="utf-8"))
+        self.assertIn("-PguardianFirstPartyFilterPublicKey=", WORKFLOW.read_text(encoding="utf-8"))
 
     def test_signed_filter_origins_are_separated_by_publication_status(self):
         source = ANDROID_APK_WORKFLOW.read_text(encoding="utf-8")
