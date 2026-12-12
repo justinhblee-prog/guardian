@@ -507,9 +507,23 @@ object FilterListManager {
         recoverCache(context, cacheName)
         val stateStore = ManifestTimestampStore(File(context.filesDir, "manifest_timestamps.properties"))
         val previousGeneratedAt = stateStore.lastAccepted(sourceId)
+        val preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val infoKeys = manifestPreferenceKeys(cacheName, sourceId)
+        val previousManifestVersion = preferences.getString(infoKeys.first, null)
+        val previousManifestHash = preferences.getString(infoKeys.second, null)
+        val previousManifestGeneratedAt = preferences.getLong(infoKeys.third, 0L)
         val manifestUrl = "$manifestBaseUrl/$sourceId.manifest"
+        // Permit the exact last-accepted timestamp through cryptographic verification so
+        // the caller can prove it is the same immutable version/hash. Older timestamps
+        // remain rejected by the exclusive lower bound and the monotonicity check below.
         val download = SignedManifestHttpClient().download(
-            manifestUrl, sourceId, publicKey, previousGeneratedAt
+            manifestUrl, sourceId, publicKey, maxOf(0L, previousGeneratedAt - 1L)
+        )
+        FilterManifestVerifier.requireMonotonicManifest(
+            previousGeneratedAt,
+            previousManifestVersion,
+            previousManifestHash,
+            download.manifest
         )
         require(download.manifest.minimumRules >= minimumRules) {
             "서명 manifest의 최소 규칙 수가 앱 정책보다 낮습니다."
@@ -525,15 +539,10 @@ object FilterListManager {
 
         val target = File(context.filesDir, cacheName)
         val now = System.currentTimeMillis()
-        val preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val previousUpdatedAt = preferences.getLong(updatedKey, 0L)
         val previousBlockCount = preferences.getInt(countKey, 0)
         val previousIgnoredCount = preferences.getInt(ignoredKey, 0)
         val previousCachedProfile = preferences.getString(KEY_CACHED_PROFILE, null)
-        val infoKeys = manifestPreferenceKeys(cacheName, sourceId)
-        val previousManifestVersion = preferences.getString(infoKeys.first, null)
-        val previousManifestHash = preferences.getString(infoKeys.second, null)
-        val previousManifestGeneratedAt = preferences.getLong(infoKeys.third, 0L)
         FilterManifestVerifier.requireImmutableSourceVersion(
             previousManifestVersion,
             previousManifestHash,
@@ -553,7 +562,9 @@ object FilterListManager {
             bytes,
             commitMetadata = {
                 check(metadata.commit()) { "필터 캐시 메타데이터를 저장하지 못했습니다." }
-                stateStore.recordAccepted(sourceId, download.manifest.generatedAt)
+                if (download.manifest.generatedAt > previousGeneratedAt) {
+                    stateStore.recordAccepted(sourceId, download.manifest.generatedAt)
+                }
             },
             rollbackMetadata = {
                 val rollback = preferences.edit()
