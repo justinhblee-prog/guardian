@@ -1395,7 +1395,12 @@ read_prefs
 run_hagezi_pro_profile_dns() {
   echo "Selecting HaGeZi Pro through Guardian's real settings UI so the profile-change listener starts the downloader."
   local prefs selected cached count update_error probe_domain before_blocked after_blocked cache_content
-  local launch_result bounds
+  local launch_result bounds rules_loads_before rules_loads_after rules_ready
+  # Record the completed VPN rules-load count before changing profiles. The
+  # filter cache commit and VPN engine reload are asynchronous; probing between
+  # those events tests the previous ruleset and can produce a false failure.
+  rules_loads_before="$(adb_cmd logcat -d -s Guardian:I | grep -c 'VPN rules load completed; blocked=' || true)"
+  rules_loads_before="${rules_loads_before:-0}"
   launch_result="$(adb_cmd shell am start -W -n "$PACKAGE/.MainActivity" 2>&1)"
   printf '%s\n' "$launch_result"
   grep -q 'Status: ok' <<<"$launch_result" || {
@@ -1498,6 +1503,27 @@ for node in root.iter("node"):
     echo "Could not extract a DNS-anchored domain from the committed HaGeZi Pro cache."
     exit 1
   fi
+  # FilterListManager commits the downloaded file before the VPN service has
+  # finished rebuilding its in-memory matcher. Wait for a *new* completed load
+  # after this profile change; otherwise the probe races the old ruleset.
+  rules_ready=0
+  for attempt in $(seq 1 60); do
+    rules_loads_after="$(adb_cmd logcat -d -s Guardian:I | grep -c 'VPN rules load completed; blocked=' || true)"
+    rules_loads_after="${rules_loads_after:-0}"
+    if (( rules_loads_after > rules_loads_before )); then
+      rules_ready=1
+      break
+    fi
+    sleep 0.5
+  done
+  if [[ "$rules_ready" -ne 1 ]]; then
+    echo "HaGeZi Pro cache committed, but the VPN engine did not report a new completed rules load."
+    adb_cmd logcat -d -s Guardian:I | grep -E 'VPN rules load|Filter update|Filter cache' | tail -100 || true
+    read_prefs
+    exit 1
+  fi
+  echo "HaGeZi Pro VPN matcher reload confirmed: completedLoads=$rules_loads_after (before=$rules_loads_before)."
+
   # HaGeZi's DNS-compatible feed includes ads, trackers, telemetry, and
   # miscellaneous categories. Assert Guardian's total blocked counter because
   # a valid blocked hostname is not guaranteed to map to the AD reporting bucket.
