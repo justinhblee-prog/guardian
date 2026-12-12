@@ -2108,32 +2108,24 @@ tap_first_edit_text
 # the pre-upgrade app. Start from an empty field so this rotation fixture is
 # exactly one domain and cannot be contaminated by a previous scenario.
 clear_focused_edit_text
-# Preserve any existing rule fixture instead of trying to clear a multiline
-# EditText through emulator-specific keyboard shortcuts. Tap its lower blank
-# area to place the caret at the end, then append a unique rule on a new line.
-rule_editor_end="$(adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1; adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r' | python3 -c 'import sys,xml.etree.ElementTree as ET
-root=ET.fromstring(sys.stdin.read())
-for node in root.iter("node"):
-    if node.attrib.get("class") == "android.widget.EditText" and node.attrib.get("focused") == "true":
-        parts=node.attrib.get("bounds","").strip("[]").split("][")
-        if len(parts)==2:
-            x1,y1=map(int,parts[0].split(",")); x2,y2=map(int,parts[1].split(",")); print(x2-24,y2-24); break')"
-if [[ -z "$rule_editor_end" ]]; then
-  echo "Could not locate the focused rule editor end position."
-  exit 1
-fi
-read -r rule_x rule_y <<<"$rule_editor_end"
-adb_cmd shell input tap "$rule_x" "$rule_y"
-sleep 0.3
-adb_cmd shell input keyevent KEYCODE_ENTER
+# The focused multiline EditText is already active. Type directly into it
+# after the verified clear; tapping its lower edge and injecting Enter can move
+# focus/caret outside the editable text region on API 35 emulator images.
 adb_cmd shell input text "$custom_block_domain"
-adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-before_rotation_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
-python3 -c 'import sys,xml.etree.ElementTree as ET
+sleep 0.5
+before_rotation_xml="$(dump_ui_hierarchy /sdcard/guardian-window.xml)"
+if ! python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 domain=sys.argv[1]
-if not any(domain in node.attrib.get("text","") for node in root.iter("node")):
-    raise SystemExit("Synthetic rule text was not entered before rotation.")' "$custom_block_domain" <<<"$before_rotation_xml"
+fields=[node for node in root.iter("node")
+        if node.attrib.get("class")=="android.widget.EditText"
+        and node.attrib.get("focused")=="true"]
+if len(fields)!=1 or domain not in fields[0].attrib.get("text",""):
+    raise SystemExit("Synthetic rule text was not entered into the focused rule editor.")' "$custom_block_domain" <<<"$before_rotation_xml"; then
+  echo "Rule-editor text entry failed after clearing the focused field."
+  echo "$before_rotation_xml"
+  return 1
+fi
 adb_cmd shell settings put system accelerometer_rotation 0
 adb_cmd shell settings put system user_rotation 1
 sleep 3
