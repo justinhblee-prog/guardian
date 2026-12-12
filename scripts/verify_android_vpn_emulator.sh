@@ -1392,30 +1392,47 @@ read_prefs
 }
 
 run_hagezi_pro_profile_dns() {
-  echo "Selecting HaGeZi Pro, waiting for the app's real downloader/parser/cache commit, then probing a domain taken from that cache."
-  adb_cmd shell am force-stop "$PACKAGE"
+  echo "Selecting HaGeZi Pro through Guardian's real settings UI so the profile-change listener starts the downloader."
   local prefs selected cached count update_error probe_line probe_domain before_blocked after_blocked
-  prefs="$(read_prefs)"
-  if grep -q 'name="filter_profile"' <<<"$prefs"; then
-    prefs="$(sed 's|<string name="filter_profile">[^<]*</string>|<string name="filter_profile">hagezi_pro</string>|' <<<"$prefs")"
-  else
-    prefs="$(sed 's|</map>|    <string name="filter_profile">hagezi_pro</string>\n</map>|' <<<"$prefs")"
-  fi
-  printf '%s' "$prefs" | adb_cmd shell run-as "$PACKAGE" tee shared_prefs/guardian_settings.xml >/dev/null
-  prefs="$(read_prefs)"
-  grep -q 'name="filter_profile">hagezi_pro</string>' <<<"$prefs" || {
-    echo "Could not persist the HaGeZi Pro profile selection."
-    read_prefs
-    exit 1
-  }
-
-  local launch_result
+  local launch_result bounds
   launch_result="$(adb_cmd shell am start -W -n "$PACKAGE/.MainActivity" 2>&1)"
   printf '%s\n' "$launch_result"
   grep -q 'Status: ok' <<<"$launch_result" || {
-    echo "Guardian did not launch after selecting HaGeZi Pro."
+    echo "Guardian did not launch before selecting HaGeZi Pro."
     exit 1
   }
+
+  # The filter selector is under Settings > Filtering. Do not edit the
+  # SharedPreferences fixture directly: doing so bypasses the Spinner's
+  # onItemSelected listener, which is the production path that starts a refresh.
+  tap_content_description "설정"
+  tap_content_description "필터링 설정"
+  bounds="$(dump_ui_hierarchy /sdcard/guardian-filter-spinner.xml | python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+for node in root.iter("node"):
+    if node.attrib.get("class")=="android.widget.Spinner" and node.attrib.get("visible-to-user","true")=="true" and node.attrib.get("enabled")=="true":
+        parts=node.attrib.get("bounds","").strip("[]").split("][")
+        if len(parts)==2:
+            x1,y1=map(int,parts[0].split(",")); x2,y2=map(int,parts[1].split(","))
+            if x2>x1 and y2>y1:
+                print((x1+x2)//2,(y1+y2)//2)
+                break')"
+  if [[ -z "$bounds" ]]; then
+    echo "Could not locate the real filter profile Spinner in Settings > Filtering."
+    dump_ui_hierarchy /sdcard/guardian-filter-spinner.xml
+    exit 1
+  fi
+  read -r x y <<<"$bounds"
+  adb_cmd shell input tap "$x" "$y"
+  tap_spinner_item "HaGeZi Pro · 매우 강력"
+
+  prefs="$(read_prefs)"
+  grep -q 'name="filter_profile">hagezi_pro</string>' <<<"$prefs" || {
+    echo "The real profile selector did not persist HaGeZi Pro."
+    read_prefs
+    exit 1
+  }
+  echo "HaGeZi Pro selected through UI; waiting for the production profile-change download callback."
 
   local ready=0
   for attempt in $(seq 1 180); do
