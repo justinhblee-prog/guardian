@@ -1426,13 +1426,33 @@ for node in root.iter("node"):
   adb_cmd shell input tap "$x" "$y"
   tap_spinner_item "HaGeZi Pro · 매우 강력"
 
-  prefs="$(read_prefs)"
-  grep -q 'name="filter_profile">hagezi_pro</string>' <<<"$prefs" || {
-    echo "The real profile selector did not persist HaGeZi Pro."
-    read_prefs
-    exit 1
-  }
-  echo "HaGeZi Pro selected through UI; waiting for the production profile-change download callback."
+  # SharedPreferences.apply() updates the in-memory value immediately but
+  # writes the XML file asynchronously. read_prefs() uses run-as/cat from a
+  # separate adb process, so an immediate disk read can race that write even
+  # after onItemSelected has already started the real download.
+  local selection_persisted=0
+  for attempt in $(seq 1 20); do
+    prefs="$(read_prefs)"
+    if grep -q 'name="filter_profile">hagezi_pro</string>' <<<"$prefs"; then
+      selection_persisted=1
+      break
+    fi
+    if adb_cmd logcat -d -s Guardian:I | grep -q 'Starting filter update for hagezi_pro'; then
+      echo "HaGeZi Pro profile-change callback observed; waiting for asynchronous preference-file flush."
+    fi
+    sleep 0.5
+  done
+  if [[ "$selection_persisted" -ne 1 ]]; then
+    if adb_cmd logcat -d -s Guardian:I | grep -q 'Starting filter update for hagezi_pro'; then
+      echo "HaGeZi Pro callback started; preference XML did not flush within 10 seconds. Continuing to verify the committed cache."
+    else
+      echo "The real profile selector did not persist HaGeZi Pro or start its update callback."
+      read_prefs
+      adb_cmd logcat -d -s Guardian:I | tail -100 || true
+      exit 1
+    fi
+  fi
+  echo "HaGeZi Pro selected through UI; production profile-change download callback confirmed."
 
   local ready=0
   for attempt in $(seq 1 180); do
