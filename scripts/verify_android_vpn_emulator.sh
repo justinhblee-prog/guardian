@@ -1498,15 +1498,18 @@ for node in root.iter("node"):
     echo "Could not extract a DNS-anchored domain from the committed HaGeZi Pro cache."
     exit 1
   fi
-  before_blocked="$(sed -n 's/.*name="dns_ad_blocked"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
+  # HaGeZi's DNS-compatible feed includes ads, trackers, telemetry, and
+  # miscellaneous categories. Assert the aggregate blocked counter because
+  # a valid blocked hostname is not guaranteed to map to the AD reporting bucket.
+  before_blocked="$(sed -n 's/.*name="dns_blocked"[^>]*value="\\([0-9]*\\)".*/\\1/p' <<<"$prefs" | tail -1)"
   before_blocked="${before_blocked:-0}"
-  echo "HaGeZi Pro cache committed: parsedRules=$count, probeDomain=$probe_domain, previousBlocked=$before_blocked"
+  echo "HaGeZi Pro cache committed: parsedRules=$count, probeDomain=$probe_domain, previousTotalBlocked=$before_blocked"
   adb_cmd shell ping -c 1 -W 2 "$probe_domain" > /tmp/guardian-hagezi-probe-dns.txt 2>&1 || true
 
   local blocked=0
   for attempt in $(seq 1 20); do
     prefs="$(read_prefs)"
-    after_blocked="$(sed -n 's/.*name="dns_ad_blocked"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
+    after_blocked="$(sed -n 's/.*name="dns_blocked"[^>]*value="\\([0-9]*\\)".*/\\1/p' <<<"$prefs" | tail -1)"
     after_blocked="${after_blocked:-0}"
     if (( after_blocked > before_blocked )); then
       blocked=1
@@ -1515,13 +1518,12 @@ for node in root.iter("node"):
     sleep 0.5
   done
   if [[ "$blocked" -ne 1 ]] || grep -Fq "PING $probe_domain (" /tmp/guardian-hagezi-probe-dns.txt; then
-    echo "HaGeZi Pro runtime DNS assertion failed: cache domain did not increment the ad-block counter."
+    echo "HaGeZi Pro runtime DNS assertion failed: cache domain did not increment the aggregate blocked counter or resolved to an address."
     cat /tmp/guardian-hagezi-probe-dns.txt || true
     read_prefs
     exit 1
   fi
-  echo "HaGeZi Pro runtime passed: selected=cached=hagezi_pro parsedRules=$count; cache-derived DNS probe $probe_domain incremented dns_ad_blocked to $after_blocked."
-  cat /tmp/guardian-hagezi-probe-dns.txt || true
+  echo "HaGeZi Pro runtime passed: selected=cached=hagezi_pro parsedRules=$count; cache-derived DNS probe $probe_domain incremented dns_blocked to $after_blocked with no resolved address."
 }
 
 run_package_update_recovery() {
