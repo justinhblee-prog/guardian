@@ -228,6 +228,16 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
         self.assertIn("GUARDIAN_CURRENT_VERSION_NAME must be supplied", SCRIPT)
         self.assertNotIn("0.7.26-dev", SCRIPT)
 
+    def test_rule_editor_placeholder_newline_matches_decoded_uiautomator_xml(self):
+        helper = SCRIPT.split("clear_focused_edit_text() {", 1)[1].split(
+            "\\ntap_first_edit_text()", 1
+        )[0]
+        # ElementTree decodes the XML character reference into an actual newline.
+        # The shell-embedded Python literal must therefore use one backslash-n,
+        # not a literal backslash followed by the letter n.
+        self.assertIn('hints={"ads.example.com\\\\ntracker.example.net"', helper)
+        self.assertNotIn('hints={"ads.example.com\\\\\\\\ntracker.example.net"', helper)
+
     def test_saved_custom_rule_requires_real_dns_block_evidence(self):
         start = SCRIPT.index(
             'echo "Triggering a unique domain blocked only by the saved user rule:'
