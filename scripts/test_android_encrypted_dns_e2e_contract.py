@@ -64,7 +64,9 @@ class AndroidEncryptedDnsE2EContractTests(unittest.TestCase):
         )[0]
         self.assertIn("FilterRuleParser accepts both Adblock hostname anchors and hosts-file", phase)
         self.assertIn(r"127\.0\.0\.1", phase)
-        self.assertIn('probe_line="$probe_domain"', phase)
+        self.assertIn('if [[ -z "$probe_domain" ]]; then', phase)
+        self.assertNotIn('probe_line="$probe_domain"', phase)
+        self.assertNotIn('"$probe_domain" == "$probe_line"', phase)
         self.assertNotIn("grep -m 1 -E", phase)
 
     def test_dot_and_doh_protect_the_raw_socket_before_tls_wrapping(self):
