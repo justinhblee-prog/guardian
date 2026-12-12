@@ -62,14 +62,11 @@ class AndroidEncryptedDnsE2EContractTests(unittest.TestCase):
         phase = source.split("run_hagezi_pro_profile_dns() {", 1)[1].split(
             "\n}", 1
         )[0]
-        self.assertIn("FilterRuleParser accepts both Adblock hostname anchors and hosts-file", phase)
-        self.assertIn(r"127\.0\.0\.1", phase)
+        self.assertIn("extract_dns_probe_domain.py", phase)
         self.assertIn('run-as "$PACKAGE" cat "$APP_DATA/files/$MAIN_CACHE"', phase)
         self.assertIn("cache_content", phase)
-        self.assertNotIn('run-as "$PACKAGE" awk', phase)
         self.assertIn('if [[ -z "$probe_domain" ]]; then', phase)
-        self.assertNotIn('probe_line="$probe_domain"', phase)
-        self.assertNotIn('"$probe_domain" == "$probe_line"', phase)
+        self.assertNotIn('run-as "$PACKAGE" awk', phase)
         self.assertNotIn("grep -m 1 -E", phase)
 
     def test_emulator_network_preflight_recovers_a_route_less_virtual_wifi(self):
