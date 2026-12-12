@@ -2107,18 +2107,34 @@ if not (any(node.attrib.get("content-desc","").strip()=="전체 필터 규칙 �
   fi
   sleep 1
 fi
-custom_block_domain="rotation-preserved-${GITHUB_RUN_ID:-${GITHUB_RUN_ATTEMPT:-local}}-$(date +%s%N).invalid"
+custom_block_domain="rotation${GITHUB_RUN_ID:-${GITHUB_RUN_ATTEMPT:-local}}$(date +%s%N).invalid"
 tap_first_edit_text
 # Reused editor destinations can retain a draft from earlier E2E scenarios or
 # the pre-upgrade app. Start from an empty field so this rotation fixture is
 # exactly one domain and cannot be contaminated by a previous scenario.
 clear_focused_edit_text
-# The focused multiline EditText is already active. Type directly into it
-# after the verified clear; tapping its lower edge and injecting Enter can move
-# focus/caret outside the editable text region on API 35 emulator images.
-adb_cmd shell input text "$custom_block_domain"
-sleep 0.5
-before_rotation_xml="$(dump_ui_hierarchy /sdcard/guardian-window.xml)"
+# Android's input-text injection can occasionally drop the first event while
+# the multiline Compose editor/IME is settling. Retry the same unique fixture
+# and inspect the focused EditText after every attempt before rotating.
+before_rotation_xml=""
+for attempt in 1 2 3; do
+  adb_cmd shell input text "$custom_block_domain"
+  sleep 0.8
+  before_rotation_xml="$(dump_ui_hierarchy /sdcard/guardian-window.xml)"
+  if python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+domain=sys.argv[1]
+fields=[node for node in root.iter("node")
+        if node.attrib.get("class")=="android.widget.EditText"
+        and node.attrib.get("focused")=="true"]
+if len(fields)==1 and domain in fields[0].attrib.get("text",""):
+    raise SystemExit(0)
+raise SystemExit(1)' "$custom_block_domain" <<<"$before_rotation_xml"; then
+    echo "Synthetic rule text accepted on input attempt $attempt."
+    break
+  fi
+  echo "Synthetic rule input was not reflected in the focused editor (attempt $attempt/3)."
+done
 if ! python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 domain=sys.argv[1]
@@ -2127,7 +2143,7 @@ fields=[node for node in root.iter("node")
         and node.attrib.get("focused")=="true"]
 if len(fields)!=1 or domain not in fields[0].attrib.get("text",""):
     raise SystemExit("Synthetic rule text was not entered into the focused rule editor.")' "$custom_block_domain" <<<"$before_rotation_xml"; then
-  echo "Rule-editor text entry failed after clearing the focused field."
+  echo "Rule-editor text entry failed after three verified input attempts."
   echo "$before_rotation_xml"
   return 1
 fi
