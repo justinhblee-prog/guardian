@@ -30,9 +30,9 @@ class ExtractDnsProbeDomainTests(unittest.TestCase):
                 "@@||example.test^",
                 "||disabled.example.test^",
                 "||disabled.example.test^$badfilter",
-                "||active.example.test^",
+                "||active.other.test^",
             ]),
-            "active.example.test",
+            "active.other.test",
         )
 
     def test_important_block_precedes_parent_allow(self):
