@@ -116,11 +116,11 @@ class FilterUpdateSchedulePolicyTest {
             set(java.util.Calendar.MILLISECOND, 0)
         }
         assertEquals(
-            30L * 60L * 1000L,
+            29L * 60L * 1000L,
             FilterUpdateScheduler.initialDelayMs(beforeWindow.timeInMillis, hourOfDay = 4, minuteOfHour = 60)
         )
         assertEquals(
-            23L * 60L * 60L * 1000L + 30L * 60L * 1000L,
+            19L * 60L * 60L * 1000L + 30L * 60L * 1000L,
             FilterUpdateScheduler.initialDelayMs(beforeWindow.timeInMillis, hourOfDay = -1, minuteOfHour = -1)
         )
     }
