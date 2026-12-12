@@ -1,0 +1,36 @@
+from extract_dns_probe_domain import extract_probe_domain
+import unittest
+
+
+class ExtractDnsProbeDomainTests(unittest.TestCase):
+    def test_extracts_adblock_hostname_anchor_with_modifiers(self):
+        self.assertEqual(
+            extract_probe_domain(["! header", "||ads.example.test^$important"]),
+            "ads.example.test",
+        )
+
+    def test_extracts_hosts_file_hostname_and_skips_localhost(self):
+        self.assertEqual(
+            extract_probe_domain(["127.0.0.1 localhost ads.example.test tracker.example.test"]),
+            "ads.example.test",
+        )
+
+    def test_skips_allow_rules_ip_literals_and_non_host_rules(self):
+        self.assertIsNone(
+            extract_probe_domain([
+                "@@||allowed.example.test^",
+                "||192.0.2.1^",
+                "||/path/resource^",
+                "||*.wildcard.example.test^",
+            ])
+        )
+
+    def test_handles_bom_crlf_and_comments(self):
+        self.assertEqual(
+            extract_probe_domain(["\\ufeff! title\\r\\n", "0.0.0.0 pixel.example.test # comment"]),
+            "pixel.example.test",
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()
