@@ -1498,10 +1498,8 @@ for node in root.iter("node"):
       }
     }
   ' "$APP_DATA/files/$MAIN_CACHE" | tr -d '\r')"
-  probe_line="$probe_domain"
-  if [[ -z "$probe_domain" || "$probe_domain" == "$probe_line" ]]; then
+  if [[ -z "$probe_domain" ]]; then
     echo "Could not extract a DNS-anchored domain from the committed HaGeZi Pro cache."
-    echo "Probe line: $probe_line"
     exit 1
   fi
   before_blocked="$(sed -n 's/.*name="dns_ad_blocked"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
