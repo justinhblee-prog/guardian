@@ -1486,17 +1486,17 @@ for node in root.iter("node"):
     adb_cmd shell run-as "$PACKAGE" ls -l "$APP_DATA/files/$MAIN_CACHE" || true
     exit 1
   fi
-  probe_domain="$(printf '%s\\n' "$cache_content" | awk '
-    /^\\|\\|[A-Za-z0-9.-]+\\^/ {
+  probe_domain="$(printf '%s\n' "$cache_content" | awk '
+    /^\|\|[A-Za-z0-9.-]+\^/ {
       line=$0
-      sub(/^\\|\\|/, "", line)
-      sub(/\\^.*$/, "", line)
+      sub(/^\|\|/, "", line)
+      sub(/\^.*$/, "", line)
       print line
       exit
     }
-    /^(0\\.0\\.0\\.0|127\\.0\\.0\\.1|::|::1)[[:space:]]+/ {
+    /^(0\.0\.0\.0|127\.0\.0\.1|::|::1)[[:space:]]+/ {
       for (i=2; i<=NF; i++) {
-        if ($i != "localhost" && $i ~ /^[A-Za-z0-9.-]+\\.[A-Za-z0-9.-]+$/) {
+        if ($i != "localhost" && $i ~ /^[A-Za-z0-9.-]+\.[A-Za-z0-9.-]+$/) {
           print $i
           exit
         }
