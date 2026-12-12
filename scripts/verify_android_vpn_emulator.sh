@@ -1393,7 +1393,7 @@ read_prefs
 
 run_hagezi_pro_profile_dns() {
   echo "Selecting HaGeZi Pro through Guardian's real settings UI so the profile-change listener starts the downloader."
-  local prefs selected cached count update_error probe_line probe_domain before_blocked after_blocked
+  local prefs selected cached count update_error probe_domain before_blocked after_blocked cache_content
   local launch_result bounds
   launch_result="$(adb_cmd shell am start -W -n "$PACKAGE/.MainActivity" 2>&1)"
   printf '%s\n' "$launch_result"
@@ -1481,23 +1481,28 @@ for node in root.iter("node"):
 
   # FilterRuleParser accepts both Adblock hostname anchors and hosts-file
   # entries. Select a DNS hostname from either supported representation.
-  probe_domain="$(adb_cmd shell run-as "$PACKAGE" awk '
-    /^\|\|[A-Za-z0-9.-]+\^/ {
+  if ! cache_content="$(adb_cmd shell run-as "$PACKAGE" cat "$APP_DATA/files/$MAIN_CACHE" | tr -d '\r')"; then
+    echo "Could not read the committed HaGeZi Pro cache file: $MAIN_CACHE"
+    adb_cmd shell run-as "$PACKAGE" ls -l "$APP_DATA/files/$MAIN_CACHE" || true
+    exit 1
+  fi
+  probe_domain="$(printf '%s\\n' "$cache_content" | awk '
+    /^\\|\\|[A-Za-z0-9.-]+\\^/ {
       line=$0
-      sub(/^\|\|/, "", line)
-      sub(/\^.*$/, "", line)
+      sub(/^\\|\\|/, "", line)
+      sub(/\\^.*$/, "", line)
       print line
       exit
     }
-    /^(0\.0\.0\.0|127\.0\.0\.1|::|::1)[[:space:]]+/ {
+    /^(0\\.0\\.0\\.0|127\\.0\\.0\\.1|::|::1)[[:space:]]+/ {
       for (i=2; i<=NF; i++) {
-        if ($i != "localhost" && $i ~ /^[A-Za-z0-9.-]+\.[A-Za-z0-9.-]+$/) {
+        if ($i != "localhost" && $i ~ /^[A-Za-z0-9.-]+\\.[A-Za-z0-9.-]+$/) {
           print $i
           exit
         }
       }
     }
-  ' "$APP_DATA/files/$MAIN_CACHE" | tr -d '\r')"
+  ')"
   if [[ -z "$probe_domain" ]]; then
     echo "Could not extract a DNS-anchored domain from the committed HaGeZi Pro cache."
     exit 1
