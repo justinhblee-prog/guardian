@@ -217,7 +217,7 @@ class CosmeticFilterWebViewTest {
             val installedAndCleared = CountDownLatch(1)
             InstrumentationRegistry.getInstrumentation().runOnMainSync {
                 webView.evaluateJavascript(
-                    CosmeticFilterScript.build("") + "\\n" + CosmeticFilterScript.clear(),
+                    CosmeticFilterScript.build("") + "\n" + CosmeticFilterScript.clear(),
                     null
                 )
                 installedAndCleared.countDown()
