@@ -66,3 +66,30 @@ test('both signed publishers serialize writes to the same public origin branch',
   assert.equal(firstPartyGroup, dailyGroup,
     'first-party and daily publishers must share one concurrency group to prevent origin races');
 });
+
+test('approved third-party collection failures cannot be reported as full success', () => {
+  const collectStart = workflow.indexOf('      - name: Collect only fully approved third-party filters');
+  const collectEnd = workflow.indexOf('      - name: Publish Guardian-owned first-party baseline');
+  const collectStep = workflow.slice(collectStart, collectEnd);
+  assert.ok(collectStart >= 0 && collectEnd > collectStart);
+  assert.ok(collectStep.includes('id: collect_third_party'));
+  assert.ok(collectStep.includes('continue-on-error: true'));
+  assert.ok(collectStep.includes('npm run update'));
+  assert.match(workflow, /Reject a false full-success result after third-party collection failure/);
+  assert.ok(workflow.includes("steps.collect_third_party.outcome == 'failure'"));
+  assert.match(workflow, /부분 게시: Guardian core 필터는 생성되었을 수 있으나 승인된 외부 필터 수집에 실패했습니다/);
+});
+
+test('core-only publication is explicitly distinguished from full filter coverage', () => {
+  assert.match(workflow, /현재 승인된 외부 필터 소스가 0개이므로 외부 필터 전체 갱신 성공을 의미하지 않습니다/);
+});
+
+test('core publication completes before a third-party partial result fails the workflow', () => {
+  const publishIndex = workflow.indexOf('Publish immutable assets and manifests to GitHub Pages origin branch');
+  const partialGateIndex = workflow.indexOf('Reject a false full-success result after third-party collection failure');
+  const successEmailIndex = workflow.indexOf('Email filter update success through Neon');
+  assert.ok(publishIndex >= 0 && partialGateIndex > publishIndex,
+    'the first-party core must be published before the partial result is marked failed');
+  assert.ok(successEmailIndex > partialGateIndex,
+    'a partial third-party failure must prevent the success notification path');
+});
