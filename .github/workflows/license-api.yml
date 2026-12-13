@@ -4,6 +4,9 @@ on:
     branches: [main]
     paths:
       - 'server/license-api/**'
+      - 'android/app/src/main/java/com/guardian/adblock/MainActivity.kt'
+      - 'android/app/src/main/java/com/guardian/adblock/SupportTicketStore.kt'
+      - 'scripts/test_android_support_inbox_conversation_contract.py'
       - 'chrome-extension/**'
       - 'scripts/build_chrome_extension.mjs'
       - 'scripts/test_chrome_mv3.mjs'
