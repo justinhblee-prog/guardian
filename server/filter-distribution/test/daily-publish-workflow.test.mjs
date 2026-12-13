@@ -67,3 +67,14 @@ test('approved third-party collection failures cannot be reported as full succes
 test('core-only publication is explicitly distinguished from full filter coverage', () => {
   assert.match(workflow, /현재 승인된 외부 필터 소스가 0개이므로 외부 필터 전체 갱신 성공을 의미하지 않습니다/);
 });
+
+
+test('core publication completes before a third-party partial result fails the workflow', () => {
+  const publishIndex = workflow.indexOf('Publish immutable assets and manifests to GitHub Pages origin branch');
+  const partialGateIndex = workflow.indexOf('Reject a false full-success result after third-party collection failure');
+  const successEmailIndex = workflow.indexOf('Email filter update success through Neon');
+  assert.ok(publishIndex >= 0 && partialGateIndex > publishIndex,
+    'the first-party core must be published before the partial result is marked failed');
+  assert.ok(successEmailIndex > partialGateIndex,
+    'a partial third-party failure must prevent the success notification path');
+});
