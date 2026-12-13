@@ -104,7 +104,7 @@ object FilterRuleParser {
     }
 
     private fun ignoredReason(raw: String): IgnoredReason {
-        val line = raw.removePrefix("\\uFEFF").trim()
+        val line = raw.removePrefix("\uFEFF").trim()
         val hostExpression = line.substringBefore(36.toChar())
         return when {
             line.contains("##") || line.contains("#@#") -> IgnoredReason.COSMETIC
@@ -118,6 +118,7 @@ object FilterRuleParser {
             else -> IgnoredReason.INVALID
         }
     }
+
     /** Scans a dollar-prefixed modifier suffix without String.split(). */
     private fun modifierTokens(rule: String): List<String> {
         val separator = rule.indexOf('$')
