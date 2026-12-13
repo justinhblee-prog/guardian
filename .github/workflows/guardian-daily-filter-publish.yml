@@ -200,12 +200,6 @@ jobs:
             --minimum-rules 10 \
             --output-dir ./dist
 
-      - name: Reject a false full-success result after third-party collection failure
-        if: steps.approved_sources.outputs.approved_count != '0' && steps.collect_third_party.outcome == 'failure'
-        run: |
-          echo "::error::Guardian core may be published, but one or more approved third-party filter sources failed collection. This run must not be reported as a full success."
-          exit 1
-
       - name: Verify complete public payload before publishing
         working-directory: server/filter-distribution
         run: |
@@ -274,6 +268,12 @@ jobs:
           fi
           git -C "$origin" commit -m "Publish signed Guardian filters $(date -u +%Y-%m-%d)"
           git -C "$origin" push origin HEAD:refs/heads/guardian-filter-data
+
+      - name: Reject a false full-success result after third-party collection failure
+        if: steps.approved_sources.outputs.approved_count != '0' && steps.collect_third_party.outcome == 'failure'
+        run: |
+          echo "::error::Guardian core may be published, but one or more approved third-party filter sources failed collection. This run must not be reported as a full success."
+          exit 1
 
       - name: Email filter update success through Neon
         if: success()
