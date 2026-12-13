@@ -188,4 +188,74 @@ class CosmeticFilterWebViewTest {
                 .contains(".advertisement-container")
         )
     }
+
+    @Test
+    fun disablingCosmeticFilteringCancelsAlreadyQueuedAnimationFrameScans() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val webViewReady = CountDownLatch(1)
+        lateinit var webView: WebView
+
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            webView = WebView(context)
+            webView.settings.javaScriptEnabled = true
+            webView.webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView, url: String) {
+                    webViewReady.countDown()
+                }
+            }
+            webView.loadDataWithBaseURL(
+                "https://shop.example/",
+                "<!doctype html><html><body><div id='queued-label' style='width:320px;height:120px;display:flex'>Advertisement</div></body></html>",
+                "text/html",
+                "UTF-8",
+                null
+            )
+        }
+
+        try {
+            assertTrue("WebView fixture did not finish loading", webViewReady.await(20, TimeUnit.SECONDS))
+            val installedAndCleared = CountDownLatch(1)
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                webView.evaluateJavascript(
+                    CosmeticFilterScript.build("") + "\\n" + CosmeticFilterScript.clear(),
+                    null
+                )
+                installedAndCleared.countDown()
+            }
+            assertTrue("Could not install and immediately clear cosmetic script",
+                installedAndCleared.await(5, TimeUnit.SECONDS))
+
+            // Let the two animation-frame callbacks queued by build() execute.
+            // They must observe the incremented generation and leave the page restored.
+            Thread.sleep(150)
+            val checked = CountDownLatch(1)
+            var result: String? = null
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                webView.evaluateJavascript(
+                    """
+                    [
+                      getComputedStyle(document.getElementById('queued-label')).display,
+                      String(document.getElementById('queued-label').dataset.guardianAdLabelHidden === undefined),
+                      String(window.__guardianAdLabelObserver === null)
+                    ].join('|')
+                    """.trimIndent()
+                ) { value ->
+                    result = value
+                    checked.countDown()
+                }
+            }
+            assertTrue("Queued animation-frame scan check timed out", checked.await(10, TimeUnit.SECONDS))
+            val decoded = JSONTokener(result ?: error("No queued-scan result")).nextValue() as String
+            assertEquals(
+                "An already queued animation-frame scan must not re-hide a slot after filtering is disabled",
+                listOf("flex", "true", "true"),
+                decoded.split('|')
+            )
+        } finally {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                webView.stopLoading()
+                webView.destroy()
+            }
+        }
+    }
 }
