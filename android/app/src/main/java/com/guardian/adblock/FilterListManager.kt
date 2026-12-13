@@ -66,8 +66,7 @@ object FilterListManager {
         preferences: android.content.SharedPreferences,
         ignoredKey: String
     ): Map<FilterRuleParser.IgnoredReason, Int?> =
-        FilterRuleParser.IgnoredReason.values().associateWith { reason ->
-            val key = ignoredReasonPreferenceKey(ignoredKey, reason)
+        FilterIgnoredReasonSummary.snapshot(ignoredKey) { key ->
             if (preferences.contains(key)) preferences.getInt(key, 0) else null
         }
 
@@ -76,8 +75,8 @@ object FilterListManager {
         ignoredKey: String,
         counts: Map<FilterRuleParser.IgnoredReason, Int>
     ) {
-        FilterRuleParser.IgnoredReason.values().forEach { reason ->
-            editor.putInt(ignoredReasonPreferenceKey(ignoredKey, reason), counts[reason] ?: 0)
+        FilterIgnoredReasonSummary.write(ignoredKey, counts) { key, value ->
+            editor.putInt(key, value)
         }
     }
 
@@ -86,10 +85,12 @@ object FilterListManager {
         ignoredKey: String,
         previous: Map<FilterRuleParser.IgnoredReason, Int?>
     ) {
-        previous.forEach { (reason, count) ->
-            val key = ignoredReasonPreferenceKey(ignoredKey, reason)
-            if (count == null) editor.remove(key) else editor.putInt(key, count)
-        }
+        FilterIgnoredReasonSummary.restore(
+            ignoredKey,
+            previous,
+            put = { key, value -> editor.putInt(key, value) },
+            remove = { key -> editor.remove(key) }
+        )
     }
 
     private fun removeIgnoredReasonCounts(
