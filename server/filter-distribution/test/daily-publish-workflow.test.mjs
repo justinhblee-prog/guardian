@@ -55,3 +55,15 @@ test('first-party Guardian rules publish independently of third-party approvals'
   assert.ok(workflow.includes('--minimum-rules 10'),
     'the Guardian core source must enforce its minimum domain-rule threshold');
 });
+
+
+test('approved third-party collection failures cannot be reported as full success', () => {
+  assert.match(workflow, /id: collect_third_party[\\s\\S]*?continue-on-error: true[\\s\\S]*?npm run update/);
+  assert.match(workflow, /Reject a false full-success result after third-party collection failure/);
+  assert.match(workflow, /steps\\.collect_third_party\\.outcome == 'failure'/);
+  assert.match(workflow, /부분 게시: Guardian core 필터는 생성되었을 수 있으나 승인된 외부 필터 수집에 실패했습니다/);
+});
+
+test('core-only publication is explicitly distinguished from full filter coverage', () => {
+  assert.match(workflow, /현재 승인된 외부 필터 소스가 0개이므로 외부 필터 전체 갱신 성공을 의미하지 않습니다/);
+});
