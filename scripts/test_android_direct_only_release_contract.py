@@ -24,7 +24,7 @@ class DirectOnlyProductionReleaseContractTests(unittest.TestCase):
     def test_apk_checksum_manifest_uses_a_real_newline(self):
         source = ANDROID_APK_WORKFLOW.read_text(encoding="utf-8")
         expected = r"""printf '%s  %s\n' "$APK_SHA256" "$APK" | tee android/app/build/outputs/apk/debug/SHA256SUMS.txt"""
-        broken = r"""printf '%s  %s\n' "$APK_SHA256" "$APK" | tee android/app/build/outputs/apk/debug/SHA256SUMS.txt"""
+        broken = r"""printf '%s  %s\\n' "$APK_SHA256" "$APK" | tee android/app/build/outputs/apk/debug/SHA256SUMS.txt"""
         self.assertIn(expected, source)
         self.assertNotIn(broken, source)
 
