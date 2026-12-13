@@ -5831,18 +5831,7 @@ class MainActivity : Activity() {
 
     private fun formatIgnoredReasonCounts(
         counts: Map<FilterRuleParser.IgnoredReason, Int>
-    ): String {
-        val labels = listOf(
-            FilterRuleParser.IgnoredReason.COSMETIC to "꾸미기 규칙",
-            FilterRuleParser.IgnoredReason.WILDCARD to "와일드카드",
-            FilterRuleParser.IgnoredReason.URL_CONSTRAINED to "URL 조건",
-            FilterRuleParser.IgnoredReason.CONTEXT_MODIFIER to "추가 조건",
-            FilterRuleParser.IgnoredReason.INVALID to "형식 오류"
-        )
-        return labels.mapNotNull { (reason, label) ->
-            counts[reason]?.takeIf { it > 0 }?.let { "$label $it" }
-        }.ifEmpty { listOf("세부 사유 없음") }.joinToString(" · ")
-    }
+    ): String = FilterIgnoredReasonSummary.format(counts)
 
     private fun cachedIgnoredReasonDescription(ignoredKey: String, aggregate: Int): String? {
         if (aggregate <= 0) return null
