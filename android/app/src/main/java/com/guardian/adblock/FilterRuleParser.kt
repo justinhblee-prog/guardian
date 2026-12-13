@@ -50,12 +50,15 @@ object FilterRuleParser {
 
         for (raw in lines) {
             val sourceLine = raw.removePrefix("\uFEFF").trim()
+            // Skip comments and section headers before inspecting cosmetic markers.
+            // A comment may itself contain "##" without being a filter rule.
+            if (sourceLine.isEmpty() || sourceLine.startsWith("!") || sourceLine.startsWith("[")) continue
             if (sourceLine.contains("##") || sourceLine.contains("#@#")) {
                 recordIgnored(raw)
                 continue
             }
             val line = sourceLine.substringBefore('#').trim()
-            if (line.isEmpty() || line.startsWith("!") || line.startsWith("[")) continue
+            if (line.isEmpty()) continue
             val lower = line.lowercase(Locale.ROOT)
             when {
                 lower.startsWith("block-important=") ->
