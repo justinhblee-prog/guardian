@@ -43,7 +43,7 @@ object FilterRuleParser {
         val ignoredByReason = linkedMapOf<IgnoredReason, Int>()
 
         fun recordIgnored(raw: String) {
-            recordIgnored(raw)
+            ignored++
             val reason = ignoredReason(raw)
             ignoredByReason[reason] = (ignoredByReason[reason] ?: 0) + 1
         }
