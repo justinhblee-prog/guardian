@@ -27,7 +27,7 @@ export function prepareApprovedSources(config) {
       continue;
     }
     const canonicalId = id.toLowerCase();
-    if (canonicalId === 'guardian_core') {
+    if (canonicalId === 'guardian_base') {
       rejected.push({ id, reason: 'source id is reserved for Guardian-owned first-party rules' });
       continue;
     }
