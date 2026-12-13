@@ -44,11 +44,11 @@ test('first-party Guardian rules publish independently of third-party approvals'
     'third-party source approvals must be partitioned by the existing production gate');
   assert.ok(workflow.includes('approved_count'),
     'unapproved third-party feeds must be skipped without blocking first-party core publication');
-  assert.ok(workflow.includes('--source-id guardian_core'),
+  assert.ok(workflow.includes('--source-id guardian_base'),
     'the first-party baseline must have its own immutable signed manifest');
-  assert.ok(workflow.includes("const allowedIds = new Set([...sourceConfig.sources.map(source => source.id), 'guardian_core']);"),
-    'public payload validation must allow guardian_core plus approved third-party manifests only');
-  assert.ok(workflow.includes("if (!actualIds.includes('guardian_core'))"),
+  assert.ok(workflow.includes("const allowedIds = new Set([...sourceConfig.sources.map(source => source.id), 'guardian_base']);"),
+    'public payload validation must allow guardian_base plus approved third-party manifests only');
+  assert.ok(workflow.includes("if (!actualIds.includes('guardian_base'))"),
     'the Guardian core manifest must remain mandatory');
   assert.ok(workflow.includes('continue-on-error: true'),
     'an approved community upstream outage must not block the first-party core publication');
