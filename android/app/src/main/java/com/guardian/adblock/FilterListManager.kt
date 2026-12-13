@@ -328,6 +328,25 @@ object FilterListManager {
         return "연결 및 서명 검증 성공 · 규칙 ${actualRules}개 · 버전 ${download.manifest.sourceVersion}"
     }
 
+    /** Verify the Guardian-owned signed feed with its dedicated APK-pinned key. */
+    internal fun verifyGuardianOwnedSignedDistribution(baseUrl: String, publicKey: String): String {
+        val normalizedBaseUrl = FilterDistributionSettings.parseBaseUrl(baseUrl)
+        FilterDistributionSettings.validateSignedDeliveryConfiguration(normalizedBaseUrl, publicKey)
+        val download = SignedManifestHttpClient().download(
+            "${normalizedBaseUrl.trimEnd('/')}/guardian_base.manifest",
+            GUARDIAN_BASE_SOURCE_ID,
+            publicKey,
+            0L
+        )
+        val parsed = FilterRuleParser.parse(FilterManifestVerifier.decodeUtf8Lenient(download.content))
+        val actualRules = parsed.blocked.size + parsed.importantBlocked.size
+        val minimumRules = maxOf(MIN_GUARDIAN_BASE_BLOCKS, download.manifest.minimumRules)
+        require(actualRules >= minimumRules) {
+            "Guardian 자체 필터 규칙이 부족합니다. 최소 ${minimumRules}개, 현재 ${actualRules}개입니다."
+        }
+        return "연결 및 서명 검증 성공 · Guardian 규칙 ${actualRules}개 · 버전 ${download.manifest.sourceVersion}"
+    }
+
     fun updateSecurity(context: Context): UpdateResult =
         download(context, SECURITY_FILTER_URL, SECURITY_CACHE_FILE, MIN_SECURITY_BLOCKS, KEY_SECURITY_UPDATED_AT, KEY_SECURITY_BLOCK_COUNT, KEY_SECURITY_IGNORED_COUNT)
 
