@@ -1,0 +1,25 @@
+package com.guardian.adblock
+
+/** Shared labels and preference-key rules for per-feed DNS parser exclusions. */
+internal object FilterIgnoredReasonSummary {
+    fun preferenceKey(
+        aggregateKey: String,
+        reason: FilterRuleParser.IgnoredReason
+    ): String = "$aggregateKey.reason.${reason.name.lowercase(java.util.Locale.ROOT)}"
+
+    fun hasCompleteBuckets(aggregateKey: String, contains: (String) -> Boolean): Boolean =
+        FilterRuleParser.IgnoredReason.values().all { contains(preferenceKey(aggregateKey, it)) }
+
+    fun format(counts: Map<FilterRuleParser.IgnoredReason, Int>): String {
+        val labels = listOf(
+            FilterRuleParser.IgnoredReason.COSMETIC to "꾸미기 규칙",
+            FilterRuleParser.IgnoredReason.WILDCARD to "와일드카드",
+            FilterRuleParser.IgnoredReason.URL_CONSTRAINED to "URL 조건",
+            FilterRuleParser.IgnoredReason.CONTEXT_MODIFIER to "추가 조건",
+            FilterRuleParser.IgnoredReason.INVALID to "형식 오류"
+        )
+        return labels.mapNotNull { (reason, label) ->
+            counts[reason]?.takeIf { it > 0 }?.let { "$label $it" }
+        }.ifEmpty { listOf("세부 사유 없음") }.joinToString(" · ")
+    }
+}
