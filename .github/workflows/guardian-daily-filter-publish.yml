@@ -178,6 +178,7 @@ jobs:
         run: node server/filter-distribution/scripts/prune-unapproved-filter-artifacts.mjs server/filter-distribution/approved-sources.json server/filter-distribution/dist
 
       - name: Collect only fully approved third-party filters
+        id: collect_third_party
         if: steps.approved_sources.outputs.approved_count != '0'
         continue-on-error: true
         working-directory: server/filter-distribution
@@ -198,6 +199,12 @@ jobs:
             --base-url 'https://raw.githubusercontent.com/justinhblee-prog/guardian/guardian-filter-data/' \
             --minimum-rules 10 \
             --output-dir ./dist
+
+      - name: Reject a false full-success result after third-party collection failure
+        if: steps.approved_sources.outputs.approved_count != '0' && steps.collect_third_party.outcome == 'failure'
+        run: |
+          echo "::error::Guardian core may be published, but one or more approved third-party filter sources failed collection. This run must not be reported as a full success."
+          exit 1
 
       - name: Verify complete public payload before publishing
         working-directory: server/filter-distribution
@@ -275,7 +282,7 @@ jobs:
         env:
           GUARDIAN_FILTER_NOTIFICATION_API_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech/v1/internal/filter-notification
           GUARDIAN_FILTER_SOURCE_COUNT: ${{ steps.approved_sources.outputs.approved_count }}
-          GUARDIAN_FILTER_NOTIFICATION_DETAILS: "서명 검증을 통과한 Guardian 필터 업데이트가 공개 배포 저장소에 게시되었습니다."
+          GUARDIAN_FILTER_NOTIFICATION_DETAILS: ${{ steps.approved_sources.outputs.approved_count == '0' && 'Guardian 자체 core 필터만 서명·검증·게시했습니다. 현재 승인된 외부 필터 소스가 0개이므로 외부 필터 전체 갱신 성공을 의미하지 않습니다.' || 'Guardian core 및 승인된 외부 필터가 서명·검증·게시되었습니다.' }}
         run: node scripts/send-filter-notification.mjs success-remote
 
       - name: Email filter update failure through Neon
@@ -285,7 +292,7 @@ jobs:
         env:
           GUARDIAN_FILTER_NOTIFICATION_API_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech/v1/internal/filter-notification
           GUARDIAN_FILTER_SOURCE_COUNT: ${{ steps.approved_sources.outputs.approved_count }}
-          GUARDIAN_FILTER_NOTIFICATION_DETAILS: "필터 자동 업데이트 작업이 실패했습니다. GitHub Actions 실행 기록에서 실패 단계를 확인해 주세요."
+          GUARDIAN_FILTER_NOTIFICATION_DETAILS: ${{ steps.collect_third_party.outcome == 'failure' && '부분 게시: Guardian core 필터는 생성되었을 수 있으나 승인된 외부 필터 수집에 실패했습니다. 전체 필터 갱신 성공으로 간주하지 마세요. Actions 로그에서 실패한 소스를 확인하세요.' || '필터 자동 업데이트 작업이 실패했습니다. GitHub Actions 실행 기록에서 실패 단계를 확인해 주세요.' }}
         run: node scripts/send-filter-notification.mjs failure-remote
 
       - name: Remove temporary signing and source material
