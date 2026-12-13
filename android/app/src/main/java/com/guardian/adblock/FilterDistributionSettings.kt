@@ -7,6 +7,7 @@ import java.net.URI
 internal object FilterDistributionSettings {
     private const val PREFS = "guardian_server_settings"
     private const val KEY_FILTER_MANIFEST_BASE_URL = "filter_manifest_base_url"
+    private const val KEY_GUARDIAN_FILTER_BASE_URL = "guardian_filter_base_url"
 
     fun configuredBaseUrl(context: Context): String {
         val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -34,8 +35,26 @@ internal object FilterDistributionSettings {
     }
 
     /** Separate signed origin for Guardian-authored rules; it must not enable third-party signed mode. */
-    fun configuredGuardianOwnedBaseUrl(context: Context): String =
-        BuildConfig.FIRST_PARTY_FILTER_BASE_URL.trimEnd('/')
+    fun configuredGuardianOwnedBaseUrl(context: Context): String {
+        val saved = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString(KEY_GUARDIAN_FILTER_BASE_URL, null)
+        return resolveGuardianOwnedBaseUrl(BuildConfig.FIRST_PARTY_FILTER_BASE_URL, saved)
+    }
+
+    internal fun resolveGuardianOwnedBaseUrl(compiledBaseUrl: String, savedBaseUrl: String?): String =
+        savedBaseUrl?.takeIf { it.isNotBlank() } ?: compiledBaseUrl.trimEnd('/')
+
+    fun saveGuardianOwnedBaseUrl(context: Context, value: String) {
+        val normalized = parseBaseUrl(value)
+        validateSignedDeliveryConfiguration(normalized, BuildConfig.FIRST_PARTY_FILTER_PUBLIC_KEY)
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString(KEY_GUARDIAN_FILTER_BASE_URL, normalized).apply()
+    }
+
+    fun resetGuardianOwnedBaseUrl(context: Context) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().remove(KEY_GUARDIAN_FILTER_BASE_URL).apply()
+    }
 
     fun saveBaseUrl(context: Context, value: String) {
         val normalized = parseBaseUrl(value)
