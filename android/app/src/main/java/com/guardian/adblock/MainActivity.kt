@@ -4801,15 +4801,25 @@ class MainActivity : Activity() {
     private fun showSupportLookupDialog() {
         val receipts = SupportTicketStore.all(this)
         if (receipts.isEmpty()) {
+            val emptyState = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(22), dp(18), dp(22), dp(8))
+                addView(text("아직 접수한 문의가 없습니다.", 15f, white, true))
+                addView(text(
+                    "문의 및 의견 보내기에서 질문을 접수하시면 이곳에 문의 목록이 저장됩니다. 문의를 선택하면 내가 보낸 질문, 처리 상태, 관리자 답변을 한 화면에서 확인할 수 있습니다.",
+                    12f, muted, false
+                ).withTop(10))
+            }
             AlertDialog.Builder(this)
-                .setTitle("내 문의 답변 확인")
-                .setMessage("이 기기에 저장된 문의가 없습니다. 문의를 접수하면 제목과 조회 정보가 자동 저장되어 여기에서 확인할 수 있습니다.")
-                .setPositiveButton("확인", null)
+                .setTitle("내 문의함")
+                .setView(emptyState)
+                .setPositiveButton("문의 작성하기") { _, _ -> showSupportSubmitDialog() }
+                .setNegativeButton("닫기", null)
                 .show()
             return
         }
         val loading = android.app.ProgressDialog.show(
-            this, "문의 목록", "문의 제목을 불러오는 중입니다.", true, false
+            this, "내 문의함", "저장된 문의 목록을 불러오는 중입니다.", true, false
         )
         thread(name = "guardian-support-title-index") {
             val titledReceipts = receipts.map { receipt ->
@@ -4830,53 +4840,97 @@ class MainActivity : Activity() {
             }
             runOnUiThread {
                 loading.dismiss()
-                val labels = titledReceipts.map { it.subject.ifBlank { "문의 제목을 확인할 수 없습니다" } }.toTypedArray()
+                val labels = titledReceipts.map { it.subject.ifBlank { "제목을 불러오지 못한 문의 · ${it.ticketRef}" } }.toTypedArray()
                 AlertDialog.Builder(this@MainActivity)
-                    .setTitle("내 문의 목록 · ${titledReceipts.size}건")
+                    .setTitle("내 문의함 · ${titledReceipts.size}건")
                     .setItems(labels) { _, index ->
-                        val receipt = titledReceipts[index]
-                        thread(name = "guardian-support-lookup") {
-                            val result = runCatching {
-                                LicenseApiClient.lookupSupportTicket(
-                                    this@MainActivity, receipt.ticketRef, receipt.accessToken
-                                )
-                            }
-                            runOnUiThread {
-                                result.onSuccess { response ->
-                                    val ticket = response.optJSONObject("ticket")
-                                    if (ticket == null) {
-                                        android.widget.Toast.makeText(this@MainActivity, "문의 정보를 읽을 수 없습니다.", Toast.LENGTH_LONG).show()
-                                        return@onSuccess
-                                    }
-                                    val status = when (ticket.optString("status")) {
-                                        "open" -> "접수"
-                                        "in_progress" -> "처리 중"
-                                        "answered" -> "답변 완료"
-                                        "closed" -> "종료"
-                                        else -> ticket.optString("status")
-                                    }
-                                    val details = "접수 번호: ${ticket.optString("ticket_ref", receipt.ticketRef)}\\n상태: $status\\n유형: ${ticket.optString("category")}\\n제목: ${ticket.optString("subject")}\\n\\n접수 내용:\\n${ticket.optString("message")}\\n\\n관리자 답변:\\n${ticket.optString("admin_reply").ifBlank { "아직 답변이 등록되지 않았습니다." }}"
-                                    AlertDialog.Builder(this@MainActivity)
-                                        .setTitle(ticket.optString("subject").ifBlank { "문의 처리 현황" })
-                                        .setMessage(details)
-                                        .setPositiveButton("확인", null)
-                                        .setNegativeButton("목록에서 삭제") { _, _ ->
-                                            SupportTicketStore.remove(this@MainActivity, receipt.ticketRef)
-                                            android.widget.Toast.makeText(this@MainActivity, "이 기기에서 문의 조회 정보가 삭제되었습니다.", Toast.LENGTH_SHORT).show()
-                                        }
-                                        .show()
-                                }.onFailure { error ->
-                                    android.widget.Toast.makeText(
-                                        this@MainActivity,
-                                        "문의 조회 실패: ${SafeFailureSummary.describe(error)}",
-                                        Toast.LENGTH_LONG
-                                    ).show()
-                                }
+                        showSupportTicketConversation(titledReceipts[index])
+                    }
+                    .setPositiveButton("닫기", null)
+                    .show()
+            }
+        }
+    }
+
+    private fun showSupportTicketConversation(receipt: SupportTicketStore.Receipt) {
+        val loading = android.app.ProgressDialog.show(
+            this, "문의 내용 불러오기", "질문과 답변을 확인하고 있습니다.", true, false
+        )
+        thread(name = "guardian-support-conversation") {
+            val result = runCatching {
+                LicenseApiClient.lookupSupportTicket(this@MainActivity, receipt.ticketRef, receipt.accessToken)
+            }
+            runOnUiThread {
+                loading.dismiss()
+                result.onSuccess { response ->
+                    val ticket = response.optJSONObject("ticket")
+                    if (ticket == null) {
+                        Toast.makeText(this@MainActivity, "문의 내용을 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.", Toast.LENGTH_LONG).show()
+                        return@onSuccess
+                    }
+                    val status = when (ticket.optString("status")) {
+                        "open" -> "접수 완료"
+                        "in_progress" -> "답변 준비 중"
+                        "answered" -> "답변 완료"
+                        "closed" -> "문의 종료"
+                        else -> "상태 확인 필요"
+                    }
+                    val conversation = LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(16), dp(12), dp(16), dp(8))
+                    }
+                    conversation.addView(text(
+                        "접수 번호  ${ticket.optString("ticket_ref", receipt.ticketRef)}",
+                        11f, muted, false
+                    ))
+                    conversation.addView(text(
+                        "상태  $status    ·    유형  ${ticket.optString("category")}",
+                        12f, accent, true
+                    ).withTop(7))
+                    val createdAt = ticket.optString("created_at").trim()
+                    if (createdAt.isNotBlank()) {
+                        conversation.addView(text("접수 일시  ${createdAt.replace("T", " ").removeSuffix("Z").substringBefore(".")}", 10f, muted, false).withTop(4))
+                    }
+                    fun addConversationCard(heading: String, body: String, highlight: Boolean) {
+                        val card = LinearLayout(this@MainActivity).apply {
+                            orientation = LinearLayout.VERTICAL
+                            setPadding(dp(14), dp(12), dp(14), dp(13))
+                            background = shape(if (highlight) panel2 else inputSurface, 12).apply {
+                                setStroke(dp(1), if (highlight) accent else inputStroke)
                             }
                         }
+                        card.addView(text(heading, 12f, if (highlight) accent else white, true))
+                        card.addView(text(body, 13f, white, false).withTop(9))
+                        conversation.addView(card, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
                     }
-                    .setNegativeButton("닫기", null)
-                    .show()
+                    addConversationCard("내가 보낸 질문", ticket.optString("message").ifBlank { "문의 내용이 비어 있습니다." }, false)
+                    val reply = ticket.optString("admin_reply").trim()
+                    addConversationCard(
+                        "Guardian 고객지원 답변",
+                        reply.ifBlank { "아직 답변이 등록되지 않았습니다. 답변이 등록되면 이 화면에서 질문 아래에 확인하실 수 있습니다." },
+                        true
+                    )
+                    val scroll = ScrollView(this@MainActivity).apply {
+                        isFillViewport = true
+                        addView(conversation)
+                    }
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle(ticket.optString("subject").ifBlank { "문의 내용과 답변" })
+                        .setView(scroll)
+                        .setPositiveButton("닫기", null)
+                        .setNeutralButton("새로고침") { _, _ -> showSupportTicketConversation(receipt) }
+                        .setNegativeButton("목록에서 삭제") { _, _ ->
+                            SupportTicketStore.remove(this@MainActivity, receipt.ticketRef)
+                            Toast.makeText(this@MainActivity, "이 기기에서 해당 문의의 조회 정보가 삭제되었습니다.", Toast.LENGTH_SHORT).show()
+                        }
+                        .show()
+                }.onFailure { error ->
+                    Toast.makeText(
+                        this@MainActivity,
+                        "문의 조회 실패: ${SafeFailureSummary.describe(error)}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
             }
         }
     }
