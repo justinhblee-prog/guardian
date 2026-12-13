@@ -6008,7 +6008,8 @@ class MainActivity : Activity() {
                     syncFilterOptionControls()
                     val securityMessage = if (securityWasEnabled) {
                         when {
-                            securityResult != null -> " · 보안 ${securityResult.blocked}개"
+                            securityResult != null -> " · 보안 ${securityResult.blocked}개" +
+                                if (securityResult.ignored > 0) " (DNS 제외: ${formatIgnoredReasonCounts(securityResult.ignoredByReason)})" else ""
                             prefs.getString(FilterListManager.KEY_SECURITY_LAST_ERROR, null) == "FILTER_SOURCE_NOT_PUBLISHED" ->
                                 " · 보안 위협 필터: 승인된 서명 배포 원본 미게시(현재 미적용)"
                             securityWasCached -> " · 보안 업데이트 실패(이전 목록 유지)"
@@ -6017,7 +6018,8 @@ class MainActivity : Activity() {
                     } else ""
                     val androidAdsMessage = if (androidAdsWasEnabled) {
                         when {
-                            androidAdsResult != null -> " · Android 앱 광고 ${androidAdsResult.blocked}개"
+                            androidAdsResult != null -> " · Android 앱 광고 ${androidAdsResult.blocked}개" +
+                                if (androidAdsResult.ignored > 0) " (DNS 제외: ${formatIgnoredReasonCounts(androidAdsResult.ignoredByReason)})" else ""
                             prefs.getString(FilterListManager.KEY_ANDROID_ADS_LAST_ERROR, null) == "FILTER_SOURCE_NOT_PUBLISHED" ->
                                 " · Android 앱 광고 SDK 필터: 승인된 서명 배포 원본 미게시(현재 미적용)"
                             androidAdsWasCached -> " · 앱 광고 필터 업데이트 실패(이전 목록 유지)"
@@ -6025,7 +6027,8 @@ class MainActivity : Activity() {
                         }
                     } else ""
                     val guardianBaseMessage = when {
-                        guardianBaseResult != null -> " · Guardian 자체 ${guardianBaseResult?.blocked ?: 0}개 서명 적용"
+                        guardianBaseResult != null -> " · Guardian 자체 ${guardianBaseResult.blocked}개 서명 적용" +
+                            if (guardianBaseResult.ignored > 0) " (DNS 제외: ${formatIgnoredReasonCounts(guardianBaseResult.ignoredByReason)})" else ""
                         guardianBaseFailureCode != null -> " · Guardian 자체 규칙 갱신 실패(${SafeFailureSummary.describeCode(guardianBaseFailureCode!!)})"
                         else -> ""
                     }
