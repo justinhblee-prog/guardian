@@ -52,6 +52,34 @@ class FilterIgnoredReasonSummaryTest {
     }
 
     @Test
+    fun snapshotAndRestorePreserveOldValuesAndRemovePreviouslyMissingBuckets() {
+        val values = mutableMapOf(
+            "filter_list_ignored_count.reason.cosmetic" to 7,
+            "filter_list_ignored_count.reason.wildcard" to 2
+        )
+        val before = FilterIgnoredReasonSummary.snapshot("filter_list_ignored_count") { values[it] }
+
+        FilterIgnoredReasonSummary.write(
+            "filter_list_ignored_count",
+            mapOf(FilterRuleParser.IgnoredReason.INVALID to 5)
+        ) { key, value -> values[key] = value }
+
+        assertEquals(5, values["filter_list_ignored_count.reason.invalid"])
+        assertEquals(0, values["filter_list_ignored_count.reason.cosmetic"])
+
+        FilterIgnoredReasonSummary.restore(
+            "filter_list_ignored_count",
+            before,
+            put = { key, value -> values[key] = value },
+            remove = { key -> values.remove(key) }
+        )
+
+        assertEquals(7, values["filter_list_ignored_count.reason.cosmetic"])
+        assertEquals(2, values["filter_list_ignored_count.reason.wildcard"])
+        assertFalse(values.containsKey("filter_list_ignored_count.reason.invalid"))
+    }
+
+    @Test
     fun formatShowsOnlyObservedNonZeroReasons() {
         assertEquals(
             "꾸미기 규칙 3 · URL 조건 2",
