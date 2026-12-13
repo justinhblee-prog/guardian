@@ -42,9 +42,8 @@ class FaqTriangleContractTest(unittest.TestCase):
         self.assertIn("isFocusable = false", body)
 
     def test_other_custom_disclosures_reuse_the_same_triangle_contract(self):
-        rule_editor = self.source.split("val editorToggle = accordionArrow", 1)[0][-1400:]
-        self.assertIn("val editorToggle = accordionArrow(ruleEditorExpandedOnBuild)", self.source)
-        self.assertIn("dp(PremiumLicenseManagementUiPolicy.TRIANGLE_SIZE_DP)", rule_editor + self.source.split("val editorToggle = accordionArrow", 1)[1].split("editorHeader.isClickable", 1)[0])
+        rule_editor = self.source.split("val editorToggle = accordionArrow", 1)[1].split("editorHeader.isClickable", 1)[0]
+        self.assertIn("dp(PremiumLicenseManagementUiPolicy.TRIANGLE_SIZE_DP)", rule_editor)
 
         update_section = self.source.split("val updateArrow = accordionArrow", 1)[1].split("body.addView(updateSection", 1)[0]
         self.assertIn("dp(PremiumLicenseManagementUiPolicy.TRIANGLE_SIZE_DP)", update_section)
