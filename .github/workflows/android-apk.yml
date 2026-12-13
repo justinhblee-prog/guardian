@@ -776,7 +776,7 @@ jobs:
         run: bash scripts/verify_android_responsive_emulator.sh
 
       - name: Capture emulator diagnostics on failure
-        if: always() && (steps.android_emulator_boot.outcome == 'failure' || steps.android_emulator_install.outcome == 'failure' || steps.android_vpn_e2e.outcome == 'failure' || steps.android_responsive.outcome == 'failure' || steps.android_browser_fixture.outcome == 'failure' || steps.android_browser_fixture.outcome == 'failure')
+        if: always() && (steps.android_emulator_boot.outcome == 'failure' || steps.android_emulator_install.outcome == 'failure' || steps.android_vpn_e2e.outcome == 'failure' || steps.android_responsive.outcome == 'failure' || steps.android_browser_fixture.outcome == 'failure')
         shell: bash
         run: |
           set +e
@@ -901,7 +901,7 @@ jobs:
           retention-days: 14
 
       - name: Fail workflow when Android runtime verification fails
-        if: steps.android_emulator_boot.outcome == 'failure' || steps.android_emulator_install.outcome == 'failure' || steps.android_vpn_e2e.outcome == 'failure' || steps.android_responsive.outcome == 'failure'
+        if: steps.android_emulator_boot.outcome == 'failure' || steps.android_emulator_install.outcome == 'failure' || steps.android_vpn_e2e.outcome == 'failure' || steps.android_responsive.outcome == 'failure' || steps.android_browser_fixture.outcome == 'failure'
         run: |
           echo "Android emulator VPN/DNS runtime verification failed. APK build artifacts and the failure report were preserved."
           exit 1
@@ -909,7 +909,7 @@ jobs:
       - name: Publish development APK update release
         # The Neon OIDC publisher is deployed. Publish private DEV updates only
         # after signed-filter readiness and both Android runtime acceptance steps pass.
-        if: "${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.filter_distribution.outputs.ready == 'true' && (steps.android_runtime_scope.outputs.required != 'true' || (steps.android_vpn_e2e.outcome == 'success' && steps.android_responsive.outcome == 'success')) && endsWith(env.GUARDIAN_VERSION_NAME, '-dev') }}"
+        if: "${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && steps.filter_distribution.outputs.ready == 'true' && (steps.android_runtime_scope.outputs.required != 'true' || (steps.android_vpn_e2e.outcome == 'success' && steps.android_responsive.outcome == 'success' && steps.android_browser_fixture.outcome == 'success')) && endsWith(env.GUARDIAN_VERSION_NAME, '-dev') }}"
         env:
           GH_TOKEN: ${{ github.token }}
           GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
