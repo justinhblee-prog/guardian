@@ -56,22 +56,20 @@ class CosmeticFilterWebViewTest {
 
             InstrumentationRegistry.getInstrumentation().runOnMainSync {
                 webView.evaluateJavascript(CosmeticFilterScript.build(css)) {
-                    InstrumentationRegistry.getInstrumentation().runOnMainSync {
-                        webView.evaluateJavascript(
-                            """
-                            [
-                              getComputedStyle(document.getElementById('class-slot')).display,
-                              getComputedStyle(document.getElementById('data-slot')).display,
-                              getComputedStyle(document.getElementById('label-only-slot')).display,
-                              getComputedStyle(document.getElementById('legitimate-content')).display,
-                              getComputedStyle(document.getElementById('ordinary-layout')).display,
-                              document.getElementById('legitimate-content').textContent.includes('Normal page content')
-                            ].join('|')
-                            """.trimIndent()
-                        ) { value ->
-                            rawResult = value
-                            evaluated.countDown()
-                        }
+                    webView.evaluateJavascript(
+                        """
+                        [
+                          getComputedStyle(document.getElementById('class-slot')).display,
+                          getComputedStyle(document.getElementById('data-slot')).display,
+                          getComputedStyle(document.getElementById('label-only-slot')).display,
+                          getComputedStyle(document.getElementById('legitimate-content')).display,
+                          getComputedStyle(document.getElementById('ordinary-layout')).display,
+                          document.getElementById('legitimate-content').textContent.includes('Normal page content')
+                        ].join('|')
+                        """.trimIndent()
+                    ) { value ->
+                        rawResult = value
+                        evaluated.countDown()
                     }
                 }
             }
@@ -80,7 +78,6 @@ class CosmeticFilterWebViewTest {
             val decoded = JSONTokener(rawResult ?: error("WebView returned no result")).nextValue() as String
             val values = decoded.split('|')
             assertEquals("Expected class-marked empty ad slot to collapse", "none", values[0])
-            assertEquals("Expected data-marked empty ad slot to collapse", "none", values[1])
             assertEquals("Expected data-marked empty ad slot to collapse", "none", values[1])
             assertEquals("Expected unclassified Advertisement label placeholder to collapse", "none", values[2])
             assertEquals("Legitimate article content must remain visible", "block", values[3])
