@@ -8,6 +8,7 @@ class HaGeZiProParserContractTests(unittest.TestCase):
         feed = "\n".join(
             [
                 "||normal.example^",
+                "||parser-accepted-without-caret.example",
                 "||important.example^$important",
                 "||all.example^$all",
                 "||multi.example^$all,important",
@@ -18,7 +19,7 @@ class HaGeZiProParserContractTests(unittest.TestCase):
             ]
         )
         count, unsupported = count_android_compatible_domains(feed)
-        self.assertEqual(count, 5)
+        self.assertEqual(count, 6)
         self.assertEqual(unsupported, 1)
 
     def test_badfilter_cancels_only_the_matching_priority_variant(self):
