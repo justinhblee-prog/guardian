@@ -6027,8 +6027,10 @@ class MainActivity : Activity() {
                         }
                     } else ""
                     val guardianBaseMessage = when {
-                        guardianBaseResult != null -> " · Guardian 자체 ${guardianBaseResult.blocked}개 서명 적용" +
-                            if (guardianBaseResult.ignored > 0) " (DNS 제외: ${formatIgnoredReasonCounts(guardianBaseResult.ignoredByReason)})" else ""
+                        guardianBaseResult != null -> " · Guardian 자체 ${guardianBaseResult?.blocked ?: 0}개 서명 적용" +
+                            if ((guardianBaseResult?.ignored ?: 0) > 0) {
+                                " (DNS 제외: ${formatIgnoredReasonCounts(guardianBaseResult?.ignoredByReason.orEmpty())})"
+                            } else ""
                         guardianBaseFailureCode != null -> " · Guardian 자체 규칙 갱신 실패(${SafeFailureSummary.describeCode(guardianBaseFailureCode!!)})"
                         else -> ""
                     }
