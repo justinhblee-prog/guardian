@@ -106,11 +106,11 @@ test('malformed third-party source configuration fails instead of silently downg
 
 test('merging publisher workflow-only edits cannot trigger a live filter publication', () => {
   const dailyPush = workflow.split('\n  push:\n')[1]?.split('\n\npermissions:')[0] ?? '';
-  const firstPartyPush = firstPartyWorkflow.split('\\n  push:\\n')[1]?.split('\\n\\npermissions:')[0] ?? '';
+  const firstPartyPush = firstPartyWorkflow.split('\n  push:\n')[1]?.split('\n\npermissions:')[0] ?? '';
   assert.ok(dailyPush.includes('branches: [main]'));
   assert.ok(firstPartyPush.includes('branches: [main]'));
-  assert.doesNotMatch(dailyPush, /guardian-daily-filter-publish\\.yml/,
+  assert.ok(!dailyPush.includes('.github/workflows/guardian-daily-filter-publish.yml'),
     'workflow-only edits must not start the live daily publisher on merge');
-  assert.doesNotMatch(firstPartyPush, /guardian-first-party-filter-publish\\.yml/,
+  assert.ok(!firstPartyPush.includes('.github/workflows/guardian-first-party-filter-publish.yml'),
     'workflow-only edits must not start the live first-party publisher on merge');
 });
