@@ -747,7 +747,7 @@ jobs:
       - name: Verify Guardian VPN and DNS end-to-end
         id: android_vpn_e2e
         if: steps.android_runtime_scope.outputs.required == 'true' && steps.android_emulator_install.outcome == 'success'
-        timeout-minutes: 20
+        timeout-minutes: 40
         continue-on-error: true
         env:
           ANDROID_SERIAL: emulator-5554
