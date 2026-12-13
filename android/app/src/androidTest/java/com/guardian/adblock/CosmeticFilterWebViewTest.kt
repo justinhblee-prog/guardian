@@ -92,6 +92,84 @@ class CosmeticFilterWebViewTest {
     }
 
     @Test
+    fun disablingCosmeticFilteringRestoresSlotsAndStopsDynamicHiding() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val webViewReady = CountDownLatch(1)
+        lateinit var webView: WebView
+
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            webView = WebView(context)
+            webView.settings.javaScriptEnabled = true
+            webView.webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView, url: String) {
+                    webViewReady.countDown()
+                }
+            }
+            val html = """
+                <!doctype html>
+                <html><body>
+                  <div id="label-only-slot" style="width:320px;height:120px;display:flex">Advertisement</div>
+                </body></html>
+            """.trimIndent()
+            webView.loadDataWithBaseURL("https://shop.example/", html, "text/html", "UTF-8", null)
+        }
+
+        try {
+            assertTrue("WebView fixture did not finish loading", webViewReady.await(20, TimeUnit.SECONDS))
+            val hidden = CountDownLatch(1)
+            var hiddenResult: String? = null
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                webView.evaluateJavascript(CosmeticFilterScript.build("")) {
+                    webView.evaluateJavascript(
+                        "getComputedStyle(document.getElementById('label-only-slot')).display"
+                    ) { value ->
+                        hiddenResult = value
+                        hidden.countDown()
+                    }
+                }
+            }
+            assertTrue("Ad-label cleanup did not finish", hidden.await(10, TimeUnit.SECONDS))
+            assertEquals("Expected the label-only placeholder to be hidden", "none",
+                JSONTokener(hiddenResult ?: error("No hidden-state result")).nextValue())
+
+            val restored = CountDownLatch(1)
+            var restoredResult: String? = null
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                webView.evaluateJavascript(CosmeticFilterScript.clear()) {
+                    webView.evaluateJavascript(
+                        """
+                        (function() {
+                          var dynamic = document.createElement('div');
+                          dynamic.id = 'dynamic-label';
+                          dynamic.style.cssText = 'width:320px;height:120px';
+                          dynamic.textContent = 'Advertisement';
+                          document.body.appendChild(dynamic);
+                          return [
+                            getComputedStyle(document.getElementById('label-only-slot')).display,
+                            getComputedStyle(dynamic).display,
+                            String(window.__guardianAdLabelObserver === null)
+                          ].join('|');
+                        })()
+                        """.trimIndent()
+                    ) { value ->
+                        restoredResult = value
+                        restored.countDown()
+                    }
+                }
+            }
+            assertTrue("Cosmetic cleanup did not finish", restored.await(10, TimeUnit.SECONDS))
+            val decoded = JSONTokener(restoredResult ?: error("No restored-state result")).nextValue() as String
+            assertEquals("Toggle off must restore prior styles and stop hiding future placeholders",
+                listOf("flex", "block", "true"), decoded.split('|'))
+        } finally {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                webView.stopLoading()
+                webView.destroy()
+            }
+        }
+    }
+
+    @Test
     fun downloadedDomainExceptionPreservesTheSiteSpecificWrapper() {
         val defaults = CosmeticFilterEngine.parse(CosmeticFilterEngine.DEFAULT_RULES)
         val exception = CosmeticFilterEngine.parse(
