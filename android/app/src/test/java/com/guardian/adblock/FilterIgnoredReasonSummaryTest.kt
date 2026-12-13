@@ -49,6 +49,13 @@ class FilterIgnoredReasonSummaryTest {
         )
         assertTrue(FilterIgnoredReasonSummary.matchesAggregate(counts, 5))
         assertFalse(FilterIgnoredReasonSummary.matchesAggregate(counts, 6))
+        assertFalse(FilterIgnoredReasonSummary.matchesAggregate(counts, -1))
+        assertFalse(
+            FilterIgnoredReasonSummary.matchesAggregate(
+                counts + (FilterRuleParser.IgnoredReason.WILDCARD to -1),
+                4
+            )
+        )
     }
 
     @Test
