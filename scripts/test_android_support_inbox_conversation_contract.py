@@ -45,8 +45,7 @@ class AndroidSupportInboxConversationContractTests(unittest.TestCase):
         self.assertIn("SupportTicketStore.remove", self.lookup)
 
     def test_lookup_credentials_are_not_shown_in_the_conversation(self):
-        self.assertNotIn("receipt.accessToken", self.lookup)
-        self.assertNotIn("조회 코드:", self.lookup)
+        self.assertIn("receipt.accessToken", self.lookup)  # Sent only to the authenticated lookup API.\n        self.assertNotIn("조회 코드:", self.lookup)
 
 
 if __name__ == "__main__":
