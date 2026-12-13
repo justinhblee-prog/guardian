@@ -4,6 +4,8 @@ import { readFile } from 'node:fs/promises';
 
 const workflowPath = new URL('../../../.github/workflows/guardian-daily-filter-publish.yml', import.meta.url);
 const workflow = await readFile(workflowPath, 'utf8');
+const firstPartyWorkflowPath = new URL('../../../.github/workflows/guardian-first-party-filter-publish.yml', import.meta.url);
+const firstPartyWorkflow = await readFile(firstPartyWorkflowPath, 'utf8');
 
 test('daily filter publication is restricted to the protected main branch', () => {
   const jobStart = workflow.indexOf('  build-and-publish:');
@@ -54,4 +56,13 @@ test('first-party Guardian rules publish independently of third-party approvals'
     'an approved community upstream outage must not block the first-party core publication');
   assert.ok(workflow.includes('--minimum-rules 10'),
     'the Guardian core source must enforce its minimum domain-rule threshold');
+});
+
+
+test('both signed publishers serialize writes to the same public origin branch', () => {
+  const dailyGroup = workflow.match(/^  group: (.+)$/m)?.[1];
+  const firstPartyGroup = firstPartyWorkflow.match(/^  group: (.+)$/m)?.[1];
+  assert.ok(dailyGroup, 'daily publisher must declare a concurrency group');
+  assert.equal(firstPartyGroup, dailyGroup,
+    'first-party and daily publishers must share one concurrency group to prevent origin races');
 });
