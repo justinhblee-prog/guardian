@@ -26,7 +26,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: guardian-daily-filter-publish
+  group: guardian-filter-data-publish
   cancel-in-progress: false
 
 jobs:
@@ -192,7 +192,7 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/publish-manifest.mjs \
-            --source-id guardian_core \
+            --source-id guardian_base \
             --source-version "core-${GITHUB_RUN_ID}" \
             --input ../../shared/filter_rules.txt \
             --base-url 'https://raw.githubusercontent.com/justinhblee-prog/guardian/guardian-filter-data/' \
@@ -213,9 +213,9 @@ jobs:
           const names = await readdir(root);
           const manifests = names.filter(name => name.endsWith('.manifest'));
           const sourceConfig = JSON.parse(await readFile('approved-sources.json', 'utf8'));
-          const allowedIds = new Set([...sourceConfig.sources.map(source => source.id), 'guardian_core']);
+          const allowedIds = new Set([...sourceConfig.sources.map(source => source.id), 'guardian_base']);
           const actualIds = manifests.map(name => name.slice(0, -'.manifest'.length));
-          if (!actualIds.includes('guardian_core')) {
+          if (!actualIds.includes('guardian_base')) {
             throw new Error('The signed Guardian first-party core manifest is required.');
           }
           const unexpectedIds = actualIds.filter(id => !allowedIds.has(id));
