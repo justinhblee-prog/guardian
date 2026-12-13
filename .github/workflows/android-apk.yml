@@ -744,6 +744,15 @@ jobs:
         shell: bash
         run: bash scripts/verify_android_emulator.sh
 
+      - name: Verify cosmetic ad-slot rendering in Android WebView
+        id: android_browser_fixture
+        if: steps.android_emulator_install.outcome == 'success'
+        timeout-minutes: 8
+        continue-on-error: true
+        env:
+          ANDROID_SERIAL: emulator-5554
+        run: gradle -p android --no-daemon connectedDebugAndroidTest
+
       - name: Verify Guardian VPN and DNS end-to-end
         id: android_vpn_e2e
         if: steps.android_runtime_scope.outputs.required == 'true' && steps.android_emulator_install.outcome == 'success'
@@ -767,7 +776,7 @@ jobs:
         run: bash scripts/verify_android_responsive_emulator.sh
 
       - name: Capture emulator diagnostics on failure
-        if: always() && (steps.android_emulator_boot.outcome == 'failure' || steps.android_emulator_install.outcome == 'failure' || steps.android_vpn_e2e.outcome == 'failure' || steps.android_responsive.outcome == 'failure')
+        if: always() && (steps.android_emulator_boot.outcome == 'failure' || steps.android_emulator_install.outcome == 'failure' || steps.android_vpn_e2e.outcome == 'failure' || steps.android_responsive.outcome == 'failure' || steps.android_browser_fixture.outcome == 'failure' || steps.android_browser_fixture.outcome == 'failure')
         shell: bash
         run: |
           set +e
@@ -872,6 +881,7 @@ jobs:
           - 에뮬레이터 사전검증/이전 APK 설치/앱 실행 스크립트 결과: ${{ steps.android_emulator_install.outcome }}
           - 위 스크립트의 마지막 수행 단계: ${{ steps.android_emulator_install.outputs.stage || 'not_started' }}
           - VPN/DNS E2E: ${{ steps.android_vpn_e2e.outcome }}
+          - WebView 빈 광고 슬롯/정상 콘텐츠 계측 테스트: ${{ steps.android_browser_fixture.outcome || 'not_run' }}
           - 반응형 UI 검증: ${{ steps.android_responsive.outcome }}
           - 서명 필터 배포 원본 확인: ${{ steps.filter_distribution.outputs.ready || 'PR 검증에서 미실행' }}
           - 서명 필터 원본 미준비 시 개발 업데이트 게시를 차단하고 APK 빌드/에뮬레이터 검증만 수행합니다.
