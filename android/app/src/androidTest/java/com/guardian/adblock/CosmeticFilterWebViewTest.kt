@@ -1,0 +1,122 @@
+package com.guardian.adblock
+
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import org.json.JSONTokener
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class CosmeticFilterWebViewTest {
+    @Test
+    fun explicitEmptyAdSlotsCollapseAndLegitimateContentRemainsVisible() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val webViewReady = CountDownLatch(1)
+        lateinit var webView: WebView
+
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            webView = WebView(context)
+            webView.settings.javaScriptEnabled = true
+            webView.webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView, url: String) {
+                    webViewReady.countDown()
+                }
+            }
+            val html = """
+                <!doctype html>
+                <html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+                <body>
+                  <div id="class-slot" class="ad-slot-container" style="height:160px">Advertisement</div>
+                  <div id="data-slot" data-ad-status="empty" style="height:160px"> </div>
+                  <main id="legitimate-content" class="article-content">
+                    <h1>Legitimate article headline</h1>
+                    <p>Normal page content must remain visible.</p>
+                  </main>
+                  <div id="ordinary-layout" class="content-container" style="height:160px">
+                    Reserved content layout, not an ad.
+                  </div>
+                </body></html>
+            """.trimIndent()
+            webView.loadDataWithBaseURL("https://shop.example/", html, "text/html", "UTF-8", null)
+        }
+
+        try {
+            assertTrue("WebView fixture did not finish loading", webViewReady.await(20, TimeUnit.SECONDS))
+            val rules = CosmeticFilterEngine.parse(CosmeticFilterEngine.DEFAULT_RULES)
+            val css = CosmeticFilterEngine.cssForHost(rules, "shop.example")
+            val cssJson = org.json.JSONObject.quote(css)
+            val evaluated = CountDownLatch(1)
+            var rawResult: String? = null
+
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                webView.evaluateJavascript(
+                    """
+                    (function() {
+                      var style = document.createElement('style');
+                      style.textContent = $cssJson;
+                      document.head.appendChild(style);
+                      // Add a slot after the stylesheet, matching the real late-ad DOM case.
+                      var late = document.createElement('div');
+                      late.id = 'late-slot';
+                      late.className = 'advertisement-container';
+                      late.textContent = 'Advertisement';
+                      document.body.appendChild(late);
+                      return [
+                        getComputedStyle(document.getElementById('class-slot')).display,
+                        getComputedStyle(document.getElementById('data-slot')).display,
+                        getComputedStyle(document.getElementById('late-slot')).display,
+                        getComputedStyle(document.getElementById('legitimate-content')).display,
+                        getComputedStyle(document.getElementById('ordinary-layout')).display,
+                        document.getElementById('legitimate-content').textContent.includes('Normal page content')
+                      ].join('|');
+                    })();
+                    """.trimIndent()
+                ) { value ->
+                    rawResult = value
+                    evaluated.countDown()
+                }
+            }
+
+            assertTrue("WebView CSS evaluation timed out", evaluated.await(10, TimeUnit.SECONDS))
+            val decoded = JSONTokener(rawResult ?: error("WebView returned no result")).nextValue() as String
+            val values = decoded.split('|')
+            assertEquals("Expected class-marked empty ad slot to collapse", "none", values[0])
+            assertEquals("Expected data-marked empty ad slot to collapse", "none", values[1])
+            assertEquals("Expected late-inserted ad slot to collapse by CSS", "none", values[2])
+            assertEquals("Legitimate article content must remain visible", "block", values[3])
+            assertEquals("Unmarked layout must remain visible", "block", values[4])
+            assertEquals("Legitimate article text must remain intact", "true", values[5])
+        } finally {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                webView.stopLoading()
+                webView.destroy()
+            }
+        }
+    }
+
+    @Test
+    fun downloadedDomainExceptionPreservesTheSiteSpecificWrapper() {
+        val defaults = CosmeticFilterEngine.parse(CosmeticFilterEngine.DEFAULT_RULES)
+        val exception = CosmeticFilterEngine.parse(
+            listOf("news.example#@#.advertisement-container")
+        )
+        val merged = CosmeticFilterEngine.merge(listOf(defaults, exception))
+
+        assertTrue(
+            "Site exception should preserve the wrapper on its matching host",
+            CosmeticFilterEngine.selectorsForHost(merged, "news.example")
+                .none { it == ".advertisement-container" }
+        )
+        assertTrue(
+            "The same wrapper should remain blocked on other hosts",
+            CosmeticFilterEngine.selectorsForHost(merged, "shop.example")
+                .contains(".advertisement-container")
+        )
+    }
+}
