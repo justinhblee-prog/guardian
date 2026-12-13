@@ -85,6 +85,31 @@ class FilterDistributionSettingsTest {
     }
 
     @Test
+    fun guardianOwnedServerUsesItsOwnSavedOrCompiledOrigin() {
+        assertEquals(
+            "https://raw.example.com/guardian-filter-data",
+            FilterDistributionSettings.resolveGuardianOwnedBaseUrl(
+                "https://raw.example.com/guardian-filter-data/",
+                null
+            )
+        )
+        assertEquals(
+            "https://mirror.example.com/guardian",
+            FilterDistributionSettings.resolveGuardianOwnedBaseUrl(
+                "https://raw.example.com/guardian-filter-data",
+                "https://mirror.example.com/guardian"
+            )
+        )
+        assertEquals(
+            "https://raw.example.com/guardian-filter-data",
+            FilterDistributionSettings.resolveGuardianOwnedBaseUrl(
+                "https://raw.example.com/guardian-filter-data",
+                ""
+            )
+        )
+    }
+
+    @Test
     fun acceptsHttpsOriginAndOptionalPathPrefix() {
         assertEquals(
             "https://filters.example.com",
