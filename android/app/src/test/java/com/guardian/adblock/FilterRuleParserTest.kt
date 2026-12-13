@@ -4,6 +4,19 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FilterRuleParserTest {
+    @Test fun skipsCommentsContainingCosmeticMarkersWithoutCountingThemAsIgnoredRules() {
+        val parsed = FilterRuleParser.parse(listOf(
+            "! cosmetic syntax ## appears in documentation",
+            "[Adblock Plus 2.0]",
+            "||blocked.example^",
+            "example.com##.ad-banner"
+        ))
+
+        assertEquals(setOf("blocked.example"), parsed.blocked)
+        assertEquals(1, parsed.ignored)
+        assertEquals(1, parsed.ignoredByReason[FilterRuleParser.IgnoredReason.COSMETIC])
+    }
+
     @Test fun reportsIgnoredRuleReasonsWithoutLosingAggregateCount() {
         val parsed = FilterRuleParser.parse(listOf(
             "##.ad-banner",
