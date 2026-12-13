@@ -41,7 +41,7 @@ internal object FilterIgnoredReasonSummary {
     }
 
     fun matchesAggregate(counts: Map<FilterRuleParser.IgnoredReason, Int>, aggregate: Int): Boolean =
-        counts.values.sum() == aggregate
+        aggregate >= 0 && counts.values.all { it >= 0 } && counts.values.sum() == aggregate
 
     fun format(counts: Map<FilterRuleParser.IgnoredReason, Int>): String {
         val labels = listOf(
