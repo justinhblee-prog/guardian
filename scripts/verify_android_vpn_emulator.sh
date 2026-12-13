@@ -2710,10 +2710,14 @@ fields=[n for n in nodes if n.attrib.get("class")=="android.widget.EditText"]
 texts=[n.attrib.get("text", "") for n in nodes]
 if fields:
     raise SystemExit("Support ticket lookup must not ask users to manually enter receipt or access codes.")
-if not any("이 기기에 저장된 문의가 없습니다" in text for text in texts):
-    raise SystemExit("Support ticket lookup must explain that receipts are stored automatically on this device.")' <<<"$support_lookup_xml"
-# The app-managed inbox is an informational AlertDialog with a single OK button.
-tap_text "확인"
+if not any(
+    phrase in text
+    for text in texts
+    for phrase in ("아직 접수한 문의가 없습니다", "이 기기에 저장된 문의가 없습니다")
+):
+    raise SystemExit("Support ticket lookup must show the empty-inbox state without requiring manual receipt codes.")' <<<"$support_lookup_xml"
+# The current empty-inbox dialog offers a close action and a direct inquiry CTA.
+tap_text "닫기"
 echo "Customer support center FAQ, inquiry submission form, and private lookup UI passed."
 }
 
