@@ -10,6 +10,36 @@ internal object FilterIgnoredReasonSummary {
     fun hasCompleteBuckets(aggregateKey: String, contains: (String) -> Boolean): Boolean =
         FilterRuleParser.IgnoredReason.values().all { contains(preferenceKey(aggregateKey, it)) }
 
+    fun snapshot(
+        aggregateKey: String,
+        read: (String) -> Int?
+    ): Map<FilterRuleParser.IgnoredReason, Int?> =
+        FilterRuleParser.IgnoredReason.values().associateWith { reason ->
+            read(preferenceKey(aggregateKey, reason))
+        }
+
+    fun write(
+        aggregateKey: String,
+        counts: Map<FilterRuleParser.IgnoredReason, Int>,
+        put: (String, Int) -> Unit
+    ) {
+        FilterRuleParser.IgnoredReason.values().forEach { reason ->
+            put(preferenceKey(aggregateKey, reason), counts[reason] ?: 0)
+        }
+    }
+
+    fun restore(
+        aggregateKey: String,
+        previous: Map<FilterRuleParser.IgnoredReason, Int?>,
+        put: (String, Int) -> Unit,
+        remove: (String) -> Unit
+    ) {
+        previous.forEach { (reason, count) ->
+            val key = preferenceKey(aggregateKey, reason)
+            if (count == null) remove(key) else put(key, count)
+        }
+    }
+
     fun matchesAggregate(counts: Map<FilterRuleParser.IgnoredReason, Int>, aggregate: Int): Boolean =
         counts.values.sum() == aggregate
 
