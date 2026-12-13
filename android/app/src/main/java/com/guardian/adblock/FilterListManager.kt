@@ -60,7 +60,7 @@ object FilterListManager {
     private fun ignoredReasonPreferenceKey(
         ignoredKey: String,
         reason: FilterRuleParser.IgnoredReason
-    ): String = "$ignoredKey.reason.${reason.name.lowercase(java.util.Locale.ROOT)}"
+    ): String = FilterIgnoredReasonSummary.preferenceKey(ignoredKey, reason)
 
     private fun previousIgnoredReasonCounts(
         preferences: android.content.SharedPreferences,
@@ -92,15 +92,23 @@ object FilterListManager {
         }
     }
 
+    private fun removeIgnoredReasonCounts(
+        editor: android.content.SharedPreferences.Editor,
+        ignoredKey: String
+    ) {
+        FilterRuleParser.IgnoredReason.values().forEach { reason ->
+            editor.remove(ignoredReasonPreferenceKey(ignoredKey, reason))
+        }
+    }
+
     fun cachedIgnoredByReason(
         context: Context,
         ignoredKey: String
     ): Map<FilterRuleParser.IgnoredReason, Int>? {
         val preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val keys = FilterRuleParser.IgnoredReason.values().map { ignoredReasonPreferenceKey(ignoredKey, it) }
         // Older installations only stored the aggregate. Missing reason buckets are unknown,
         // not zero, until that feed is successfully downloaded again.
-        if (keys.any { !preferences.contains(it) }) return null
+        if (!FilterIgnoredReasonSummary.hasCompleteBuckets(ignoredKey, preferences::contains)) return null
         return FilterRuleParser.IgnoredReason.values().associateWith { reason ->
             preferences.getInt(ignoredReasonPreferenceKey(ignoredKey, reason), 0)
         }
@@ -230,10 +238,11 @@ object FilterListManager {
                     GUARDIAN_BASE_CACHE_FILE -> KEY_GUARDIAN_BASE_BLOCK_COUNT to KEY_GUARDIAN_BASE_IGNORED_COUNT
                     else -> KEY_BLOCK_COUNT to KEY_IGNORED_COUNT
                 }
-                context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                    .putInt(countKeys.first, 0)
-                    .putInt(countKeys.second, 0)
-                    .apply()
+                context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().also { editor ->
+                    editor.putInt(countKeys.first, 0)
+                    editor.putInt(countKeys.second, 0)
+                    removeIgnoredReasonCounts(editor, countKeys.second)
+                }.apply()
             }
             return target
         }
@@ -275,15 +284,23 @@ object FilterListManager {
             }
         } catch (_: IllegalStateException) {
             discardCacheFiles(target)
-            preferences.edit()
-                .remove(keys.first).remove(keys.second).remove(keys.third)
-                .putInt(when (cacheName) {
+            preferences.edit().also { editor ->
+                editor.remove(keys.first).remove(keys.second).remove(keys.third)
+                editor.putInt(when (cacheName) {
                     SECURITY_CACHE_FILE -> KEY_SECURITY_BLOCK_COUNT
                     ANDROID_ADS_CACHE_FILE -> KEY_ANDROID_ADS_BLOCK_COUNT
                     GUARDIAN_BASE_CACHE_FILE -> KEY_GUARDIAN_BASE_BLOCK_COUNT
                     else -> KEY_BLOCK_COUNT
                 }, 0)
-                .apply()
+                val ignoredKey = when (cacheName) {
+                    SECURITY_CACHE_FILE -> KEY_SECURITY_IGNORED_COUNT
+                    ANDROID_ADS_CACHE_FILE -> KEY_ANDROID_ADS_IGNORED_COUNT
+                    GUARDIAN_BASE_CACHE_FILE -> KEY_GUARDIAN_BASE_IGNORED_COUNT
+                    else -> KEY_IGNORED_COUNT
+                }
+                editor.putInt(ignoredKey, 0)
+                removeIgnoredReasonCounts(editor, ignoredKey)
+            }.apply()
         }
         return target
     }
@@ -693,6 +710,12 @@ object FilterListManager {
             val keys = manifestPreferenceKeys(cacheName)
             editor.remove(keys.first).remove(keys.second).remove(keys.third)
         }
+        listOf(
+            KEY_IGNORED_COUNT,
+            KEY_SECURITY_IGNORED_COUNT,
+            KEY_ANDROID_ADS_IGNORED_COUNT,
+            KEY_GUARDIAN_BASE_IGNORED_COUNT
+        ).forEach { removeIgnoredReasonCounts(editor, it) }
         editor.remove(KEY_CACHED_PROFILE)
             .remove(KEY_UPDATED_AT)
             .remove(KEY_BLOCK_COUNT)
