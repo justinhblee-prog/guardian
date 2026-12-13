@@ -58,7 +58,13 @@ test('first-party Guardian rules publish independently of third-party approvals'
 
 
 test('approved third-party collection failures cannot be reported as full success', () => {
-  assert.match(workflow, /id: collect_third_party[\\s\\S]*?continue-on-error: true[\\s\\S]*?npm run update/);
+  const collectStart = workflow.indexOf('      - name: Collect only fully approved third-party filters');
+  const collectEnd = workflow.indexOf('      - name: Publish Guardian-owned first-party baseline');
+  const collectStep = workflow.slice(collectStart, collectEnd);
+  assert.ok(collectStart >= 0 && collectEnd > collectStart);
+  assert.ok(collectStep.includes('id: collect_third_party'));
+  assert.ok(collectStep.includes('continue-on-error: true'));
+  assert.ok(collectStep.includes('npm run update'));
   assert.match(workflow, /Reject a false full-success result after third-party collection failure/);
   assert.match(workflow, /steps\\.collect_third_party\\.outcome == 'failure'/);
   assert.match(workflow, /부분 게시: Guardian core 필터는 생성되었을 수 있으나 승인된 외부 필터 수집에 실패했습니다/);
