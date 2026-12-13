@@ -2468,13 +2468,25 @@ class MainActivity : Activity() {
                 11f, if (proActive) accent else if (retainedLicense != null) Color.rgb(238, 176, 82) else muted, true
             ).withTop(14))
             if (proActive && entitlement != null) {
-                val expiry = if (entitlement.licenseExpiresAt >= 253402300799L) {
-                    "영구"
-                } else {
-                    SimpleDateFormat("yyyy.MM.dd HH:mm", Locale.getDefault())
-                        .format(Date(entitlement.licenseExpiresAt * 1000L))
+                val expiry = when {
+                    entitlement.licenseExpiresAt >= 253402300799L -> "영구"
+                    LicenseExpiryDisplay.requiresServerConfirmation(
+                        entitlement.licenseExpiresAt,
+                        entitlement.expiresAt
+                    ) -> "실제 만료일 확인 중"
+                    else -> SimpleDateFormat("yyyy.MM.dd HH:mm", Locale.getDefault())
+                        .format(Date(entitlement.licenseExpiresAt * 1000L)) + " 까지"
                 }
-                addView(text(if (expiry == "영구") "라이선스 유효 기간 · 영구" else "라이선스 유효 기간 · $expiry 까지", 11f, white, false).withTop(6))
+                addView(text("라이선스 유효 기간 · $expiry", 11f, white, false).withTop(6))
+                if (LicenseExpiryDisplay.requiresServerConfirmation(
+                        entitlement.licenseExpiresAt,
+                        entitlement.expiresAt
+                    )) {
+                    addView(text(
+                        "기존 인증 토큰의 만료 시각만 확인된 상태입니다. 서버에서 실제 라이선스 기간을 다시 확인하면 정확한 만료일이 표시됩니다.",
+                        10f, muted, false
+                    ).withTop(5))
+                }
             }
             addView(Button(this@MainActivity).apply {
                 text = when {
