@@ -93,3 +93,11 @@ test('core publication completes before a third-party partial result fails the w
   assert.ok(successEmailIndex > partialGateIndex,
     'a partial third-party failure must prevent the success notification path');
 });
+
+test('malformed third-party source configuration fails instead of silently downgrading to core-only', () => {
+  assert.match(workflow, /if \(raw\?\.trim\(\)\) config = JSON\.parse\(raw\);/);
+  assert.match(workflow, /if \(process\.env\.FILTER_SOURCES_JSON\?\.trim\(\)\s*\?\s*JSON\.parse\(process\.env\.FILTER_SOURCES_JSON\)/);
+  assert.match(workflow, /GUARDIAN_FILTER_SOURCES_JSON must be a JSON object with a sources array/);
+  assert.doesNotMatch(workflow, /Third-party source JSON is malformed; it will be skipped/);
+  assert.doesNotMatch(workflow, /Invalid third-party source JSON; publishing only Guardian-owned core rules/);
+});
