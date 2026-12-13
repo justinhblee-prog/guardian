@@ -10,6 +10,9 @@ internal object FilterIgnoredReasonSummary {
     fun hasCompleteBuckets(aggregateKey: String, contains: (String) -> Boolean): Boolean =
         FilterRuleParser.IgnoredReason.values().all { contains(preferenceKey(aggregateKey, it)) }
 
+    fun matchesAggregate(counts: Map<FilterRuleParser.IgnoredReason, Int>, aggregate: Int): Boolean =
+        counts.values.sum() == aggregate
+
     fun format(counts: Map<FilterRuleParser.IgnoredReason, Int>): String {
         val labels = listOf(
             FilterRuleParser.IgnoredReason.COSMETIC to "꾸미기 규칙",
