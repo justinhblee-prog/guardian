@@ -6,8 +6,6 @@ package com.guardian.adblock
  * token deadline as the customer's license expiration date.
  */
 internal object LicenseExpiryDisplay {
-    private const val PERMANENT_EXPIRY_SENTINEL = 253402300799L
-
-    fun requiresServerConfirmation(licenseExpiresAt: Long, tokenExpiresAt: Long): Boolean =
-        licenseExpiresAt == tokenExpiresAt && licenseExpiresAt < PERMANENT_EXPIRY_SENTINEL
+    fun requiresServerConfirmation(hasExplicitLicenseExpiry: Boolean): Boolean =
+        !hasExplicitLicenseExpiry
 }
