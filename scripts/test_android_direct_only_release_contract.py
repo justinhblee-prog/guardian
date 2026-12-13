@@ -30,18 +30,26 @@ class DirectOnlyProductionReleaseContractTests(unittest.TestCase):
 
     def test_private_dev_update_publishes_only_after_verified_mainline_e2e(self):
         source = ANDROID_APK_WORKFLOW.read_text(encoding="utf-8")
-        step = source.split("      - name: Publish development APK update release", 1)[1].split("\n      - name:", 1)[0]
-        self.assertIn('if: "${{', step)
-        self.assertIn("github.ref == 'refs/heads/main'", step)
-        self.assertIn("steps.filter_distribution.outputs.ready == 'true'", step)
-        self.assertIn("steps.android_runtime_scope.outputs.required != 'true'", step)
-        self.assertIn("steps.android_vpn_e2e.outcome == 'success'", step)
-        self.assertIn("steps.android_responsive.outcome == 'success'", step)
-        self.assertIn("endsWith(env.GUARDIAN_VERSION_NAME, '-dev') }}", step)
-        self.assertIn("for TRACK in FREE PAID; do", step)
-        self.assertIn("FREE and PAID update manifests are independently published and verified.", step)
-        self.assertIn("guardian-dev-latest", step)
-        self.assertIn("GUARDIAN_UPDATE_OIDC_TOKEN", step)
+        build_job = source.split("  build-apk:", 1)[1].split("\\n  publish-dev-update:", 1)[0]
+        publish_job = source.split("  publish-dev-update:", 1)[1]
+
+        self.assertIn("permissions:\\n  contents: read", source)
+        self.assertIn("permissions:\\n      contents: read", build_job)
+        self.assertNotIn("id-token: write", build_job)
+        self.assertIn("permissions:\\n      contents: write\\n      id-token: write", publish_job)
+        self.assertIn("needs: build-apk", publish_job)
+        self.assertIn("github.ref == 'refs/heads/main'", publish_job)
+        self.assertIn("github.event_name == 'push' || github.event_name == 'workflow_dispatch'", publish_job)
+        self.assertIn("needs.build-apk.outputs.filter_ready == 'true'", publish_job)
+        self.assertIn("needs.build-apk.outputs.runtime_scope != 'true'", publish_job)
+        self.assertIn("needs.build-apk.outputs.vpn_e2e == 'success'", publish_job)
+        self.assertIn("needs.build-apk.outputs.responsive == 'success'", publish_job)
+        self.assertIn("endsWith(needs.build-apk.outputs.version_name, '-dev')", publish_job)
+        self.assertIn("name: guardian-android-debug", publish_job)
+        self.assertIn("for TRACK in FREE PAID; do", publish_job)
+        self.assertIn("FREE and PAID update manifests are independently published and verified.", publish_job)
+        self.assertIn("guardian-dev-latest", publish_job)
+        self.assertIn("GUARDIAN_UPDATE_OIDC_TOKEN", publish_job)
 
     def test_manual_release_dispatch_is_dry_run_by_default_and_requires_preflight(self):
         source = WORKFLOW.read_text(encoding="utf-8")
