@@ -5,12 +5,40 @@ package com.guardian.adblock
  * Guardian's own WebView. Keep this source shared with instrumentation tests.
  */
 object CosmeticFilterScript {
+    private fun cleanup(): String = """
+        (function() {
+          if (window.__guardianAdLabelObserver) {
+            window.__guardianAdLabelObserver.disconnect();
+            window.__guardianAdLabelObserver = null;
+          }
+          window.__guardianAdLabelScanQueued = false;
+          var old = document.getElementById('guardian-cosmetic-style');
+          if (old) old.remove();
+          document.querySelectorAll('[data-guardian-ad-label-hidden="1"]').forEach(function(element) {
+            if (element.dataset.guardianAdLabelHadDisplay === '1') {
+              element.style.setProperty(
+                'display',
+                element.dataset.guardianAdLabelDisplayValue || '',
+                element.dataset.guardianAdLabelDisplayPriority || ''
+              );
+            } else {
+              element.style.removeProperty('display');
+            }
+            delete element.dataset.guardianAdLabelHidden;
+            delete element.dataset.guardianAdLabelHadDisplay;
+            delete element.dataset.guardianAdLabelDisplayValue;
+            delete element.dataset.guardianAdLabelDisplayPriority;
+          });
+        })();
+    """.trimIndent()
+
+    /** Remove only Guardian-owned cosmetic changes and restore prior inline display styles. */
+    fun clear(): String = cleanup()
+
     fun build(css: String): String {
         val encoded = org.json.JSONObject.quote(css)
-        return """
+        return cleanup() + "\n" + """
             (function() {
-              var old = document.getElementById('guardian-cosmetic-style');
-              if (old) old.remove();
               var style = document.createElement('style');
               style.id = 'guardian-cosmetic-style';
               style.textContent = $encoded;
@@ -27,7 +55,7 @@ object CosmeticFilterScript {
                 'ad placeholder', 'ads by google'
               ]);
               var normalizeAdLabel = function(value) {
-                return (value || '').replace(/\s+/g, ' ').trim().toLowerCase();
+                return (value || '').replace(/\\s+/g, ' ').trim().toLowerCase();
               };
               var scanAdLabels = function() {
                 if (!document.body) return;
@@ -42,6 +70,10 @@ object CosmeticFilterScript {
                     if (!labels.has(normalizeAdLabel(candidate.textContent))) continue;
                     var rect = candidate.getBoundingClientRect();
                     if (rect.width >= 160 && rect.height >= 35 && rect.height <= 600) {
+                      candidate.dataset.guardianAdLabelDisplayValue = candidate.style.getPropertyValue('display');
+                      candidate.dataset.guardianAdLabelDisplayPriority = candidate.style.getPropertyPriority('display');
+                      candidate.dataset.guardianAdLabelHadDisplay =
+                        candidate.style.getPropertyValue('display') ? '1' : '0';
                       candidate.dataset.guardianAdLabelHidden = '1';
                       candidate.style.setProperty('display', 'none', 'important');
                       break;
@@ -49,7 +81,6 @@ object CosmeticFilterScript {
                   }
                 }
               };
-              if (window.__guardianAdLabelObserver) window.__guardianAdLabelObserver.disconnect();
               // Run after layout as well as immediately; some ad placeholders have
               // zero geometry during onPageFinished and become measurable next frame.
               scanAdLabels();
