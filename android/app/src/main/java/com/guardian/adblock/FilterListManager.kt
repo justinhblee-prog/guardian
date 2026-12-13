@@ -109,7 +109,9 @@ object FilterListManager {
         val preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         // Older installations only stored the aggregate. Missing reason buckets are unknown,
         // not zero, until that feed is successfully downloaded again.
-        if (!FilterIgnoredReasonSummary.hasCompleteBuckets(ignoredKey, preferences::contains)) return null
+        if (!preferences.contains(ignoredKey) ||
+            !FilterIgnoredReasonSummary.hasCompleteBuckets(ignoredKey, preferences::contains)
+        ) return null
         val counts = FilterRuleParser.IgnoredReason.values().associateWith { reason ->
             preferences.getInt(ignoredReasonPreferenceKey(ignoredKey, reason), 0)
         }
