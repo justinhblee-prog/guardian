@@ -40,6 +40,7 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import kotlin.concurrent.thread
@@ -4118,56 +4119,90 @@ class MainActivity : Activity() {
     }
 
     private fun buildThemeSelector(): View {
+        val options = GuardianTheme.values()
+        val selectedIndex = options.indexOf(guardianTheme).coerceAtLeast(0)
         val section = card(panel, 14).apply {
             setPadding(dp(14), dp(12), dp(14), dp(14))
             addView(text("앱 테마", 15f, white, true))
-            addView(text("큰 원형 버튼을 좌·중·우에서 선택하세요. 누르면 즉시 전체 화면에 적용됩니다.", 11f, muted, false).withTop(4))
+            addView(text(
+                "단계별 슬라이더를 움직여 테마를 선택하세요. 각 단계에 고정되며 선택 즉시 적용됩니다.",
+                11f, muted, false
+            ).withTop(4))
         }
-        val choices = LinearLayout(this).apply {
+
+        val selectedLabel = text(options[selectedIndex].label, 13f, accent, true).apply {
+            gravity = Gravity.CENTER
+            contentDescription = "현재 선택된 앱 테마"
+        }
+        section.addView(selectedLabel, LinearLayout.LayoutParams(-1, dp(28)).apply {
+            topMargin = dp(8)
+        })
+
+        val slider = SeekBar(this).apply {
+            max = options.lastIndex
+            progress = selectedIndex
+            progressTintList = ColorStateList.valueOf(accent)
+            thumbTintList = ColorStateList.valueOf(accent)
+            progressBackgroundTintList = ColorStateList.valueOf(inputStroke)
+            contentDescription = "앱 테마 단계별 선택 슬라이더"
+            setPadding(dp(8), 0, dp(8), 0)
+        }
+
+        val labels = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        GuardianTheme.values().forEach { option ->
-            val selected = guardianTheme == option
-            val choice = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
+        options.forEachIndexed { index, option ->
+            val label = text(option.label, 11f, if (index == selectedIndex) accent else muted, true).apply {
                 gravity = Gravity.CENTER
                 isClickable = true
                 isFocusable = true
                 contentDescription = "${option.label} 테마 선택"
-                setPadding(dp(3), dp(10), dp(3), dp(2))
-                setOnClickListener {
-                    if (guardianTheme != option) {
-                        val previousScroll = contentScrollView?.scrollY ?: 0
-                        getSharedPreferences(GuardianTheme.PREFERENCES, MODE_PRIVATE).edit()
-                            .putString(GuardianTheme.KEY_SELECTED, option.storageName)
-                            .apply()
-                        applyWindowTheme()
-                        showTab(currentTab)
-                        contentScrollView?.post { contentScrollView?.scrollTo(0, previousScroll) }
-                    }
-                }
+                setOnClickListener { slider.progress = index }
             }
-            val circle = TextView(this).apply {
-                text = if (selected) "✓" else "Aa"
-                gravity = Gravity.CENTER
-                textSize = if (selected) 25f else 20f
-                setTextColor(option.previewText)
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(option.previewBackground)
-                    setStroke(dp(if (selected) 3 else 2), if (selected) accent else inputStroke)
-                }
-                elevation = dp(if (selected) 5 else 1).toFloat()
-                contentDescription = "${option.label} 테마 미리보기"
-            }
-            choice.addView(circle, LinearLayout.LayoutParams(dp(76), dp(76)))
-            choice.addView(text(option.label, 11f, if (selected) accent else white, true).apply {
-                gravity = Gravity.CENTER
-            }.withTop(7))
-            choices.addView(choice, LinearLayout.LayoutParams(0, -2, 1f))
+            labels.addView(label, LinearLayout.LayoutParams(0, dp(30), 1f))
         }
-        section.addView(choices, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+
+        var applying = false
+        fun applyThemeAt(index: Int) {
+            val option = options[index.coerceIn(options.indices)]
+            if (guardianTheme == option || applying) return
+            applying = true
+            val previousScroll = contentScrollView?.scrollY ?: 0
+            getSharedPreferences(GuardianTheme.PREFERENCES, MODE_PRIVATE).edit()
+                .putString(GuardianTheme.KEY_SELECTED, option.storageName)
+                .apply()
+            applyWindowTheme()
+            showTab(currentTab)
+            contentScrollView?.post {
+                contentScrollView?.scrollTo(0, previousScroll)
+                applying = false
+            }
+        }
+
+        slider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                val option = options[progress.coerceIn(options.indices)]
+                selectedLabel.text = option.label
+                selectedLabel.contentDescription = "현재 선택된 앱 테마: ${option.label}"
+                for (index in 0 until labels.childCount) {
+                    (labels.getChildAt(index) as? TextView)?.setTextColor(
+                        if (index == progress) accent else muted
+                    )
+                }
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                applyThemeAt(seekBar?.progress ?: selectedIndex)
+            }
+        })
+
+        section.addView(slider, LinearLayout.LayoutParams(-1, dp(42)).apply {
+            topMargin = dp(2)
+        })
+        section.addView(labels, LinearLayout.LayoutParams(-1, -2))
         return section
     }
 
