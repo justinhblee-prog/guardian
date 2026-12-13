@@ -24,19 +24,19 @@ class DirectOnlyProductionReleaseContractTests(unittest.TestCase):
     def test_apk_checksum_manifest_uses_a_real_newline(self):
         source = ANDROID_APK_WORKFLOW.read_text(encoding="utf-8")
         expected = r"""printf '%s  %s\n' "$APK_SHA256" "$APK" | tee android/app/build/outputs/apk/debug/SHA256SUMS.txt"""
-        broken = r"""printf '%s  %s\\n' "$APK_SHA256" "$APK" | tee android/app/build/outputs/apk/debug/SHA256SUMS.txt"""
+        broken = r"""printf '%s  %s\n' "$APK_SHA256" "$APK" | tee android/app/build/outputs/apk/debug/SHA256SUMS.txt"""
         self.assertIn(expected, source)
         self.assertNotIn(broken, source)
 
     def test_private_dev_update_publishes_only_after_verified_mainline_e2e(self):
         source = ANDROID_APK_WORKFLOW.read_text(encoding="utf-8")
-        build_job = source.split("  build-apk:", 1)[1].split("\\n  publish-dev-update:", 1)[0]
+        build_job = source.split("  build-apk:", 1)[1].split("\n  publish-dev-update:", 1)[0]
         publish_job = source.split("  publish-dev-update:", 1)[1]
 
-        self.assertIn("permissions:\\n  contents: read", source)
-        self.assertIn("permissions:\\n      contents: read", build_job)
+        self.assertIn("permissions:\n  contents: read", source)
+        self.assertIn("permissions:\n      contents: read", build_job)
         self.assertNotIn("id-token: write", build_job)
-        self.assertIn("permissions:\\n      contents: write\\n      id-token: write", publish_job)
+        self.assertIn("permissions:\n      contents: write\n      id-token: write", publish_job)
         self.assertIn("needs: build-apk", publish_job)
         self.assertIn("github.ref == 'refs/heads/main'", publish_job)
         self.assertIn("github.event_name == 'push' || github.event_name == 'workflow_dispatch'", publish_job)
