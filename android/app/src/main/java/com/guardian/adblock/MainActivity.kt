@@ -4159,8 +4159,13 @@ class MainActivity : Activity() {
                 .apply()
             applyWindowTheme()
             showTab(currentTab)
-            contentScrollView?.post {
-                contentScrollView?.scrollTo(0, previousScroll)
+            val scrollView = contentScrollView
+            if (scrollView != null) {
+                scrollView.post {
+                    scrollView.scrollTo(0, previousScroll)
+                    applying = false
+                }
+            } else {
                 applying = false
             }
         }
