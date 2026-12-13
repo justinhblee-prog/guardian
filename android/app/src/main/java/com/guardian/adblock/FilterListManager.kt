@@ -261,6 +261,16 @@ object FilterListManager {
             // A cache without a committed signed hash may be a partially replaced first install
             // or an old unsigned cache. Neither is trusted once signed delivery is configured.
             discardCacheFiles(target)
+            val countKeys = when (cacheName) {
+                SECURITY_CACHE_FILE -> KEY_SECURITY_BLOCK_COUNT to KEY_SECURITY_IGNORED_COUNT
+                ANDROID_ADS_CACHE_FILE -> KEY_ANDROID_ADS_BLOCK_COUNT to KEY_ANDROID_ADS_IGNORED_COUNT
+                GUARDIAN_BASE_CACHE_FILE -> KEY_GUARDIAN_BASE_BLOCK_COUNT to KEY_GUARDIAN_BASE_IGNORED_COUNT
+                else -> KEY_BLOCK_COUNT to KEY_IGNORED_COUNT
+            }
+            preferences.edit().also { editor ->
+                editor.putInt(countKeys.first, 0).putInt(countKeys.second, 0)
+                removeIgnoredReasonCounts(editor, countKeys.second)
+            }.apply()
             return target
         }
         fun matchesCommittedHash(candidate: File): Boolean {
