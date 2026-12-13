@@ -36,6 +36,7 @@ class DirectOnlyProductionReleaseContractTests(unittest.TestCase):
         self.assertIn("permissions:\n  contents: read", source)
         self.assertIn("permissions:\n      contents: read", build_job)
         self.assertNotIn("id-token: write", build_job)
+        self.assertIn("persist-credentials: false", build_job)
         self.assertIn("permissions:\n      contents: write\n      id-token: write", publish_job)
         self.assertIn("needs: build-apk", publish_job)
         self.assertIn("github.ref == 'refs/heads/main'", publish_job)
