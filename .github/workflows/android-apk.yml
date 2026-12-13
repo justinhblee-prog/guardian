@@ -798,7 +798,8 @@ jobs:
             if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then
               echo "TIMEOUT after 15 seconds: $*" >> "emulator-diagnostics/${name}.txt"
             elif [ "$status" -ne 0 ]; then
-              echo "EXIT STATUS: $status ($*)" >> "emulator-diagnostics/${name}.txt"            fi
+              echo "EXIT STATUS: $status ($*)" >> "emulator-diagnostics/${name}.txt"
+            fi
           }
           capture devices adb devices -l
           capture adb-server adb server-status
