@@ -2407,7 +2407,7 @@ class MainActivity : Activity() {
         // Refresh once in the background so existing annual licenses immediately
         // receive the new signed licenseExpiresAt claim after the API is deployed.
         if (apiReady && entitlement != null &&
-            entitlement.licenseExpiresAt == entitlement.expiresAt
+            !entitlement.hasExplicitLicenseExpiry
         ) {
             val displayPrefs = getSharedPreferences("guardian_license_display_v1", MODE_PRIVATE)
             val nowMillis = System.currentTimeMillis()
@@ -2470,18 +2470,12 @@ class MainActivity : Activity() {
             if (proActive && entitlement != null) {
                 val expiry = when {
                     entitlement.licenseExpiresAt >= 253402300799L -> "영구"
-                    LicenseExpiryDisplay.requiresServerConfirmation(
-                        entitlement.licenseExpiresAt,
-                        entitlement.expiresAt
-                    ) -> "실제 만료일 확인 중"
+                    LicenseExpiryDisplay.requiresServerConfirmation(entitlement.hasExplicitLicenseExpiry) -> "실제 만료일 확인 중"
                     else -> SimpleDateFormat("yyyy.MM.dd HH:mm", Locale.getDefault())
                         .format(Date(entitlement.licenseExpiresAt * 1000L)) + " 까지"
                 }
                 addView(text("라이선스 유효 기간 · $expiry", 11f, white, false).withTop(6))
-                if (LicenseExpiryDisplay.requiresServerConfirmation(
-                        entitlement.licenseExpiresAt,
-                        entitlement.expiresAt
-                    )) {
+                if (LicenseExpiryDisplay.requiresServerConfirmation(entitlement.hasExplicitLicenseExpiry)) {
                     addView(text(
                         "기존 인증 토큰의 만료 시각만 확인된 상태입니다. 서버에서 실제 라이선스 기간을 다시 확인하면 정확한 만료일이 표시됩니다.",
                         10f, muted, false
