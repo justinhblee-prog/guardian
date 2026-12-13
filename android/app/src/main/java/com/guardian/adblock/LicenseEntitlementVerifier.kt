@@ -30,6 +30,7 @@ internal object LicenseEntitlementVerifier {
         val issuedAt: Long,
         val expiresAt: Long,
         val licenseExpiresAt: Long,
+        val hasExplicitLicenseExpiry: Boolean,
         val licenseRef: String,
         val deviceBinding: String
     )
@@ -105,6 +106,7 @@ internal object LicenseEntitlementVerifier {
             issuedAt = issuedAt,
             expiresAt = expiresAt,
             licenseExpiresAt = licenseExpiresAt,
+            hasExplicitLicenseExpiry = "licenseExpiresAt" in values,
             licenseRef = values.getValue("licenseRef"),
             deviceBinding = deviceBinding
         )
