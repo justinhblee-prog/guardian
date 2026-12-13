@@ -85,17 +85,13 @@ jobs:
           const key = process.env.FILTER_SIGNING_PRIVATE_KEY;
           if (!key?.trim()) throw new Error('Missing repository secret GUARDIAN_FILTER_SIGNING_PRIVATE_KEY.');
           if (!process.env.FILTER_EXPECTED_PUBLIC_KEY?.trim()) throw new Error('Missing GUARDIAN_MANIFEST_PUBLIC_KEY repository secret or variable.');
+          // An intentionally empty variable means core-only publication.
+          // A non-empty malformed value is an operator configuration error,
+          // not permission to silently downgrade the publication.
           let config = { sources: [] };
-          if (raw?.trim()) {
-            try {
-              config = JSON.parse(raw);
-            } catch {
-              console.log('::warning::Third-party source JSON is malformed; it will be skipped. Guardian first-party rules can still be signed and published.');
-            }
-          }
-          if (!config || typeof config !== 'object' || !Array.isArray(config.sources)) {
-            console.log('::warning::Third-party source JSON has no valid sources array; it will be skipped.');
-            config = { sources: [] };
+          if (raw?.trim()) config = JSON.parse(raw);
+          if (!config || typeof config !== 'object' || Array.isArray(config) || !Array.isArray(config.sources)) {
+            throw new Error('GUARDIAN_FILTER_SOURCES_JSON must be a JSON object with a sources array.');
           }
           console.log('Cloud signing configuration present; configured third-party sources:', config.sources.length);
           NODE
@@ -138,17 +134,13 @@ jobs:
           node --input-type=module <<'NODE'
           import { createPrivateKey, createPublicKey } from 'node:crypto';
           import { mkdir, writeFile } from 'node:fs/promises';
-          let supplied = { sources: [] };
-          if (process.env.FILTER_SOURCES_JSON?.trim()) {
-            try {
-              supplied = JSON.parse(process.env.FILTER_SOURCES_JSON);
-            } catch {
-              console.log('::warning::Invalid third-party source JSON; publishing only Guardian-owned core rules.');
-            }
-          }
-          if (!supplied || typeof supplied !== 'object' || !Array.isArray(supplied.sources)) {
-            console.log('::warning::Invalid third-party source config shape; publishing only Guardian-owned core rules.');
-            supplied = { sources: [] };
+          // Empty is an explicit core-only configuration. Never turn a
+          // malformed non-empty value into a successful core-only publish.
+          const supplied = process.env.FILTER_SOURCES_JSON?.trim()
+            ? JSON.parse(process.env.FILTER_SOURCES_JSON)
+            : { sources: [] };
+          if (!supplied || typeof supplied !== 'object' || Array.isArray(supplied) || !Array.isArray(supplied.sources)) {
+            throw new Error('GUARDIAN_FILTER_SOURCES_JSON must be a JSON object with a sources array.');
           }
           const config = {
             baseUrl: 'https://raw.githubusercontent.com/justinhblee-prog/guardian/guardian-filter-data/',
