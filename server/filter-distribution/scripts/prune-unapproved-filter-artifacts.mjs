@@ -23,7 +23,7 @@ export async function pruneUnapprovedFilterArtifacts({ config, outputDir }) {
     }
     const canonicalId = source.id.toLowerCase();
     if (canonicalId === 'guardian_base') {
-      throw new Error('guardian_core is reserved for Guardian-owned first-party rules.');
+      throw new Error('guardian_base is reserved for Guardian-owned first-party rules.');
     }
     approved.add(canonicalId);
   }
