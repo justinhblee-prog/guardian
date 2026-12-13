@@ -102,3 +102,15 @@ test('malformed third-party source configuration fails instead of silently downg
   assert.doesNotMatch(workflow, /Third-party source JSON is malformed; it will be skipped/);
   assert.doesNotMatch(workflow, /Invalid third-party source JSON; publishing only Guardian-owned core rules/);
 });
+
+
+test('merging publisher workflow-only edits cannot trigger a live filter publication', () => {
+  const dailyPush = workflow.match(/  push:\n([\s\S]*?)(?=\n\npermissions:)/)?.[1] ?? '';
+  const firstPartyPush = firstPartyWorkflow.match(/  push:\n([\s\S]*?)(?=\n\npermissions:)/)?.[1] ?? '';
+  assert.ok(dailyPush.includes('branches: [main]'));
+  assert.ok(firstPartyPush.includes('branches: [main]'));
+  assert.doesNotMatch(dailyPush, /guardian-daily-filter-publish\\.yml/,
+    'workflow-only edits must not start the live daily publisher on merge');
+  assert.doesNotMatch(firstPartyPush, /guardian-first-party-filter-publish\\.yml/,
+    'workflow-only edits must not start the live first-party publisher on merge');
+});
