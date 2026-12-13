@@ -62,6 +62,7 @@ jobs:
       runtime_scope: ${{ steps.android_runtime_scope.outputs.required }}
       vpn_e2e: ${{ steps.android_vpn_e2e.outcome }}
       responsive: ${{ steps.android_responsive.outcome }}
+      browser_fixture: ${{ steps.android_browser_fixture.outcome }}
       version_name: ${{ steps.dev_version.outputs.version_name }}
       version_code: ${{ steps.dev_version.outputs.version_code }}
       release_tag: ${{ steps.dev_version.outputs.release_tag }}
@@ -945,7 +946,7 @@ jobs:
   publish-dev-update:
     name: Publish verified development APK
     needs: build-apk
-    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && needs.build-apk.outputs.filter_ready == 'true' && (needs.build-apk.outputs.runtime_scope != 'true' || (needs.build-apk.outputs.vpn_e2e == 'success' && needs.build-apk.outputs.responsive == 'success')) && endsWith(needs.build-apk.outputs.version_name, '-dev') }}
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && needs.build-apk.outputs.filter_ready == 'true' && (needs.build-apk.outputs.runtime_scope != 'true' || (needs.build-apk.outputs.vpn_e2e == 'success' && needs.build-apk.outputs.responsive == 'success' && needs.build-apk.outputs.browser_fixture == 'success')) && endsWith(needs.build-apk.outputs.version_name, '-dev') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
