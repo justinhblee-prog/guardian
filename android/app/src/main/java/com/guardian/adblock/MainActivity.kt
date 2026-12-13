@@ -5852,7 +5852,7 @@ class MainActivity : Activity() {
         val profileLabel = if (FilterListManager.hasCachedList(this) && selectedProfile.key != cachedProfile.key) {
             "선택: ${selectedProfile.label} · 적용 중: ${cachedProfile.label}"
         } else selectedProfile.label
-        val summary = "$profileLabel · 광고·추적 ${count}개 · 보안 ${if (securityOn) securityCount else 0}개 · 앱 광고 ${if (androidAdsOn) androidAdsCount else 0}개 · Guardian 자체 ${guardianBaseCount}개 · 미지원 규칙 ${ignored + securityIgnored + androidAdsIgnored}개 제외 · 업데이트: $time"
+        val summary = "$profileLabel · 광고·추적 ${count}개 · 보안 ${if (securityOn) securityCount else 0}개 · 앱 광고 ${if (androidAdsOn) androidAdsCount else 0}개 · Guardian 자체 ${guardianBaseCount}개 · DNS 적용 제외 ${ignored + securityIgnored + androidAdsIgnored}개 · 업데이트: $time"
         val signedManifestStatus = FilterListManager.signedManifestStatus(this)
         return listOfNotNull(
             summary,
@@ -6008,7 +6008,7 @@ class MainActivity : Activity() {
                     }
                     val selectedLabel = FilterListManager.selectedProfile(this).label
                     val mainMessage = if (result != null) {
-                        "$selectedLabel · 광고·추적 ${result.blocked}개 · 미지원 ${result.ignored}개 제외 · ${result.bytes / 1024}KB"
+                        "$selectedLabel · 광고·추적 ${result.blocked}개 · DNS 적용 제외 ${result.ignored}개 · ${result.bytes / 1024}KB"
                     } else {
                         val cacheMessage = if (hadPreviousMainCache) "이전 정상 목록 유지" else "앱 내 기본 규칙 유지"
                         "$selectedLabel 업데이트 실패(${SafeFailureSummary.describeCode(baseFailureCode ?: "UNKNOWN")}) · $cacheMessage"
