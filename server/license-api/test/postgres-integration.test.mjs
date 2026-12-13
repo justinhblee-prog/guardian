@@ -831,8 +831,8 @@ if (!databaseUrl) {
     const activated = await activate.json();
     assertSignedToken(activated, issued.license.expires_at);
     assert.ok(activated.expiresIn <= 24 * 60 * 60);
-    const calendarExpiry = Number(/^licenseExpiresAt=(\\d+)$/m.exec(activated.payload)?.[1]);
-    const tokenExpiry = Number(/^expiresAt=(\\d+)$/m.exec(activated.payload)?.[1]);
+    const calendarExpiry = Number(/^licenseExpiresAt=(\d+)$/m.exec(activated.payload)?.[1]);
+    const tokenExpiry = Number(/^expiresAt=(\d+)$/m.exec(activated.payload)?.[1]);
     assert.ok(calendarExpiry - tokenExpiry > 360 * 24 * 60 * 60,
       'annual calendar expiry must not be mistaken for the short refresh-token expiry');
 
