@@ -42,6 +42,16 @@ class FilterIgnoredReasonSummaryTest {
     }
 
     @Test
+    fun aggregateMustMatchTheSumOfReasonBuckets() {
+        val counts = mapOf(
+            FilterRuleParser.IgnoredReason.COSMETIC to 4,
+            FilterRuleParser.IgnoredReason.INVALID to 1
+        )
+        assertTrue(FilterIgnoredReasonSummary.matchesAggregate(counts, 5))
+        assertFalse(FilterIgnoredReasonSummary.matchesAggregate(counts, 6))
+    }
+
+    @Test
     fun formatShowsOnlyObservedNonZeroReasons() {
         assertEquals(
             "꾸미기 규칙 3 · URL 조건 2",
