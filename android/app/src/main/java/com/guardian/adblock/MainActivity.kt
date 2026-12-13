@@ -4119,54 +4119,55 @@ class MainActivity : Activity() {
 
     private fun buildThemeSelector(): View {
         val section = card(panel, 14).apply {
-            setPadding(dp(14), dp(12), dp(14), dp(12))
+            setPadding(dp(14), dp(12), dp(14), dp(14))
             addView(text("앱 테마", 15f, white, true))
-            addView(text("원하는 화면 색상을 선택하세요. 선택 즉시 전체 화면에 적용됩니다.", 11f, muted, false).withTop(4))
+            addView(text("큰 원형 버튼을 좌·중·우에서 선택하세요. 누르면 즉시 전체 화면에 적용됩니다.", 11f, muted, false).withTop(4))
+        }
+        val choices = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
         }
         GuardianTheme.values().forEach { option ->
             val selected = guardianTheme == option
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
+            val choice = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
                 isClickable = true
                 isFocusable = true
                 contentDescription = "${option.label} 테마 선택"
-                background = shape(if (selected) panel2 else panel, 10)
-                setPadding(dp(12), dp(7), dp(12), dp(7))
-            }
-            val marker = text(if (selected) "●" else "○", 18f, if (selected) accent else muted, true)
-            row.addView(marker, LinearLayout.LayoutParams(dp(30), dp(36)))
-            val description = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(text(option.label, 14f, white, true))
-                addView(text(option.description, 10f, muted, false).withTop(2))
-            }
-            row.addView(description, LinearLayout.LayoutParams(0, -2, 1f))
-            val preview = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                background = shape(option.previewBackground, 8)
-                setPadding(dp(5), dp(5), dp(5), dp(5))
-                addView(View(this@MainActivity).apply {
-                    setBackgroundColor(option.previewText)
-                }, LinearLayout.LayoutParams(dp(12), dp(12)))
-                addView(View(this@MainActivity).apply {
-                    setBackgroundColor(option.previewAccent)
-                }, LinearLayout.LayoutParams(dp(12), dp(12)).apply { marginStart = dp(4) })
-            }
-            row.addView(preview)
-            row.setOnClickListener {
-                if (guardianTheme != option) {
-                    val previousScroll = contentScrollView?.scrollY ?: 0
-                    getSharedPreferences(GuardianTheme.PREFERENCES, MODE_PRIVATE).edit()
-                        .putString(GuardianTheme.KEY_SELECTED, option.storageName)
-                        .apply()
-                    applyWindowTheme()
-                    showTab(currentTab)
-                    contentScrollView?.post { contentScrollView?.scrollTo(0, previousScroll) }
+                setPadding(dp(3), dp(10), dp(3), dp(2))
+                setOnClickListener {
+                    if (guardianTheme != option) {
+                        val previousScroll = contentScrollView?.scrollY ?: 0
+                        getSharedPreferences(GuardianTheme.PREFERENCES, MODE_PRIVATE).edit()
+                            .putString(GuardianTheme.KEY_SELECTED, option.storageName)
+                            .apply()
+                        applyWindowTheme()
+                        showTab(currentTab)
+                        contentScrollView?.post { contentScrollView?.scrollTo(0, previousScroll) }
+                    }
                 }
             }
-            section.addView(row, LinearLayout.LayoutParams(-1, dp(52)).apply { topMargin = dp(7) })
+            val circle = TextView(this).apply {
+                text = if (selected) "✓" else "Aa"
+                gravity = Gravity.CENTER
+                textSize = if (selected) 25f else 20f
+                setTextColor(option.previewText)
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(option.previewBackground)
+                    setStroke(dp(if (selected) 3 else 2), if (selected) accent else inputStroke)
+                }
+                elevation = dp(if (selected) 5 else 1).toFloat()
+                contentDescription = "${option.label} 테마 미리보기"
+            }
+            choice.addView(circle, LinearLayout.LayoutParams(dp(76), dp(76)))
+            choice.addView(text(option.label, 11f, if (selected) accent else white, true).apply {
+                gravity = Gravity.CENTER
+            }.withTop(7))
+            choices.addView(choice, LinearLayout.LayoutParams(0, -2, 1f))
         }
+        section.addView(choices, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
         return section
     }
 
@@ -4268,9 +4269,9 @@ class MainActivity : Activity() {
                 }
             }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(6) })
         }, plainHeader = true).withTop(12))
-        body.addView(settingsAccordion("서명 필터 배포 서버", card(panel, 14).apply {
+        body.addView(settingsAccordion("Guardian 자체 서명 필터 배포 서버", card(panel, 14).apply {
             setPadding(dp(15), dp(15), dp(15), dp(15))
-            addView(text("서명 필터 배포 서버", 15f, white, true))
+            addView(text("Guardian 자체 서명 필터 배포 서버", 15f, white, true))
             addView(text(
                 "필터 파일은 앱에 포함된 공개키로 서명을 검증합니다. 노트북 서버의 HTTPS 주소를 바꾸면 다음 업데이트부터 새 주소를 사용합니다.",
                 11f, muted, false
@@ -4284,23 +4285,23 @@ class MainActivity : Activity() {
                 inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
                 setPadding(dp(12), dp(12), dp(12), dp(12))
                 background = shape(inputSurface, 11).apply { setStroke(dp(1), inputStroke) }
-                setText(FilterDistributionSettings.configuredBaseUrl(this@MainActivity))
+                setText(FilterDistributionSettings.configuredGuardianOwnedBaseUrl(this@MainActivity))
             }
             addView(filterServerInput, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(10) })
             val filterServerFeedback = text(
-                if (BuildConfig.FILTER_MANIFEST_PUBLIC_KEY.isBlank()) {
-                    "현재 앱 빌드에는 필터 서명 공개키가 없습니다. 서버 주소만 입력해도 서명 검증을 할 수 없으므로 공개키가 포함된 APK가 필요합니다."
+                if (BuildConfig.FIRST_PARTY_FILTER_PUBLIC_KEY.isBlank()) {
+                    "현재 앱 빌드에는 Guardian 자체 필터 서명 공개키가 없습니다. 서버 주소만 입력해도 서명 검증을 할 수 없으므로 공개키가 포함된 APK가 필요합니다."
                 } else {
-                    "현재 주소: " + FilterDistributionSettings.configuredBaseUrl(this@MainActivity)
-                        .ifBlank { "미설정 · 검증된 서명 필터 서버를 연결해야 합니다." }
+                    "현재 주소: " + FilterDistributionSettings.configuredGuardianOwnedBaseUrl(this@MainActivity)
+                        .ifBlank { "미설정 · 검증된 Guardian 자체 서명 필터 서버를 연결해야 합니다." }
                 },
-                10f, if (BuildConfig.FILTER_MANIFEST_PUBLIC_KEY.isBlank()) red else muted, false
+                10f, if (BuildConfig.FIRST_PARTY_FILTER_PUBLIC_KEY.isBlank()) red else muted, false
             ).withTop(7) as TextView
             addView(filterServerFeedback)
             val verifyFilterServerButton = Button(this@MainActivity).apply {
-                text = if (BuildConfig.FILTER_MANIFEST_PUBLIC_KEY.isBlank()) "서명 공개키 미포함 · 설정 불가" else "연결·서명 검증 후 저장"
+                text = if (BuildConfig.FIRST_PARTY_FILTER_PUBLIC_KEY.isBlank()) "서명 공개키 미포함 · 설정 불가" else "연결·서명 검증 후 저장"
                 isAllCaps = false
-                isEnabled = BuildConfig.FILTER_MANIFEST_PUBLIC_KEY.isNotBlank()
+                isEnabled = BuildConfig.FIRST_PARTY_FILTER_PUBLIC_KEY.isNotBlank()
                 setTextColor(bg)
                 background = shape(accent, 12)
                 setOnClickListener {
@@ -4311,10 +4312,10 @@ class MainActivity : Activity() {
                     filterServerFeedback.text = "서버 응답, RSA 서명, 필터 SHA-256 및 규칙 수를 확인하고 있습니다."
                     thread(name = "guardian-filter-server-verify") {
                         val result = runCatching {
-                            val verified = FilterListManager.verifySignedDistribution(
-                                candidate, BuildConfig.FILTER_MANIFEST_PUBLIC_KEY
+                            val verified = FilterListManager.verifyGuardianOwnedSignedDistribution(
+                                candidate, BuildConfig.FIRST_PARTY_FILTER_PUBLIC_KEY
                             )
-                            FilterDistributionSettings.saveBaseUrl(this@MainActivity, candidate)
+                            FilterDistributionSettings.saveGuardianOwnedBaseUrl(this@MainActivity, candidate)
                             verified
                         }
                         runOnUiThread {
@@ -4324,7 +4325,7 @@ class MainActivity : Activity() {
                                 filterServerFeedback.text = "$message · 서버 주소 저장 완료"
                                 filterServerFeedback.setTextColor(accent)
                             }.onFailure { error ->
-                                filterServerFeedback.text = "필터 서버 검증 실패: ${error.message ?: SafeFailureSummary.describe(error)}"
+                                filterServerFeedback.text = "Guardian 필터 서버 검증 실패: ${error.message ?: SafeFailureSummary.describe(error)}"
                                 filterServerFeedback.setTextColor(red)
                             }
                         }
@@ -4338,8 +4339,8 @@ class MainActivity : Activity() {
                 setTextColor(white)
                 background = shape(panel2, 12)
                 setOnClickListener {
-                    FilterDistributionSettings.resetBaseUrl(this@MainActivity)
-                    filterServerInput.setText(BuildConfig.FILTER_MANIFEST_BASE_URL)
+                    FilterDistributionSettings.resetGuardianOwnedBaseUrl(this@MainActivity)
+                    filterServerInput.setText(BuildConfig.FIRST_PARTY_FILTER_BASE_URL)
                     filterServerFeedback.text = "빌드 기본 주소로 되돌렸습니다."
                 }
             }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(6) })
@@ -4394,10 +4395,9 @@ class MainActivity : Activity() {
                 }
             }
         }
-        dnsSection.addView(card(panel, 14).apply {
-            setPadding(dp(12), dp(5), dp(12), dp(5))
-            addView(withDropdownChevron(dnsSpinner))
-        }.withTop(10))
+        dnsSection.addView(withDropdownChevron(dnsSpinner), LinearLayout.LayoutParams(-1, dp(48)).apply {
+            topMargin = dp(10)
+        })
         val transportOptions = listOf(
             "UDP · 일반 DNS/53" to "udp",
             "TCP · DNS/53" to "tcp",
@@ -4416,10 +4416,9 @@ class MainActivity : Activity() {
             setSelection(transportOptions.indexOfFirst { it.second == currentTransport }.coerceAtLeast(0))
         }
         dnsSection.addView(text("암호화 DNS · 업스트림 전송 방식", 15f, white, true).withTop(16))
-        dnsSection.addView(card(panel, 14).apply {
-            setPadding(dp(12), dp(5), dp(12), dp(5))
-            addView(withDropdownChevron(transportSpinner))
-        }.withTop(8))
+        dnsSection.addView(withDropdownChevron(transportSpinner), LinearLayout.LayoutParams(-1, dp(48)).apply {
+            topMargin = dp(8)
+        })
 
         val currentTlsHost = dnsPrefs.getString(
             GuardianVpnService.KEY_UPSTREAM_TLS_HOST,
