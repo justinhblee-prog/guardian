@@ -560,6 +560,28 @@ jobs:
               echo "Effective Ubuntu apt mirror list:"
               cat /etc/apt/apt-mirrors.txt
             fi
+            # The hosted image may include Microsoft's optional package feed.
+            # A transient 403 from that unrelated feed makes apt-get update fail
+            # globally, even though Ubuntu mirrors are healthy. Disable only
+            # those feed definitions for this ephemeral runner setup step.
+            microsoft_sources="$(mktemp -d)"
+            restore_microsoft_sources() {
+              if [ -d "$microsoft_sources" ]; then
+                while IFS= read -r -d '' saved; do
+                  original="${saved#"$microsoft_sources"/}"
+                  sudo mkdir -p "$(dirname "$original")"
+                  sudo mv "$saved" "$original"
+                done < <(find "$microsoft_sources" -type f -print0)
+                rm -rf "$microsoft_sources"
+              fi
+            }
+            while IFS= read -r -d '' source_file; do
+              relative="${source_file#/}"
+              sudo mkdir -p "$microsoft_sources/$(dirname "$relative")"
+              sudo mv "$source_file" "$microsoft_sources/$relative"
+            done < <(sudo grep -rlZ 'packages.microsoft.com' /etc/apt/sources.list /etc/apt/sources.list.d 2>/dev/null || true)
+            trap restore_microsoft_sources EXIT
+
             updated=0
             for attempt in 1 2 3; do
               echo "apt index refresh attempt ${attempt}/3"
