@@ -109,7 +109,7 @@ object FilterRuleParser {
         return when {
             line.contains("##") || line.contains("#@#") -> IgnoredReason.COSMETIC
             line.contains('*') -> IgnoredReason.WILDCARD
-            line.contains('/') || line.contains('|') ||
+            line.contains('/') ||
                 (hostExpression.contains('^') && !hostExpression.endsWith('^')) ->
                 IgnoredReason.URL_CONSTRAINED
             line.contains(36.toChar()) && modifierTokens(line).any {
