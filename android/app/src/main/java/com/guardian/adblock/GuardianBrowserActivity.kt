@@ -192,7 +192,7 @@ class GuardianBrowserActivity : Activity() {
     private fun applyCosmeticStyles() {
         if (!::webView.isInitialized || !hideEmptyAdSlots) {
             if (::webView.isInitialized) webView.evaluateJavascript(
-                "document.getElementById('guardian-cosmetic-style')?.remove();", null
+                CosmeticFilterScript.clear(), null
             )
             return
         }
