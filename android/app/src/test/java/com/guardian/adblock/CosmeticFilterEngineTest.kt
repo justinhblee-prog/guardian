@@ -116,6 +116,15 @@ class CosmeticFilterEngineTest {
 
         assertEquals(0, rules.ignored)
         assertTrue(selectors.contains(".ad-slot"))
+        assertTrue(selectors.contains(".ad-slot-container"))
+        assertTrue(selectors.contains(".advertisement-container"))
+        assertTrue(selectors.contains(".advertising-slot"))
+        assertTrue(selectors.contains(".ads-container"))
+        assertTrue(selectors.contains("[data-ad-container]"))
+        assertTrue(selectors.contains("[data-ad-placeholder]"))
+        assertTrue(selectors.contains("[data-ad-empty='true']"))
+        assertTrue(selectors.contains("[data-ad-status='empty']"))
+        assertTrue(selectors.contains("[data-ad-status='blocked']"))
         assertTrue(selectors.contains(".ad-wrapper"))
         assertTrue(selectors.contains("[data-ad-unit]"))
         assertTrue(selectors.contains("iframe[src*='doubleclick.net']"))
@@ -138,6 +147,24 @@ class CosmeticFilterEngineTest {
         assertTrue(selectors.contains("div:has(iframe[src*='doubleclick.net'])"))
         assertTrue(selectors.contains("div:has(ins.adsbygoogle)"))
         assertTrue(selectors.contains(".site-sponsored"))
+    }
+
+    @Test fun downloadedDomainExceptionsCanPreserveExplicitAdSlotWrappers() {
+        val downloaded = CosmeticFilterEngine.parse(listOf(
+            "news.example#@#.advertisement-container",
+            "news.example#@#[data-ad-placeholder]"
+        ))
+        val combined = CosmeticFilterEngine.merge(listOf(
+            CosmeticFilterEngine.parse(CosmeticFilterEngine.DEFAULT_RULES),
+            downloaded
+        ))
+
+        val newsSelectors = CosmeticFilterEngine.selectorsForHost(combined, "news.example")
+        val otherSelectors = CosmeticFilterEngine.selectorsForHost(combined, "shop.example")
+        assertFalse(newsSelectors.contains(".advertisement-container"))
+        assertFalse(newsSelectors.contains("[data-ad-placeholder]"))
+        assertTrue(otherSelectors.contains(".advertisement-container"))
+        assertTrue(otherSelectors.contains("[data-ad-placeholder]"))
     }
 
     @Test fun builtInWebViewRulesCoverGoogleAndUnfilledAdPlaceholders() {
