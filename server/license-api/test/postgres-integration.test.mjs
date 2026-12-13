@@ -815,6 +815,34 @@ if (!databaseUrl) {
     assert.equal(overflow.status, 409);
   });
 
+  test('annual activation and refresh preserve the full calendar license expiry separately from the 24-hour token', async () => {
+    const response = await post('/v1/admin/licenses', {
+      planCode: 'annual_365d', validDays: 365, maxDevices: 1
+    }, adminHeaders);
+    assert.equal(response.status, 200);
+    const issued = await response.json();
+    assert.ok(issued.license.expires_at, 'annual license must have a calendar expiry');
+
+    const deviceBinding = 'd'.repeat(64);
+    const activate = await post('/v1/licenses/activate', {
+      licenseKey: issued.licenseKey, deviceBinding, appVersion: 'annual-expiry-regression'
+    });
+    assert.equal(activate.status, 200);
+    const activated = await activate.json();
+    assertSignedToken(activated, issued.license.expires_at);
+    assert.ok(activated.expiresIn <= 24 * 60 * 60);
+    const calendarExpiry = Number(/^licenseExpiresAt=(\\d+)$/m.exec(activated.payload)?.[1]);
+    const tokenExpiry = Number(/^expiresAt=(\\d+)$/m.exec(activated.payload)?.[1]);
+    assert.ok(calendarExpiry - tokenExpiry > 360 * 24 * 60 * 60,
+      'annual calendar expiry must not be mistaken for the short refresh-token expiry');
+
+    const refresh = await post('/v1/licenses/refresh', {
+      deviceBinding, licenseRef: issued.license.license_ref
+    });
+    assert.equal(refresh.status, 200);
+    assertSignedToken(await refresh.json(), issued.license.expires_at);
+  });
+
   test('status, refresh and deactivation are scoped to the activated device and license', async () => {
     const rows = await pool.query(
       'SELECT l.license_ref FROM licenses l JOIN activations a ON a.license_id=l.id WHERE a.device_binding=$1 AND a.deactivated_at IS NULL LIMIT 1',
