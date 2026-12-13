@@ -12,6 +12,7 @@ object CosmeticFilterScript {
             window.__guardianAdLabelObserver = null;
           }
           window.__guardianAdLabelScanQueued = false;
+          window.__guardianAdLabelGeneration = (window.__guardianAdLabelGeneration || 0) + 1;
           var old = document.getElementById('guardian-cosmetic-style');
           if (old) old.remove();
           document.querySelectorAll('[data-guardian-ad-label-hidden="1"]').forEach(function(element) {
@@ -49,6 +50,7 @@ object CosmeticFilterScript {
               // id. CSS filter lists cannot reliably identify that placeholder.
               // Hide only a compact ancestor whose complete text is an ad label;
               // do not remove larger page sections or sponsored editorial content.
+              var generation = window.__guardianAdLabelGeneration;
               var labels = new Set([
                 'advertisement', 'advertisement space',
                 'sponsored advertisement', 'your ad here',
@@ -84,13 +86,18 @@ object CosmeticFilterScript {
               // Run after layout as well as immediately; some ad placeholders have
               // zero geometry during onPageFinished and become measurable next frame.
               scanAdLabels();
-              requestAnimationFrame(function() { requestAnimationFrame(scanAdLabels); });
+              requestAnimationFrame(function() {
+                if (window.__guardianAdLabelGeneration !== generation) return;
+                requestAnimationFrame(function() {
+                  if (window.__guardianAdLabelGeneration === generation) scanAdLabels();
+                });
+              });
               window.__guardianAdLabelObserver = new MutationObserver(function() {
-                if (window.__guardianAdLabelScanQueued) return;
+                if (window.__guardianAdLabelGeneration !== generation || window.__guardianAdLabelScanQueued) return;
                 window.__guardianAdLabelScanQueued = true;
                 requestAnimationFrame(function() {
                   window.__guardianAdLabelScanQueued = false;
-                  scanAdLabels();
+                  if (window.__guardianAdLabelGeneration === generation) scanAdLabels();
                 });
               });
               window.__guardianAdLabelObserver.observe(document.documentElement, {
