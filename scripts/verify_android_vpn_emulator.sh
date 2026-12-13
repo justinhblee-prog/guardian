@@ -2709,11 +2709,23 @@ nodes=list(root.iter("node"))
 fields=[n for n in nodes if n.attrib.get("class")=="android.widget.EditText"]
 texts=[n.attrib.get("text", "") for n in nodes]
 if fields:
-    raise SystemExit("Support ticket lookup must not ask users to manually enter receipt or access codes.")
-if not any("이 기기에 저장된 문의가 없습니다" in text for text in texts):
-    raise SystemExit("Support ticket lookup must explain that receipts are stored automatically on this device.")' <<<"$support_lookup_xml"
-# The app-managed inbox is an informational AlertDialog with a single OK button.
-tap_text "확인"
+    raise SystemExit("Support inbox must use the locally stored secure receipt, not ask users to re-enter credentials.")
+required=("아직 접수한 문의가 없습니다.", "문의 작성하기")
+missing=[label for label in required if not any(label in value for value in texts)]
+if missing:
+    raise SystemExit("Empty support inbox must explain the empty state and offer an actionable inquiry button: "+repr(missing))' <<<"$support_lookup_xml"
+# The empty state must provide a direct route into the inquiry form, not a dead-end confirmation.
+tap_text "문의 작성하기"
+sleep 1
+adb_cmd shell uiautomator dump /sdcard/guardian-support-empty-cta.xml >/dev/null 2>&1
+support_empty_cta_xml="$(adb_cmd exec-out cat /sdcard/guardian-support-empty-cta.xml | tr -d '\r')"
+python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+nodes=list(root.iter("node"))
+fields=[n for n in nodes if n.attrib.get("class")=="android.widget.EditText"]
+if len(fields)<3 or not any("문의 및 의견 보내기" in n.attrib.get("text","") for n in nodes):
+    raise SystemExit("Empty inbox CTA did not open the inquiry submission form.")' <<<"$support_empty_cta_xml"
+tap_text "취소"
 echo "Customer support center FAQ, inquiry submission form, and private lookup UI passed."
 }
 
