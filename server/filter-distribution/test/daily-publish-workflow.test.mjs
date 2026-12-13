@@ -105,7 +105,7 @@ test('malformed third-party source configuration fails instead of silently downg
 
 
 test('merging publisher workflow-only edits cannot trigger a live filter publication', () => {
-  const dailyPush = workflow.split('\\n  push:\\n')[1]?.split('\\n\\npermissions:')[0] ?? '';
+  const dailyPush = workflow.split('\n  push:\n')[1]?.split('\n\npermissions:')[0] ?? '';
   const firstPartyPush = firstPartyWorkflow.split('\\n  push:\\n')[1]?.split('\\n\\npermissions:')[0] ?? '';
   assert.ok(dailyPush.includes('branches: [main]'));
   assert.ok(firstPartyPush.includes('branches: [main]'));
