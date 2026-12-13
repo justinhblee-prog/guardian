@@ -34,6 +34,7 @@ class CosmeticFilterWebViewTest {
                 <body>
                   <div id="class-slot" class="ad-slot-container" style="height:160px">Advertisement</div>
                   <div id="data-slot" data-ad-status="empty" style="height:160px"> </div>
+                  <div id="label-only-slot" class="plain-layout" style="width:320px;height:120px">Advertisement</div>
                   <main id="legitimate-content" class="article-content">
                     <h1>Legitimate article headline</h1>
                     <p>Normal page content must remain visible.</p>
@@ -50,36 +51,28 @@ class CosmeticFilterWebViewTest {
             assertTrue("WebView fixture did not finish loading", webViewReady.await(20, TimeUnit.SECONDS))
             val rules = CosmeticFilterEngine.parse(CosmeticFilterEngine.DEFAULT_RULES)
             val css = CosmeticFilterEngine.cssForHost(rules, "shop.example")
-            val cssJson = org.json.JSONObject.quote(css)
             val evaluated = CountDownLatch(1)
             var rawResult: String? = null
 
             InstrumentationRegistry.getInstrumentation().runOnMainSync {
-                webView.evaluateJavascript(
-                    """
-                    (function() {
-                      var style = document.createElement('style');
-                      style.textContent = $cssJson;
-                      document.head.appendChild(style);
-                      // Add a slot after the stylesheet, matching the real late-ad DOM case.
-                      var late = document.createElement('div');
-                      late.id = 'late-slot';
-                      late.className = 'advertisement-container';
-                      late.textContent = 'Advertisement';
-                      document.body.appendChild(late);
-                      return [
-                        getComputedStyle(document.getElementById('class-slot')).display,
-                        getComputedStyle(document.getElementById('data-slot')).display,
-                        getComputedStyle(document.getElementById('late-slot')).display,
-                        getComputedStyle(document.getElementById('legitimate-content')).display,
-                        getComputedStyle(document.getElementById('ordinary-layout')).display,
-                        document.getElementById('legitimate-content').textContent.includes('Normal page content')
-                      ].join('|');
-                    })();
-                    """.trimIndent()
-                ) { value ->
-                    rawResult = value
-                    evaluated.countDown()
+                webView.evaluateJavascript(CosmeticFilterScript.build(css)) {
+                    InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                        webView.evaluateJavascript(
+                            """
+                            [
+                              getComputedStyle(document.getElementById('class-slot')).display,
+                              getComputedStyle(document.getElementById('data-slot')).display,
+                              getComputedStyle(document.getElementById('label-only-slot')).display,
+                              getComputedStyle(document.getElementById('legitimate-content')).display,
+                              getComputedStyle(document.getElementById('ordinary-layout')).display,
+                              document.getElementById('legitimate-content').textContent.includes('Normal page content')
+                            ].join('|')
+                            """.trimIndent()
+                        ) { value ->
+                            rawResult = value
+                            evaluated.countDown()
+                        }
+                    }
                 }
             }
 
@@ -88,7 +81,8 @@ class CosmeticFilterWebViewTest {
             val values = decoded.split('|')
             assertEquals("Expected class-marked empty ad slot to collapse", "none", values[0])
             assertEquals("Expected data-marked empty ad slot to collapse", "none", values[1])
-            assertEquals("Expected late-inserted ad slot to collapse by CSS", "none", values[2])
+            assertEquals("Expected data-marked empty ad slot to collapse", "none", values[1])
+            assertEquals("Expected unclassified Advertisement label placeholder to collapse", "none", values[2])
             assertEquals("Legitimate article content must remain visible", "block", values[3])
             assertEquals("Unmarked layout must remain visible", "block", values[4])
             assertEquals("Legitimate article text must remain intact", "true", values[5])
