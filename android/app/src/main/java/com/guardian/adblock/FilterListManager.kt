@@ -109,9 +109,10 @@ object FilterListManager {
         // Older installations only stored the aggregate. Missing reason buckets are unknown,
         // not zero, until that feed is successfully downloaded again.
         if (!FilterIgnoredReasonSummary.hasCompleteBuckets(ignoredKey, preferences::contains)) return null
-        return FilterRuleParser.IgnoredReason.values().associateWith { reason ->
+        val counts = FilterRuleParser.IgnoredReason.values().associateWith { reason ->
             preferences.getInt(ignoredReasonPreferenceKey(ignoredKey, reason), 0)
         }
+        return counts.takeIf { FilterIgnoredReasonSummary.matchesAggregate(it, preferences.getInt(ignoredKey, 0)) }
     }
     data class FilterProfile(val key: String, val label: String, val url: String, val minimumRules: Int)
 
