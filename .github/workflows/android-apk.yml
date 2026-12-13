@@ -397,8 +397,7 @@ jobs:
           echo "License API URL configured: $([[ -n "$GUARDIAN_LICENSE_API_BASE_URL" ]] && echo yes || echo no)"
           echo "License public key configured: $([[ -n "$GUARDIAN_LICENSE_PUBLIC_KEY" ]] && echo yes || echo no)"
           echo "Signed filter URL configured: $([[ -n "$GUARDIAN_MANIFEST_BASE_URL" ]] && echo yes || echo no)"
-          echo "Signed filter public key configured: $([[ -n "$GUARDIAN_MANIFEST_PUBLIC_KEY" ]] && echo yes || echo no)"
-          echo "Guardian-owned signed filter URL configured: $([[ -n "$GUARDIAN_FIRST_PARTY_FILTER_BASE_URL" ]] && echo yes || echo no)"
+          echo "Signed filter public key configured: $([[ -n "$GUARDIAN_MANIFEST_PUBLIC_KEY" ]] && echo yes || echo no)"          echo "Guardian-owned signed filter URL configured: $([[ -n "$GUARDIAN_FIRST_PARTY_FILTER_BASE_URL" ]] && echo yes || echo no)"
           echo "Guardian-owned signed filter public key configured: $([[ -n "$GUARDIAN_FIRST_PARTY_FILTER_PUBLIC_KEY" ]] && echo yes || echo no)"
           gradle -p android --no-daemon assembleDebug
 
@@ -744,15 +743,6 @@ jobs:
         shell: bash
         run: bash scripts/verify_android_emulator.sh
 
-      - name: Verify cosmetic ad-slot rendering in Android WebView
-        id: android_browser_fixture
-        if: steps.android_emulator_install.outcome == 'success'
-        timeout-minutes: 8
-        continue-on-error: true
-        env:
-          ANDROID_SERIAL: emulator-5554
-        run: gradle -p android --no-daemon connectedDebugAndroidTest
-
       - name: Verify Guardian VPN and DNS end-to-end
         id: android_vpn_e2e
         if: steps.android_runtime_scope.outputs.required == 'true' && steps.android_emulator_install.outcome == 'success'
@@ -774,6 +764,17 @@ jobs:
           ANDROID_SERIAL: emulator-5554
         shell: bash
         run: bash scripts/verify_android_responsive_emulator.sh
+
+      - name: Verify cosmetic ad-slot rendering in Android WebView
+        id: android_browser_fixture
+        # Run instrumentation after all app-dependent E2E checks. Gradle's
+        # connected test cleanup can uninstall the target package.
+        if: always() && steps.android_emulator_install.outcome == 'success'
+        timeout-minutes: 8
+        continue-on-error: true
+        env:
+          ANDROID_SERIAL: emulator-5554
+        run: gradle -p android --no-daemon connectedDebugAndroidTest
 
       - name: Capture emulator diagnostics on failure
         if: always() && (steps.android_emulator_boot.outcome == 'failure' || steps.android_emulator_install.outcome == 'failure' || steps.android_vpn_e2e.outcome == 'failure' || steps.android_responsive.outcome == 'failure' || steps.android_browser_fixture.outcome == 'failure')
@@ -797,8 +798,7 @@ jobs:
             if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then
               echo "TIMEOUT after 15 seconds: $*" >> "emulator-diagnostics/${name}.txt"
             elif [ "$status" -ne 0 ]; then
-              echo "EXIT STATUS: $status ($*)" >> "emulator-diagnostics/${name}.txt"
-            fi
+              echo "EXIT STATUS: $status ($*)" >> "emulator-diagnostics/${name}.txt"            fi
           }
           capture devices adb devices -l
           capture adb-server adb server-status
