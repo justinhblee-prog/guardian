@@ -30,15 +30,15 @@ class FilterIgnoredReasonSummaryTest {
             "filter_list_ignored_count.reason.cosmetic",
             "filter_list_ignored_count.reason.wildcard"
         )
-        assertFalse {
+        assertFalse(
             FilterIgnoredReasonSummary.hasCompleteBuckets("filter_list_ignored_count", present::contains)
-        }
+        )
         FilterRuleParser.IgnoredReason.values().forEach { reason ->
             present += FilterIgnoredReasonSummary.preferenceKey("filter_list_ignored_count", reason)
         }
-        assertTrue {
+        assertTrue(
             FilterIgnoredReasonSummary.hasCompleteBuckets("filter_list_ignored_count", present::contains)
-        }
+        )
     }
 
     @Test
