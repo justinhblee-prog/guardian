@@ -47,6 +47,12 @@ class AndroidSupportInboxConversationContractTests(unittest.TestCase):
     def test_lookup_credentials_are_not_shown_in_the_conversation(self):
         self.assertIn("receipt.accessToken", self.lookup)  # Sent only to the authenticated lookup API.\n        self.assertNotIn("조회 코드:", self.lookup)
 
+    def test_emulator_lookup_accepts_the_new_empty_inbox_and_close_action(self):
+        script = (ROOT / "scripts/verify_android_vpn_emulator.sh").read_text(encoding="utf-8")
+        self.assertIn("아직 접수한 문의가 없습니다", script)
+        self.assertIn("이 기기에 저장된 문의가 없습니다", script)
+        self.assertIn('tap_text "닫기"', script)
+
 
 if __name__ == "__main__":
     unittest.main()
