@@ -4148,21 +4148,6 @@ class MainActivity : Activity() {
             setPadding(dp(8), 0, dp(8), 0)
         }
 
-        val labels = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        options.forEachIndexed { index, option ->
-            val label = text(option.label, 11f, if (index == selectedIndex) accent else muted, true).apply {
-                gravity = Gravity.CENTER
-                isClickable = true
-                isFocusable = true
-                contentDescription = "${option.label} 테마 선택"
-                setOnClickListener { slider.progress = index }
-            }
-            labels.addView(label, LinearLayout.LayoutParams(0, dp(30), 1f))
-        }
-
         var applying = false
         fun applyThemeAt(index: Int) {
             val option = options[index.coerceIn(options.indices)]
@@ -4178,6 +4163,21 @@ class MainActivity : Activity() {
                 contentScrollView?.scrollTo(0, previousScroll)
                 applying = false
             }
+        }
+
+        val labels = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        options.forEachIndexed { index, option ->
+            val label = text(option.label, 11f, if (index == selectedIndex) accent else muted, true).apply {
+                gravity = Gravity.CENTER
+                isClickable = true
+                isFocusable = true
+                contentDescription = "${option.label} 테마 선택"
+                setOnClickListener { slider.progress = index; applyThemeAt(index) }
+            }
+            labels.addView(label, LinearLayout.LayoutParams(0, dp(30), 1f))
         }
 
         slider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
