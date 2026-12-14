@@ -40,8 +40,8 @@ class DnsTcpSocketProtectionOrderTest {
         assertTrue(
             "TCP protection rejection should log VPN and socket descriptor state",
             body.contains("vpnPrepared=") &&
-                body.contains("bound=${socket.isBound}") &&
-                body.contains("localPort=${socket.localPort}")
+                body.contains("bound=\${socket.isBound}") &&
+                body.contains("localPort=\${socket.localPort}")
         )
     }
 }
