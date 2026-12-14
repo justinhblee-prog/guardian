@@ -2834,9 +2834,13 @@ verify_encrypted_upstream_transport() {
   sleep 0.5
   tap_spinner_item "$option"
   sleep 1
-  ensure_text_visible "TLS 호스트 저장"
-  tap_text "TLS 호스트 저장"
-  sleep 0.5
+  # The TLS hostname control exists only for DoT/DoH. Plain TCP/53
+  # has no TLS SNI/hostname field, so do not search for or tap it on TCP.
+  if [[ "$transport" == "dot" || "$transport" == "doh" ]]; then
+    ensure_text_visible "TLS 호스트 저장"
+    tap_text "TLS 호스트 저장"
+    sleep 0.5
+  fi
 
   tap_content_description "활동"
   sleep 1
@@ -2867,11 +2871,16 @@ verify_encrypted_upstream_transport() {
 }
 
 expand_dns_upstream_settings
+verify_encrypted_upstream_transport "tcp" "TCP · DNS/53"
+# Each transport test ends on the Activity screen. Return to General settings
+# before locating the next transport selector; otherwise the UI helper searches
+# for a setting that is not present on the Activity screen.
+open_general_dns_settings
 verify_encrypted_upstream_transport "dot" "DNS-over-TLS · 암호화/853"
 open_general_dns_settings
 verify_encrypted_upstream_transport "doh" "DNS-over-HTTPS · 암호화/443"
 open_general_dns_settings
-echo "Live DoT and DoH upstream resolution passed; subsequent VPN/DNS checks continue with DoH selected."
+echo "Live TCP, DoT, and DoH upstream resolution passed; subsequent VPN/DNS checks continue with DoH selected."
 
 ensure_text_visible "앱 실행 중 VPN 자동 일시중지"
 }

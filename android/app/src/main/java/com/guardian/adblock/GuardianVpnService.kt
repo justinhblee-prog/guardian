@@ -1500,8 +1500,16 @@ class GuardianVpnService : VpnService() {
     private fun forwardDnsTcp(query: ByteArray, upstreamAddress: String): ByteArray? {
         var socket: Socket? = null
         return try {
+            // Socket() is lazy on Android. Bind an ephemeral local port first
+            // so protect() receives a real descriptor before the outbound connect.
+            // This mirrors the established DoT/DoH socket-protection sequence.
             socket = Socket()
+            socket.bind(InetSocketAddress(0))
             if (!protect(socket)) {
+                android.util.Log.w(
+                    "GuardianDns",
+                    "TCP socket protection rejected: vpnPrepared=${VpnService.prepare(this) == null}, bound=${socket.isBound}, connected=${socket.isConnected}, localPort=${socket.localPort}"
+                )
                 lastUpstreamFailure = "TCP: VPN 소켓 우회 설정 실패"
                 return null
             }
