@@ -72,22 +72,22 @@ object CosmeticFilterScript {
                 element.dataset.guardianAdLabelHidden = '1';
                 element.style.setProperty('display', 'none', 'important');
               };
-              var hasOnlyAdContent = function(element) {
-                if ((element.textContent || '').trim()) return false;
-                var descendants = element.querySelectorAll('*');
-                for (var i = 0; i < descendants.length; i++) {
-                  var child = descendants[i];
-                  if (child.matches(adMarkerSelector)) continue;
-                  if (/^(A|BUTTON|IMG|VIDEO|AUDIO|CANVAS|FORM|INPUT|SELECT|TEXTAREA)$/.test(child.tagName)) {
-                    return false;
-                  }
-                  if (!/^(DIV|SPAN|INS|IFRAME)$/.test(child.tagName)) return false;
-                  if (child.tagName === 'IFRAME' &&
-                      !child.matches('iframe[src*="doubleclick.net"], iframe[src*="googlesyndication.com"], iframe[src*="adservice.google"], iframe[id^="google_ads_iframe"]')) {
-                    return false;
-                  }
+              // Every branch must lead to a positively identified ad marker.
+              // An unrelated empty DIV beside an ad iframe is not sufficient.
+              var isAdOnlyBranch = function(node) {
+                if (node.nodeType === Node.TEXT_NODE) return !node.nodeValue.trim();
+                if (node.nodeType !== Node.ELEMENT_NODE) return true;
+                if (node.matches(adMarkerSelector)) return true;
+                if (!/^(DIV|SECTION|ASIDE|SPAN|INS)$/.test(node.tagName)) return false;
+                if (!node.childNodes.length) return false;
+                for (var i = 0; i < node.childNodes.length; i++) {
+                  if (!isAdOnlyBranch(node.childNodes[i])) return false;
                 }
-                return descendants.length > 0;
+                return true;
+              };
+              var hasOnlyAdContent = function(element) {
+                if (!element.querySelector(adMarkerSelector)) return false;
+                return isAdOnlyBranch(element);
               };
               var scanAdSlots = function() {
                 if (!document.body) return;
@@ -114,14 +114,14 @@ object CosmeticFilterScript {
                 var textNode;
                 while ((textNode = walker.nextNode())) {
                   if (!labels.has(normalizeAdLabel(textNode.nodeValue))) continue;
-                  candidate = textNode.parentElement;
-                  for (var labelDepth = 0; labelDepth < 6 && candidate; labelDepth++, candidate = candidate.parentElement) {
-                    if (candidate === document.body || candidate.matches('main, article')) continue;
-                    if (candidate.dataset && candidate.dataset.guardianAdLabelHidden === '1') break;
-                    if (!labels.has(normalizeAdLabel(candidate.textContent))) continue;
-                    var labelRect = candidate.getBoundingClientRect();
+                  var labelCandidate = textNode.parentElement;
+                  for (var labelDepth = 0; labelDepth < 6 && labelCandidate; labelDepth++, labelCandidate = labelCandidate.parentElement) {
+                    if (labelCandidate === document.body || labelCandidate.matches('main, article')) continue;
+                    if (labelCandidate.dataset && labelCandidate.dataset.guardianAdLabelHidden === '1') break;
+                    if (!labels.has(normalizeAdLabel(labelCandidate.textContent))) continue;
+                    var labelRect = labelCandidate.getBoundingClientRect();
                     if (labelRect.width >= 160 && labelRect.height >= 35 && labelRect.height <= 600) {
-                      rememberAndHide(candidate);
+                      rememberAndHide(labelCandidate);
                       break;
                     }
                   }
