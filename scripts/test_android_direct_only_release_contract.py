@@ -45,6 +45,7 @@ class DirectOnlyProductionReleaseContractTests(unittest.TestCase):
         self.assertIn("needs.build-apk.outputs.runtime_scope != 'true'", publish_job)
         self.assertIn("needs.build-apk.outputs.vpn_e2e == 'success'", publish_job)
         self.assertIn("needs.build-apk.outputs.responsive == 'success'", publish_job)
+        self.assertIn("needs.build-apk.outputs.browser_fixture == 'success'", publish_job)
         self.assertIn("endsWith(needs.build-apk.outputs.version_name, '-dev')", publish_job)
         self.assertIn("name: guardian-android-debug", publish_job)
         self.assertIn("for TRACK in FREE PAID; do", publish_job)
