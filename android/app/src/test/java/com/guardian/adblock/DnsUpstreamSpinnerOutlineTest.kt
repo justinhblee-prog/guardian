@@ -19,7 +19,7 @@ class DnsUpstreamSpinnerOutlineTest {
         val source = mainActivitySource()
         assertTrue(
             "DNS resolver selector must rely on its outer Spinner outline",
-            Regex("""darkSpinnerAdapter\\(dnsOptions\\.map \\{ it\\.first \\}, selectedItemOutline = false\\)""")
+            Regex("""darkSpinnerAdapter\(dnsOptions\.map \{ it\.first \}, selectedItemOutline = false\)""")
                 .containsMatchIn(source)
         )
     }
@@ -29,7 +29,7 @@ class DnsUpstreamSpinnerOutlineTest {
         val source = mainActivitySource()
         assertTrue(
             "DNS transport selector must rely on its outer Spinner outline",
-            Regex("""darkSpinnerAdapter\\(transportOptions\\.map \\{ it\\.first \\}, selectedItemOutline = false\\)""")
+            Regex("""darkSpinnerAdapter\(transportOptions\.map \{ it\.first \}, selectedItemOutline = false\)""")
                 .containsMatchIn(source)
         )
     }
