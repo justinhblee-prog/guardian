@@ -4993,7 +4993,11 @@ class MainActivity : Activity() {
             orientation = if (asRail) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setBackgroundColor(panel)
-            setPadding(if (asRail) dp(7) else dp(5), dp(8), if (asRail) dp(7) else dp(5), dp(8))
+            // A rail must never clip its labels: keep the full width available
+            // to each item instead of spending it on nested horizontal padding.
+            clipChildren = false
+            clipToPadding = false
+            setPadding(if (asRail) 0 else dp(5), dp(8), if (asRail) 0 else dp(5), dp(8))
         }
         val items = GuardianNavigation.primaryItems.map { Triple(it.id, it.icon, it.label) }
         items.forEach { (id, icon, label) ->
@@ -5001,14 +5005,24 @@ class MainActivity : Activity() {
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(if (asRail) dp(4) else 0, if (asRail) dp(12) else dp(4), if (asRail) dp(4) else 0, if (asRail) dp(12) else dp(4))
+                setPadding(0, if (asRail) dp(12) else dp(4), 0, if (asRail) dp(12) else dp(4))
+                clipChildren = false
+                clipToPadding = false
                 contentDescription = label
                 isSelected = active
                 setOnClickListener { navigateToTab(id) }
                 if (active) background = shape(panel2, 14)
             }
             item.addView(text(icon, if (asRail) 24f else 23f, if (active) accent else muted, true).apply { gravity = Gravity.CENTER })
-            item.addView(text(label, if (asRail) 12f else 11f, if (active) white else muted, active).apply { gravity = Gravity.CENTER; maxLines = 1; includeFontPadding = true; setPadding(0, dp(2), 0, 0) }, LinearLayout.LayoutParams(if (asRail) -1 else -2, -2))
+            item.addView(text(label, if (asRail) 13f else 11f, if (active) white else muted, active).apply {
+                gravity = Gravity.CENTER
+                maxLines = 1
+                includeFontPadding = false
+                isSingleLine = true
+                setHorizontallyScrolling(false)
+                minWidth = 0
+                setPadding(0, dp(2), 0, 0)
+            }, LinearLayout.LayoutParams(if (asRail) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT, -2))
             if (asRail) {
                 nav.addView(item, LinearLayout.LayoutParams(-1, dp(68)))
             } else {
