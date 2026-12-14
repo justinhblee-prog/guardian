@@ -3,6 +3,7 @@ package com.guardian.adblock
 import java.io.File
 import java.nio.file.Files
 import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -44,6 +45,49 @@ class FilterCacheStoreTest {
         assertArrayEquals("known-good".toByteArray(), target.readBytes())
         assertFalse(File(folder, "filter.txt.bak").exists())
         assertFalse(File(folder, "filter.txt.tmp").exists())
+    }
+
+    @Test
+    fun metadataCommitFailureRestoresPreviousIgnoredReasonBuckets() {
+        val folder = newFolder()
+        val target = File(folder, "filter.txt").apply { writeText("known-good") }
+        val preferenceValues = mutableMapOf(
+            "filter_list_ignored_count.reason.cosmetic" to 4,
+            "filter_list_ignored_count.reason.invalid" to 1
+        )
+        val previous = FilterIgnoredReasonSummary.snapshot("filter_list_ignored_count") {
+            preferenceValues[it]
+        }
+
+        try {
+            FilterCacheStore.replace(
+                target,
+                "replacement".toByteArray(),
+                commitMetadata = {
+                    FilterIgnoredReasonSummary.write(
+                        "filter_list_ignored_count",
+                        mapOf(FilterRuleParser.IgnoredReason.WILDCARD to 8)
+                    ) { key, value -> preferenceValues[key] = value }
+                    throw IllegalStateException("metadata commit failed")
+                },
+                rollbackMetadata = {
+                    FilterIgnoredReasonSummary.restore(
+                        "filter_list_ignored_count",
+                        previous,
+                        put = { key, value -> preferenceValues[key] = value },
+                        remove = { key -> preferenceValues.remove(key) }
+                    )
+                }
+            )
+            throw AssertionError("Expected metadata commit failure")
+        } catch (expected: IllegalStateException) {
+            assertTrue(expected.message!!.contains("metadata"))
+        }
+
+        assertArrayEquals("known-good".toByteArray(), target.readBytes())
+        assertEquals(4, preferenceValues["filter_list_ignored_count.reason.cosmetic"])
+        assertEquals(1, preferenceValues["filter_list_ignored_count.reason.invalid"])
+        assertFalse(preferenceValues.containsKey("filter_list_ignored_count.reason.wildcard"))
     }
 
     @Test

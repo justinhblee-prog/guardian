@@ -4,6 +4,39 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FilterRuleParserTest {
+    @Test fun skipsCommentsContainingCosmeticMarkersWithoutCountingThemAsIgnoredRules() {
+        val parsed = FilterRuleParser.parse(listOf(
+            "! cosmetic syntax ## appears in documentation",
+            "[Adblock Plus 2.0]",
+            "||blocked.example^",
+            "example.com##.ad-banner"
+        ))
+
+        assertEquals(setOf("blocked.example"), parsed.blocked)
+        assertEquals(1, parsed.ignored)
+        assertEquals(1, parsed.ignoredByReason[FilterRuleParser.IgnoredReason.COSMETIC])
+    }
+
+    @Test fun reportsIgnoredRuleReasonsWithoutLosingAggregateCount() {
+        val parsed = FilterRuleParser.parse(listOf(
+            "##.ad-banner",
+            "||*.wild.example^",
+            "||path.example^/ads/",
+            "||context.example^\$third-party",
+            "||bad_domain.example^",
+            "||accepted.example^"
+        ))
+
+        assertEquals(setOf("accepted.example"), parsed.blocked)
+        assertEquals(5, parsed.ignored)
+        assertEquals(1, parsed.ignoredByReason[FilterRuleParser.IgnoredReason.COSMETIC])
+        assertEquals(1, parsed.ignoredByReason[FilterRuleParser.IgnoredReason.WILDCARD])
+        assertEquals(1, parsed.ignoredByReason[FilterRuleParser.IgnoredReason.URL_CONSTRAINED])
+        assertEquals(1, parsed.ignoredByReason[FilterRuleParser.IgnoredReason.CONTEXT_MODIFIER])
+        assertEquals(1, parsed.ignoredByReason[FilterRuleParser.IgnoredReason.INVALID])
+        assertEquals(parsed.ignored, parsed.ignoredByReason.values.sum())
+    }
+
     @Test fun parsesAdguardDnsAnchoredRulesAndExceptions() {
         val parsed = FilterRuleParser.parse(listOf(
             "||ads.example.com^",

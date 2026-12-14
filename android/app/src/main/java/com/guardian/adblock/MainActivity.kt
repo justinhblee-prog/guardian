@@ -5828,6 +5828,17 @@ class MainActivity : Activity() {
         loadAppExclusionInventory()
     }
 
+    private fun formatIgnoredReasonCounts(
+        counts: Map<FilterRuleParser.IgnoredReason, Int>
+    ): String = FilterIgnoredReasonSummary.format(counts)
+
+    private fun cachedIgnoredReasonDescription(ignoredKey: String, aggregate: Int): String? {
+        if (aggregate <= 0) return null
+        val counts = FilterListManager.cachedIgnoredByReason(this, ignoredKey)
+            ?: return "사유별 집계 대기"
+        return formatIgnoredReasonCounts(counts)
+    }
+
     private fun filterStatusDescription(): String {
         val count = FilterListManager.cachedBlockCount(this)
         val updated = FilterListManager.lastUpdatedAt(this)
@@ -5843,6 +5854,16 @@ class MainActivity : Activity() {
         val ignored = FilterListManager.cachedIgnoredCount(this)
         val securityIgnored = if (securityOn) FilterListManager.cachedSecurityIgnoredCount(this) else 0
         val androidAdsIgnored = if (androidAdsOn) FilterListManager.cachedAndroidAdsIgnoredCount(this) else 0
+        val guardianBaseIgnored = if (FilterListManager.hasCachedGuardianBaseList(this)) {
+            FilterListManager.cachedGuardianBaseIgnoredCount(this)
+        } else 0
+        val excludedTotal = ignored + securityIgnored + androidAdsIgnored + guardianBaseIgnored
+        val exclusionDetails = listOfNotNull(
+            cachedIgnoredReasonDescription(FilterListManager.KEY_IGNORED_COUNT, ignored)?.let { "광고·추적: $it" },
+            if (securityOn) cachedIgnoredReasonDescription(FilterListManager.KEY_SECURITY_IGNORED_COUNT, securityIgnored)?.let { "보안: $it" } else null,
+            if (androidAdsOn) cachedIgnoredReasonDescription(FilterListManager.KEY_ANDROID_ADS_IGNORED_COUNT, androidAdsIgnored)?.let { "앱 광고: $it" } else null,
+            cachedIgnoredReasonDescription(FilterListManager.KEY_GUARDIAN_BASE_IGNORED_COUNT, guardianBaseIgnored)?.let { "Guardian 자체: $it" }
+        ).joinToString(" / ")
         val lastError = prefs.getString(FilterListManager.KEY_LAST_ERROR, null)
         val securityError = if (securityOn) prefs.getString(FilterListManager.KEY_SECURITY_LAST_ERROR, null) else null
         val androidAdsError = if (androidAdsOn) prefs.getString(FilterListManager.KEY_ANDROID_ADS_LAST_ERROR, null) else null
@@ -5852,10 +5873,12 @@ class MainActivity : Activity() {
         val profileLabel = if (FilterListManager.hasCachedList(this) && selectedProfile.key != cachedProfile.key) {
             "선택: ${selectedProfile.label} · 적용 중: ${cachedProfile.label}"
         } else selectedProfile.label
-        val summary = "$profileLabel · 광고·추적 ${count}개 · 보안 ${if (securityOn) securityCount else 0}개 · 앱 광고 ${if (androidAdsOn) androidAdsCount else 0}개 · Guardian 자체 ${guardianBaseCount}개 · 미지원 규칙 ${ignored + securityIgnored + androidAdsIgnored}개 제외 · 업데이트: $time"
+        val summary = "$profileLabel · 광고·추적 ${count}개 · 보안 ${if (securityOn) securityCount else 0}개 · 앱 광고 ${if (androidAdsOn) androidAdsCount else 0}개 · Guardian 자체 ${guardianBaseCount}개 · ${FilterDnsStatusText.summaryExcluded(ignored, securityIgnored, androidAdsIgnored, guardianBaseIgnored)} · 업데이트: $time"
+        val exclusionDetailLine = exclusionDetails.takeIf { it.isNotBlank() }?.let { "제외 사유: $it" }
         val signedManifestStatus = FilterListManager.signedManifestStatus(this)
         return listOfNotNull(
             summary,
+            exclusionDetailLine,
             signedManifestStatus,
             lastError?.takeIf { it.isNotBlank() }?.let { "광고 필터 업데이트 실패(이전 목록 유지): ${SafeFailureSummary.describeCode(it)}" },
             securityError?.takeIf { it.isNotBlank() }?.let { "보안 필터 업데이트 실패(이전 목록 유지): ${SafeFailureSummary.describeCode(it)}" },
@@ -5985,7 +6008,8 @@ class MainActivity : Activity() {
                     syncFilterOptionControls()
                     val securityMessage = if (securityWasEnabled) {
                         when {
-                            securityResult != null -> " · 보안 ${securityResult.blocked}개"
+                            securityResult != null -> " · 보안 ${securityResult.blocked}개" +
+                                if (securityResult.ignored > 0) " (DNS 제외: ${formatIgnoredReasonCounts(securityResult.ignoredByReason)})" else ""
                             prefs.getString(FilterListManager.KEY_SECURITY_LAST_ERROR, null) == "FILTER_SOURCE_NOT_PUBLISHED" ->
                                 " · 보안 위협 필터: 승인된 서명 배포 원본 미게시(현재 미적용)"
                             securityWasCached -> " · 보안 업데이트 실패(이전 목록 유지)"
@@ -5994,7 +6018,8 @@ class MainActivity : Activity() {
                     } else ""
                     val androidAdsMessage = if (androidAdsWasEnabled) {
                         when {
-                            androidAdsResult != null -> " · Android 앱 광고 ${androidAdsResult.blocked}개"
+                            androidAdsResult != null -> " · Android 앱 광고 ${androidAdsResult.blocked}개" +
+                                if (androidAdsResult.ignored > 0) " (DNS 제외: ${formatIgnoredReasonCounts(androidAdsResult.ignoredByReason)})" else ""
                             prefs.getString(FilterListManager.KEY_ANDROID_ADS_LAST_ERROR, null) == "FILTER_SOURCE_NOT_PUBLISHED" ->
                                 " · Android 앱 광고 SDK 필터: 승인된 서명 배포 원본 미게시(현재 미적용)"
                             androidAdsWasCached -> " · 앱 광고 필터 업데이트 실패(이전 목록 유지)"
@@ -6002,13 +6027,19 @@ class MainActivity : Activity() {
                         }
                     } else ""
                     val guardianBaseMessage = when {
-                        guardianBaseResult != null -> " · Guardian 자체 ${guardianBaseResult?.blocked ?: 0}개 서명 적용"
+                        guardianBaseResult != null -> " · Guardian 자체 ${guardianBaseResult?.blocked ?: 0}개 서명 적용" +
+                            if ((guardianBaseResult?.ignored ?: 0) > 0) {
+                                " (DNS 제외: ${formatIgnoredReasonCounts(guardianBaseResult?.ignoredByReason.orEmpty())})"
+                            } else ""
                         guardianBaseFailureCode != null -> " · Guardian 자체 규칙 갱신 실패(${SafeFailureSummary.describeCode(guardianBaseFailureCode!!)})"
                         else -> ""
                     }
                     val selectedLabel = FilterListManager.selectedProfile(this).label
                     val mainMessage = if (result != null) {
-                        "$selectedLabel · 광고·추적 ${result.blocked}개 · 미지원 ${result.ignored}개 제외 · ${result.bytes / 1024}KB"
+                        val reasonDetail = if (result.ignored > 0) {
+                            " · 제외 사유: ${formatIgnoredReasonCounts(result.ignoredByReason)}"
+                        } else ""
+                        "$selectedLabel · 광고·추적 ${result.blocked}개 · ${FilterDnsStatusText.updateExcluded(result.ignored)}$reasonDetail · ${result.bytes / 1024}KB"
                     } else {
                         val cacheMessage = if (hadPreviousMainCache) "이전 정상 목록 유지" else "앱 내 기본 규칙 유지"
                         "$selectedLabel 업데이트 실패(${SafeFailureSummary.describeCode(baseFailureCode ?: "UNKNOWN")}) · $cacheMessage"

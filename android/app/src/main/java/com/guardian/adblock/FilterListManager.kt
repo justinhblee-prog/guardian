@@ -29,10 +29,10 @@ object FilterListManager {
     private const val PREFS = "guardian_settings"
     const val KEY_UPDATED_AT = "filter_list_updated_at"
     private const val KEY_BLOCK_COUNT = "filter_list_block_count"
-    private const val KEY_IGNORED_COUNT = "filter_list_ignored_count"
+    const val KEY_IGNORED_COUNT = "filter_list_ignored_count"
     private const val KEY_SECURITY_UPDATED_AT = "security_filter_updated_at"
     private const val KEY_SECURITY_BLOCK_COUNT = "security_filter_block_count"
-    private const val KEY_SECURITY_IGNORED_COUNT = "security_filter_ignored_count"
+    const val KEY_SECURITY_IGNORED_COUNT = "security_filter_ignored_count"
     const val KEY_AUTO_UPDATE = "filter_auto_update"
     const val KEY_UPDATE_INTERVAL_MS = "filter_update_interval_ms"
     const val KEY_LAST_ERROR = "filter_list_last_error"
@@ -48,7 +48,75 @@ object FilterListManager {
     const val KEY_GUARDIAN_BASE_IGNORED_COUNT = "guardian_base_filter_ignored_count"
     const val KEY_GUARDIAN_BASE_LAST_ERROR = "guardian_base_filter_last_error"
 
-    data class UpdateResult(val blocked: Int, val allowed: Int, val ignored: Int, val bytes: Int, val updatedAt: Long)
+    data class UpdateResult(
+        val blocked: Int,
+        val allowed: Int,
+        val ignored: Int,
+        val bytes: Int,
+        val updatedAt: Long,
+        val ignoredByReason: Map<FilterRuleParser.IgnoredReason, Int> = emptyMap()
+    )
+
+    private fun ignoredReasonPreferenceKey(
+        ignoredKey: String,
+        reason: FilterRuleParser.IgnoredReason
+    ): String = FilterIgnoredReasonSummary.preferenceKey(ignoredKey, reason)
+
+    private fun previousIgnoredReasonCounts(
+        preferences: android.content.SharedPreferences,
+        ignoredKey: String
+    ): Map<FilterRuleParser.IgnoredReason, Int?> =
+        FilterIgnoredReasonSummary.snapshot(ignoredKey) { key ->
+            if (preferences.contains(key)) preferences.getInt(key, 0) else null
+        }
+
+    private fun writeIgnoredReasonCounts(
+        editor: android.content.SharedPreferences.Editor,
+        ignoredKey: String,
+        counts: Map<FilterRuleParser.IgnoredReason, Int>
+    ) {
+        FilterIgnoredReasonSummary.write(ignoredKey, counts) { key, value ->
+            editor.putInt(key, value)
+        }
+    }
+
+    private fun restoreIgnoredReasonCounts(
+        editor: android.content.SharedPreferences.Editor,
+        ignoredKey: String,
+        previous: Map<FilterRuleParser.IgnoredReason, Int?>
+    ) {
+        FilterIgnoredReasonSummary.restore(
+            ignoredKey,
+            previous,
+            put = { key, value -> editor.putInt(key, value) },
+            remove = { key -> editor.remove(key) }
+        )
+    }
+
+    private fun removeIgnoredReasonCounts(
+        editor: android.content.SharedPreferences.Editor,
+        ignoredKey: String
+    ) {
+        FilterRuleParser.IgnoredReason.values().forEach { reason ->
+            editor.remove(ignoredReasonPreferenceKey(ignoredKey, reason))
+        }
+    }
+
+    fun cachedIgnoredByReason(
+        context: Context,
+        ignoredKey: String
+    ): Map<FilterRuleParser.IgnoredReason, Int>? {
+        val preferences = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        // Older installations only stored the aggregate. Missing reason buckets are unknown,
+        // not zero, until that feed is successfully downloaded again.
+        if (!preferences.contains(ignoredKey) ||
+            !FilterIgnoredReasonSummary.hasCompleteBuckets(ignoredKey, preferences::contains)
+        ) return null
+        val counts = FilterRuleParser.IgnoredReason.values().associateWith { reason ->
+            preferences.getInt(ignoredReasonPreferenceKey(ignoredKey, reason), 0)
+        }
+        return counts.takeIf { FilterIgnoredReasonSummary.matchesAggregate(it, preferences.getInt(ignoredKey, 0)) }
+    }
     data class FilterProfile(val key: String, val label: String, val url: String, val minimumRules: Int)
 
     private val profiles = listOf(
@@ -174,10 +242,11 @@ object FilterListManager {
                     GUARDIAN_BASE_CACHE_FILE -> KEY_GUARDIAN_BASE_BLOCK_COUNT to KEY_GUARDIAN_BASE_IGNORED_COUNT
                     else -> KEY_BLOCK_COUNT to KEY_IGNORED_COUNT
                 }
-                context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-                    .putInt(countKeys.first, 0)
-                    .putInt(countKeys.second, 0)
-                    .apply()
+                context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().also { editor ->
+                    editor.putInt(countKeys.first, 0)
+                    editor.putInt(countKeys.second, 0)
+                    removeIgnoredReasonCounts(editor, countKeys.second)
+                }.apply()
             }
             return target
         }
@@ -195,6 +264,16 @@ object FilterListManager {
             // A cache without a committed signed hash may be a partially replaced first install
             // or an old unsigned cache. Neither is trusted once signed delivery is configured.
             discardCacheFiles(target)
+            val countKeys = when (cacheName) {
+                SECURITY_CACHE_FILE -> KEY_SECURITY_BLOCK_COUNT to KEY_SECURITY_IGNORED_COUNT
+                ANDROID_ADS_CACHE_FILE -> KEY_ANDROID_ADS_BLOCK_COUNT to KEY_ANDROID_ADS_IGNORED_COUNT
+                GUARDIAN_BASE_CACHE_FILE -> KEY_GUARDIAN_BASE_BLOCK_COUNT to KEY_GUARDIAN_BASE_IGNORED_COUNT
+                else -> KEY_BLOCK_COUNT to KEY_IGNORED_COUNT
+            }
+            preferences.edit().also { editor ->
+                editor.putInt(countKeys.first, 0).putInt(countKeys.second, 0)
+                removeIgnoredReasonCounts(editor, countKeys.second)
+            }.apply()
             return target
         }
         fun matchesCommittedHash(candidate: File): Boolean {
@@ -219,15 +298,23 @@ object FilterListManager {
             }
         } catch (_: IllegalStateException) {
             discardCacheFiles(target)
-            preferences.edit()
-                .remove(keys.first).remove(keys.second).remove(keys.third)
-                .putInt(when (cacheName) {
+            preferences.edit().also { editor ->
+                editor.remove(keys.first).remove(keys.second).remove(keys.third)
+                editor.putInt(when (cacheName) {
                     SECURITY_CACHE_FILE -> KEY_SECURITY_BLOCK_COUNT
                     ANDROID_ADS_CACHE_FILE -> KEY_ANDROID_ADS_BLOCK_COUNT
                     GUARDIAN_BASE_CACHE_FILE -> KEY_GUARDIAN_BASE_BLOCK_COUNT
                     else -> KEY_BLOCK_COUNT
                 }, 0)
-                .apply()
+                val ignoredKey = when (cacheName) {
+                    SECURITY_CACHE_FILE -> KEY_SECURITY_IGNORED_COUNT
+                    ANDROID_ADS_CACHE_FILE -> KEY_ANDROID_ADS_IGNORED_COUNT
+                    GUARDIAN_BASE_CACHE_FILE -> KEY_GUARDIAN_BASE_IGNORED_COUNT
+                    else -> KEY_IGNORED_COUNT
+                }
+                editor.putInt(ignoredKey, 0)
+                removeIgnoredReasonCounts(editor, ignoredKey)
+            }.apply()
         }
         return target
     }
@@ -478,11 +565,13 @@ object FilterListManager {
             val previousUpdatedAt = preferences.getLong(updatedKey, 0L)
             val previousBlockCount = preferences.getInt(countKey, 0)
             val previousIgnoredCount = preferences.getInt(ignoredKey, 0)
+            val previousIgnoredReasons = previousIgnoredReasonCounts(preferences, ignoredKey)
             val previousCachedProfile = preferences.getString(KEY_CACHED_PROFILE, null)
             val metadata = preferences.edit()
                 .putLong(updatedKey, now)
                 .putInt(countKey, parsed.blocked.size + parsed.importantBlocked.size)
                 .putInt(ignoredKey, parsed.ignored)
+            writeIgnoredReasonCounts(metadata, ignoredKey, parsed.ignoredByReason)
             if (cachedProfileKey != null) metadata.putString(KEY_CACHED_PROFILE, cachedProfileKey)
             android.util.Log.i("Guardian", "Filter cache commit started: cache=$cacheName")
             FilterCacheStore.replace(
@@ -496,6 +585,7 @@ object FilterListManager {
                         .putLong(updatedKey, previousUpdatedAt)
                         .putInt(countKey, previousBlockCount)
                         .putInt(ignoredKey, previousIgnoredCount)
+                    restoreIgnoredReasonCounts(rollback, ignoredKey, previousIgnoredReasons)
                     if (cachedProfileKey != null) {
                         if (previousCachedProfile == null) rollback.remove(KEY_CACHED_PROFILE)
                         else rollback.putString(KEY_CACHED_PROFILE, previousCachedProfile)
@@ -504,7 +594,7 @@ object FilterListManager {
                 }
             )
             android.util.Log.i("Guardian", "Filter cache committed: cache=$cacheName bytes=${bytes.size} elapsedMs=${System.currentTimeMillis() - startedAt}")
-            return UpdateResult(parsed.blocked.size + parsed.importantBlocked.size, parsed.allowed.size, parsed.ignored, bytes.size, now)
+            return UpdateResult(parsed.blocked.size + parsed.importantBlocked.size, parsed.allowed.size, parsed.ignored, bytes.size, now, parsed.ignoredByReason)
         } finally {
             connection?.disconnect()
         }
@@ -561,6 +651,7 @@ object FilterListManager {
         val previousUpdatedAt = preferences.getLong(updatedKey, 0L)
         val previousBlockCount = preferences.getInt(countKey, 0)
         val previousIgnoredCount = preferences.getInt(ignoredKey, 0)
+        val previousIgnoredReasons = previousIgnoredReasonCounts(preferences, ignoredKey)
         val previousCachedProfile = preferences.getString(KEY_CACHED_PROFILE, null)
         FilterManifestVerifier.requireImmutableSourceVersion(
             previousManifestVersion,
@@ -575,6 +666,7 @@ object FilterListManager {
             .putString(infoKeys.first, download.manifest.sourceVersion)
             .putString(infoKeys.second, download.manifest.sha256)
             .putLong(infoKeys.third, download.manifest.generatedAt)
+        writeIgnoredReasonCounts(metadata, ignoredKey, parsed.ignoredByReason)
         if (cachedProfileKey != null) metadata.putString(KEY_CACHED_PROFILE, cachedProfileKey)
         FilterCacheStore.replace(
             target,
@@ -591,6 +683,7 @@ object FilterListManager {
                     .putInt(countKey, previousBlockCount)
                     .putInt(ignoredKey, previousIgnoredCount)
                     .putLong(infoKeys.third, previousManifestGeneratedAt)
+                restoreIgnoredReasonCounts(rollback, ignoredKey, previousIgnoredReasons)
                 if (previousManifestVersion == null) rollback.remove(infoKeys.first)
                 else rollback.putString(infoKeys.first, previousManifestVersion)
                 if (previousManifestHash == null) rollback.remove(infoKeys.second)
@@ -605,7 +698,7 @@ object FilterListManager {
         )
         return UpdateResult(
             parsed.blocked.size + parsed.importantBlocked.size, parsed.allowed.size,
-            parsed.ignored, bytes.size, now
+            parsed.ignored, bytes.size, now, parsed.ignoredByReason
         )
     }
 
@@ -631,6 +724,12 @@ object FilterListManager {
             val keys = manifestPreferenceKeys(cacheName)
             editor.remove(keys.first).remove(keys.second).remove(keys.third)
         }
+        listOf(
+            KEY_IGNORED_COUNT,
+            KEY_SECURITY_IGNORED_COUNT,
+            KEY_ANDROID_ADS_IGNORED_COUNT,
+            KEY_GUARDIAN_BASE_IGNORED_COUNT
+        ).forEach { removeIgnoredReasonCounts(editor, it) }
         editor.remove(KEY_CACHED_PROFILE)
             .remove(KEY_UPDATED_AT)
             .remove(KEY_BLOCK_COUNT)
