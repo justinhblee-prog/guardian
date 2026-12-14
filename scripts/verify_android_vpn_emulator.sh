@@ -2834,9 +2834,13 @@ verify_encrypted_upstream_transport() {
   sleep 0.5
   tap_spinner_item "$option"
   sleep 1
-  ensure_text_visible "TLS 호스트 저장"
-  tap_text "TLS 호스트 저장"
-  sleep 0.5
+  # The TLS hostname control exists only for DoT/DoH. Plain TCP/53
+  # has no TLS SNI/hostname field, so do not search for or tap it on TCP.
+  if [[ "$transport" == "dot" || "$transport" == "doh" ]]; then
+    ensure_text_visible "TLS 호스트 저장"
+    tap_text "TLS 호스트 저장"
+    sleep 0.5
+  fi
 
   tap_content_description "활동"
   sleep 1
