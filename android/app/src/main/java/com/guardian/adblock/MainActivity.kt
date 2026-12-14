@@ -4156,7 +4156,7 @@ class MainActivity : Activity() {
             options.forEachIndexed { index, option ->
                 val view = choiceViews[index]
                 val isSelected = option == selected
-                view.setTextColor(if (isSelected) Color.WHITE else muted)
+                view.setTextColor(if (option == GuardianTheme.WHITE || isSelected) Color.WHITE else muted)
                 view.background = if (isSelected) {
                     shape(selectionSurface, 18)
                 } else {
