@@ -4645,18 +4645,14 @@ class MainActivity : Activity() {
         val faqText = if (guardianTheme == GuardianTheme.BLACK) white else Color.rgb(43, 41, 46)
         val faqAnswer = if (guardianTheme == GuardianTheme.BLACK) muted else Color.rgb(78, 73, 77)
         val faqArrow = if (guardianTheme == GuardianTheme.BLACK) white else Color.rgb(39, 52, 70)
-        fun faqChevronButton(label: String, description: String, size: Int = 34): TextView =
-            text(label, 20f, faqArrow, true).apply {
+        // Use the same compact, unboxed chevron sizing as Settings and the
+        // inquiry list so every expandable row has one consistent indicator.
+        fun faqChevronButton(label: String, description: String): TextView =
+            text(label, PremiumLicenseManagementUiPolicy.TRIANGLE_TEXT_SP, faqArrow, true).apply {
                 gravity = Gravity.CENTER
                 contentDescription = description
-                background = GradientDrawable(
-                    GradientDrawable.Orientation.TOP_BOTTOM,
-                    intArrayOf(Color.rgb(65, 205, 244), Color.rgb(13, 157, 218))
-                ).apply {
-                    cornerRadius = dp(5).toFloat()
-                    setStroke(dp(1), Color.rgb(48, 91, 132))
-                }
-                elevation = dp(3).toFloat()
+                background = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
+                elevation = 0f
                 isClickable = false
                 isFocusable = false
             }
@@ -4695,7 +4691,7 @@ class MainActivity : Activity() {
                 bottomMargin = dp(7)
             })
             val arrow = faqChevronButton("⌄", "$question 답변 펼치기")
-            header.addView(arrow, LinearLayout.LayoutParams(dp(34), dp(36)))
+            header.addView(arrow, LinearLayout.LayoutParams(dp(PremiumLicenseManagementUiPolicy.TRIANGLE_SIZE_DP), dp(PremiumLicenseManagementUiPolicy.TRIANGLE_SIZE_DP)))
             item.addView(header)
             val answer = text(answers[index], 13f, faqAnswer, false).apply {
                 setTextColor(faqAnswer)
@@ -4882,10 +4878,10 @@ class MainActivity : Activity() {
                             background = if (position % 2 == 0) shape(panel, 8) else shape(panel2, 8)
                         }
                         row.addView(text(labels[position], 14f, white, false), LinearLayout.LayoutParams(0, -2, 1f))
-                        row.addView(text("▸", 16f, accent, true).apply {
+                        row.addView(text("▸", PremiumLicenseManagementUiPolicy.TRIANGLE_TEXT_SP, accent, true).apply {
                             gravity = Gravity.CENTER
                             contentDescription = "문의 내용 열기"
-                        }, LinearLayout.LayoutParams(dp(24), dp(32)))
+                        }, LinearLayout.LayoutParams(dp(PremiumLicenseManagementUiPolicy.TRIANGLE_SIZE_DP), dp(PremiumLicenseManagementUiPolicy.TRIANGLE_SIZE_DP)))
                         return row
                     }
                 }
