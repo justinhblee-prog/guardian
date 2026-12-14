@@ -5,7 +5,7 @@ from scripts.verify_hagezi_pro_feed import count_android_compatible_domains
 
 class HaGeZiProParserContractTests(unittest.TestCase):
     def test_counts_only_android_supported_dns_modifiers(self):
-        feed = "\\n".join(
+        feed = "\n".join(
             [
                 "||normal.example^",
                 "||parser-accepted-without-caret.example",
@@ -23,7 +23,7 @@ class HaGeZiProParserContractTests(unittest.TestCase):
         self.assertEqual(unsupported, 1)
 
     def test_badfilter_cancels_only_the_matching_priority_variant(self):
-        feed = "\\n".join(
+        feed = "\n".join(
             [
                 "||ordinary.example^",
                 "||ordinary.example^$badfilter",
@@ -38,7 +38,7 @@ class HaGeZiProParserContractTests(unittest.TestCase):
         self.assertEqual(unsupported, 0)
 
     def test_deduplicates_domains_and_strips_inline_comments(self):
-        feed = "\\n".join(
+        feed = "\n".join(
             [
                 "||ADS.example^ # first",
                 "||ads.example^ # duplicate",
