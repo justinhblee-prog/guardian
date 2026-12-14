@@ -18,6 +18,7 @@ class AndroidThemeComposerSelectorContractTests(unittest.TestCase):
         self.assertIn('background = shape(inputSurface, 26)', self.selector)
         self.assertIn("setStroke(dp(1), inputStroke)", self.selector)
         self.assertIn("composer.addView(choices", self.selector)
+        self.assertNotIn('text("Aa"', self.selector)
         self.assertIn('text("앱 테마", 15f, white, true)', self.selector)
         self.assertNotIn("SeekBar", self.selector)
 
