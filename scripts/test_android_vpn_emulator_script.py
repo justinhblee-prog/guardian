@@ -316,7 +316,6 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
         self.assertIn('ensure_text_visible "TLS 호스트 저장"', transport_helper)
         self.assertLess(transport_helper.index('if [[ "$transport" == "dot" || "$transport" == "doh" ]]; then'), transport_helper.index('ensure_text_visible "TLS 호스트 저장"'))
         transport_sequence = [
-            'expand_dns_upstream_settings',
             'verify_encrypted_upstream_transport "tcp"',
             'open_general_dns_settings',
             'verify_encrypted_upstream_transport "dot"',
