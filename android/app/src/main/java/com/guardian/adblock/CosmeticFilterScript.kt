@@ -57,7 +57,7 @@ object CosmeticFilterScript {
                 'iframe[src*="adservice.google"]',
                 'iframe[id^="google_ads_iframe"]',
                 'ins.adsbygoogle', '[data-google-query-id]',
-                '[data-ad-slot]', '[data-ad-client]', '[data-ad-unit]',
+                '[data-ad-slot]', '[data-ad-client]', '[data-ad-unit]', '[data-ad-status="empty"]',
                 '[id^="aswift_"]'
               ].join(',');
               var normalizeAdLabel = function(value) {
@@ -86,7 +86,7 @@ object CosmeticFilterScript {
                 return true;
               };
               var hasOnlyAdContent = function(element) {
-                if (!element.querySelector(adMarkerSelector)) return false;
+                if (!element.matches(adMarkerSelector) && !element.querySelector(adMarkerSelector)) return false;
                 return isAdOnlyBranch(element);
               };
               var scanAdSlots = function() {
@@ -144,7 +144,7 @@ object CosmeticFilterScript {
               });
               window.__guardianAdLabelObserver.observe(document.documentElement, {
                 childList: true, subtree: true, characterData: true, attributes: true,
-                attributeFilter: ['src', 'id', 'class', 'data-ad-slot', 'data-ad-client', 'data-ad-unit']
+                attributeFilter: ['src', 'id', 'class', 'data-ad-slot', 'data-ad-client', 'data-ad-unit', 'data-ad-status']
               });
             })();
         """.trimIndent()
