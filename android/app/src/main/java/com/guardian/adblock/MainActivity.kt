@@ -4368,7 +4368,7 @@ class MainActivity : Activity() {
             dnsOptions.add(0, "사용자 지정 · $currentDns" to currentDns)
         }
         val dnsSpinner = Spinner(this)
-        val dnsAdapter = darkSpinnerAdapter(dnsOptions.map { it.first })
+        val dnsAdapter = darkSpinnerAdapter(dnsOptions.map { it.first }, selectedItemOutline = false)
         dnsSpinner.background = shape(inputSurface, 12).apply { setStroke(dp(1), inputStroke) }
         dnsSpinner.setPadding(dp(8), dp(3), dp(8), dp(3))
         dnsSpinner.setPopupBackgroundDrawable(shape(panel, 12))
@@ -4412,7 +4412,7 @@ class MainActivity : Activity() {
             background = shape(inputSurface, 12).apply { setStroke(dp(1), inputStroke) }
             setPadding(dp(8), dp(3), dp(8), dp(3))
             setPopupBackgroundDrawable(shape(panel, 12))
-            adapter = darkSpinnerAdapter(transportOptions.map { it.first })
+            adapter = darkSpinnerAdapter(transportOptions.map { it.first }, selectedItemOutline = false)
             setSelection(transportOptions.indexOfFirst { it.second == currentTransport }.coerceAtLeast(0))
         }
         dnsSection.addView(text("암호화 DNS · 업스트림 전송 방식", 15f, white, true).withTop(16))
