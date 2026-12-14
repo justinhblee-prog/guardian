@@ -56,3 +56,9 @@ class AndroidSupportInboxConversationContractTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_inquiry_inbox_rows_have_a_dedicated_right_chevron(self):
+        self.assertIn('text("▸", 16f, accent, true)', self.lookup)
+        self.assertIn('.setAdapter(adapter)', self.lookup)
+        self.assertIn('contentDescription = "문의 내용 열기"', self.lookup)
+
