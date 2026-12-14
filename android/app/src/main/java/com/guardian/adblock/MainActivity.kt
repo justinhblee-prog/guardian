@@ -817,7 +817,7 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.HORIZONTAL
                 setBackgroundColor(bg)
             }
-            workspace.addView(bottomNav(tab, asRail = true), LinearLayout.LayoutParams(dp(88), -1))
+            workspace.addView(bottomNav(tab, asRail = true), LinearLayout.LayoutParams(dp(ResponsiveLayoutPolicy.NAVIGATION_RAIL_WIDTH_DP), -1))
             workspace.addView(scroll, LinearLayout.LayoutParams(0, -1, 1f))
             root.addView(workspace, LinearLayout.LayoutParams(-1, 0, 1f))
         } else {
@@ -5008,7 +5008,7 @@ class MainActivity : Activity() {
                 if (active) background = shape(panel2, 14)
             }
             item.addView(text(icon, if (asRail) 24f else 23f, if (active) accent else muted, true).apply { gravity = Gravity.CENTER })
-            item.addView(text(label, if (asRail) 11f else 11f, if (active) white else muted, active).apply { gravity = Gravity.CENTER; setPadding(0, dp(2), 0, 0) })
+            item.addView(text(label, if (asRail) 12f else 11f, if (active) white else muted, active).apply { gravity = Gravity.CENTER; maxLines = 1; includeFontPadding = true; setPadding(0, dp(2), 0, 0) }, LinearLayout.LayoutParams(if (asRail) -1 else -2, -2))
             if (asRail) {
                 nav.addView(item, LinearLayout.LayoutParams(-1, dp(68)))
             } else {
