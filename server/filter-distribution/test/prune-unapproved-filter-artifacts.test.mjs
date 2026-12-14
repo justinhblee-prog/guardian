@@ -10,17 +10,17 @@ test('removes public payload for unapproved sources while retaining approved and
   try {
     await mkdir(path.join(root, 'filters', 'unapproved'), { recursive: true });
     await mkdir(path.join(root, 'filters', 'approved'), { recursive: true });
-    await mkdir(path.join(root, 'filters', 'guardian_core'), { recursive: true });
+    await mkdir(path.join(root, 'filters', 'guardian_base'), { recursive: true });
     const files = [
       'unapproved.manifest',
       'unapproved.v1.123.sig',
       'approved.manifest',
       'approved.v1.123.sig',
-      'guardian_core.manifest',
-      'guardian_core.v1.123.sig',
+      'guardian_base.manifest',
+      'guardian_base.v1.123.sig',
       'filters/unapproved/v1.txt',
       'filters/approved/v1.txt',
-      'filters/guardian_core/v1.txt'
+      'filters/guardian_base/v1.txt'
     ];
     for (const file of files) {
       const target = path.join(root, file);
@@ -40,7 +40,7 @@ test('removes public payload for unapproved sources while retaining approved and
     await assert.rejects(readFile(path.join(root, 'unapproved.v1.123.sig')));
     await assert.rejects(readFile(path.join(root, 'filters/unapproved/v1.txt')));
     for (const file of ['approved.manifest', 'approved.v1.123.sig', 'filters/approved/v1.txt',
-      'guardian_core.manifest', 'guardian_core.v1.123.sig', 'filters/guardian_core/v1.txt']) {
+      'guardian_base.manifest', 'guardian_base.v1.123.sig', 'filters/guardian_base/v1.txt']) {
       assert.equal(await readFile(path.join(root, file), 'utf8'), 'payload');
     }
   } finally {
@@ -69,7 +69,7 @@ test('rejects reserved and malformed source identifiers', async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'guardian-filter-prune-id-'));
   try {
     await assert.rejects(
-      pruneUnapprovedFilterArtifacts({ config: { sources: [{ id: 'GUARDIAN_CORE' }] }, outputDir: root }),
+      pruneUnapprovedFilterArtifacts({ config: { sources: [{ id: 'GUARDIAN_BASE' }] }, outputDir: root }),
       /reserved/
     );
     await assert.rejects(

@@ -16,14 +16,14 @@ export async function pruneUnapprovedFilterArtifacts({ config, outputDir }) {
     throw new Error('A filter distribution output directory is required.');
   }
 
-  const approved = new Set(['guardian_core']);
+  const approved = new Set(['guardian_base']);
   for (const source of config.sources) {
     if (!source || typeof source.id !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(source.id)) {
       throw new Error('Approved source config contains an invalid source id.');
     }
     const canonicalId = source.id.toLowerCase();
-    if (canonicalId === 'guardian_core') {
-      throw new Error('guardian_core is reserved for Guardian-owned first-party rules.');
+    if (canonicalId === 'guardian_base') {
+      throw new Error('guardian_base is reserved for Guardian-owned first-party rules.');
     }
     approved.add(canonicalId);
   }

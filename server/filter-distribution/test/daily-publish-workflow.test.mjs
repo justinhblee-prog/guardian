@@ -4,6 +4,8 @@ import { readFile } from 'node:fs/promises';
 
 const workflowPath = new URL('../../../.github/workflows/guardian-daily-filter-publish.yml', import.meta.url);
 const workflow = await readFile(workflowPath, 'utf8');
+const firstPartyWorkflowPath = new URL('../../../.github/workflows/guardian-first-party-filter-publish.yml', import.meta.url);
+const firstPartyWorkflow = await readFile(firstPartyWorkflowPath, 'utf8');
 
 test('daily filter publication is restricted to the protected main branch', () => {
   const jobStart = workflow.indexOf('  build-and-publish:');
@@ -16,8 +18,9 @@ test('daily filter publication is restricted to the protected main branch', () =
   assert.doesNotMatch(publishJob, /github\.event_name != 'pull_request'/);
   assert.match(workflow, /push:\s*\n\s+branches: \[main\]/,
     'only main pushes may trigger a publication');
-  assert.match(workflow, /paths:\s*\n\s+- '\.github\/workflows\/guardian-daily-filter-publish\.yml'/,
-    'workflow fixes merged to main must trigger the publisher validation and publish pipeline');
+  const dailyPush = workflow.split('\n  push:\n')[1]?.split('\n\npermissions:')[0] ?? '';
+  assert.ok(!dailyPush.includes('.github/workflows/guardian-daily-filter-publish.yml'),
+    'workflow-only changes must not trigger live filter publication');
   assert.match(workflow, /- 'server\/filter-distribution\/scripts\/update-filters\.mjs'/,
     'upstream filter changes must trigger production publication');
   assert.match(workflow, /- 'server\/filter-distribution\/scripts\/send-filter-notification\.mjs'/,
@@ -44,14 +47,71 @@ test('first-party Guardian rules publish independently of third-party approvals'
     'third-party source approvals must be partitioned by the existing production gate');
   assert.ok(workflow.includes('approved_count'),
     'unapproved third-party feeds must be skipped without blocking first-party core publication');
-  assert.ok(workflow.includes('--source-id guardian_core'),
+  assert.ok(workflow.includes('--source-id guardian_base'),
     'the first-party baseline must have its own immutable signed manifest');
-  assert.ok(workflow.includes("const allowedIds = new Set([...sourceConfig.sources.map(source => source.id), 'guardian_core']);"),
-    'public payload validation must allow guardian_core plus approved third-party manifests only');
-  assert.ok(workflow.includes("if (!actualIds.includes('guardian_core'))"),
+  assert.ok(workflow.includes("const allowedIds = new Set([...sourceConfig.sources.map(source => source.id), 'guardian_base']);"),
+    'public payload validation must allow guardian_base plus approved third-party manifests only');
+  assert.ok(workflow.includes("if (!actualIds.includes('guardian_base'))"),
     'the Guardian core manifest must remain mandatory');
   assert.ok(workflow.includes('continue-on-error: true'),
     'an approved community upstream outage must not block the first-party core publication');
   assert.ok(workflow.includes('--minimum-rules 10'),
     'the Guardian core source must enforce its minimum domain-rule threshold');
+});
+
+
+test('both signed publishers serialize writes to the same public origin branch', () => {
+  const dailyGroup = workflow.match(/^  group: (.+)$/m)?.[1];
+  const firstPartyGroup = firstPartyWorkflow.match(/^  group: (.+)$/m)?.[1];
+  assert.ok(dailyGroup, 'daily publisher must declare a concurrency group');
+  assert.equal(firstPartyGroup, dailyGroup,
+    'first-party and daily publishers must share one concurrency group to prevent origin races');
+});
+
+test('approved third-party collection failures cannot be reported as full success', () => {
+  const collectStart = workflow.indexOf('      - name: Collect only fully approved third-party filters');
+  const collectEnd = workflow.indexOf('      - name: Publish Guardian-owned first-party baseline');
+  const collectStep = workflow.slice(collectStart, collectEnd);
+  assert.ok(collectStart >= 0 && collectEnd > collectStart);
+  assert.ok(collectStep.includes('id: collect_third_party'));
+  assert.ok(collectStep.includes('continue-on-error: true'));
+  assert.ok(collectStep.includes('npm run update'));
+  assert.match(workflow, /Reject a false full-success result after third-party collection failure/);
+  assert.ok(workflow.includes("steps.collect_third_party.outcome == 'failure'"));
+  assert.match(workflow, /부분 게시: Guardian core 필터는 생성되었을 수 있으나 승인된 외부 필터 수집에 실패했습니다/);
+});
+
+test('core-only publication is explicitly distinguished from full filter coverage', () => {
+  assert.match(workflow, /현재 승인된 외부 필터 소스가 0개이므로 외부 필터 전체 갱신 성공을 의미하지 않습니다/);
+});
+
+test('core publication completes before a third-party partial result fails the workflow', () => {
+  const publishIndex = workflow.indexOf('Publish immutable assets and manifests to GitHub Pages origin branch');
+  const partialGateIndex = workflow.indexOf('Reject a false full-success result after third-party collection failure');
+  const successEmailIndex = workflow.indexOf('Email filter update success through Neon');
+  assert.ok(publishIndex >= 0 && partialGateIndex > publishIndex,
+    'the first-party core must be published before the partial result is marked failed');
+  assert.ok(successEmailIndex > partialGateIndex,
+    'a partial third-party failure must prevent the success notification path');
+});
+
+test('malformed third-party source configuration fails instead of silently downgrading to core-only', () => {
+  assert.match(workflow, /if \(raw\?\.trim\(\)\) config = JSON\.parse\(raw\);/);
+  assert.match(workflow, /const supplied = process\.env\.FILTER_SOURCES_JSON\?\.trim\(\)\s*\?/);
+  assert.match(workflow, /JSON\.parse\(process\.env\.FILTER_SOURCES_JSON\)/);
+  assert.match(workflow, /GUARDIAN_FILTER_SOURCES_JSON must be a JSON object with a sources array/);
+  assert.doesNotMatch(workflow, /Third-party source JSON is malformed; it will be skipped/);
+  assert.doesNotMatch(workflow, /Invalid third-party source JSON; publishing only Guardian-owned core rules/);
+});
+
+
+test('merging publisher workflow-only edits cannot trigger a live filter publication', () => {
+  const dailyPush = workflow.split('\n  push:\n')[1]?.split('\n\npermissions:')[0] ?? '';
+  const firstPartyPush = firstPartyWorkflow.split('\n  push:\n')[1]?.split('\n\npermissions:')[0] ?? '';
+  assert.ok(dailyPush.includes('branches: [main]'));
+  assert.ok(firstPartyPush.includes('branches: [main]'));
+  assert.ok(!dailyPush.includes('.github/workflows/guardian-daily-filter-publish.yml'),
+    'workflow-only edits must not start the live daily publisher on merge');
+  assert.ok(!firstPartyPush.includes('.github/workflows/guardian-first-party-filter-publish.yml'),
+    'workflow-only edits must not start the live first-party publisher on merge');
 });

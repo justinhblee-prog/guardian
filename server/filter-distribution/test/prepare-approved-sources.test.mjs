@@ -76,7 +76,7 @@ test('malformed third-party config cannot become an empty approved list implicit
 
 test('Guardian core source id is skipped as a third-party alias without blocking first-party publishing', () => {
   const result = prepareApprovedSources({
-    sources: [approvedSource({ id: 'GUARDIAN_CORE' })]
+    sources: [approvedSource({ id: 'GUARDIAN_BASE' })]
   });
   assert.equal(result.approvedSourceCount, 0);
   assert.deepEqual(result.config.sources, []);

@@ -11,13 +11,12 @@ on:
       - 'server/filter-distribution/scripts/publish-first-party.mjs'
       - 'server/filter-distribution/scripts/publish-manifest.mjs'
       - 'server/filter-distribution/test/first-party-publish.test.mjs'
-      - '.github/workflows/guardian-first-party-filter-publish.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: guardian-first-party-filter-publish
+  group: guardian-filter-data-publish
   cancel-in-progress: false
 
 jobs:
