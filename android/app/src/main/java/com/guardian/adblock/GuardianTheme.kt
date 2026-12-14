@@ -95,8 +95,7 @@ data class GuardianThemePalette(
             )
         }
 
-        /** Keeps the brand wordmark white without forcing white text across light-theme UI. */
-        fun companyWordmarkColor(theme: GuardianTheme): Int =
-            if (theme == GuardianTheme.WHITE) forTheme(theme).text else 0xFFFFFFFF.toInt()
+        /** The company wordmark remains white independently of the general UI text palette. */
+        fun companyWordmarkColor(theme: GuardianTheme): Int = 0xFFFFFFFF.toInt()
     }
 }
