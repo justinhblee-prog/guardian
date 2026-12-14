@@ -2867,11 +2867,12 @@ verify_encrypted_upstream_transport() {
 }
 
 expand_dns_upstream_settings
+verify_encrypted_upstream_transport "tcp" "TCP · DNS/53"
 verify_encrypted_upstream_transport "dot" "DNS-over-TLS · 암호화/853"
 open_general_dns_settings
 verify_encrypted_upstream_transport "doh" "DNS-over-HTTPS · 암호화/443"
 open_general_dns_settings
-echo "Live DoT and DoH upstream resolution passed; subsequent VPN/DNS checks continue with DoH selected."
+echo "Live TCP, DoT, and DoH upstream resolution passed; subsequent VPN/DNS checks continue with DoH selected."
 
 ensure_text_visible "앱 실행 중 VPN 자동 일시중지"
 }
@@ -3245,7 +3246,7 @@ guardian_e2e_run_phase "inline_filter_rule_editor" "run_inline_filter_editor"
 guardian_e2e_run_phase "current_apk_navigation_compatibility" "run_current_apk_navigation"
 guardian_e2e_run_phase "settings_general_and_private_updater_auth" "run_settings_and_private_updater_auth"
 guardian_e2e_run_phase "customer_support_faq_inquiry_lookup" "run_customer_support_center"
-guardian_e2e_run_phase "encrypted_dns_dot_doh_live_queries" "run_encrypted_dns_upstreams"
+guardian_e2e_run_phase "dns_upstream_tcp_dot_doh_live_queries" "run_encrypted_dns_upstreams"
 guardian_e2e_run_phase "hagezi_pro_profile_download_parse_and_dns_block" "run_hagezi_pro_profile_dns"
 guardian_e2e_run_phase "foreground_app_vpn_pause_and_resume" "run_foreground_app_vpn_pause_resume"
 guardian_e2e_run_phase "home_protection_stop_toggle" "run_home_protection_stop_toggle"
