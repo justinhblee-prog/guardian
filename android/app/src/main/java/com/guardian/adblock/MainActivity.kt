@@ -4139,12 +4139,6 @@ class MainActivity : Activity() {
             isFocusable = true
             contentDescription = "앱 테마 선택 입력 영역"
         }
-        val leading = text("Aa", 15f, muted, true).apply {
-            gravity = Gravity.CENTER
-            contentDescription = "테마"
-        }
-        composer.addView(leading, LinearLayout.LayoutParams(dp(34), dp(36)))
-
         val choices = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
