@@ -29,7 +29,7 @@ class AndroidCosmeticScriptContractTests(unittest.TestCase):
         self.assertIn("adMarkerSelector", self.script)
         self.assertIn("hasOnlyAdContent(candidate)", self.script)
         self.assertIn("return isAdOnlyBranch(element)", self.script)
-        self.assertIn("attributeFilter: ['src', 'id', 'class', 'data-ad-slot', 'data-ad-client', 'data-ad-unit']", self.script)
+        self.assertIn("attributeFilter: ['src', 'id', 'class', 'data-ad-slot', 'data-ad-client', 'data-ad-unit', 'data-ad-status']", self.script)
         self.assertIn("Expected unclassified Advertisement label placeholder to collapse", self.webview_test)
         self.assertIn("The empty outer ad wrapper must collapse too", self.webview_test)
         self.assertIn('id="ad-outer-wrapper"', self.webview_test)
