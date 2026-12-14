@@ -20,8 +20,8 @@ enum class GuardianTheme(
     BLACK(
         "black",
         "블랙",
-        "검정 배경 · 밝은 글자",
-        0xFF000000.toInt(),
+        "차콜 배경 · 밝은 글자",
+        0xFF111820.toInt(),
         0xFFF5F5F5.toInt(),
         0xFF62E6B4.toInt()
     ),
@@ -70,12 +70,12 @@ data class GuardianThemePalette(
                 danger = 0xFFBE2A37.toInt()
             )
             GuardianTheme.BLACK -> GuardianThemePalette(
-                background = 0xFF000000.toInt(),
-                panel = 0xFF0F0F0F.toInt(),
-                panelElevated = 0xFF1B1B1B.toInt(),
-                inputSurface = 0xFF242424.toInt(),
-                inputStroke = 0xFF535353.toInt(),
-                selectionSurface = 0xFF202020.toInt(),
+                background = 0xFF111820.toInt(),
+                panel = 0xFF1A2430.toInt(),
+                panelElevated = 0xFF253242.toInt(),
+                inputSurface = 0xFF202D3B.toInt(),
+                inputStroke = 0xFF526579.toInt(),
+                selectionSurface = 0xFF29443F.toInt(),
                 accent = 0xFF62E6B4.toInt(),
                 muted = 0xFFB5B5B5.toInt(),
                 text = 0xFFF6F6F6.toInt(),
