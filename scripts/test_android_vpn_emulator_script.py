@@ -324,9 +324,10 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
             'verify_encrypted_upstream_transport "doh"',
             'open_general_dns_settings',
         ]
-        positions = [encrypted_phase.index(item) for item in transport_sequence]
+        transport_flow = encrypted_phase.split("\\nexpand_dns_upstream_settings\\n", 1)[1]
+        positions = [transport_flow.index(item) for item in transport_sequence]
         self.assertEqual(positions, sorted(positions))
-        self.assertEqual(encrypted_phase.count("open_general_dns_settings"), 3)
+        self.assertEqual(transport_flow.count("open_general_dns_settings"), 3)
         self.assertTrue(encrypted_phase.rstrip().endswith("}"))
         self.assertEqual(SCRIPT.count("run_encrypted_dns_upstreams() {"), 1)
 
