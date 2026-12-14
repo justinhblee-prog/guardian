@@ -87,8 +87,8 @@ class AndroidControlSurfaceContractTests(unittest.TestCase):
             "private fun defaultTlsHostForDns", 1
         )[0]
         self.assertIn("receipt.subject.isNotBlank()", lookup)
-        self.assertIn("문의 제목을 불러오는 중입니다", lookup)
-        self.assertIn('titledReceipts.map { it.subject.ifBlank { "문의 제목을 확인할 수 없습니다" } }', lookup)
+        self.assertIn("저장된 문의 목록을 불러오는 중입니다", lookup)
+        self.assertIn('titledReceipts.map { it.subject.ifBlank { "제목을 불러오지 못한 문의 · ${it.ticketRef}" } }', lookup)
         self.assertNotIn("receipts.map { it.ticketRef }.toTypedArray()", lookup)
         self.assertIn("SupportTicketStore.save(this@MainActivity, ticketRef, accessToken, title)", self.source)
 
