@@ -471,7 +471,7 @@ class MainActivity : Activity() {
         // A repeated ACTION_START is safe: GuardianVpnService coalesces concurrent
         // starts and only queues another attempt when the current start has failed.
         val lastAttempt = prefs.getLong("protection_ui_restore_retry_at", 0L)
-        if (now - lastAttempt < 15_000L) return
+        if (!ProtectionForegroundRestoreRetryPolicy.shouldRetry(now, lastAttempt)) return
         prefs.edit()
             .putLong("protection_ui_restore_retry_at", now)
             .putBoolean(GuardianVpnService.KEY_RECOVERY_PENDING, true)
