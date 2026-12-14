@@ -23,7 +23,7 @@ class GuardianThemeTest {
             assertNotEquals("Input and panel surfaces must remain distinct for ${theme.storageName}", palette.panel, palette.inputSurface)
             assertNotEquals("Accent and text must remain distinct for ${theme.storageName}", palette.accent, palette.text)
         }
-        assertEquals(0xFF000000.toInt(), GuardianThemePalette.forTheme(GuardianTheme.BLACK).background)
+        assertEquals(0xFF111820.toInt(), GuardianThemePalette.forTheme(GuardianTheme.BLACK).background)
         assertEquals(0xFFFFFFFF.toInt(), GuardianThemePalette.forTheme(GuardianTheme.WHITE).panel)
     }
 
@@ -32,7 +32,7 @@ class GuardianThemeTest {
         val black = GuardianThemePalette.forTheme(GuardianTheme.BLACK)
         val guardian = GuardianThemePalette.forTheme(GuardianTheme.GUARDIAN)
         assertEquals(0xFF087F68.toInt(), white.selectionSurface)
-        assertEquals(0xFF202020.toInt(), black.selectionSurface)
+        assertEquals(0xFF29443F.toInt(), black.selectionSurface)
         assertEquals(0xFF275352.toInt(), guardian.selectionSurface)
         assertNotEquals(white.selectionSurface, white.background)
         assertNotEquals(white.selectionSurface, white.text)
