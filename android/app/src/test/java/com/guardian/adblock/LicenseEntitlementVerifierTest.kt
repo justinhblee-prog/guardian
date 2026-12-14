@@ -52,6 +52,7 @@ class LicenseEntitlementVerifierTest {
         assertEquals("pro", entitlement.entitlement)
         assertEquals("lic_test_0001", entitlement.licenseRef)
         assertEquals(now + 365 * 86400, entitlement.licenseExpiresAt)
+        assertTrue(entitlement.hasExplicitLicenseExpiry)
         assertEquals(device, entitlement.deviceBinding)
     }
 
@@ -62,6 +63,7 @@ class LicenseEntitlementVerifierTest {
             .toByteArray(StandardCharsets.UTF_8)
         val entitlement = verify(legacy, pair)
         assertEquals(entitlement.expiresAt, entitlement.licenseExpiresAt)
+        assertFalse(entitlement.hasExplicitLicenseExpiry)
     }
 
     @Test fun lifetimeLicenseUsesThePerpetualDisplaySentinelAndShortRefreshToken() {
