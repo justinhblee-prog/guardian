@@ -465,10 +465,11 @@ class MainActivity : Activity() {
         ) return
 
         val now = System.currentTimeMillis()
-        val pending = prefs.getBoolean(GuardianVpnService.KEY_RECOVERY_PENDING, false)
-        val pendingAt = prefs.getLong("protection_recovery_requested_at", 0L)
-        if (pending && now - pendingAt < 30_000L) return
-
+        // Do not suppress this foreground retry just because the receiver marked
+        // recovery pending. The service may have been accepted by Android but
+        // never reached onStartCommand (or may have exited before establishing TUN).
+        // A repeated ACTION_START is safe: GuardianVpnService coalesces concurrent
+        // starts and only queues another attempt when the current start has failed.
         val lastAttempt = prefs.getLong("protection_ui_restore_retry_at", 0L)
         if (now - lastAttempt < 15_000L) return
         prefs.edit()
