@@ -3573,7 +3573,7 @@ class MainActivity : Activity() {
                                         emailButton.isEnabled = false
                                         cardFeedback.visibility = View.VISIBLE
                                         cardFeedback.setTextColor(muted)
-                                        cardFeedback.text = "라이선스 이메일을 발송하고 있습니다."
+                                        cardFeedback.text = AdminLicenseActionFeedback.EMAIL_SENDING
                                         Thread({
                                             try {
                                                 val result = GuardianAdminApiClient.sendLicenseEmail(this@MainActivity, id)
@@ -3582,11 +3582,11 @@ class MainActivity : Activity() {
                                                     val recipient = result.optString("recipient", customerEmail)
                                                     if (sent) {
                                                         cardFeedback.setTextColor(accent)
-                                                        cardFeedback.text = "발송 완료 · $recipient\n메일함에서 Guardian 라이선스 키를 확인해 주세요."
+                                                        cardFeedback.text = AdminLicenseActionFeedback.emailSent(recipient)
                                                         deliveryInfo.text = "수신 이메일 $customerEmail · 발송 완료"
                                                     } else {
                                                         cardFeedback.setTextColor(red)
-                                                        cardFeedback.text = "발송 실패 · " + result.optString("emailDeliveryError", "서버 발송 상태를 확인하세요.")
+                                                        cardFeedback.text = AdminLicenseActionFeedback.emailFailed(result.optString("emailDeliveryError"))
                                                         deliveryInfo.text = "수신 이메일 $customerEmail · 발송 실패"
                                                     }
                                                     emailButton.isEnabled = true
@@ -3622,7 +3622,7 @@ class MainActivity : Activity() {
                                                 reissueButton.isEnabled = false
                                                 cardFeedback.visibility = View.VISIBLE
                                                 cardFeedback.setTextColor(muted)
-                                                cardFeedback.text = "기존 키를 정지하고 새 라이선스를 발급하고 있습니다."
+                                                cardFeedback.text = AdminLicenseActionFeedback.REISSUE_SENDING
                                                 Thread({
                                                     try {
                                                         val result = GuardianAdminApiClient.reissueLicense(this@MainActivity, id)
@@ -3630,11 +3630,7 @@ class MainActivity : Activity() {
                                                             val key = result.optString("licenseKey")
                                                             val sent = result.optBoolean("emailSent", false)
                                                             cardFeedback.setTextColor(if (sent) accent else red)
-                                                            cardFeedback.text = if (sent) {
-                                                                "새 라이선스 발급 및 이메일 발송 완료 · " + result.optString("recipient", customerEmail)
-                                                            } else {
-                                                                "새 라이선스 발급 완료 · 이메일 발송 실패 (" + result.optString("emailDeliveryError", "확인 필요") + ")"
-                                                            }
+                                                            cardFeedback.text = AdminLicenseActionFeedback.reissueResult(sent, result.optString("recipient", customerEmail), result.optString("emailDeliveryError"))
                                                             reissueButton.isEnabled = true
                                                             if (key.isNotBlank()) {
                                                                 AlertDialog.Builder(this@MainActivity)
@@ -3680,7 +3676,7 @@ class MainActivity : Activity() {
                                                 revokeButton.isEnabled = false
                                                 cardFeedback.visibility = View.VISIBLE
                                                 cardFeedback.setTextColor(muted)
-                                                cardFeedback.text = "라이선스를 정지하고 있습니다."
+                                                cardFeedback.text = AdminLicenseActionFeedback.REVOKE_SENDING
                                                 Thread({
                                                     try {
                                                         GuardianAdminApiClient.revokeLicense(this@MainActivity, id)
@@ -3694,7 +3690,7 @@ class MainActivity : Activity() {
                                                     } catch (error: Exception) {
                                                         runOnUiThread {
                                                             cardFeedback.setTextColor(red)
-                                                            cardFeedback.text = "라이선스 정지 실패: " + SafeFailureSummary.describeForOperation(error, "관리자 라이선스 정지 중 예기치 않은 오류가 발생했습니다")
+                                                            cardFeedback.text = AdminLicenseActionFeedback.revokeFailed(SafeFailureSummary.describeForOperation(error, "관리자 라이선스 정지 중 예기치 않은 오류가 발생했습니다"))
                                                             revokeButton.isEnabled = true
                                                         }
                                                     }
