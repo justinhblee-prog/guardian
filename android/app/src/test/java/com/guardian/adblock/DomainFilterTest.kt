@@ -13,6 +13,14 @@ class DomainFilterTest {
         assertEquals(DomainFilter.BlockCategory.OTHER, DomainFilter.classifyBlockedDomain("malware.example"))
     }
 
+    @Test fun blocksKnownInews24AdHostWithoutBlockingTheNewsSite() {
+        DomainFilter.loadRules(listOf("block=ad00.inews24.com"))
+        assertTrue(DomainFilter.isBlocked("ad00.inews24.com"))
+        assertTrue(DomainFilter.isBlocked("cdn.ad00.inews24.com"))
+        assertFalse(DomainFilter.isBlocked("inews24.com"))
+        assertFalse(DomainFilter.isBlocked("www.inews24.com"))
+    }
+
     @Test fun loadsSharedRuleFormatAndAllowTakesPrecedence() {
         DomainFilter.loadRules(listOf(
             "# comment",
