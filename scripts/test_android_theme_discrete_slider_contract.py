@@ -35,7 +35,7 @@ class AndroidThemeComposerSelectorContractTests(unittest.TestCase):
         self.assertIn("contentScrollView?.scrollTo(0, previousScroll)", self.selector)
 
     def test_selected_theme_is_visually_and_accessibly_distinguished(self):
-        self.assertIn("view.setTextColor(if (isSelected) white else muted)", self.selector)
+        self.assertIn("view.setTextColor(if (isSelected) Color.WHITE else muted)", self.selector)
         self.assertIn("shape(selectionSurface, 18)", self.selector)
         self.assertIn('if (isSelected) ", 선택됨" else ""', self.selector)
         self.assertIn("view.isSelected = isSelected", self.selector)
