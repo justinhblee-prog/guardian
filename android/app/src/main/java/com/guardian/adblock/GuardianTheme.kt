@@ -66,7 +66,7 @@ data class GuardianThemePalette(
                 selectionSurface = 0xFF087F68.toInt(),
                 accent = 0xFF087F68.toInt(),
                 muted = 0xFF536171.toInt(),
-                text = 0xFFFFFFFF.toInt(),
+                text = 0xFF18212B.toInt(),
                 danger = 0xFFBE2A37.toInt()
             )
             GuardianTheme.BLACK -> GuardianThemePalette(
@@ -95,7 +95,7 @@ data class GuardianThemePalette(
             )
         }
 
-        /** Uses the explicitly requested white lettering in every theme. */
+        /** Keeps the brand wordmark white without forcing white text across light-theme UI. */
         fun companyWordmarkColor(theme: GuardianTheme): Int =
             if (theme == GuardianTheme.WHITE) forTheme(theme).text else 0xFFFFFFFF.toInt()
     }
