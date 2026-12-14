@@ -9,6 +9,9 @@ const adminClient = await readFile(
 const activity = await readFile(
   new URL('../../../android/app/src/main/java/com/guardian/adblock/MainActivity.kt', import.meta.url), 'utf8'
 );
+const feedbackPolicy = await readFile(
+  new URL('../../../android/app/src/main/java/com/guardian/adblock/AdminLicenseActionFeedback.kt', import.meta.url), 'utf8'
+);
 
 test('license reissue endpoint is authenticated, rate-limited, and UUID-scoped', () => {
   assert.ok(runtime.includes("'/v1/admin/licenses/*/reissue'"));
@@ -46,6 +49,6 @@ test('Android admin UI confirms reissue, reveals and copies the replacement key,
   assert.ok(activity.includes('ClipData.newPlainText("Guardian license key", key)'));
   assert.ok(activity.includes('loadAdminLicenses(container, feedback)'));
   assert.ok(activity.includes('val sent = result.optBoolean("emailSent", false)'));
-  assert.ok(activity.includes('새 라이선스 발급 완료 · 이메일 발송 실패'));
+  assert.ok(feedbackPolicy.includes('새 라이선스 발급 완료 · 이메일 발송 실패'));
   assert.ok(activity.includes('아래 키를 복사해 안전하게 전달'));
 });
