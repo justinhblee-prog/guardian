@@ -26,7 +26,12 @@ class AndroidCosmeticScriptContractTests(unittest.TestCase):
         self.assertIn("rect.width >= 160", self.script)
         self.assertIn("rect.height >= 35 && rect.height <= 600", self.script)
         self.assertIn("candidate.matches('main, article')", self.script)
+        self.assertIn("adMarkerSelector", self.script)
+        self.assertIn("hasOnlyAdContent(candidate)", self.script)
+        self.assertIn("attributeFilter: ['src', 'id', 'class', 'data-ad-slot', 'data-ad-client', 'data-ad-unit']", self.script)
         self.assertIn("Expected unclassified Advertisement label placeholder to collapse", self.webview_test)
+        self.assertIn("The empty outer ad wrapper must collapse too", self.webview_test)
+        self.assertIn('id="ad-outer-wrapper"', self.webview_test)
 
     def test_late_dom_mutations_are_scanned_without_replacing_existing_observer(self):
         self.assertIn("window.__guardianAdLabelObserver.disconnect()", self.script)
