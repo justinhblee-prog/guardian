@@ -35,6 +35,11 @@ class CosmeticFilterWebViewTest {
                   <div id="class-slot" class="ad-slot-container" style="height:160px">Advertisement</div>
                   <div id="data-slot" data-ad-status="empty" style="height:160px"> </div>
                   <div id="label-only-slot" class="plain-layout" style="width:320px;height:120px">Advertisement</div>
+                  <section id="ad-outer-wrapper" style="width:320px;height:280px;padding:8px">
+                    <div id="ad-inner-wrapper" style="width:300px;height:250px">
+                      <iframe id="google_ads_iframe_fixture" src="https://securepubads.g.doubleclick.net/gampad/ads"></iframe>
+                    </div>
+                  </section>
                   <main id="legitimate-content" class="article-content">
                     <h1>Legitimate article headline</h1>
                     <p>Normal page content must remain visible.</p>
@@ -62,6 +67,8 @@ class CosmeticFilterWebViewTest {
                           getComputedStyle(document.getElementById('class-slot')).display,
                           getComputedStyle(document.getElementById('data-slot')).display,
                           getComputedStyle(document.getElementById('label-only-slot')).display,
+                          getComputedStyle(document.getElementById('ad-inner-wrapper')).display,
+                          getComputedStyle(document.getElementById('ad-outer-wrapper')).display,
                           getComputedStyle(document.getElementById('legitimate-content')).display,
                           getComputedStyle(document.getElementById('ordinary-layout')).display,
                           document.getElementById('legitimate-content').textContent.includes('Normal page content')
@@ -80,9 +87,11 @@ class CosmeticFilterWebViewTest {
             assertEquals("Expected class-marked empty ad slot to collapse", "none", values[0])
             assertEquals("Expected data-marked empty ad slot to collapse", "none", values[1])
             assertEquals("Expected unclassified Advertisement label placeholder to collapse", "none", values[2])
-            assertEquals("Legitimate article content must remain visible", "block", values[3])
-            assertEquals("Unmarked layout must remain visible", "block", values[4])
-            assertEquals("Legitimate article text must remain intact", "true", values[5])
+            assertEquals("The inner ad frame wrapper should be hidden", "none", values[3])
+            assertEquals("The empty outer ad wrapper must collapse too", "none", values[4])
+            assertEquals("Legitimate article content must remain visible", "block", values[5])
+            assertEquals("Unmarked layout must remain visible", "block", values[6])
+            assertEquals("Legitimate article text must remain intact", "true", values[7])
         } finally {
             InstrumentationRegistry.getInstrumentation().runOnMainSync {
                 webView.stopLoading()
