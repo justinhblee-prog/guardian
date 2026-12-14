@@ -152,6 +152,7 @@ class MainActivity : Activity() {
     // Inputs and selectors use a distinct surface in every theme.
     private val inputSurface: Int get() = palette.inputSurface
     private val inputStroke: Int get() = palette.inputStroke
+    private val selectionSurface: Int get() = palette.selectionSurface
     private val accent: Int get() = palette.accent
     private val muted: Int get() = palette.muted
     private val white: Int get() = palette.text
