@@ -12,9 +12,9 @@ enum class GuardianTheme(
     WHITE(
         "white",
         "화이트",
-        "밝은 배경 · 어두운 글자",
+        "밝은 배경 · 흰색 글자",
         0xFFF5F7FA.toInt(),
-        0xFF1C2734.toInt(),
+        0xFFFFFFFF.toInt(),
         0xFF087F68.toInt()
     ),
     BLACK(
@@ -66,7 +66,7 @@ data class GuardianThemePalette(
                 selectionSurface = 0xFF087F68.toInt(),
                 accent = 0xFF087F68.toInt(),
                 muted = 0xFF536171.toInt(),
-                text = 0xFF19232F.toInt(),
+                text = 0xFFFFFFFF.toInt(),
                 danger = 0xFFBE2A37.toInt()
             )
             GuardianTheme.BLACK -> GuardianThemePalette(
@@ -95,7 +95,7 @@ data class GuardianThemePalette(
             )
         }
 
-        /** Uses dark readable lettering on white surfaces and white lettering on dark themes. */
+        /** Uses the explicitly requested white lettering in every theme. */
         fun companyWordmarkColor(theme: GuardianTheme): Int =
             if (theme == GuardianTheme.WHITE) forTheme(theme).text else 0xFFFFFFFF.toInt()
     }
