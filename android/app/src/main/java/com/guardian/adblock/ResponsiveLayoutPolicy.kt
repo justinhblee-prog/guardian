@@ -4,7 +4,7 @@ package com.guardian.adblock
 internal object ResponsiveLayoutPolicy {
     const val TABLET_BREAKPOINT_DP = 600
     const val MAX_CONTENT_WIDTH_DP = 840
-    const val NAVIGATION_RAIL_WIDTH_DP = 112
+    const val NAVIGATION_RAIL_WIDTH_DP = 160
     const val WIDE_DASHBOARD_BREAKPOINT_DP = 1000
 
     fun horizontalPaddingDp(screenWidthDp: Int): Int = when {
