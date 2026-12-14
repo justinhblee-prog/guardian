@@ -17,7 +17,7 @@ URL = "https://adguardteam.github.io/HostlistsRegistry/assets/filter_48.txt"
 MAX_BYTES = 50 * 1024 * 1024
 MIN_RULES = 10_000
 DOMAIN = re.compile(
-    r"^\\|\\|(?P<domain>[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+)\\^?(?:\\$(?P<modifiers>[a-z0-9_,-]*))?$",
+    r"^\|\|(?P<domain>[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+)\^?(?:\$(?P<modifiers>[a-z0-9_,-]*))?$",
     re.IGNORECASE,
 )
 ANDROID_SUPPORTED_MODIFIERS = {"important", "all", "badfilter"}
