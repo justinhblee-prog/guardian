@@ -4868,10 +4868,30 @@ class MainActivity : Activity() {
             }
             runOnUiThread {
                 loading.dismiss()
-                val labels = titledReceipts.map { it.subject.ifBlank { "제목을 불러오지 못한 문의 · ${it.ticketRef}" } }.toTypedArray()
+                val labels = titledReceipts.map { it.subject.ifBlank { "제목을 불러오지 못한 문의 · ${it.ticketRef}" } }
+                val adapter = object : android.widget.ArrayAdapter<String>(
+                    this@MainActivity,
+                    android.R.layout.simple_list_item_1,
+                    labels
+                ) {
+                    override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                        val row = LinearLayout(this@MainActivity).apply {
+                            orientation = LinearLayout.HORIZONTAL
+                            gravity = Gravity.CENTER_VERTICAL
+                            setPadding(dp(18), dp(12), dp(18), dp(12))
+                            background = if (position % 2 == 0) shape(panel, 8) else shape(panel2, 8)
+                        }
+                        row.addView(text(labels[position], 14f, white, false), LinearLayout.LayoutParams(0, -2, 1f))
+                        row.addView(text("▸", 16f, accent, true).apply {
+                            gravity = Gravity.CENTER
+                            contentDescription = "문의 내용 열기"
+                        }, LinearLayout.LayoutParams(dp(24), dp(32)))
+                        return row
+                    }
+                }
                 AlertDialog.Builder(this@MainActivity)
                     .setTitle("내 문의함 · ${titledReceipts.size}건")
-                    .setItems(labels) { _, index ->
+                    .setAdapter(adapter) { _, index ->
                         showSupportTicketConversation(titledReceipts[index])
                     }
                     .setPositiveButton("닫기", null)
