@@ -2872,6 +2872,10 @@ verify_encrypted_upstream_transport() {
 
 expand_dns_upstream_settings
 verify_encrypted_upstream_transport "tcp" "TCP · DNS/53"
+# Each transport test ends on the Activity screen. Return to General settings
+# before locating the next transport selector; otherwise the UI helper searches
+# for a setting that is not present on the Activity screen.
+open_general_dns_settings
 verify_encrypted_upstream_transport "dot" "DNS-over-TLS · 암호화/853"
 open_general_dns_settings
 verify_encrypted_upstream_transport "doh" "DNS-over-HTTPS · 암호화/443"
