@@ -16,6 +16,11 @@ class ResponsiveLayoutPolicyTest {
     }
 
     @Test
+    fun tabletNavigationRailUsesCompactCenteredWidth() {
+        assertEquals(128, ResponsiveLayoutPolicy.NAVIGATION_RAIL_WIDTH_DP)
+    }
+
+    @Test
     fun wideTabletUsesComfortablePadding() {
         assertEquals(40, ResponsiveLayoutPolicy.horizontalPaddingDp(900))
     }
