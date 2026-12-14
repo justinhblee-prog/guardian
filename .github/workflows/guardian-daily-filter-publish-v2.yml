@@ -1,0 +1,293 @@
+name: Guardian Daily Filter Build and Publish
+
+on:
+  # 04:00 Asia/Seoul (19:00 UTC on the previous day).
+  schedule:
+    - cron: '0 19 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - '.github/workflows/guardian-daily-filter-publish-v2.yml'
+      - 'server/filter-distribution/**'
+      - 'shared/filter_rules.txt'
+  push:
+    branches: [main]
+    paths:
+      - 'server/filter-distribution/scripts/update-filters.mjs'
+      - 'server/filter-distribution/scripts/send-filter-notification.mjs'
+      - 'server/filter-distribution/test/notification.test.mjs'
+      - 'server/filter-distribution/scripts/publish-manifest.mjs'
+      - 'server/filter-distribution/scripts/verify-production-approvals.mjs'
+      - 'server/filter-distribution/sources.example.json'
+      - 'shared/filter_rules.txt'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: guardian-filter-data-publish
+  cancel-in-progress: false
+
+jobs:
+  validate-workflow:
+    name: Validate filter automation source
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate publisher and approval gate syntax
+        run: |
+          node --check server/filter-distribution/scripts/update-filters.mjs
+          node --check server/filter-distribution/scripts/publish-manifest.mjs
+          node --check server/filter-distribution/scripts/verify-production-approvals.mjs
+          node --check server/filter-distribution/scripts/prepare-approved-sources.mjs
+          node --check server/filter-distribution/scripts/prune-unapproved-filter-artifacts.mjs
+          node --check server/filter-distribution/scripts/send-filter-notification.mjs
+          cd server/filter-distribution
+          npm install --ignore-scripts
+          npm test
+
+  build-and-publish:
+    name: Collect, validate, sign and publish daily filters
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+    needs: validate-workflow
+    permissions:
+      contents: write
+      id-token: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout Guardian source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install filter publisher and SMTP notifier dependencies
+        working-directory: server/filter-distribution
+        run: npm install --ignore-scripts
+
+      - name: Validate required cloud configuration
+        env:
+          FILTER_SOURCES_JSON: ${{ vars.GUARDIAN_FILTER_SOURCES_JSON }}
+          FILTER_SIGNING_PRIVATE_KEY: ${{ secrets.GUARDIAN_FILTER_SIGNING_PRIVATE_KEY }}
+          FILTER_EXPECTED_PUBLIC_KEY: ${{ secrets.GUARDIAN_MANIFEST_PUBLIC_KEY || vars.GUARDIAN_MANIFEST_PUBLIC_KEY }}
+        run: |
+          node --input-type=module <<'NODE'
+          const raw = process.env.FILTER_SOURCES_JSON;
+          const key = process.env.FILTER_SIGNING_PRIVATE_KEY;
+          if (!key?.trim()) throw new Error('Missing repository secret GUARDIAN_FILTER_SIGNING_PRIVATE_KEY.');
+          if (!process.env.FILTER_EXPECTED_PUBLIC_KEY?.trim()) throw new Error('Missing GUARDIAN_MANIFEST_PUBLIC_KEY repository secret or variable.');
+          // An intentionally empty variable means core-only publication.
+          // A non-empty malformed value is an operator configuration error,
+          // not permission to silently downgrade the publication.
+          let config = { sources: [] };
+          if (raw?.trim()) config = JSON.parse(raw);
+          if (!config || typeof config !== 'object' || Array.isArray(config) || !Array.isArray(config.sources)) {
+            throw new Error('GUARDIAN_FILTER_SOURCES_JSON must be a JSON object with a sources array.');
+          }
+          console.log('Cloud signing configuration present; configured third-party sources:', config.sources.length);
+          NODE
+
+      - name: Verify Neon-backed filter notification channel before publishing
+        continue-on-error: true
+        working-directory: server/filter-distribution
+        env:
+          GUARDIAN_FILTER_NOTIFICATION_API_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech/v1/internal/filter-notification
+        run: node scripts/send-filter-notification.mjs verify-remote
+
+      - name: Prepare existing public origin as publisher baseline
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          origin="$RUNNER_TEMP/guardian-filter-origin"
+          mkdir -p "$origin"
+          git -C "$origin" init
+          git -C "$origin" remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git -C "$origin" fetch --no-tags origin refs/heads/guardian-filter-data; then
+            git -C "$origin" checkout -B guardian-filter-data FETCH_HEAD
+            mkdir -p server/filter-distribution/dist
+            cp -a "$origin/." server/filter-distribution/dist/
+            rm -rf server/filter-distribution/dist/.git
+            echo "Existing signed origin loaded as anti-rollback baseline."
+          else
+            git -C "$origin" checkout --orphan guardian-filter-data
+            echo "No public origin branch exists yet; first publication will create it."
+          fi
+
+      - name: Build source configuration and public key
+        working-directory: server/filter-distribution
+        env:
+          FILTER_SOURCES_JSON: ${{ vars.GUARDIAN_FILTER_SOURCES_JSON }}
+          GUARDIAN_FILTER_SIGNING_PRIVATE_KEY: ${{ secrets.GUARDIAN_FILTER_SIGNING_PRIVATE_KEY }}
+          FILTER_EXPECTED_PUBLIC_KEY: ${{ secrets.GUARDIAN_MANIFEST_PUBLIC_KEY || vars.GUARDIAN_MANIFEST_PUBLIC_KEY }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { createPrivateKey, createPublicKey } from 'node:crypto';
+          import { mkdir, writeFile } from 'node:fs/promises';
+          // Empty is an explicit core-only configuration. Never turn a
+          // malformed non-empty value into a successful core-only publish.
+          const supplied = process.env.FILTER_SOURCES_JSON?.trim()
+            ? JSON.parse(process.env.FILTER_SOURCES_JSON)
+            : { sources: [] };
+          if (!supplied || typeof supplied !== 'object' || Array.isArray(supplied) || !Array.isArray(supplied.sources)) {
+            throw new Error('GUARDIAN_FILTER_SOURCES_JSON must be a JSON object with a sources array.');
+          }
+          const config = {
+            baseUrl: 'https://raw.githubusercontent.com/justinhblee-prog/guardian/guardian-filter-data/',
+            outputDir: 'dist',
+            tempDir: '.guardian-filter-update',
+            sources: supplied.sources
+          };
+          await writeFile('sources.json', JSON.stringify(config, null, 2) + '\n', { mode: 0o600 });
+          await mkdir('dist', { recursive: true });
+          const privateKey = createPrivateKey(process.env.GUARDIAN_FILTER_SIGNING_PRIVATE_KEY.replace(/\\n/g, '\n'));
+          const bits = privateKey.asymmetricKeyDetails?.modulusLength ?? 0;
+          if (privateKey.asymmetricKeyType !== 'rsa' || bits < 2048 || bits > 4096) {
+            throw new Error('Filter signing key must be RSA 2048-4096 bits.');
+          }
+          const publicKey = createPublicKey(privateKey).export({ type: 'spki', format: 'der' }).toString('base64');
+          const expected = process.env.FILTER_EXPECTED_PUBLIC_KEY.trim().replace(/\s+/g, '');
+          if (publicKey !== expected) throw new Error('Cloud signing key does not match the Android app pinned filter public key. Refusing to publish.');
+          await writeFile('dist/guardian-filter-public-key.x509.b64', publicKey + '\n', { mode: 0o644 });
+          console.log('Source configuration and matching public key prepared.');
+          NODE
+
+      - name: Select third-party sources with complete rights and provenance evidence
+        id: approved_sources
+        run: node server/filter-distribution/scripts/prepare-approved-sources.mjs server/filter-distribution/sources.json server/filter-distribution/approved-sources.json
+
+      - name: Remove previously published sources without current approval
+        run: node server/filter-distribution/scripts/prune-unapproved-filter-artifacts.mjs server/filter-distribution/approved-sources.json server/filter-distribution/dist
+
+      - name: Collect only fully approved third-party filters
+        id: collect_third_party
+        if: steps.approved_sources.outputs.approved_count != '0'
+        continue-on-error: true
+        working-directory: server/filter-distribution
+        env:
+          GUARDIAN_FILTER_SIGNING_PRIVATE_KEY: ${{ secrets.GUARDIAN_FILTER_SIGNING_PRIVATE_KEY }}
+        run: npm run update -- ./approved-sources.json
+
+      - name: Publish Guardian-owned first-party baseline
+        working-directory: server/filter-distribution
+        env:
+          GUARDIAN_FILTER_SIGNING_PRIVATE_KEY: ${{ secrets.GUARDIAN_FILTER_SIGNING_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          node scripts/publish-manifest.mjs \
+            --source-id guardian_base \
+            --source-version "core-${GITHUB_RUN_ID}" \
+            --input ../../shared/filter_rules.txt \
+            --base-url 'https://raw.githubusercontent.com/justinhblee-prog/guardian/guardian-filter-data/' \
+            --minimum-rules 10 \
+            --output-dir ./dist
+
+      - name: Verify complete public payload before publishing
+        working-directory: server/filter-distribution
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import { createHash, createPublicKey, verify } from 'node:crypto';
+          import { readFile, readdir } from 'node:fs/promises';
+          import path from 'node:path';
+          const root = 'dist';
+          const keyText = (await readFile(path.join(root, 'guardian-filter-public-key.x509.b64'), 'ascii')).trim();
+          const publicKey = createPublicKey({ key: Buffer.from(keyText, 'base64'), format: 'der', type: 'spki' });
+          const names = await readdir(root);
+          const manifests = names.filter(name => name.endsWith('.manifest'));
+          const sourceConfig = JSON.parse(await readFile('approved-sources.json', 'utf8'));
+          const allowedIds = new Set([...sourceConfig.sources.map(source => source.id), 'guardian_base']);
+          const actualIds = manifests.map(name => name.slice(0, -'.manifest'.length));
+          if (!actualIds.includes('guardian_base')) {
+            throw new Error('The signed Guardian first-party core manifest is required.');
+          }
+          const unexpectedIds = actualIds.filter(id => !allowedIds.has(id));
+          if (unexpectedIds.length) {
+            throw new Error('The public origin contains unapproved filter manifests: ' + unexpectedIds.join(', '));
+          }
+          for (const name of manifests) {
+            const bytes = await readFile(path.join(root, name));
+            const fields = Object.fromEntries(bytes.toString('utf8').trim().split(/\r?\n/).map(line => {
+              const i = line.indexOf('=');
+              if (i < 1) throw new Error('Malformed manifest: ' + name);
+              return [line.slice(0, i), line.slice(i + 1)];
+            }));
+            const id = name.slice(0, -'.manifest'.length);
+            if (fields.sourceId !== id || !/^[a-f0-9]{64}$/.test(fields.sha256)) throw new Error('Invalid manifest metadata: ' + name);
+            const signatureName = id + '.' + fields.sourceVersion + '.' + fields.generatedAt + '.sig';
+            const filterName = path.join(root, 'filters', id, fields.sourceVersion + '.txt');
+            const signature = Buffer.from((await readFile(path.join(root, signatureName), 'ascii')).trim(), 'base64');
+            if (!verify('RSA-SHA256', bytes, publicKey, signature)) throw new Error('RSA signature failed: ' + id);
+            const filter = await readFile(filterName);
+            if (createHash('sha256').update(filter).digest('hex') !== fields.sha256) throw new Error('SHA-256 failed: ' + id);
+            const ruleCount = filter.toString('utf8').split(/\r?\n/).filter(line => {
+              const value = line.trim();
+              return value.startsWith('block=') || value.startsWith('||') ||
+                value.startsWith('0.0.0.0 ') || value.startsWith('127.0.0.1 ');
+            }).length;
+            if (ruleCount < Number(fields.minimumRules)) {
+              throw new Error('Minimum rule count failed: ' + id + ' (' + ruleCount + '/' + fields.minimumRules + ').');
+            }
+            console.log('PASS', id, fields.sourceVersion, filter.length, 'bytes', ruleCount, 'rules');
+          }
+          NODE
+
+      - name: Publish immutable assets and manifests to GitHub Pages origin branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          origin="$RUNNER_TEMP/guardian-filter-origin"
+          dist="$GITHUB_WORKSPACE/server/filter-distribution/dist"
+          cp -a "$dist/." "$origin/"
+          git -C "$origin" config user.name "Guardian Filter Publisher"
+          git -C "$origin" config user.email "guardian-filter-publisher@users.noreply.github.com"
+          git -C "$origin" add --all
+          if git -C "$origin" diff --cached --quiet; then
+            echo "No public filter changes to publish."
+            exit 0
+          fi
+          git -C "$origin" commit -m "Publish signed Guardian filters $(date -u +%Y-%m-%d)"
+          git -C "$origin" push origin HEAD:refs/heads/guardian-filter-data
+
+      - name: Reject a false full-success result after third-party collection failure
+        if: steps.approved_sources.outputs.approved_count != '0' && steps.collect_third_party.outcome == 'failure'
+        run: |
+          echo "::error::Guardian core may be published, but one or more approved third-party filter sources failed collection. This run must not be reported as a full success."
+          exit 1
+
+      - name: Email filter update success through Neon
+        if: success()
+        continue-on-error: true
+        working-directory: server/filter-distribution
+        env:
+          GUARDIAN_FILTER_NOTIFICATION_API_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech/v1/internal/filter-notification
+          GUARDIAN_FILTER_SOURCE_COUNT: ${{ steps.approved_sources.outputs.approved_count }}
+          GUARDIAN_FILTER_NOTIFICATION_DETAILS: ${{ steps.approved_sources.outputs.approved_count == '0' && 'Guardian 자체 core 필터만 서명·검증·게시했습니다. 현재 승인된 외부 필터 소스가 0개이므로 외부 필터 전체 갱신 성공을 의미하지 않습니다.' || 'Guardian core 및 승인된 외부 필터가 서명·검증·게시되었습니다.' }}
+        run: node scripts/send-filter-notification.mjs success-remote
+
+      - name: Email filter update failure through Neon
+        if: failure()
+        continue-on-error: true
+        working-directory: server/filter-distribution
+        env:
+          GUARDIAN_FILTER_NOTIFICATION_API_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech/v1/internal/filter-notification
+          GUARDIAN_FILTER_SOURCE_COUNT: ${{ steps.approved_sources.outputs.approved_count }}
+          GUARDIAN_FILTER_NOTIFICATION_DETAILS: ${{ steps.collect_third_party.outcome == 'failure' && '부분 게시: Guardian core 필터는 생성되었을 수 있으나 승인된 외부 필터 수집에 실패했습니다. 전체 필터 갱신 성공으로 간주하지 마세요. Actions 로그에서 실패한 소스를 확인하세요.' || '필터 자동 업데이트 작업이 실패했습니다. GitHub Actions 실행 기록에서 실패 단계를 확인해 주세요.' }}
+        run: node scripts/send-filter-notification.mjs failure-remote
+
+      - name: Remove temporary signing and source material
+        if: always()
+        run: |
+          rm -f server/filter-distribution/sources.json server/filter-distribution/approved-sources.json
+          rm -rf server/filter-distribution/.guardian-filter-update
