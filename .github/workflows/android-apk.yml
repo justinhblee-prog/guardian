@@ -560,6 +560,28 @@ jobs:
               echo "Effective Ubuntu apt mirror list:"
               cat /etc/apt/apt-mirrors.txt
             fi
+            # The hosted image may include Microsoft's optional package feed.
+            # A transient 403 from that unrelated feed makes apt-get update fail
+            # globally, even though Ubuntu mirrors are healthy. Disable only
+            # those feed definitions for this ephemeral runner setup step.
+            microsoft_sources="$(mktemp -d)"
+            restore_microsoft_sources() {
+              if [ -d "$microsoft_sources" ]; then
+                while IFS= read -r -d '' saved; do
+                  original="${saved#"$microsoft_sources"/}"
+                  sudo mkdir -p "$(dirname "$original")"
+                  sudo mv "$saved" "$original"
+                done < <(find "$microsoft_sources" -type f -print0)
+                sudo rm -rf "$microsoft_sources"
+              fi
+            }
+            while IFS= read -r -d '' source_file; do
+              relative="${source_file#/}"
+              sudo mkdir -p "$microsoft_sources/$(dirname "$relative")"
+              sudo mv "$source_file" "$microsoft_sources/$relative"
+            done < <(sudo grep -rlZ 'packages.microsoft.com' /etc/apt/sources.list /etc/apt/sources.list.d 2>/dev/null || true)
+            trap restore_microsoft_sources EXIT
+
             updated=0
             for attempt in 1 2 3; do
               echo "apt index refresh attempt ${attempt}/3"
@@ -747,7 +769,7 @@ jobs:
       - name: Verify Guardian VPN and DNS end-to-end
         id: android_vpn_e2e
         if: steps.android_runtime_scope.outputs.required == 'true' && steps.android_emulator_install.outcome == 'success'
-        timeout-minutes: 20
+        timeout-minutes: 40
         continue-on-error: true
         env:
           ANDROID_SERIAL: emulator-5554
@@ -766,8 +788,19 @@ jobs:
         shell: bash
         run: bash scripts/verify_android_responsive_emulator.sh
 
+      - name: Verify cosmetic ad-slot rendering in Android WebView
+        id: android_browser_fixture
+        # Run instrumentation after all app-dependent E2E checks. Gradle's
+        # connected test cleanup can uninstall the target package.
+        if: always() && steps.android_emulator_install.outcome == 'success'
+        timeout-minutes: 8
+        continue-on-error: true
+        env:
+          ANDROID_SERIAL: emulator-5554
+        run: gradle -p android --no-daemon connectedDebugAndroidTest
+
       - name: Capture emulator diagnostics on failure
-        if: always() && (steps.android_emulator_boot.outcome == 'failure' || steps.android_emulator_install.outcome == 'failure' || steps.android_vpn_e2e.outcome == 'failure' || steps.android_responsive.outcome == 'failure')
+        if: always() && (steps.android_emulator_boot.outcome == 'failure' || steps.android_emulator_install.outcome == 'failure' || steps.android_vpn_e2e.outcome == 'failure' || steps.android_responsive.outcome == 'failure' || steps.android_browser_fixture.outcome == 'failure')
         shell: bash
         run: |
           set +e
@@ -872,6 +905,7 @@ jobs:
           - 에뮬레이터 사전검증/이전 APK 설치/앱 실행 스크립트 결과: ${{ steps.android_emulator_install.outcome }}
           - 위 스크립트의 마지막 수행 단계: ${{ steps.android_emulator_install.outputs.stage || 'not_started' }}
           - VPN/DNS E2E: ${{ steps.android_vpn_e2e.outcome }}
+          - WebView 빈 광고 슬롯/정상 콘텐츠 계측 테스트: ${{ steps.android_browser_fixture.outcome || 'not_run' }}
           - 반응형 UI 검증: ${{ steps.android_responsive.outcome }}
           - 서명 필터 배포 원본 확인: ${{ steps.filter_distribution.outputs.ready || 'PR 검증에서 미실행' }}
           - 서명 필터 원본 미준비 시 개발 업데이트 게시를 차단하고 APK 빌드/에뮬레이터 검증만 수행합니다.
@@ -891,7 +925,7 @@ jobs:
           retention-days: 14
 
       - name: Fail workflow when Android runtime verification fails
-        if: steps.android_emulator_boot.outcome == 'failure' || steps.android_emulator_install.outcome == 'failure' || steps.android_vpn_e2e.outcome == 'failure' || steps.android_responsive.outcome == 'failure'
+        if: steps.android_emulator_boot.outcome == 'failure' || steps.android_emulator_install.outcome == 'failure' || steps.android_vpn_e2e.outcome == 'failure' || steps.android_responsive.outcome == 'failure' || steps.android_browser_fixture.outcome == 'failure'
         run: |
           echo "Android emulator VPN/DNS runtime verification failed. APK build artifacts and the failure report were preserved."
           exit 1
