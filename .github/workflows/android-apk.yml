@@ -130,7 +130,7 @@ jobs:
           bash -n scripts/verify_android_vpn_emulator.sh
           bash -n scripts/verify_android_responsive_emulator.sh
           python3 -m py_compile scripts/verify_guardian_crash_log.py scripts/resolve_android_dialog_row.py scripts/android_navigation_compat.py scripts/test_android_responsive_navigation_contract.py scripts/test_android_vpn_emulator_script.py scripts/test_android_support_inbox_conversation_contract.py scripts/test_android_theme_discrete_slider_contract.py
-          python3 -m unittest scripts/test_verify_guardian_crash_log.py scripts/test_resolve_android_dialog_row.py scripts/test_resolve_guardian_dev_version.py scripts/test_android_navigation_compat.py scripts/test_android_responsive_navigation_contract.py scripts/test_android_vpn_emulator_script.py scripts/test_android_support_inbox_conversation_contract.py
+          python3 -m unittest scripts/test_verify_guardian_crash_log.py scripts/test_resolve_android_dialog_row.py scripts/test_resolve_guardian_dev_version.py scripts/test_android_navigation_compat.py scripts/test_android_responsive_navigation_contract.py scripts/test_android_vpn_emulator_script.py scripts/test_android_support_inbox_conversation_contract.py scripts/test_android_theme_discrete_slider_contract.py
 
       - name: Verify VPN manifest and branded launcher assets
         run: |
