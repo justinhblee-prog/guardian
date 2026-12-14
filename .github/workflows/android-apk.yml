@@ -24,6 +24,7 @@ on:
       - 'scripts/android_navigation_compat.py'
       - 'scripts/test_android_navigation_compat.py'
       - 'scripts/test_android_vpn_emulator_script.py'
+      - 'scripts/test_android_theme_discrete_slider_contract.py'
       - 'scripts/test_android_support_inbox_conversation_contract.py'
       - 'scripts/verify_android_responsive_emulator.sh'
       - 'scripts/verify_guardian_crash_log.py'
@@ -110,8 +111,8 @@ jobs:
           python3 scripts/resolve_guardian_dev_version.py \
             --releases-json release/guardian-releases.json \
             --commit "$GITHUB_SHA" \
-            --baseline-version "0.7.42-dev" \
-            --baseline-code 55 \
+            --baseline-version "0.7.122-dev" \
+            --baseline-code 4031 \
             --minimum-supported-version-code 55 \
             --github-env "$GITHUB_ENV" \
             --github-output "$GITHUB_OUTPUT"
@@ -129,8 +130,8 @@ jobs:
           bash -n scripts/verify_android_emulator.sh
           bash -n scripts/verify_android_vpn_emulator.sh
           bash -n scripts/verify_android_responsive_emulator.sh
-          python3 -m py_compile scripts/test_verify_hagezi_pro_feed.py scripts/verify_hagezi_pro_feed.py scripts/verify_guardian_crash_log.py scripts/resolve_android_dialog_row.py scripts/android_navigation_compat.py scripts/test_android_responsive_navigation_contract.py scripts/test_android_vpn_emulator_script.py scripts/test_android_support_inbox_conversation_contract.py
-          python3 -m unittest scripts/test_verify_hagezi_pro_feed.py scripts/test_verify_guardian_crash_log.py scripts/test_resolve_android_dialog_row.py scripts/test_resolve_guardian_dev_version.py scripts/test_android_navigation_compat.py scripts/test_android_responsive_navigation_contract.py scripts/test_android_vpn_emulator_script.py scripts/test_android_support_inbox_conversation_contract.py
+          python3 -m py_compile scripts/test_verify_hagezi_pro_feed.py scripts/verify_hagezi_pro_feed.py scripts/verify_guardian_crash_log.py scripts/resolve_android_dialog_row.py scripts/android_navigation_compat.py scripts/test_android_responsive_navigation_contract.py scripts/test_android_vpn_emulator_script.py scripts/test_android_support_inbox_conversation_contract.py scripts/test_android_theme_discrete_slider_contract.py scripts/test_android_cosmetic_script_contract.py
+          python3 -m unittest scripts/test_verify_hagezi_pro_feed.py scripts/test_verify_guardian_crash_log.py scripts/test_resolve_android_dialog_row.py scripts/test_resolve_guardian_dev_version.py scripts/test_android_navigation_compat.py scripts/test_android_responsive_navigation_contract.py scripts/test_android_vpn_emulator_script.py scripts/test_android_support_inbox_conversation_contract.py scripts/test_android_theme_discrete_slider_contract.py scripts/test_android_cosmetic_script_contract.py
 
       - name: Verify VPN manifest and branded launcher assets
         run: |

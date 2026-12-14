@@ -22,11 +22,17 @@ class AndroidCosmeticScriptContractTests(unittest.TestCase):
 
     def test_unclassified_advertisement_labels_are_removed_conservatively(self):
         self.assertIn("'advertisement', 'advertisement space'", self.script)
-        self.assertIn("candidate.textContent", self.script)
-        self.assertIn("rect.width >= 160", self.script)
-        self.assertIn("rect.height >= 35 && rect.height <= 600", self.script)
-        self.assertIn("candidate.matches('main, article')", self.script)
+        self.assertIn("labelCandidate.textContent", self.script)
+        self.assertIn("labelRect.width >= 160", self.script)
+        self.assertIn("labelRect.height >= 35 && labelRect.height <= 600", self.script)
+        self.assertIn("labelCandidate.matches('main, article')", self.script)
+        self.assertIn("adMarkerSelector", self.script)
+        self.assertIn("hasOnlyAdContent(candidate)", self.script)
+        self.assertIn("return isAdOnlyBranch(element)", self.script)
+        self.assertIn("attributeFilter: ['src', 'id', 'class', 'data-ad-slot', 'data-ad-client', 'data-ad-unit', 'data-ad-status']", self.script)
         self.assertIn("Expected unclassified Advertisement label placeholder to collapse", self.webview_test)
+        self.assertIn("The empty outer ad wrapper must collapse too", self.webview_test)
+        self.assertIn('id="ad-outer-wrapper"', self.webview_test)
 
     def test_late_dom_mutations_are_scanned_without_replacing_existing_observer(self):
         self.assertIn("window.__guardianAdLabelObserver.disconnect()", self.script)
@@ -35,8 +41,8 @@ class AndroidCosmeticScriptContractTests(unittest.TestCase):
         self.assertIn("requestAnimationFrame", self.script)
 
     def test_legitimate_article_and_unmarked_layout_remain_visible_in_webview_fixture(self):
-        self.assertIn("id=\"legitimate-content\"", self.webview_test)
-        self.assertIn("id=\"ordinary-layout\"", self.webview_test)
+        self.assertIn('id="legitimate-content"', self.webview_test)
+        self.assertIn('id="ordinary-layout"', self.webview_test)
         self.assertIn("Legitimate article content must remain visible", self.webview_test)
         self.assertIn("Unmarked layout must remain visible", self.webview_test)
 
