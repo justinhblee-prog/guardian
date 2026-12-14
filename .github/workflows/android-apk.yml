@@ -572,7 +572,7 @@ jobs:
                   sudo mkdir -p "$(dirname "$original")"
                   sudo mv "$saved" "$original"
                 done < <(find "$microsoft_sources" -type f -print0)
-                rm -rf "$microsoft_sources"
+                sudo rm -rf "$microsoft_sources"
               fi
             }
             while IFS= read -r -d '' source_file; do
