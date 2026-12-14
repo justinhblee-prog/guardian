@@ -315,18 +315,16 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
         self.assertIn('if [[ "$transport" == "dot" || "$transport" == "doh" ]]; then', transport_helper)
         self.assertIn('ensure_text_visible "TLS 호스트 저장"', transport_helper)
         self.assertLess(transport_helper.index('if [[ "$transport" == "dot" || "$transport" == "doh" ]]; then'), transport_helper.index('ensure_text_visible "TLS 호스트 저장"'))
+        transport_flow = encrypted_phase.split("\nexpand_dns_upstream_settings\n", 1)[1]
         transport_sequence = [
             'verify_encrypted_upstream_transport "tcp"',
-            'open_general_dns_settings',
-            'verify_encrypted_upstream_transport "dot"',
-            'open_general_dns_settings',
-            'verify_encrypted_upstream_transport "doh"',
-            'open_general_dns_settings',
+            'open_general_dns_settings\nverify_encrypted_upstream_transport "dot"',
+            'open_general_dns_settings\nverify_encrypted_upstream_transport "doh"',
+            'open_general_dns_settings\necho "Live TCP, DoT, and DoH upstream resolution passed;',
         ]
-        transport_flow = encrypted_phase.split("\nexpand_dns_upstream_settings\n", 1)[1]
         positions = [transport_flow.index(item) for item in transport_sequence]
         self.assertEqual(positions, sorted(positions))
-        self.assertEqual(transport_flow.count("open_general_dns_settings"), 3)
+        self.assertEqual(transport_flow.count("\nopen_general_dns_settings\n"), 3)
         self.assertTrue(encrypted_phase.rstrip().endswith("}"))
         self.assertEqual(SCRIPT.count("run_encrypted_dns_upstreams() {"), 1)
 
