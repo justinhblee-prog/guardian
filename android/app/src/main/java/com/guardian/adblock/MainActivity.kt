@@ -40,7 +40,6 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import kotlin.concurrent.thread
@@ -4120,97 +4119,82 @@ class MainActivity : Activity() {
 
     private fun buildThemeSelector(): View {
         val options = GuardianTheme.values()
-        val selectedIndex = options.indexOf(guardianTheme).coerceAtLeast(0)
-        val section = card(panel, 14).apply {
-            setPadding(dp(14), dp(12), dp(14), dp(14))
-            addView(text("앱 테마", 15f, white, true))
-            addView(text(
-                "단계별 슬라이더를 움직여 테마를 선택하세요. 각 단계에 고정되며 선택 즉시 적용됩니다.",
-                11f, muted, false
-            ).withTop(4))
+        val section = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, 0, 0)
         }
+        section.addView(text("앱 테마", 15f, white, true))
+        section.addView(text(
+            "입력창처럼 둥근 선택 영역에서 원하는 테마를 고르세요.",
+            11f, muted, false
+        ).withTop(4))
 
-        val selectedLabel = text(options[selectedIndex].label, 13f, accent, true).apply {
+        // A single ChatGPT-composer-style field: one rounded outline with inline theme chips.
+        val composer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = shape(inputSurface, 26).apply { setStroke(dp(1), inputStroke) }
+            setPadding(dp(9), dp(7), dp(9), dp(7))
+            isFocusable = true
+            contentDescription = "앱 테마 선택 입력 영역"
+        }
+        val leading = text("Aa", 15f, muted, true).apply {
             gravity = Gravity.CENTER
-            contentDescription = "현재 선택된 앱 테마"
+            contentDescription = "테마"
         }
-        section.addView(selectedLabel, LinearLayout.LayoutParams(-1, dp(28)).apply {
-            topMargin = dp(8)
-        })
+        composer.addView(leading, LinearLayout.LayoutParams(dp(34), dp(36)))
 
-        val slider = SeekBar(this).apply {
-            max = options.lastIndex
-            progress = selectedIndex
-            progressTintList = ColorStateList.valueOf(accent)
-            thumbTintList = ColorStateList.valueOf(accent)
-            progressBackgroundTintList = ColorStateList.valueOf(inputStroke)
-            contentDescription = "앱 테마 단계별 선택 슬라이더"
-            setPadding(dp(8), 0, dp(8), 0)
+        val choices = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
-
+        val choiceViews = mutableListOf<TextView>()
         var applying = false
-        fun applyThemeAt(index: Int) {
-            val option = options[index.coerceIn(options.indices)]
-            if (guardianTheme == option || applying) return
-            applying = true
-            val previousScroll = contentScrollView?.scrollY ?: 0
-            getSharedPreferences(GuardianTheme.PREFERENCES, MODE_PRIVATE).edit()
-                .putString(GuardianTheme.KEY_SELECTED, option.storageName)
-                .apply()
-            applyWindowTheme()
-            showTab(currentTab)
-            val scrollView = contentScrollView
-            if (scrollView != null) {
-                scrollView.post {
-                    scrollView.scrollTo(0, previousScroll)
-                    applying = false
+
+        fun renderSelection(selected: GuardianTheme) {
+            options.forEachIndexed { index, option ->
+                val view = choiceViews[index]
+                val isSelected = option == selected
+                view.setTextColor(if (isSelected) white else muted)
+                view.background = if (isSelected) {
+                    shape(selectionSurface, 18)
+                } else {
+                    shape(Color.TRANSPARENT, 18)
                 }
-            } else {
-                applying = false
+                view.contentDescription = "${option.label} 테마${if (isSelected) ", 선택됨" else ""}"
+                view.isSelected = isSelected
             }
         }
 
-        val labels = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        options.forEachIndexed { index, option ->
-            val label = text(option.label, 11f, if (index == selectedIndex) accent else muted, true).apply {
+        options.forEach { option ->
+            val choice = text(option.label, 12f, muted, true).apply {
                 gravity = Gravity.CENTER
                 isClickable = true
                 isFocusable = true
-                contentDescription = "${option.label} 테마 선택"
+                setPadding(dp(11), dp(9), dp(11), dp(9))
                 setOnClickListener {
-                    slider.progress = index
-                    applyThemeAt(index)
+                    if (guardianTheme == option || applying) return@setOnClickListener
+                    applying = true
+                    val previousScroll = contentScrollView?.scrollY ?: 0
+                    getSharedPreferences(GuardianTheme.PREFERENCES, MODE_PRIVATE).edit()
+                        .putString(GuardianTheme.KEY_SELECTED, option.storageName)
+                        .apply()
+                    applyWindowTheme()
+                    showTab(currentTab)
+                    contentScrollView?.post {
+                        contentScrollView?.scrollTo(0, previousScroll)
+                        applying = false
+                    } ?: run { applying = false }
                 }
             }
-            labels.addView(label, LinearLayout.LayoutParams(0, dp(30), 1f))
+            choiceViews.add(choice)
+            choices.addView(choice, LinearLayout.LayoutParams(0, dp(38), 1f))
         }
-
-        slider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                val option = options[progress.coerceIn(options.indices)]
-                selectedLabel.text = option.label
-                selectedLabel.contentDescription = "현재 선택된 앱 테마: ${option.label}"
-                for (index in 0 until labels.childCount) {
-                    (labels.getChildAt(index) as? TextView)?.setTextColor(
-                        if (index == progress) accent else muted
-                    )
-                }
-            }
-
-            override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
-
-            override fun onStopTrackingTouch(seekBar: SeekBar?) {
-                applyThemeAt(seekBar?.progress ?: selectedIndex)
-            }
+        composer.addView(choices, LinearLayout.LayoutParams(0, -2, 1f))
+        section.addView(composer, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(10)
         })
-
-        section.addView(slider, LinearLayout.LayoutParams(-1, dp(42)).apply {
-            topMargin = dp(2)
-        })
-        section.addView(labels, LinearLayout.LayoutParams(-1, -2))
+        renderSelection(guardianTheme)
         return section
     }
 
