@@ -6486,7 +6486,7 @@ class MainActivity : Activity() {
                 message
             )
         }
-        statsText?.text = "질의 ${prefs.getLong(GuardianVpnService.KEY_DNS_QUERIES, 0)} · 차단 ${prefs.getLong(GuardianVpnService.KEY_DNS_BLOCKED, 0)} · 전달 ${prefs.getLong(GuardianVpnService.KEY_DNS_FORWARDED, 0)} · 실패 ${prefs.getLong(GuardianVpnService.KEY_DNS_FAILED, 0)} · 무시 ${prefs.getLong(GuardianVpnService.KEY_DNS_IGNORED, 0)}"
+        statsText?.text = "질의 ${String.format(Locale.getDefault(), "%,d", prefs.getLong(GuardianVpnService.KEY_DNS_QUERIES, 0L))} · 차단 ${String.format(Locale.getDefault(), "%,d", prefs.getLong(GuardianVpnService.KEY_DNS_BLOCKED, 0L))} · 전달 ${String.format(Locale.getDefault(), "%,d", prefs.getLong(GuardianVpnService.KEY_DNS_FORWARDED, 0L))} · 실패 ${String.format(Locale.getDefault(), "%,d", prefs.getLong(GuardianVpnService.KEY_DNS_FAILED, 0L))} · 무시 ${String.format(Locale.getDefault(), "%,d", prefs.getLong(GuardianVpnService.KEY_DNS_IGNORED, 0L))}"
         val totalQueries = prefs.getLong(GuardianVpnService.KEY_DNS_QUERIES, 0L)
         val blockedQueries = prefs.getLong(GuardianVpnService.KEY_DNS_BLOCKED, 0L)
         val blockRate = if (totalQueries > 0L) blockedQueries * 100.0 / totalQueries else 0.0
