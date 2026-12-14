@@ -25,7 +25,7 @@ class GuardianThemeTest {
         }
         assertEquals(0xFF111820.toInt(), GuardianThemePalette.forTheme(GuardianTheme.BLACK).background)
         assertEquals(0xFFFFFFFF.toInt(), GuardianThemePalette.forTheme(GuardianTheme.WHITE).panel)
-        assertEquals(0xFFFFFFFF.toInt(), GuardianThemePalette.forTheme(GuardianTheme.WHITE).text)
+        assertEquals(0xFF18212B.toInt(), GuardianThemePalette.forTheme(GuardianTheme.WHITE).text)
     }
 
     @Test fun selectedSettingsSurfaceIsThemeAwareAndReadable() {
@@ -37,6 +37,7 @@ class GuardianThemeTest {
         assertEquals(0xFF275352.toInt(), guardian.selectionSurface)
         assertNotEquals(white.selectionSurface, white.background)
         assertNotEquals(white.selectionSurface, white.text)
+        assertEquals(0xFF18212B.toInt(), white.text)
     }
 
     @Test fun companyWordmarkMaintainsContrastAcrossThemes() {
