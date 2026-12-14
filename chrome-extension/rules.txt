@@ -10,3 +10,4 @@ block=outbrain.com
 block=criteo.com
 block=scorecardresearch.com
 block=quantserve.com
+block=ad00.inews24.com
