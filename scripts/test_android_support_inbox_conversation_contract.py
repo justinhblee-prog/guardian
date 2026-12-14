@@ -54,5 +54,22 @@ class AndroidSupportInboxConversationContractTests(unittest.TestCase):
         self.assertIn('tap_text "닫기"', script)
 
 
+    def test_inquiry_inbox_rows_have_a_dedicated_right_chevron(self):
+        self.assertIn('text("▸", PremiumLicenseManagementUiPolicy.TRIANGLE_TEXT_SP, accent, true)', self.lookup)
+        self.assertIn('.setAdapter(adapter)', self.lookup)
+        self.assertIn('contentDescription = "문의 내용 열기"', self.lookup)
+        self.assertIn('LinearLayout.LayoutParams(dp(PremiumLicenseManagementUiPolicy.TRIANGLE_SIZE_DP), dp(PremiumLicenseManagementUiPolicy.TRIANGLE_SIZE_DP))', self.lookup)
+
+    def test_faq_and_inquiry_chevrons_share_the_compact_unboxed_settings_policy(self):
+        faq = self.source.split("private fun showSupportFaq()", 1)[1].split(
+            "private fun showSupportSubmitDialog()", 1
+        )[0]
+        self.assertIn('text(label, PremiumLicenseManagementUiPolicy.TRIANGLE_TEXT_SP, faqArrow, true)', faq)
+        self.assertIn('background = android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)', faq)
+        self.assertIn('dp(PremiumLicenseManagementUiPolicy.TRIANGLE_SIZE_DP)', faq)
+        self.assertNotIn('intArrayOf(Color.rgb(65, 205, 244)', faq)
+
+
 if __name__ == "__main__":
     unittest.main()
+
