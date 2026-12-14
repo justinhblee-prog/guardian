@@ -759,6 +759,21 @@ if not any(node.attrib.get("class") == "android.widget.EditText"
     raise SystemExit("No focused rule editor field was found before clearing.")' <<<"$xml"; then
     return 1
   fi
+  # Accessibility dumps expose EditText hint text through the text attribute
+  # on this emulator image. Treat the built-in examples as empty-field hints;
+  # otherwise a clean editor incorrectly opens a Select all menu that does not exist.
+  if ! python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+hints={"ads.example.com\ntracker.example.net","trusted.example.com"}
+if not any(node.attrib.get("class") == "android.widget.EditText"
+           and node.attrib.get("focused") == "true"
+           and node.attrib.get("text","").strip() not in hints
+           and node.attrib.get("text","").strip()
+           for node in root.iter("node")):
+    raise SystemExit(1)' <<<"$xml"; then
+    echo "Rule editor is empty (placeholder hints are not user-entered text); no clearing is needed."
+    return 0
+  fi
   # Use the native text-selection action rather than synthetic keyboard
   # shortcuts. Compose's multiline editor exposes Select all in its long-press
   # context menu, while emulator Ctrl+A / cursor key events are unreliable.
@@ -797,10 +812,12 @@ for node in root.iter("node"):
   xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
   python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
+hints={"ads.example.com\ntracker.example.net","trusted.example.com"}
 if any(node.attrib.get("class") == "android.widget.EditText"
        and node.attrib.get("focused") == "true"
-       and node.attrib.get("text","") for node in root.iter("node")):
-    raise SystemExit("Focused rule editor field still contains text after tapping its start and forward-deleting.")' <<<"$xml"
+       and node.attrib.get("text","").strip() not in hints
+       and node.attrib.get("text","").strip() for node in root.iter("node")):
+    raise SystemExit("Focused rule editor field still contains user-entered text after clearing.")' <<<"$xml"
 }
 
 run_app_inventory_and_navigation() {
@@ -2090,34 +2107,46 @@ if not (any(node.attrib.get("content-desc","").strip()=="전체 필터 규칙 �
   fi
   sleep 1
 fi
-custom_block_domain="rotation-preserved-${GITHUB_RUN_ID:-${GITHUB_RUN_ATTEMPT:-local}}-$(date +%s%N).invalid"
+custom_block_domain="rotation${GITHUB_RUN_ID:-${GITHUB_RUN_ATTEMPT:-local}}$(date +%s%N).invalid"
 tap_first_edit_text
-# Preserve any existing rule fixture instead of trying to clear a multiline
-# EditText through emulator-specific keyboard shortcuts. Tap its lower blank
-# area to place the caret at the end, then append a unique rule on a new line.
-rule_editor_end="$(adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1; adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r' | python3 -c 'import sys,xml.etree.ElementTree as ET
-root=ET.fromstring(sys.stdin.read())
-for node in root.iter("node"):
-    if node.attrib.get("class") == "android.widget.EditText" and node.attrib.get("focused") == "true":
-        parts=node.attrib.get("bounds","").strip("[]").split("][")
-        if len(parts)==2:
-            x1,y1=map(int,parts[0].split(",")); x2,y2=map(int,parts[1].split(",")); print(x2-24,y2-24); break')"
-if [[ -z "$rule_editor_end" ]]; then
-  echo "Could not locate the focused rule editor end position."
-  exit 1
-fi
-read -r rule_x rule_y <<<"$rule_editor_end"
-adb_cmd shell input tap "$rule_x" "$rule_y"
-sleep 0.3
-adb_cmd shell input keyevent KEYCODE_ENTER
-adb_cmd shell input text "$custom_block_domain"
-adb_cmd shell uiautomator dump /sdcard/guardian-window.xml >/dev/null 2>&1
-before_rotation_xml="$(adb_cmd shell cat /sdcard/guardian-window.xml | tr -d '\r')"
-python3 -c 'import sys,xml.etree.ElementTree as ET
+# Reused editor destinations can retain a draft from earlier E2E scenarios or
+# the pre-upgrade app. Start from an empty field so this rotation fixture is
+# exactly one domain and cannot be contaminated by a previous scenario.
+clear_focused_edit_text
+# Android's input-text injection can occasionally drop the first event while
+# the multiline Compose editor/IME is settling. Retry the same unique fixture
+# and inspect the focused EditText after every attempt before rotating.
+before_rotation_xml=""
+for attempt in 1 2 3; do
+  adb_cmd shell input text "$custom_block_domain"
+  sleep 0.8
+  before_rotation_xml="$(dump_ui_hierarchy /sdcard/guardian-window.xml)"
+  if python3 -c 'import sys,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 domain=sys.argv[1]
-if not any(domain in node.attrib.get("text","") for node in root.iter("node")):
-    raise SystemExit("Synthetic rule text was not entered before rotation.")' "$custom_block_domain" <<<"$before_rotation_xml"
+fields=[node for node in root.iter("node")
+        if node.attrib.get("class")=="android.widget.EditText"
+        and node.attrib.get("focused")=="true"]
+if len(fields)==1 and domain in fields[0].attrib.get("text",""):
+    raise SystemExit(0)
+raise SystemExit(1)' "$custom_block_domain" <<<"$before_rotation_xml"; then
+    echo "Synthetic rule text accepted on input attempt $attempt."
+    break
+  fi
+  echo "Synthetic rule input was not reflected in the focused editor (attempt $attempt/3)."
+done
+if ! python3 -c 'import sys,xml.etree.ElementTree as ET
+root=ET.fromstring(sys.stdin.read())
+domain=sys.argv[1]
+fields=[node for node in root.iter("node")
+        if node.attrib.get("class")=="android.widget.EditText"
+        and node.attrib.get("focused")=="true"]
+if len(fields)!=1 or domain not in fields[0].attrib.get("text",""):
+    raise SystemExit("Synthetic rule text was not entered into the focused rule editor.")' "$custom_block_domain" <<<"$before_rotation_xml"; then
+  echo "Rule-editor text entry failed after three verified input attempts."
+  echo "$before_rotation_xml"
+  return 1
+fi
 adb_cmd shell settings put system accelerometer_rotation 0
 adb_cmd shell settings put system user_rotation 1
 sleep 3
