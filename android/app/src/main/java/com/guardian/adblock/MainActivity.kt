@@ -152,6 +152,7 @@ class MainActivity : Activity() {
     // Inputs and selectors use a distinct surface in every theme.
     private val inputSurface: Int get() = palette.inputSurface
     private val inputStroke: Int get() = palette.inputStroke
+    private val selectionSurface: Int get() = palette.selectionSurface
     private val accent: Int get() = palette.accent
     private val muted: Int get() = palette.muted
     private val white: Int get() = palette.text
@@ -4124,56 +4125,77 @@ class MainActivity : Activity() {
     }
 
     private fun buildThemeSelector(): View {
-        val section = card(panel, 14).apply {
-            setPadding(dp(14), dp(12), dp(14), dp(14))
-            addView(text("앱 테마", 15f, white, true))
-            addView(text("큰 원형 버튼을 좌·중·우에서 선택하세요. 누르면 즉시 전체 화면에 적용됩니다.", 11f, muted, false).withTop(4))
+        val options = GuardianTheme.values()
+        val section = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, 0, 0)
+        }
+        section.addView(text("앱 테마", 15f, white, true))
+        section.addView(text(
+            "입력창처럼 둥근 선택 영역에서 원하는 테마를 고르세요.",
+            11f, muted, false
+        ).withTop(4))
+
+        // A single ChatGPT-composer-style field: one rounded outline with inline theme chips.
+        val composer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = shape(inputSurface, 26).apply { setStroke(dp(1), inputStroke) }
+            setPadding(dp(9), dp(7), dp(9), dp(7))
+            isFocusable = true
+            contentDescription = "앱 테마 선택 입력 영역"
         }
         val choices = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
+            gravity = Gravity.CENTER_VERTICAL
         }
-        GuardianTheme.values().forEach { option ->
-            val selected = guardianTheme == option
-            val choice = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
+        val choiceViews = mutableListOf<TextView>()
+        var applying = false
+
+        fun renderSelection(selected: GuardianTheme) {
+            options.forEachIndexed { index, option ->
+                val view = choiceViews[index]
+                val isSelected = option == selected
+                view.setTextColor(if (isSelected) Color.WHITE else muted)
+                view.background = if (isSelected) {
+                    shape(selectionSurface, 18)
+                } else {
+                    shape(Color.TRANSPARENT, 18)
+                }
+                view.contentDescription = "${option.label} 테마${if (isSelected) ", 선택됨" else ""}"
+                view.isSelected = isSelected
+            }
+        }
+
+        options.forEach { option ->
+            val choice = text(option.label, 12f, muted, true).apply {
                 gravity = Gravity.CENTER
                 isClickable = true
                 isFocusable = true
-                contentDescription = "${option.label} 테마 선택"
-                setPadding(dp(3), dp(10), dp(3), dp(2))
+                setPadding(dp(11), dp(9), dp(11), dp(9))
                 setOnClickListener {
-                    if (guardianTheme != option) {
-                        val previousScroll = contentScrollView?.scrollY ?: 0
-                        getSharedPreferences(GuardianTheme.PREFERENCES, MODE_PRIVATE).edit()
-                            .putString(GuardianTheme.KEY_SELECTED, option.storageName)
-                            .apply()
-                        applyWindowTheme()
-                        showTab(currentTab)
-                        contentScrollView?.post { contentScrollView?.scrollTo(0, previousScroll) }
-                    }
+                    if (guardianTheme == option || applying) return@setOnClickListener
+                    applying = true
+                    val previousScroll = contentScrollView?.scrollY ?: 0
+                    getSharedPreferences(GuardianTheme.PREFERENCES, MODE_PRIVATE).edit()
+                        .putString(GuardianTheme.KEY_SELECTED, option.storageName)
+                        .apply()
+                    applyWindowTheme()
+                    showTab(currentTab)
+                    contentScrollView?.post {
+                        contentScrollView?.scrollTo(0, previousScroll)
+                        applying = false
+                    } ?: run { applying = false }
                 }
             }
-            val circle = TextView(this).apply {
-                text = if (selected) "✓" else "Aa"
-                gravity = Gravity.CENTER
-                textSize = if (selected) 25f else 20f
-                setTextColor(option.previewText)
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(option.previewBackground)
-                    setStroke(dp(if (selected) 3 else 2), if (selected) accent else inputStroke)
-                }
-                elevation = dp(if (selected) 5 else 1).toFloat()
-                contentDescription = "${option.label} 테마 미리보기"
-            }
-            choice.addView(circle, LinearLayout.LayoutParams(dp(76), dp(76)))
-            choice.addView(text(option.label, 11f, if (selected) accent else white, true).apply {
-                gravity = Gravity.CENTER
-            }.withTop(7))
-            choices.addView(choice, LinearLayout.LayoutParams(0, -2, 1f))
+            choiceViews.add(choice)
+            choices.addView(choice, LinearLayout.LayoutParams(0, dp(38), 1f))
         }
-        section.addView(choices, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(4) })
+        composer.addView(choices, LinearLayout.LayoutParams(0, -2, 1f))
+        section.addView(composer, LinearLayout.LayoutParams(-1, -2).apply {
+            topMargin = dp(10)
+        })
+        renderSelection(guardianTheme)
         return section
     }
 
@@ -4374,7 +4396,7 @@ class MainActivity : Activity() {
             dnsOptions.add(0, "사용자 지정 · $currentDns" to currentDns)
         }
         val dnsSpinner = Spinner(this)
-        val dnsAdapter = darkSpinnerAdapter(dnsOptions.map { it.first })
+        val dnsAdapter = darkSpinnerAdapter(dnsOptions.map { it.first }, selectedItemOutline = false)
         dnsSpinner.background = shape(inputSurface, 12).apply { setStroke(dp(1), inputStroke) }
         dnsSpinner.setPadding(dp(8), dp(3), dp(8), dp(3))
         dnsSpinner.setPopupBackgroundDrawable(shape(panel, 12))
@@ -4418,7 +4440,7 @@ class MainActivity : Activity() {
             background = shape(inputSurface, 12).apply { setStroke(dp(1), inputStroke) }
             setPadding(dp(8), dp(3), dp(8), dp(3))
             setPopupBackgroundDrawable(shape(panel, 12))
-            adapter = darkSpinnerAdapter(transportOptions.map { it.first })
+            adapter = darkSpinnerAdapter(transportOptions.map { it.first }, selectedItemOutline = false)
             setSelection(transportOptions.indexOfFirst { it.second == currentTransport }.coerceAtLeast(0))
         }
         dnsSection.addView(text("암호화 DNS · 업스트림 전송 방식", 15f, white, true).withTop(16))
