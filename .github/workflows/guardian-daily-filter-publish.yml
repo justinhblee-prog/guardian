@@ -97,15 +97,20 @@ jobs:
           const key = process.env.FILTER_SIGNING_PRIVATE_KEY;
           if (!key?.trim()) throw new Error('Missing repository secret GUARDIAN_FILTER_SIGNING_PRIVATE_KEY.');
           if (!process.env.FILTER_EXPECTED_PUBLIC_KEY?.trim()) throw new Error('Missing GUARDIAN_MANIFEST_PUBLIC_KEY repository secret or variable.');
-          // Empty/unset lists use checked-in reviewed defaults. Core-only mode
-          // requires an explicit disableThirdParty:true setting.
-          let config = raw?.trim() ? JSON.parse(raw) : null;
-          if (config !== null && (!config || typeof config !== 'object' || Array.isArray(config) || !Array.isArray(config.sources))) {
+          // The checked-in source file is authoritative. An older repository
+          // variable must not replace a newly reviewed pinned source. The only
+          // supported variable override is an explicit core-only opt-out.
+          const configured = raw?.trim() ? JSON.parse(raw) : null;
+          if (configured !== null && (!configured || typeof configured !== 'object' || Array.isArray(configured) || !Array.isArray(configured.sources))) {
             throw new Error('GUARDIAN_FILTER_SOURCES_JSON must be a JSON object with a sources array.');
           }
-          if (config?.disableThirdParty === true) config = { sources: [] };
-          else if (!config || config.sources.length === 0) config = JSON.parse(await readFile('sources.example.json', 'utf8'));
+          const config = configured?.disableThirdParty === true
+            ? { sources: [] }
+            : JSON.parse(await readFile('sources.example.json', 'utf8'));
           if (!Array.isArray(config.sources)) throw new Error('Default filter source configuration is invalid.');
+          if (configured?.sources?.length && configured.disableThirdParty !== true) {
+            console.log('Ignoring repository source overrides; the reviewed sources.example.json is authoritative.');
+          }
           console.log('Effective third-party source candidates:', config.sources.length);
           NODE
 
@@ -147,17 +152,21 @@ jobs:
           node --input-type=module <<'NODE'
           import { createPrivateKey, createPublicKey } from 'node:crypto';
           import { mkdir, readFile, writeFile } from 'node:fs/promises';
-          // Empty/unset lists use checked-in reviewed defaults. An explicit
-          // disableThirdParty:true is the only intentional core-only override.
-          let supplied = process.env.FILTER_SOURCES_JSON?.trim()
+          // The reviewed source list is committed with the code. Existing
+          // repository variable contents cannot replace source pins or approvals.
+          const configured = process.env.FILTER_SOURCES_JSON?.trim()
             ? JSON.parse(process.env.FILTER_SOURCES_JSON)
             : null;
-          if (supplied !== null && (!supplied || typeof supplied !== 'object' || Array.isArray(supplied) || !Array.isArray(supplied.sources))) {
+          if (configured !== null && (!configured || typeof configured !== 'object' || Array.isArray(configured) || !Array.isArray(configured.sources))) {
             throw new Error('GUARDIAN_FILTER_SOURCES_JSON must be a JSON object with a sources array.');
           }
-          if (supplied?.disableThirdParty === true) supplied = { sources: [] };
-          else if (!supplied || supplied.sources.length === 0) supplied = JSON.parse(await readFile('sources.example.json', 'utf8'));
+          const supplied = configured?.disableThirdParty === true
+            ? { sources: [] }
+            : JSON.parse(await readFile('sources.example.json', 'utf8'));
           if (!Array.isArray(supplied.sources)) throw new Error('Default filter source configuration is invalid.');
+          if (configured?.sources?.length && configured.disableThirdParty !== true) {
+            console.log('Ignoring repository source overrides; the reviewed sources.example.json is authoritative.');
+          }
           const config = {
             baseUrl: 'https://raw.githubusercontent.com/justinhblee-prog/guardian/guardian-filter-data/',
             outputDir: 'dist',
