@@ -241,13 +241,18 @@ class GuardianVpnService : VpnService() {
             }
             ACTION_ENSURE_RUNNING -> {
                 val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-                if (!prefs.getBoolean(KEY_RESTORE_REQUESTED, false)) {
+                val restoreRequested = prefs.getBoolean(KEY_RESTORE_REQUESTED, false)
+                if (!restoreRequested) {
                     android.util.Log.i(
                         "GuardianProtection",
                         "Exit continuity check skipped; durable restore intent is false"
                     )
                     stopSelf(startId)
-                } else if (running.get() && tunnelActive) {
+                } else if (!ActivityExitProtectionPolicy.shouldRecoverTunnel(
+                        restoreRequested = restoreRequested,
+                        tunnelRunning = running.get() && tunnelActive
+                    )
+                ) {
                     android.util.Log.i(
                         "GuardianProtection",
                         "Exit continuity check passed; existing VPN tunnel remains active"

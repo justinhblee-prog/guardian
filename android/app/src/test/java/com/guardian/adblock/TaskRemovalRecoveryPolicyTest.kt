@@ -36,4 +36,16 @@ class TaskRemovalRecoveryPolicyTest {
             tunnelRunning = false
         ))
     }
+
+    @Test fun requestsExitCheckOnlyWhenActivityFinishesAndProtectionWasRequested() {
+        assertTrue(ActivityExitProtectionPolicy.shouldRequestContinuityCheck(true, true))
+        assertFalse(ActivityExitProtectionPolicy.shouldRequestContinuityCheck(false, true))
+        assertFalse(ActivityExitProtectionPolicy.shouldRequestContinuityCheck(true, false))
+    }
+
+    @Test fun restoresOnlyWhenUserIntentIsOnAndTunnelIsMissing() {
+        assertTrue(ActivityExitProtectionPolicy.shouldRecoverTunnel(true, false))
+        assertFalse(ActivityExitProtectionPolicy.shouldRecoverTunnel(false, false))
+        assertFalse(ActivityExitProtectionPolicy.shouldRecoverTunnel(true, true))
+    }
 }

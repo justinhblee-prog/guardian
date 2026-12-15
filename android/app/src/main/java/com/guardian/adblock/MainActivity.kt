@@ -497,9 +497,13 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() {
-        if (isFinishing) {
-            val prefs = getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE)
-            if (prefs.getBoolean(GuardianVpnService.KEY_RESTORE_REQUESTED, false)) {
+        val prefs = getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE)
+        val restoreRequested = prefs.getBoolean(GuardianVpnService.KEY_RESTORE_REQUESTED, false)
+        if (ActivityExitProtectionPolicy.shouldRequestContinuityCheck(
+                activityFinishing = isFinishing,
+                restoreRequested = restoreRequested
+            )
+        ) {
                 val continuityIntent = Intent(this, GuardianVpnService::class.java)
                     .setAction(GuardianVpnService.ACTION_ENSURE_RUNNING)
                 try {
