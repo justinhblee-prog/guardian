@@ -150,12 +150,21 @@ jobs:
       - name: Make temporary test deployment payload available on this isolated branch
         if: github.event_name == 'pull_request'
         env:
+          GH_TOKEN: ${{ github.token }}
           HEAD_BRANCH: ${{ github.head_ref }}
         run: |
           set -euo pipefail
-          mkdir -p .test-artifacts
-          base64 -w0 "$RUNNER_TEMP/guardianapi.zip" > .test-artifacts/guardianapi.zip.b64
-          git -C ../.. config user.name "github-actions[bot]"
+          path="server/license-api/.test-artifacts/guardianapi.zip.b64"
+          if gh api "repos/justinhblee-prog/guardian/contents/${path}?ref=${HEAD_BRANCH}" >/dev/null 2>&1; then
+            echo "Test bundle payload is already available."
+          else
+            base64 -w0 "$RUNNER_TEMP/guardianapi.zip" > "$RUNNER_TEMP/guardianapi.zip.b64"
+            encoded="$(base64 -w0 "$RUNNER_TEMP/guardianapi.zip.b64")"
+            gh api --method PUT "repos/justinhblee-prog/guardian/contents/${path}" \
+              -f message="Temporarily publish isolated Neon test bundle" \
+              -f content="$encoded" \
+              -f branch="$HEAD_BRANCH" >/dev/null
+          fi
           git -C ../.. config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git -C ../.. add -f server/license-api/.test-artifacts/guardianapi.zip.b64
           if git -C ../.. diff --cached --quiet; then
