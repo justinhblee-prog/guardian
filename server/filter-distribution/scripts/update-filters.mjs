@@ -290,7 +290,8 @@ export async function updateFilters({ config, env = process.env, fetchImpl = fet
       outputDir,
       signingKey,
       generatedAt: now
-    });\n    return results;
+    });
+    return results;
   } finally {
     try {
       await Promise.all(staged.map(item => rm(item.inputPath, { force: true })));
