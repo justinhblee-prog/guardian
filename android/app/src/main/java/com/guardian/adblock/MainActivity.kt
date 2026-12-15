@@ -1818,6 +1818,7 @@ class MainActivity : Activity() {
     private fun buildUpdates(body: LinearLayout) {
         body.addView(text("프로그램 업데이트", 25f, white, true))
         body.addView(text("Guardian 앱 자체 업데이트입니다. 광고·보안 필터 목록 갱신과 별개입니다.", 13f, muted, false).withTop(5))
+        body.addView(text("자동 확인: 개발판 6시간 간격, BETA·STABLE 24시간 간격. 새 APK는 자동 다운로드·검증되며 설치는 직접 승인해야 합니다.", 12f, muted, false).withTop(5))
         val versionName = try {
             packageManager.getPackageInfo(packageName, 0).versionName ?: "확인 불가"
         } catch (_: Exception) { "확인 불가" }
@@ -1964,6 +1965,7 @@ class MainActivity : Activity() {
                             check(developmentBuild) { "DEV 업데이트는 관리자 개발 빌드에서만 사용할 수 있습니다." }
                             android.util.Log.i("GuardianDevUpdate", "Manual dev update request started")
                             val update = DevUpdateManager.checkForUpdate(this@MainActivity, selectedVersionCodeAtRequest, selectedTrack)
+                            recordSettingsUpdateCheck("dev")
                             android.util.Log.i(
                                 "GuardianDevUpdate",
                                 "Manual dev update response: result=${if (update == null) "up_to_date" else "update_available"} versionCode=${update?.versionCode ?: BuildConfig.VERSION_CODE}"
@@ -2010,6 +2012,7 @@ class MainActivity : Activity() {
                                 selectedTrack,
                                 selectedVersionCodeAtRequest
                             )
+                            recordSettingsUpdateCheck(selectedChannel.lowercase())
                             if (update == null) {
                                 runOnUiThread {
                                     if (requestSelectionGeneration != updateSelectionGeneration) {
@@ -2104,6 +2107,13 @@ class MainActivity : Activity() {
                             } else {
                                 "${track.name} 트랙 · 최신 설치 가능 버전 ${versions.size}개를 표시합니다."
                             }
+                            val selectedChannelForAutoCheck = channelSelector.selectedItem?.toString()?.lowercase() ?: "dev"
+                            val autoCheckInterval = if (selectedChannelForAutoCheck == "dev") {
+                                GuardianAutoUpdateCheckPolicy.DEVELOPMENT_INTERVAL_MILLIS
+                            } else {
+                                GuardianAutoUpdateCheckPolicy.STABLE_INTERVAL_MILLIS
+                            }
+                            postSettingsUpdateCheck(selectedChannelForAutoCheck, autoCheckInterval, checkButton, feedback)
                         }
                     } catch (error: Exception) {
                         runOnUiThread {
@@ -2185,7 +2195,15 @@ class MainActivity : Activity() {
             text("업데이트 설치는 새 APK 다운로드와 서명 검증이 완료된 경우에만 활성화됩니다.", 11f, muted, false)
                 .withTop(5)
         )
-
+        if (!developmentBuild && stableUpdaterEnabled) {
+            val initialChannel = selectedUpdateChannel.lowercase()
+            postSettingsUpdateCheck(
+                initialChannel,
+                GuardianAutoUpdateCheckPolicy.STABLE_INTERVAL_MILLIS,
+                checkButton,
+                feedback
+            )
+        }
 
     }
     private fun buildPrivateChannelAuthSection(
