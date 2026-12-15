@@ -53,6 +53,9 @@ export async function verifySourceProvenance({ config, outputDir }) {
         source.compliance?.redistributionApproved !== true ||
         source.compliance?.redistributionApprovalRef !== approved.redistributionApprovalRef ||
         source.transformation?.id !== (registryMode ? 'hostlistsregistry-compiled-asset' : 'identity-utf8') ||
+        source.transformation?.version !== (registryMode ? source.registry?.compilerVersion : '1') ||
+        (registryMode && (source.registry.compilerName !== '@adguard/hostlist-compiler' ||
+          !/^[0-9][A-Za-z0-9.+-]*$/.test(source.registry.compilerVersion || ''))) ||
         source.registry?.used !== registryMode ||
         (registryMode && (source.registry.repository !== expectedRegistry.repository ||
           source.registry.commitSha !== expectedRegistry.commitSha.toLowerCase() ||
