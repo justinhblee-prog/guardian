@@ -98,7 +98,7 @@ object ProtectionDiagnostics {
     ): String {
         if (!active) return serviceMessage?.takeIf { it.isNotBlank() }
             ?: "보호를 시작하면 시스템 가상 DNS를 통해 필터링합니다."
-        val observed = "Guardian 관측 DNS 질의 ${queries.coerceAtLeast(0)}건 · 차단 ${blocked.coerceAtLeast(0)} · 업스트림 전달 ${forwarded.coerceAtLeast(0)} · 응답 실패 ${failed.coerceAtLeast(0)}."
+        val observed = "Guardian 관측 DNS 질의 ${DnsStatsNumberFormatter.format(queries)}건 · 차단 ${DnsStatsNumberFormatter.format(blocked)} · 업스트림 전달 ${DnsStatsNumberFormatter.format(forwarded)} · 응답 실패 ${DnsStatsNumberFormatter.format(failed)}."
         // A local VPN can inspect ordinary DNS packets, but it cannot infer hostnames
         // hidden inside an app's own HTTPS/TLS-based DoH/DoT connection.
         val coverageCaveat = "앱이 자체 DoH/DoT(HTTPS/TLS 기반 DNS)를 사용하거나 앱 내부에 광고를 포함하면 DNS 필터를 우회할 수 있습니다."
@@ -173,7 +173,7 @@ object ProtectionDiagnostics {
     ): String {
         fun cacheState(enabled: Boolean, bytes: Long): String = when {
             !enabled -> "사용 안 함"
-            bytes > 0L -> "있음 (${bytes} bytes)"
+            bytes > 0L -> "있음 (${DnsStatsNumberFormatter.format(bytes)} bytes)"
             else -> "없음"
         }
         return buildString {
@@ -183,7 +183,7 @@ object ProtectionDiagnostics {
             appendLine("VPN 보호 상태: ${if (protectionActive) "활성" else "비활성"}")
             val assetDescription = when {
                 !bundledRuleAssetAvailable -> "누락 또는 읽기 실패"
-                bundledRuleAssetBytes >= 0L -> "정상 (${bundledRuleAssetBytes} bytes)"
+                bundledRuleAssetBytes >= 0L -> "정상 (${DnsStatsNumberFormatter.format(bundledRuleAssetBytes)} bytes)"
                 else -> "정상"
             }
             appendLine("내장 DNS 규칙 파일: $assetDescription")
@@ -211,9 +211,9 @@ object ProtectionDiagnostics {
             appendLine("캐시 프로필: ${safeId(cachedProfile)}")
             appendLine("기본 필터 프로필 일치: ${if (cachedProfile == null) "확인 불가" else if (cachedProfile == selectedProfile) "일치" else "불일치"}")
             appendLine("기본 필터 캐시: ${cacheState(true, baseCacheBytes)}")
-            appendLine("기본 필터 검증: ${readiness(baseCacheReady)} · 유효 규칙 ${cachedRuleCount?.coerceAtLeast(0) ?: "확인 불가"}개")
-            appendLine("보안 필터: ${cacheState(securityFilterEnabled, securityCacheBytes)} · 검증 ${if (securityFilterEnabled) readiness(securityCacheReady) else "사용 안 함"} · 유효 규칙 ${if (securityFilterEnabled) securityRuleCount?.coerceAtLeast(0) ?: "확인 불가" else "—"}개")
-            appendLine("Android 앱 광고 필터: ${cacheState(androidAdsFilterEnabled, androidAdsCacheBytes)} · 검증 ${if (androidAdsFilterEnabled) readiness(androidAdsCacheReady) else "사용 안 함"} · 유효 규칙 ${if (androidAdsFilterEnabled) androidAdsRuleCount?.coerceAtLeast(0) ?: "확인 불가" else "—"}개")
+            appendLine("기본 필터 검증: ${readiness(baseCacheReady)} · 유효 규칙 ${cachedRuleCount?.coerceAtLeast(0)?.let { DnsStatsNumberFormatter.format(it.toLong()) } ?: "확인 불가"}개")
+            appendLine("보안 필터: ${cacheState(securityFilterEnabled, securityCacheBytes)} · 검증 ${if (securityFilterEnabled) readiness(securityCacheReady) else "사용 안 함"} · 유효 규칙 ${if (securityFilterEnabled) securityRuleCount?.coerceAtLeast(0)?.let { DnsStatsNumberFormatter.format(it.toLong()) } ?: "확인 불가" else "—"}개")
+            appendLine("Android 앱 광고 필터: ${cacheState(androidAdsFilterEnabled, androidAdsCacheBytes)} · 검증 ${if (androidAdsFilterEnabled) readiness(androidAdsCacheReady) else "사용 안 함"} · 유효 규칙 ${if (androidAdsFilterEnabled) androidAdsRuleCount?.coerceAtLeast(0)?.let { DnsStatsNumberFormatter.format(it.toLong()) } ?: "확인 불가" else "—"}개")
             appendLine("자동 업데이트: ${if (autoUpdateEnabled) "켜짐" else "꺼짐"}")
             appendLine("업데이트 주기: ${updateIntervalHours.coerceAtLeast(1)}시간")
             appendLine("기본 필터 업데이트 기록: ${if (hasBaseUpdateTimestamp) "있음" else "없음"}")
