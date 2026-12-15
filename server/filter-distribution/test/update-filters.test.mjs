@@ -578,3 +578,79 @@ test('updater rejects Registry-hosted aggregate sources before any network acces
   }), /Registry-hosted aggregate/);
   assert.equal(calls, 0);
 });
+
+
+test('approved Steven Black security feed publishes its exact MIT notice with the signed manifest', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'guardian-filter-mit-notice-'));
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+  const commit = 'a487e56cbcf32ba9ee9b52183d45361d289b5c12';
+  const securitySource = {
+    id: 'security',
+    url: `https://raw.githubusercontent.com/StevenBlack/hosts/${commit}/data/StevenBlack/hosts`,
+    minimumRules: 2,
+    upstreamRepository: 'https://github.com/StevenBlack/hosts',
+    licenseUrl: `https://raw.githubusercontent.com/StevenBlack/hosts/${commit}/license.txt`,
+    upstreamVersion: '2026-11-30',
+    upstreamCommitSha: commit,
+    thirdPartyProvenanceReviewed: true,
+    complianceEvidenceRef: 'docs/THIRD_PARTY_FILTER_LICENSES_KO.md:stevenblack-security',
+    licenseId: 'MIT',
+    redistributionApproved: true,
+    redistributionApprovalRef: 'ENGINEERING-COMPLIANCE-REVIEW-2026-12-15-SECURITY-001'
+  };
+  const content = '0.0.0.0 suspicious.example\\n127.0.0.1 tracker.example\\n';
+  try {
+    await updateFilters({
+      config: {
+        baseUrl: 'https://filters.example.com',
+        outputDir: path.join(root, 'dist'),
+        tempDir: path.join(root, 'tmp'),
+        sources: [securitySource]
+      },
+      env: { GUARDIAN_FILTER_SIGNING_PRIVATE_KEY: pem },
+      now: new Date('2026-12-15T00:00:00Z'),
+      fetchImpl: async url => {
+        assert.equal(url.href, securitySource.url);
+        return new Response(content, { status: 200, headers: { 'content-length': String(Buffer.byteLength(content)) } });
+      }
+    });
+    const upstreamNotice = await readFile(new URL('../THIRD_PARTY_LICENSES/stevenblack-hosts-MIT.txt', import.meta.url));
+    const publishedNotice = await readFile(path.join(root, 'dist', 'licenses', 'stevenblack-hosts-MIT.txt'));
+    assert.deepEqual(publishedNotice, upstreamNotice);
+    assert.equal((await readFile(path.join(root, 'dist', 'security.manifest'), 'utf8')).includes('sourceId=security'), true);
+
+    // When this exact source is absent from a later approved batch, its stale
+    // notice must not remain in the public distribution directory.
+    const otherCommit = 'b'.repeat(40);
+    await updateFilters({
+      config: {
+        baseUrl: 'https://filters.example.com',
+        outputDir: path.join(root, 'dist'),
+        tempDir: path.join(root, 'tmp'),
+        sources: [{
+          id: 'adguard',
+          url: `https://raw.githubusercontent.com/example/filter/${otherCommit}/filter.txt`,
+          minimumRules: 1,
+          upstreamRepository: 'https://github.com/example/filter',
+          licenseUrl: `https://raw.githubusercontent.com/example/filter/${otherCommit}/LICENSE`,
+          upstreamVersion: 'test-1',
+          upstreamCommitSha: otherCommit,
+          thirdPartyProvenanceReviewed: true,
+          complianceEvidenceRef: 'test-fixture',
+          licenseId: 'LicenseRef-Test',
+          redistributionApproved: true,
+          redistributionApprovalRef: 'test-fixture'
+        }]
+      },
+      env: { GUARDIAN_FILTER_SIGNING_PRIVATE_KEY: pem },
+      fetchImpl: async () => new Response('||other.example^', { status: 200 })
+    });
+    await assert.rejects(
+      readFile(path.join(root, 'dist', 'licenses', 'stevenblack-hosts-MIT.txt')),
+      { code: 'ENOENT' }
+    );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
