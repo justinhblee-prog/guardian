@@ -13,8 +13,14 @@ test('daily filter publication is restricted to the protected main branch', () =
   const publishJob = workflow.slice(jobStart);
   assert.match(
     publishJob,
-    /^    if: github\.ref == 'refs\/heads\/main' && \(github\.event_name == 'schedule' \|\| github\.event_name == 'workflow_dispatch' \|\| github\.event_name == 'push'\)$/m
+    /^    if: github\\.ref == 'refs\\/heads\\/main' && \\(github\\.event_name == 'schedule' \\|\\| github\\.event_name == 'push' \\|\\| \\(github\\.event_name == 'workflow_dispatch' && inputs\\.publish_live == true\\)\\)$/m
   );
+  assert.match(workflow, /publish_live:[\\s\\S]*?type: boolean[\\s\\S]*?default: false/,
+    'manual publication must default to validation-only');
+  assert.match(publishJob, /github\\.event_name == 'schedule'/,
+    'scheduled publication must remain enabled');
+  assert.match(publishJob, /github\\.event_name == 'workflow_dispatch' && inputs\\.publish_live == true/,
+    'manual live publication requires explicit opt-in');
   assert.doesNotMatch(publishJob, /github\.event_name != 'pull_request'/);
   assert.match(workflow, /push:\s*\n\s+branches: \[main\]/,
     'only main pushes may trigger a publication');
