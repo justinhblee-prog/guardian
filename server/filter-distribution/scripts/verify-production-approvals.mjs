@@ -60,6 +60,43 @@ export function verifyProductionRedistributionApprovals(config) {
     }
     const commitSha = typeof source.upstreamCommitSha === 'string' &&
       /^[a-f0-9]{40,64}$/i.test(source.upstreamCommitSha);
+    const registry = source.registry;
+    if (registry !== undefined) {
+      errors.push(id + ': Registry-hosted aggregate sources are not eligible; use a direct immutable Git source with separately reviewed source-specific redistribution evidence.');
+    }
+    const registryMode = false;
+    let registrySnapshotValid = false;
+    if (registryMode) {
+      const registryCommit = typeof registry?.commitSha === 'string' &&
+        /^[a-f0-9]{40,64}$/i.test(registry.commitSha);
+      const metadataDigest = typeof registry?.metadataSha256 === 'string' &&
+        /^[a-f0-9]{64}$/i.test(registry.metadataSha256);
+      const validId = Number.isSafeInteger(registry?.filterId) && registry.filterId > 0;
+      const validKey = typeof registry?.filterKey === 'string' &&
+        /^[a-z0-9_+-]{1,96}$/.test(registry.filterKey);
+      const expectedRepository = 'https://github.com/AdguardTeam/HostlistsRegistry';
+      const expectedMetadataPath = 'assets/filters.json';
+      const expectedAssetPath = validId ? `assets/filter_${registry.filterId}.txt` : '';
+      const expectedMetadataUrl = registryCommit
+        ? `https://raw.githubusercontent.com/AdguardTeam/HostlistsRegistry/${registry.commitSha.toLowerCase()}/${expectedMetadataPath}`
+        : '';
+      const expectedAssetUrl = registryCommit
+        ? `https://raw.githubusercontent.com/AdguardTeam/HostlistsRegistry/${registry.commitSha.toLowerCase()}/${expectedAssetPath}`
+        : '';
+      let expectedDownloadUrl = '';
+      try {
+        expectedDownloadUrl = `https://adguardteam.github.io/HostlistsRegistry/assets/filter_${registry.filterId}.txt`;
+      } catch {}
+      registrySnapshotValid = registryCommit && metadataDigest && validId && validKey &&
+        registry.repository === expectedRepository &&
+        registry.metadataPath === expectedMetadataPath &&
+        registry.assetPath === expectedAssetPath &&
+        registry.metadataUrl === expectedMetadataUrl &&
+        registry.assetUrl === expectedAssetUrl &&
+        source.upstreamRepository === expectedRepository &&
+        source.upstreamCommitSha.toLowerCase() === registry.commitSha.toLowerCase() &&
+        source.url === expectedDownloadUrl;
+    }
     let sourceUrlPinsCommit = false;
     if (commitSha && typeof source.url === 'string' && cleanHttpsUrl(source.upstreamRepository)) {
       try {
@@ -90,6 +127,10 @@ export function verifyProductionRedistributionApprovals(config) {
     }
     if (!commitSha) {
       errors.push(id + ': upstreamCommitSha must be a full 40-64 character immutable Git commit hash.');
+    } else if (registryMode) {
+      if (!registrySnapshotValid) {
+        errors.push(id + ': registry snapshot must pin HostlistsRegistry commit, filters.json digest, filter identity, immutable metadata URL and immutable asset URL.');
+      }
     } else if (!sourceUrlPinsCommit) {
       errors.push(id + ': source url must contain the exact upstreamCommitSha as a path segment or @revision.');
     }

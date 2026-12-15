@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generateKeyPairSync, verify } from 'node:crypto';
+import { createHash, generateKeyPairSync, verify } from 'node:crypto';
 import { mkdir, mkdtemp, open, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -381,7 +381,7 @@ test('publisher cleanup removes only the source lock inode it owns', async () =>
   const movedPath = path.join(root, '.adguard.publish.lock.original');
   const handle = await open(lockPath, 'wx', 0o600);
   try {
-    await handle.writeFile('owned-lock\\n');
+    await handle.writeFile('owned-lock\n');
     await removeOwnedPublishLock(handle, lockPath);
     await assert.rejects(readFile(lockPath), { code: 'ENOENT' });
   } finally {
@@ -396,13 +396,13 @@ test('publisher cleanup preserves a replacement source lock', async () => {
   const movedPath = path.join(root, '.adguard.publish.lock.original');
   const handle = await open(lockPath, 'wx', 0o600);
   try {
-    await handle.writeFile('original-lock\\n');
+    await handle.writeFile('original-lock\n');
     // Keep the original inode alive under another name so the filesystem
     // cannot recycle its inode for the replacement lock at the old pathname.
     await rename(lockPath, movedPath);
-    await writeFile(lockPath, 'replacement-owner\\n', { flag: 'wx', mode: 0o600 });
+    await writeFile(lockPath, 'replacement-owner\n', { flag: 'wx', mode: 0o600 });
     await removeOwnedPublishLock(handle, lockPath);
-    assert.equal(await readFile(lockPath, 'utf8'), 'replacement-owner\\n');
+    assert.equal(await readFile(lockPath, 'utf8'), 'replacement-owner\n');
   } finally {
     await handle.close();
     await rm(root, { recursive: true, force: true });
@@ -539,4 +539,42 @@ test('updater writes a single mixed-case source ID under its canonical lowercase
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test('updater rejects Registry-hosted aggregate sources before any network access', async () => {
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+  const commit = 'c'.repeat(40);
+  const registry = {
+    repository: 'https://github.com/AdguardTeam/HostlistsRegistry',
+    commitSha: commit,
+    metadataPath: 'assets/filters.json',
+    metadataSha256: 'd'.repeat(64),
+    filterId: 34,
+    filterKey: 'hagezi_multinormal',
+    assetPath: 'assets/filter_34.txt',
+    metadataUrl: `https://raw.githubusercontent.com/AdguardTeam/HostlistsRegistry/${commit}/assets/filters.json`,
+    assetUrl: `https://raw.githubusercontent.com/AdguardTeam/HostlistsRegistry/${commit}/assets/filter_34.txt`
+  };
+  let calls = 0;
+  await assert.rejects(updateFilters({
+    config: { baseUrl: 'https://filters.example.com', sources: [{
+      id: 'hagezi_normal',
+      url: 'https://adguardteam.github.io/HostlistsRegistry/assets/filter_34.txt',
+      minimumRules: 1,
+      upstreamRepository: registry.repository,
+      licenseUrl: 'https://github.com/hagezi/dns-blocklists/blob/main/LICENSE',
+      upstreamVersion: '1.0.34.36',
+      upstreamCommitSha: commit,
+      registry,
+      thirdPartyProvenanceReviewed: true,
+      complianceEvidenceRef: 'review-registry-fixture',
+      licenseId: 'GPL-3.0',
+      redistributionApproved: true,
+      redistributionApprovalRef: 'approval-registry-fixture'
+    }] },
+    env: { GUARDIAN_FILTER_SIGNING_PRIVATE_KEY: pem },
+    fetchImpl: async () => { calls += 1; return new Response('unexpected network access', { status: 200 }); }
+  }), /Registry-hosted aggregate/);
+  assert.equal(calls, 0);
 });

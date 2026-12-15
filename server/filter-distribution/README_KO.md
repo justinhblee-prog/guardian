@@ -45,6 +45,17 @@ Linux cron 예시는 다음과 같습니다.
 
 이 자동 수집 방식은 필터 파일을 가져오고 서명하는 단계까지 자동화합니다. 실제 인터넷 배포 서버 반영은 별도의 안전한 배포 절차로 `dist/` 산출물을 복사해야 합니다. 개인키를 운영 웹 서버나 Android 앱에 복사하지 마세요.
 
+
+### 외부 Registry 및 집계 필터
+
+AdGuard HostlistsRegistry처럼 여러 upstream 필터를 재호스팅하거나 컴파일한 집계 산출물은 이 production publisher의 제3자 source로 허용하지 않습니다. Registry의 Git commit, 메타데이터 해시 및 컴파일된 파일 해시를 고정하더라도, 집계물에 포함된 각 upstream 구성 요소의 출처와 상업적 재배포 권리를 입증하지는 못합니다.
+
+- `registry` 객체를 포함한 source는 updater와 production approval gate에서 네트워크 요청 전에 거부됩니다.
+- Registry가 집계한 목록을 직접 재배포하려면 포함된 각 upstream을 개별 source로 분리하고, 각 원본의 저장소·라이선스·불변 commit URL·데이터 출처·상업적 재배포 권리를 각각 검토해야 합니다.
+- 개별 upstream에 대해 추적 가능한 출처 검토 및 재배포 승인 증빙이 없는 경우 `redistributionApproved=false`를 유지해야 합니다.
+- 공개 라이선스 식별자, Registry snapshot, 컴파일러 버전 또는 단일 승인 참조만으로 전체 집계물의 재배포 권리를 승인한 것으로 간주하지 않습니다.
+
+Registry 파일을 수동으로 조사하거나 개발 환경에서 분석하는 것은 가능하지만, 이를 Guardian production filter feed에 자동 수집·서명·게시하는 것은 별도 source별 권리 검토가 끝날 때까지 차단됩니다.
 ## 2-B. Guardian 자체 필터 독립 배포
 
 제3자 필터의 재배포 승인 절차와 분리해 Guardian이 직접 작성·관리하는 기본 DNS 규칙을 별도로 서명 배포합니다.

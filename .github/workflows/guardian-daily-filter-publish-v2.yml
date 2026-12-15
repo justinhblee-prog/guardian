@@ -24,6 +24,9 @@ on:
       - 'server/filter-distribution/test/notification.test.mjs'
       - 'server/filter-distribution/scripts/publish-manifest.mjs'
       - 'server/filter-distribution/scripts/verify-production-approvals.mjs'
+      - 'server/filter-distribution/scripts/write-source-provenance.mjs'
+      - 'server/filter-distribution/scripts/verify-source-provenance.mjs'
+      - 'server/filter-distribution/scripts/prune-unapproved-filter-artifacts.mjs'
       - 'server/filter-distribution/sources.example.json'
       - 'shared/filter_rules.txt'
 
@@ -48,6 +51,8 @@ jobs:
           node --check server/filter-distribution/scripts/update-filters.mjs
           node --check server/filter-distribution/scripts/publish-manifest.mjs
           node --check server/filter-distribution/scripts/verify-production-approvals.mjs
+          node --check server/filter-distribution/scripts/write-source-provenance.mjs
+          node --check server/filter-distribution/scripts/verify-source-provenance.mjs
           node --check server/filter-distribution/scripts/prepare-approved-sources.mjs
           node --check server/filter-distribution/scripts/prune-unapproved-filter-artifacts.mjs
           node --check server/filter-distribution/scripts/send-filter-notification.mjs
@@ -196,6 +201,17 @@ jobs:
             --base-url 'https://raw.githubusercontent.com/justinhblee-prog/guardian/guardian-filter-data/' \
             --minimum-rules 10 \
             --output-dir ./dist
+
+      - name: Verify signed source provenance before publishing
+        working-directory: server/filter-distribution
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFile } from 'node:fs/promises';
+          import { verifySourceProvenance } from './scripts/verify-source-provenance.mjs';
+          const config = JSON.parse(await readFile('approved-sources.json', 'utf8'));
+          const result = await verifySourceProvenance({ config, outputDir: 'dist' });
+          console.log('PASS signed source provenance:', result.verifiedSourceCount, 'approved sources');
+          NODE
 
       - name: Verify complete public payload before publishing
         working-directory: server/filter-distribution

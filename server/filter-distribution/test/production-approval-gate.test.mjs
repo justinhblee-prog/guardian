@@ -131,3 +131,29 @@ test('production approval gate rejects empty or malformed source configuration',
   assert.throws(() => verifyProductionRedistributionApprovals({ sources: [] }), /non-empty sources array/);
   assert.throws(() => verifyProductionRedistributionApprovals(null), /non-empty sources array/);
 });
+
+test('production approval gate rejects Registry-hosted aggregate sources even when snapshot metadata is pinned', () => {
+  const commit = 'c'.repeat(40);
+  const registry = {
+    repository: 'https://github.com/AdguardTeam/HostlistsRegistry',
+    commitSha: commit,
+    metadataPath: 'assets/filters.json',
+    metadataSha256: 'd'.repeat(64),
+    filterId: 34,
+    filterKey: 'hagezi_multinormal',
+    assetPath: 'assets/filter_34.txt',
+    metadataUrl: `https://raw.githubusercontent.com/AdguardTeam/HostlistsRegistry/${commit}/assets/filters.json`,
+    assetUrl: `https://raw.githubusercontent.com/AdguardTeam/HostlistsRegistry/${commit}/assets/filter_34.txt`
+  };
+  const source = reviewedSource({
+    url: 'https://adguardteam.github.io/HostlistsRegistry/assets/filter_34.txt',
+    upstreamRepository: registry.repository,
+    upstreamVersion: '1.0.34.36',
+    upstreamCommitSha: commit,
+    registry
+  });
+  assert.throws(
+    () => verifyProductionRedistributionApprovals({ sources: [source] }),
+    /Registry-hosted aggregate sources are not eligible/
+  );
+});

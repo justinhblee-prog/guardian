@@ -119,3 +119,13 @@ test('merging publisher workflow-only edits cannot trigger a live filter publica
   assert.ok(!firstPartyPush.includes('.github/workflows/guardian-first-party-filter-publish.yml'),
     'workflow-only edits must not start the live first-party publisher on merge');
 });
+
+test('daily publisher verifies signed source provenance after collection and before public origin commit', () => {
+  const collection = workflow.indexOf('      - name: Collect only fully approved third-party filters');
+  const provenance = workflow.indexOf('      - name: Verify signed source provenance before publishing');
+  const payload = workflow.indexOf('      - name: Verify complete public payload before publishing');
+  const publish = workflow.indexOf('      - name: Publish immutable assets and manifests to GitHub Pages origin branch');
+  assert.ok(collection >= 0 && provenance > collection && payload > provenance && publish > payload,
+    'source collection, provenance verification, payload verification and origin publication must remain ordered');
+  assert.match(workflow, /verifySourceProvenance/);
+});

@@ -4,6 +4,7 @@ import path from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
 import { publishManifest } from './publish-manifest.mjs';
+import { writeSourceProvenance } from './write-source-provenance.mjs';
 
 const MAX_FILTER_BYTES = 10 * 1024 * 1024;
 const MAX_TOTAL_FILTER_BYTES = 64 * 1024 * 1024;
@@ -124,6 +125,38 @@ export async function updateFilters({ config, env = process.env, fetchImpl = fet
       !/^(rolling(?:-unpinned)?|unpinned|latest|main|master|head)$/i.test(source.upstreamVersion);
     const commitSha = typeof source.upstreamCommitSha === 'string' &&
       /^[a-f0-9]{40,64}$/i.test(source.upstreamCommitSha);
+    const registry = source.registry;
+    if (registry !== undefined) {
+      throw new Error(`Source ${source.id} uses a Registry-hosted aggregate; only direct immutable Git sources are eligible for production redistribution.`);
+    }
+    const registryMode = false;
+    let registrySnapshotValid = false;
+    if (registryMode) {
+      const registryCommit = typeof registry?.commitSha === 'string' &&
+        /^[a-f0-9]{40,64}$/i.test(registry.commitSha);
+      const metadataDigest = typeof registry?.metadataSha256 === 'string' &&
+        /^[a-f0-9]{64}$/i.test(registry.metadataSha256);
+      const validId = Number.isSafeInteger(registry?.filterId) && registry.filterId > 0;
+      const validKey = typeof registry?.filterKey === 'string' &&
+        /^[a-z0-9_+-]{1,96}$/.test(registry.filterKey);
+      const expectedRepository = 'https://github.com/AdguardTeam/HostlistsRegistry';
+      const expectedAssetPath = validId ? `assets/filter_${registry.filterId}.txt` : '';
+      const expectedMetadataUrl = registryCommit
+        ? `https://raw.githubusercontent.com/AdguardTeam/HostlistsRegistry/${registry.commitSha.toLowerCase()}/assets/filters.json`
+        : '';
+      const expectedAssetUrl = registryCommit
+        ? `https://raw.githubusercontent.com/AdguardTeam/HostlistsRegistry/${registry.commitSha.toLowerCase()}/${expectedAssetPath}`
+        : '';
+      registrySnapshotValid = registryCommit && metadataDigest && validId && validKey &&
+        registry.repository === expectedRepository &&
+        registry.metadataPath === 'assets/filters.json' &&
+        registry.assetPath === expectedAssetPath &&
+        registry.metadataUrl === expectedMetadataUrl &&
+        registry.assetUrl === expectedAssetUrl &&
+        source.upstreamRepository === expectedRepository &&
+        commitSha && source.upstreamCommitSha.toLowerCase() === registry.commitSha.toLowerCase() &&
+        source.url === `https://adguardteam.github.io/HostlistsRegistry/assets/filter_${registry.filterId}.txt`;
+    }
     const sourceUrlPinsCommit = commitSha && (() => {
       let repositoryUrl;
       try {
@@ -156,8 +189,9 @@ export async function updateFilters({ config, env = process.env, fetchImpl = fet
       }
       return false;
     })();
-    const pinnedSourceUrl = sourceUrlPinsCommit &&
-      !/@(?:latest|main|master|head)(?:\/|$)/i.test(source.url);
+    const pinnedSourceUrl = registryMode
+      ? registrySnapshotValid
+      : sourceUrlPinsCommit && !/@(?:latest|main|master|head)(?:\/|$)/i.test(source.url);
     if (!cleanHttpsReference(source.upstreamRepository) ||
         !cleanHttpsReference(source.licenseUrl) ||
         !pinnedVersion ||
@@ -218,13 +252,56 @@ export async function updateFilters({ config, env = process.env, fetchImpl = fet
   let totalDownloadedBytes = 0;
   try {
     for (const source of normalizedSources) {
-      const { upstream } = source;
+      let registryProvenance = null;
+      let upstream = source.upstream;
+      if (source.registry) {
+        const metadataResponse = await fetchImpl(new URL(source.registry.metadataUrl), {
+          method: 'GET', redirect: 'error',
+          headers: { accept: 'application/json', 'user-agent': 'GuardianFilterUpdater/1.0' },
+          signal: AbortSignal.timeout(30_000)
+        });
+        const { bytes: metadataBytes, text: metadataText } = await readResponse(metadataResponse);
+        const metadataSha256 = createHash('sha256').update(metadataBytes).digest('hex');
+        if (metadataSha256 !== source.registry.metadataSha256.toLowerCase()) {
+          throw new Error(`Registry filters.json digest mismatch for ${source.id}.`);
+        }
+        let registryDocument;
+        try { registryDocument = JSON.parse(metadataText); }
+        catch { throw new Error(`Registry filters.json is invalid JSON for ${source.id}.`); }
+        const registryFilter = registryDocument.filters?.find(item =>
+          item.filterId === source.registry.filterId && item.filterKey === source.registry.filterKey);
+        if (!registryFilter || registryFilter.deprecated === true ||
+            registryFilter.version !== source.upstreamVersion ||
+            registryFilter.downloadUrl !== source.url) {
+          throw new Error(`Pinned Registry metadata does not match configured filter identity/version for ${source.id}.`);
+        }
+        registryProvenance = {
+          repository: source.registry.repository,
+          commitSha: source.registry.commitSha.toLowerCase(),
+          metadataPath: source.registry.metadataPath,
+          metadataSha256,
+          filterId: source.registry.filterId,
+          filterKey: source.registry.filterKey,
+          assetPath: source.registry.assetPath,
+          metadataUrl: source.registry.metadataUrl,
+          assetUrl: source.registry.assetUrl
+        };
+        upstream = new URL(source.registry.assetUrl);
+      }
       const response = await fetchImpl(upstream, {
         method: 'GET', redirect: 'error',
         headers: { accept: 'text/plain,*/*;q=0.8', 'user-agent': 'GuardianFilterUpdater/1.0' },
         signal: AbortSignal.timeout(30_000)
       });
       const { bytes, text } = await readResponse(response);
+      if (registryProvenance) {
+        const compiler = /^!\s*Compiled by @adguard\/hostlist-compiler v([0-9][A-Za-z0-9.+-]*)\s*$/m.exec(text);
+        if (!compiler) {
+          throw new Error(`Pinned Registry asset is missing a recognized hostlist-compiler version header for ${source.id}.`);
+        }
+        registryProvenance.compilerName = '@adguard/hostlist-compiler';
+        registryProvenance.compilerVersion = compiler[1];
+      }
       totalDownloadedBytes += bytes.length;
       if (totalDownloadedBytes > MAX_TOTAL_FILTER_BYTES) {
         throw new Error('Combined upstream filters exceed the 64 MiB batch limit.');
@@ -251,7 +328,7 @@ export async function updateFilters({ config, env = process.env, fetchImpl = fet
         await stagedHandle.sync();
         await stagedHandle.close();
         stagedHandle = undefined;
-        staged.push({ source, inputPath, sourceVersion, ruleCount, digest });
+        staged.push({ source, inputPath, sourceVersion, ruleCount, digest, digestBytes: bytes.length, registry: registryProvenance });
       } catch (error) {
         // A failed write can leave a partial file before it is registered in
         // the staged list; close and remove it before propagating the failure.
@@ -279,9 +356,17 @@ export async function updateFilters({ config, env = process.env, fetchImpl = fet
         sourceVersion: item.sourceVersion,
         ruleCount: item.ruleCount,
         sha256: item.digest,
-        manifestPath: published.manifestPath
+        manifestPath: published.manifestPath,
+        filterPath: published.filterPath
       });
     }
+    await writeSourceProvenance({
+      staged,
+      published: results,
+      outputDir,
+      signingKey,
+      generatedAt: now
+    });
     return results;
   } finally {
     try {

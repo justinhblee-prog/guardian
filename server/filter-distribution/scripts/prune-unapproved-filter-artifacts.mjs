@@ -41,6 +41,17 @@ export async function pruneUnapprovedFilterArtifacts({ config, outputDir }) {
   }
 
   const removed = [];
+  if (config.sources.length === 0) {
+    for (const name of ['sources.provenance.json', 'sources.provenance.sig']) {
+      const fullPath = path.join(root, name);
+      try {
+        await rm(fullPath);
+        removed.push(name);
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+      }
+    }
+  }
   for (const entry of await readdir(root, { withFileTypes: true })) {
     const fullPath = path.join(root, entry.name);
     if (entry.isFile() && entry.name.endsWith('.manifest')) {
