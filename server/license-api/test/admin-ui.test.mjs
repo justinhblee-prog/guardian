@@ -187,3 +187,17 @@ test("web admin exposes audited license-key reveal and SMTP delivery retry contr
   assert.match(js, /email_failed:/);
   assert.doesNotMatch(js, /\.innerHTML\s*=/);
 });
+
+test("customer history and audited license extension are wired to the current API runtime", async () => {
+  const runtime = await readFile(new URL("../src/license-api-runtime.mjs", import.meta.url), "utf8");
+  const js = await readFile(new URL("../admin/admin.js", import.meta.url), "utf8");
+  assert.match(runtime, /async function listCustomerLicenses/);
+  assert.match(runtime, /customerLicensesMatch/);
+  assert.match(runtime, /async function extendLicense/);
+  assert.match(runtime, /validDays/);
+  assert.match(runtime, /extended/);
+  assert.match(js, /고객 라이선스 내역/);
+  assert.match(js, /\/v1\/admin\/customers\//);
+  assert.match(js, /\/extend/);
+  assert.match(js, /기간 연장/);
+});
