@@ -9,14 +9,18 @@ WORKFLOW = ROOT / ".github/workflows/android-apk.yml"
 class AndroidFinalVerificationReportTests(unittest.TestCase):
     def test_emulator_suite_runs_only_when_android_affecting_files_change(self):
         source = WORKFLOW.read_text(encoding="utf-8")
+        classifier = (ROOT / "scripts/android_vpn_runtime_scope.py").read_text(encoding="utf-8")
         self.assertIn("id: android_runtime_scope", source)
         self.assertIn("steps.android_runtime_scope.outputs.required == 'true'", source)
+        self.assertIn("steps.android_runtime_scope.outputs.ui_required == 'true'", source)
+        self.assertIn("ui_required=false", source)
         self.assertIn("android/", source)
         self.assertIn("server/license-api/", source)
-        self.assertIn("server/filter-distribution/", source)
-        self.assertIn("scripts/verify_android_", source)
-        self.assertIn("scripts/test_android_vpn_emulator_script[.]py", source)
-        self.assertIn("Android 실동작 검증 범위:", source)
+        self.assertIn("server/filter-distribution/", classifier)
+        self.assertIn("scripts/verify_android_emulator.sh", classifier)
+        self.assertIn("VPN_RUNTIME_CLASS_PREFIXES", classifier)
+        self.assertIn("Android VPN/DNS 실동작 검증 범위:", source)
+        self.assertIn("Android UI 에뮬레이터 검증 범위:", source)
 
     def test_emulator_report_identifies_the_last_preflight_stage(self):
         source = WORKFLOW.read_text(encoding="utf-8")
