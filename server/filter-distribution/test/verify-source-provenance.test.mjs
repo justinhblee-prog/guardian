@@ -117,6 +117,11 @@ test('verifies Registry commit, filters.json digest and compiled asset provenanc
     await writeFile(path.join(root, 'sources.provenance.json'), tamperedBytes);
     await writeFile(path.join(root, 'sources.provenance.sig'), sign('RSA-SHA256', tamperedBytes, privateKey).toString('base64') + '\n');
     await assert.rejects(verifySourceProvenance({ config: { sources: [source] }, outputDir: root }), /Provenance metadata does not match/);
+    const wrongCompiler = { ...document, sources: [{ ...document.sources[0], registry: { ...document.sources[0].registry, metadataSha256: registry.metadataSha256, compilerVersion: '99.0.0' }, transformation: { id: 'hostlistsregistry-compiled-asset', version: '99.0.0' } }] };
+    const wrongCompilerBytes = Buffer.from(JSON.stringify(wrongCompiler, null, 2) + '\n');
+    await writeFile(path.join(root, 'sources.provenance.json'), wrongCompilerBytes);
+    await writeFile(path.join(root, 'sources.provenance.sig'), sign('RSA-SHA256', wrongCompilerBytes, privateKey).toString('base64') + '\n');
+    await assert.rejects(verifySourceProvenance({ config: { sources: [source] }, outputDir: root }), /Registry compiler version does not match/);
   } finally {
     await rm(root, { recursive: true, force: true });
   }
