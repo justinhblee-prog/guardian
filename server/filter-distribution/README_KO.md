@@ -103,7 +103,7 @@ node scripts/publish-manifest.mjs \
 | OISD Big | `oisd_big` | 100 | GPL-3.0 |
 | HaGeZi Normal | `hagezi_normal` | 100 | GPL-3.0 |
 | HaGeZi Pro | `hagezi_pro` | 100 | GPL-3.0 |
-| 보안 필터 | `security` | 100 | GPL-3.0 |
+| 의심·추적 도메인 | `security` | 2500 | MIT |
 | Android 앱 광고 | `android_ads` | 100 | GPL-3.0 |
 
 각 sourceId/version에 대해 같은 버전의 다른 콘텐츠로 덮어쓰는 것을 publisher가 거부합니다. 새 필터는 반드시 새 sourceVersion으로 발행하세요. 동일 초 내 연속 발행도 anti-rollback 조건을 만족하도록 generatedAt을 증가시킵니다.
