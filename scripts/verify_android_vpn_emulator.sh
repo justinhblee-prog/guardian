@@ -897,7 +897,8 @@ for node in root.iter("node"):
         parts=node.attrib.get("bounds","").strip("[]").split("][")
         if len(parts)==2:
             x1,y1=map(int,parts[0].split(",")); x2,y2=map(int,parts[1].split(","))
-            print((x1+x2)//2,(y1+y2)//2)            break' <<<"$app_inventory_xml")"
+            print((x1+x2)//2,(y1+y2)//2)
+            break' <<<"$app_inventory_xml")"
   if [[ -z "$consent_bounds" ]]; then
     echo "Installed-app inventory disclosure is visible but its positive button could not be located."
     echo "$app_inventory_xml"
