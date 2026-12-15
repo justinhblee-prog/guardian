@@ -3246,7 +3246,10 @@ run_activity_exit_vpn_continuity() {
     prefs="$(read_prefs)"
     if grep -q 'name="protection_active"[^>]*value="true"' <<<"$prefs" &&
        grep -q 'name="protection_restore_requested"[^>]*value="true"' <<<"$prefs"; then
-      if adb_poll logcat -d -t 3000 2>/dev/null | grep -Fq "Exit continuity check passed; existing VPN tunnel remains active"; then
+      local exit_log
+      exit_log="$(adb_poll logcat -d -t 3000 2>/dev/null)"
+      if grep -Fq "Window-close notice displayed; requesting VPN continuity check" <<<"$exit_log" &&
+         grep -Fq "Exit continuity check passed; existing VPN tunnel remains active" <<<"$exit_log"; then
         continuity_logged=1
         break
       fi
