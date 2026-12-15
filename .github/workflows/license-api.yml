@@ -155,21 +155,23 @@ jobs:
         run: |
           set -euo pipefail
           path="server/license-api/.test-artifacts/guardianapi.zip.b64"
-          if gh api "repos/justinhblee-prog/guardian/contents/${path}?ref=${HEAD_BRANCH}" >/dev/null 2>&1; then
+          if curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/justinhblee-prog/guardian/contents/${path}?ref=${HEAD_BRANCH}" >/dev/null 2>&1; then
             echo "Test bundle payload is already available."
           else
             base64 -w0 "$RUNNER_TEMP/guardianapi.zip" > "$RUNNER_TEMP/guardianapi.zip.b64"
-            encoded="$(base64 -w0 "$RUNNER_TEMP/guardianapi.zip.b64")"
-            gh api --method PUT "repos/justinhblee-prog/guardian/contents/${path}" \
-              -f message="Temporarily publish isolated Neon test bundle" \
-              -f content="$encoded" \
-              -f branch="$HEAD_BRANCH" >/dev/null
-          fi
-          git -C ../.. config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git -C ../.. add -f server/license-api/.test-artifacts/guardianapi.zip.b64
-          if git -C ../.. diff --cached --quiet; then
-            echo "Test bundle payload is already current."
-          else
-            git -C ../.. commit -m "Temporarily publish isolated Neon test bundle"
-            git -C ../.. push origin "HEAD:${HEAD_BRANCH}"
+            python - "$RUNNER_TEMP/guardianapi.zip.b64" "$RUNNER_TEMP/github-content.json" <<'PY'
+          import base64, json, pathlib, sys
+          raw = pathlib.Path(sys.argv[1]).read_bytes()
+          pathlib.Path(sys.argv[2]).write_text(json.dumps({
+              "message": "Temporarily publish isolated Neon test bundle",
+              "content": base64.b64encode(raw).decode("ascii"),
+              "branch": "${{ github.head_ref }}"
+          }))
+          PY
+            curl -fsS -X PUT \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/vnd.github+json" \
+              -H "Content-Type: application/json" \
+              --data-binary "@$RUNNER_TEMP/github-content.json" \
+              "https://api.github.com/repos/justinhblee-prog/guardian/contents/${path}" >/dev/null
           fi
