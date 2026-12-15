@@ -245,7 +245,7 @@ function renderLicenses() {
       if (!devicePanel.hidden) await loadActivations(item, devicePanel);
     });
     actions.append(deviceButton);
-    if (status !== "revoked") {
+    if (status !== "revoked" && item.expires_at != null) {
       const extendButton = createButton("기간 연장", "secondary", async () => {
         const raw = prompt("연장할 기간을 일 단위로 입력하세요. (1~36500일)", "30");
         if (raw === null) return;
