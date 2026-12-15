@@ -57,8 +57,8 @@ export async function writeSourceProvenance({ staged, published, outputDir, sign
       input: { sha256: item.digest, bytes: item.digestBytes ?? artifactBytes.length },
       transformation: item.registry ? {
         id: 'hostlistsregistry-compiled-asset',
-        version: item.registry.commitSha,
-        description: 'Pinned compiled Registry asset; Guardian performs no additional content transformation.'
+        version: item.registry.compilerVersion,
+        description: 'Pinned compiled Registry asset produced by ' + item.registry.compilerName + '; Guardian performs no additional content transformation.'
       } : {
         id: 'identity-utf8',
         version: '1',
