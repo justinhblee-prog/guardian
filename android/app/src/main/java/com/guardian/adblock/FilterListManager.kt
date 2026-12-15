@@ -18,6 +18,8 @@ object FilterListManager {
     const val ANDROID_ADS_URL = "https://raw.githubusercontent.com/TG-Twilight/AWAvenue-Ads-Rule/b70d71b65b83e0c152641bb6bb4dcf5375e286b7/Filters/AWAvenue-Ads-Rule-Adguard.txt"
     private const val CACHE_FILE = "adguard_dns_filter.txt"
     private const val SECURITY_CACHE_FILE = "stevenblack_suspicious_hosts.txt"
+    // Preserve cleanup of the pre-migration HaGeZi security cache after app upgrades.
+    private const val LEGACY_SECURITY_CACHE_FILE = "hagezi_threat_intelligence.txt"
     private const val ANDROID_ADS_CACHE_FILE = "awavenue_android_ads.txt"
     private const val GUARDIAN_BASE_CACHE_FILE = "guardian_base_filter.txt"
     const val GUARDIAN_BASE_SOURCE_ID = "guardian_base"
@@ -713,14 +715,14 @@ object FilterListManager {
             GuardianVpnService.isTunnelActive()
         )) { "DNS 보호가 실행 중일 때는 필터 소스를 삭제할 수 없습니다." }
 
-        val cacheNames = listOf(CACHE_FILE, SECURITY_CACHE_FILE, ANDROID_ADS_CACHE_FILE, GUARDIAN_BASE_CACHE_FILE)
+        val cacheNames = listOf(CACHE_FILE, SECURITY_CACHE_FILE, LEGACY_SECURITY_CACHE_FILE, ANDROID_ADS_CACHE_FILE, GUARDIAN_BASE_CACHE_FILE)
         val deleted = deleteCacheArtifacts(context.filesDir, cacheNames)
         val editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
         profiles.forEach { profile ->
             val keys = manifestPreferenceKeys(CACHE_FILE, profile.key)
             editor.remove(keys.first).remove(keys.second).remove(keys.third)
         }
-        listOf(SECURITY_CACHE_FILE, ANDROID_ADS_CACHE_FILE, GUARDIAN_BASE_CACHE_FILE).forEach { cacheName ->
+        listOf(SECURITY_CACHE_FILE, LEGACY_SECURITY_CACHE_FILE, ANDROID_ADS_CACHE_FILE, GUARDIAN_BASE_CACHE_FILE).forEach { cacheName ->
             val keys = manifestPreferenceKeys(cacheName)
             editor.remove(keys.first).remove(keys.second).remove(keys.third)
         }
@@ -754,7 +756,7 @@ object FilterListManager {
     }
 
     internal fun deleteCacheArtifacts(directory: File, cacheNames: List<String>): Int {
-        val allowedNames = setOf(CACHE_FILE, SECURITY_CACHE_FILE, ANDROID_ADS_CACHE_FILE, GUARDIAN_BASE_CACHE_FILE)
+        val allowedNames = setOf(CACHE_FILE, SECURITY_CACHE_FILE, LEGACY_SECURITY_CACHE_FILE, ANDROID_ADS_CACHE_FILE, GUARDIAN_BASE_CACHE_FILE)
         require(cacheNames.all { it in allowedNames }) { "허용되지 않은 필터 캐시 이름입니다." }
         var deleted = 0
         cacheNames.forEach { cacheName ->
