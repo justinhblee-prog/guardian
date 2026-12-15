@@ -100,12 +100,13 @@ test('core publication completes before a third-party partial result fails the w
 });
 
 test('malformed third-party source configuration fails instead of silently downgrading to core-only', () => {
-  assert.match(workflow, /let config = raw\?\.trim\(\) \? JSON\.parse\(raw\) : null;/);
+  assert.match(workflow, /const configured = raw\?\.trim\(\) \? JSON\.parse\(raw\) : null;/);
   assert.match(workflow, /readFile\('sources\.example\.json', 'utf8'\)/);
   assert.match(workflow, /disableThirdParty === true/,
     'core-only publishing requires an explicit opt-out rather than an empty variable');
-  assert.match(workflow, /let supplied = process\.env\.FILTER_SOURCES_JSON\?\.trim\(\)\s*\?/);
-  assert.match(workflow, /JSON\.parse\(process\.env\.FILTER_SOURCES_JSON\)/);
+  assert.match(workflow, /const configured = process\.env\.FILTER_SOURCES_JSON\?\.trim\(\)\s*\?/);
+  assert.match(workflow, /Ignoring repository source overrides; the reviewed sources\.example\.json is authoritative/,
+    'a stale repository variable must not suppress the newly reviewed source pins');
   assert.match(workflow, /GUARDIAN_FILTER_SOURCES_JSON must be a JSON object with a sources array/);
   assert.doesNotMatch(workflow, /Third-party source JSON is malformed; it will be skipped/);
   assert.doesNotMatch(workflow, /Invalid third-party source JSON; publishing only Guardian-owned core rules/);
