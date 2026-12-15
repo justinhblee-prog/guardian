@@ -61,7 +61,10 @@ export function verifyProductionRedistributionApprovals(config) {
     const commitSha = typeof source.upstreamCommitSha === 'string' &&
       /^[a-f0-9]{40,64}$/i.test(source.upstreamCommitSha);
     const registry = source.registry;
-    const registryMode = registry !== undefined;
+    if (registry !== undefined) {
+      errors.push(id + ': Registry-hosted aggregate sources are not eligible; use a direct immutable Git source with separately reviewed source-specific redistribution evidence.');
+    }
+    const registryMode = false;
     let registrySnapshotValid = false;
     if (registryMode) {
       const registryCommit = typeof registry?.commitSha === 'string' &&
