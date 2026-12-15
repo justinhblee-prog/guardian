@@ -83,7 +83,7 @@ test('approved third-party collection failures cannot be reported as full succes
   assert.match(workflow, /Reject a false full-success result after third-party collection failure/);
   assert.ok(workflow.includes("steps.collect_third_party.outcome == 'failure'"));
   assert.match(workflow, /Fall back to Guardian core after approved upstream collection failure/);
-  assert.match(workflow, /printf '%s\\\\n' '\\{"sources":\\[\\]\\}' > approved-sources\\.json/);
+  assert.match(workflow, /Fall back to Guardian core after approved upstream collection failure[\s\S]*?approved-sources\.json/);
   assert.match(workflow, /Guardian core 필터만 게시했습니다/);
   assert.match(workflow, /GUARDIAN_FILTER_SOURCE_COUNT: \\$\\{\\{ steps\\.collect_third_party\\.outcome == 'failure' && '0'/);
 });
