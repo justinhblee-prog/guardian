@@ -292,7 +292,7 @@ export async function updateFilters({ config, env = process.env, fetchImpl = fet
       });
       const { bytes, text } = await readResponse(response);
       if (registryProvenance) {
-        const compiler = /^!\\s*Compiled by @adguard\\/hostlist-compiler v([0-9][A-Za-z0-9.+-]*)\\s*$/m.exec(text);
+        const compiler = /^!\s*Compiled by @adguard\/hostlist-compiler v([0-9][A-Za-z0-9.+-]*)\s*$/m.exec(text);
         if (!compiler) {
           throw new Error(`Pinned Registry asset is missing a recognized hostlist-compiler version header for ${source.id}.`);
         }
