@@ -51,6 +51,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: guardianapi-neon-deployment-bundle
-          path: $RUNNER_TEMP/guardianapi-deployment-bundle.zip
+          path: ${{ runner.temp }}/guardianapi-deployment-bundle.zip
           if-no-files-found: error
           retention-days: 7
