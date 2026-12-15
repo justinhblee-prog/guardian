@@ -30,12 +30,12 @@ VPN_RUNTIME_EXACT = {
 }
 
 VPN_RUNTIME_CLASS_PREFIXES = (
-    "MainActivity",
     "GuardianVpn",
     "Vpn",
     "Dns",
     "Filter",
     "ProtectionRestore",
+    "ProtectionForegroundRestoreRetryPolicy",
     "ForegroundAppMonitor",
     "AppForegroundPauseSettings",
     "InstalledAppInventory",
