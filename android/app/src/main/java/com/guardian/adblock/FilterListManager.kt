@@ -14,7 +14,7 @@ object FilterListManager {
     const val KEY_FILTER_PROFILE = "filter_profile"
     const val KEY_CACHED_PROFILE = "filter_cached_profile"
     // Immutable upstream commits keep optional security feeds reproducible between app updates.
-    const val SECURITY_FILTER_URL = "https://raw.githubusercontent.com/hagezi/dns-blocklists/c4d94c8630c66513b2e3f06f0e41c930d70101a4/adblock/tif.medium.txt"
+    const val SECURITY_FILTER_URL = "https://raw.githubusercontent.com/StevenBlack/hosts/a487e56cbcf32ba9ee9b52183d45361d289b5c12/data/StevenBlack/hosts"
     const val ANDROID_ADS_URL = "https://raw.githubusercontent.com/TG-Twilight/AWAvenue-Ads-Rule/b70d71b65b83e0c152641bb6bb4dcf5375e286b7/Filters/AWAvenue-Ads-Rule-Adguard.txt"
     private const val CACHE_FILE = "adguard_dns_filter.txt"
     private const val SECURITY_CACHE_FILE = "hagezi_threat_intelligence.txt"
@@ -23,7 +23,7 @@ object FilterListManager {
     const val GUARDIAN_BASE_SOURCE_ID = "guardian_base"
     const val MIN_GUARDIAN_BASE_BLOCKS = 10
     private const val MAX_BYTES = MAX_FILTER_DOWNLOAD_BYTES
-    const val MIN_SECURITY_BLOCKS = 100
+    const val MIN_SECURITY_BLOCKS = 2500
     const val MIN_HAGEZI_PRO_BLOCKS = 10_000
     const val MIN_ANDROID_ADS_BLOCKS = 100
     private const val PREFS = "guardian_settings"
