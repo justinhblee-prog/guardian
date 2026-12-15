@@ -38,8 +38,8 @@ class ResponsiveLayoutPolicyTest {
 
     @Test
     fun wideTabletContentWidthExcludesNavigationRail() {
-        assertEquals(680, ResponsiveLayoutPolicy.contentAreaWidthDp(840))
-        assertEquals(1120, ResponsiveLayoutPolicy.contentAreaWidthDp(1280))
+        assertEquals(712, ResponsiveLayoutPolicy.contentAreaWidthDp(840))
+        assertEquals(1152, ResponsiveLayoutPolicy.contentAreaWidthDp(1280))
     }
 
     @Test
