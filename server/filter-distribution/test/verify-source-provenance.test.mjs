@@ -10,7 +10,7 @@ test('verifies signed provenance, approval metadata and final artifact digest', 
   const root = await mkdtemp(path.join(os.tmpdir(), 'guardian-verify-provenance-'));
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const publicText = createPublicKeyText(publicKey);
-  const bytes = Buffer.from('||verified.example^\\n');
+  const bytes = Buffer.from('||verified.example^\n');
   const digest = createHash('sha256').update(bytes).digest('hex');
   const source = {
     id: 'demo', url: 'https://raw.githubusercontent.com/example/demo/' + 'a'.repeat(40) + '/list.txt',
@@ -23,11 +23,11 @@ test('verifies signed provenance, approval metadata and final artifact digest', 
   try {
     await mkdir(path.join(root, 'filters', 'demo'), { recursive: true });
     await writeFile(path.join(root, 'filters', 'demo', 'v1.txt'), bytes);
-    await writeFile(path.join(root, 'guardian-filter-public-key.x509.b64'), publicText + '\\n');
+    await writeFile(path.join(root, 'guardian-filter-public-key.x509.b64'), publicText + '\n');
     await writeFile(path.join(root, 'demo.manifest'), [
       'manifestVersion=1', 'generatedAt=1', 'sourceId=demo', 'sourceVersion=v1',
       'url=https://filters.example.com/filters/demo/v1.txt', 'sha256=' + digest, 'minimumRules=1', ''
-    ].join('\\n'));
+    ].join('\n'));
     const document = {
       schemaVersion: 1, generatedAt: '2026-12-15T00:00:00.000Z', sourceCount: 1,
       sources: [{
@@ -41,9 +41,9 @@ test('verifies signed provenance, approval metadata and final artifact digest', 
         registry: { used: false }
       }]
     };
-    const documentBytes = Buffer.from(JSON.stringify(document, null, 2) + '\\n');
+    const documentBytes = Buffer.from(JSON.stringify(document, null, 2) + '\n');
     await writeFile(path.join(root, 'sources.provenance.json'), documentBytes);
-    await writeFile(path.join(root, 'sources.provenance.sig'), sign('RSA-SHA256', documentBytes, privateKey).toString('base64') + '\\n');
+    await writeFile(path.join(root, 'sources.provenance.sig'), sign('RSA-SHA256', documentBytes, privateKey).toString('base64') + '\n');
     assert.deepEqual(await verifySourceProvenance({ config: { sources: [source] }, outputDir: root }), { verifiedSourceCount: 1 });
   } finally {
     await rm(root, { recursive: true, force: true });
