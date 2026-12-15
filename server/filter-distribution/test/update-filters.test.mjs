@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generateKeyPairSync, verify } from 'node:crypto';
+import { createHash, generateKeyPairSync, verify } from 'node:crypto';
 import { mkdir, mkdtemp, open, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -539,4 +539,83 @@ test('updater writes a single mixed-case source ID under its canonical lowercase
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test('updater validates Registry metadata at an immutable commit and downloads its pinned compiled asset', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'guardian-registry-update-'));
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+  const commit = 'c'.repeat(40);
+  const metadataUrl = `https://raw.githubusercontent.com/AdguardTeam/HostlistsRegistry/${commit}/assets/filters.json`;
+  const assetUrl = `https://raw.githubusercontent.com/AdguardTeam/HostlistsRegistry/${commit}/assets/filter_34.txt`;
+  const filterUrl = 'https://adguardteam.github.io/HostlistsRegistry/assets/filter_34.txt';
+  const filterBytes = Buffer.from('||one.example^\\n||two.example^\\n');
+  const metadataBytes = Buffer.from(JSON.stringify({ filters: [{
+    filterId: 34, filterKey: 'hagezi_multinormal', version: '1.0.34.36',
+    downloadUrl: filterUrl, deprecated: false
+  }] }));
+  const metadataSha256 = createHash('sha256').update(metadataBytes).digest('hex');
+  const registry = {
+    repository: 'https://github.com/AdguardTeam/HostlistsRegistry', commitSha: commit,
+    metadataPath: 'assets/filters.json', metadataSha256, filterId: 34,
+    filterKey: 'hagezi_multinormal', assetPath: 'assets/filter_34.txt',
+    metadataUrl, assetUrl
+  };
+  const requested = [];
+  try {
+    const result = await updateFilters({
+      config: { baseUrl: 'https://filters.example.com', outputDir: path.join(root, 'dist'), tempDir: path.join(root, 'tmp'), sources: [{
+        id: 'hagezi_normal', url: filterUrl, minimumRules: 2,
+        upstreamRepository: registry.repository, licenseUrl: 'https://github.com/hagezi/dns-blocklists/blob/main/LICENSE',
+        upstreamVersion: '1.0.34.36', upstreamCommitSha: commit, registry,
+        thirdPartyProvenanceReviewed: true, complianceEvidenceRef: 'review-registry-fixture',
+        licenseId: 'GPL-3.0', redistributionApproved: true, redistributionApprovalRef: 'approval-registry-fixture'
+      }] },
+      env: { GUARDIAN_FILTER_SIGNING_PRIVATE_KEY: pem },
+      fetchImpl: async url => {
+        requested.push(url.href);
+        return url.href === metadataUrl
+          ? new Response(metadataBytes, { status: 200 })
+          : url.href === assetUrl
+            ? new Response(filterBytes, { status: 200 })
+            : new Response('not found', { status: 404 });
+      }
+    });
+    assert.deepEqual(requested, [metadataUrl, assetUrl]);
+    assert.equal(result.length, 1);
+    const provenance = JSON.parse(await readFile(path.join(root, 'dist', 'sources.provenance.json'), 'utf8'));
+    assert.equal(provenance.sources[0].sourceType, 'registry-immutable-git');
+    assert.equal(provenance.sources[0].registry.commitSha, commit);
+    assert.equal(provenance.sources[0].registry.metadataSha256, metadataSha256);
+    assert.equal(provenance.sources[0].transformation.id, 'hostlistsregistry-compiled-asset');
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('updater rejects a Registry metadata mismatch before downloading the compiled asset', async () => {
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+  const commit = 'c'.repeat(40);
+  const registry = {
+    repository: 'https://github.com/AdguardTeam/HostlistsRegistry', commitSha: commit,
+    metadataPath: 'assets/filters.json', metadataSha256: '0'.repeat(64), filterId: 34,
+    filterKey: 'hagezi_multinormal', assetPath: 'assets/filter_34.txt',
+    metadataUrl: `https://raw.githubusercontent.com/AdguardTeam/HostlistsRegistry/${commit}/assets/filters.json`,
+    assetUrl: `https://raw.githubusercontent.com/AdguardTeam/HostlistsRegistry/${commit}/assets/filter_34.txt`
+  };
+  let calls = 0;
+  await assert.rejects(updateFilters({
+    config: { baseUrl: 'https://filters.example.com', sources: [{
+      id: 'hagezi_normal', url: 'https://adguardteam.github.io/HostlistsRegistry/assets/filter_34.txt',
+      minimumRules: 1, upstreamRepository: registry.repository,
+      licenseUrl: 'https://github.com/hagezi/dns-blocklists/blob/main/LICENSE',
+      upstreamVersion: '1.0.34.36', upstreamCommitSha: commit, registry,
+      thirdPartyProvenanceReviewed: true, complianceEvidenceRef: 'review-registry-fixture',
+      licenseId: 'GPL-3.0', redistributionApproved: true, redistributionApprovalRef: 'approval-registry-fixture'
+    }] },
+    env: { GUARDIAN_FILTER_SIGNING_PRIVATE_KEY: pem },
+    fetchImpl: async () => { calls += 1; return new Response(JSON.stringify({ filters: [] }), { status: 200 }); }
+  }), /Registry filters.json digest mismatch/);
+  assert.equal(calls, 1);
 });
