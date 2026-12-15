@@ -8,9 +8,9 @@ internal object PremiumAppSecurityReportBuilder {
             appendLine(summary.inventoryMessage ?: "설치 앱 목록을 확인하지 못했습니다.")
         } else {
             appendLine("점검한 사용자 앱: ${summary.scannedApps}개")
-            appendLine("검토 신호가 있는 앱: ${summary.findings.size}개")
+            appendLine("검토 신호가 있는 앱: ${DnsStatsNumberFormatter.format(summary.findings.size.toLong())}개")
             val high = summary.findings.count { it.level == PremiumAppRiskLevel.HIGH_SIGNAL }
-            appendLine("복합 위험 신호: ${high}개 · 일반 검토 신호: ${summary.findings.size - high}개")
+            appendLine("복합 위험 신호: ${DnsStatsNumberFormatter.format(high.toLong())}개 · 일반 검토 신호: ${DnsStatsNumberFormatter.format((summary.findings.size - high).toLong())}개")
             appendLine("APK DEX 정적 코드 검사 한도: 최대 8개 앱 · 전체 48 MiB")
             appendLine(
                 "APK DEX 정적 코드 검사: ${summary.codeAnalyzedApps}개 분석 · " +
@@ -28,7 +28,7 @@ internal object PremiumAppSecurityReportBuilder {
                     appendLine()
                 }
                 if (summary.findings.size > 15) {
-                    appendLine("나머지 ${summary.findings.size - 15}개 항목은 목록에서 생략했습니다.")
+                    appendLine("나머지 ${DnsStatsNumberFormatter.format((summary.findings.size - 15).toLong())}개 항목은 목록에서 생략했습니다.")
                 }
             }
             summary.inventoryMessage?.let { appendLine(it) }
