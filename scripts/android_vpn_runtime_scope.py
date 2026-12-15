@@ -34,6 +34,7 @@ VPN_RUNTIME_EXACT = {
 # causing unrelated list/license changes to launch a 40-minute VPN/DNS suite.
 VPN_RUNTIME_CLASS_FILES = {
     "DnsDohHttpCodec.kt",
+    "DnsProxy.kt",
     "DnsQueryPolicy.kt",
     "DnsTcpPacket.kt",
     "DnsTcpSessionManager.kt",
