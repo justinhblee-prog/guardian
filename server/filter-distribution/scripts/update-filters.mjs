@@ -3,7 +3,7 @@ import { lstat, open, readFile, mkdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
-import { publishManifest } from './publish-manifest.mjs';
+import { publishManifest } from './publish-manifest.mjs';\nimport { writeSourceProvenance } from './write-source-provenance.mjs';
 
 const MAX_FILTER_BYTES = 10 * 1024 * 1024;
 const MAX_TOTAL_FILTER_BYTES = 64 * 1024 * 1024;
@@ -282,7 +282,7 @@ export async function updateFilters({ config, env = process.env, fetchImpl = fet
         manifestPath: published.manifestPath
       });
     }
-    return results;
+    await writeSourceProvenance({\n      staged,\n      published: results,\n      outputDir,\n      signingKey,\n      generatedAt: now\n    });\n    return results;
   } finally {
     try {
       await Promise.all(staged.map(item => rm(item.inputPath, { force: true })));
