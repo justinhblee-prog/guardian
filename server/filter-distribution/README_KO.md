@@ -45,6 +45,22 @@ Linux cron 예시는 다음과 같습니다.
 
 이 자동 수집 방식은 필터 파일을 가져오고 서명하는 단계까지 자동화합니다. 실제 인터넷 배포 서버 반영은 별도의 안전한 배포 절차로 `dist/` 산출물을 복사해야 합니다. 개인키를 운영 웹 서버나 Android 앱에 복사하지 마세요.
 
+
+### 외부 Registry를 사용하는 경우
+
+AdGuard HostlistsRegistry처럼 필터를 재호스팅하거나 컴파일하는 공급원은 안정 URL만으로 원천 커밋을 증명할 수 없습니다. 이 경우 source에 `registry` 객체를 추가하고 다음 항목을 모두 고정해야 합니다.
+
+- `repository`: `https://github.com/AdguardTeam/HostlistsRegistry`
+- `commitSha`: HostlistsRegistry 전체 Git commit SHA (40자리)
+- `metadataPath`: `assets/filters.json`
+- `metadataSha256`: 해당 커밋의 `filters.json` 원문 SHA-256
+- `filterId`, `filterKey`, `assetPath`: Registry 메타데이터의 정확한 필터 식별자와 `assets/filter_{id}.txt` 경로
+- `metadataUrl`, `assetUrl`: 위 커밋 SHA가 URL 경로에 포함된 `raw.githubusercontent.com` 불변 주소
+
+Updater는 먼저 고정된 `filters.json`을 받아 SHA-256을 확인하고, 필터 ID/key/version/downloadUrl이 설정과 일치하며 deprecated가 아닌지 검증한 뒤 같은 커밋의 원본 asset을 다운로드합니다. 서명된 `sources.provenance.json`에는 Registry 커밋, 메타데이터 해시, 필터 식별자, asset 경로 및 최종 배포 파일 해시가 함께 기록됩니다. 검증기는 승인 설정과 서명, 메타데이터 고정값, 최종 파일 바이트 및 manifest를 다시 대조합니다.
+
+**중요:** Registry 커밋과 컴파일된 파일을 고정하는 것은 공급망 추적을 위한 기술적 증거이지, Registry가 집계한 모든 제3자 원본의 재배포 권리를 보증하지 않습니다. 포함된 upstream 각각의 라이선스·데이터 출처·상업적 재배포 조건을 별도로 검토하고, 검토 및 승인 참조가 없으면 기존과 동일하게 차단해야 합니다. Registry 메타데이터가 갱신되면 새 커밋과 metadata SHA-256을 검토·고정하기 전까지 기존 snapshot만 사용합니다.
+
 ## 2-B. Guardian 자체 필터 독립 배포
 
 제3자 필터의 재배포 승인 절차와 분리해 Guardian이 직접 작성·관리하는 기본 DNS 규칙을 별도로 서명 배포합니다.
