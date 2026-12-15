@@ -82,7 +82,10 @@ test('approved third-party collection failures cannot be reported as full succes
   assert.ok(collectStep.includes('npm run update'));
   assert.match(workflow, /Reject a false full-success result after third-party collection failure/);
   assert.ok(workflow.includes("steps.collect_third_party.outcome == 'failure'"));
-  assert.match(workflow, /부분 게시: Guardian core 필터는 생성되었을 수 있으나 승인된 외부 필터 수집에 실패했습니다/);
+  assert.match(workflow, /Fall back to Guardian core after approved upstream collection failure/);
+  assert.match(workflow, /printf '%s\\\\n' '\\{"sources":\\[\\]\\}' > approved-sources\\.json/);
+  assert.match(workflow, /Guardian core 필터만 게시했습니다/);
+  assert.match(workflow, /GUARDIAN_FILTER_SOURCE_COUNT: \\$\\{\\{ steps\\.collect_third_party\\.outcome == 'failure' && '0'/);
 });
 
 test('core-only publication is explicitly distinguished from full filter coverage', () => {
@@ -126,10 +129,11 @@ test('merging publisher workflow-only edits cannot trigger a live filter publica
 
 test('daily publisher verifies signed source provenance after collection and before public origin commit', () => {
   const collection = workflow.indexOf('      - name: Collect only fully approved third-party filters');
+  const fallback = workflow.indexOf('      - name: Fall back to Guardian core after approved upstream collection failure');
   const provenance = workflow.indexOf('      - name: Verify signed source provenance before publishing');
   const payload = workflow.indexOf('      - name: Verify complete public payload before publishing');
   const publish = workflow.indexOf('      - name: Publish immutable assets and manifests to GitHub Pages origin branch');
-  assert.ok(collection >= 0 && provenance > collection && payload > provenance && publish > payload,
-    'source collection, provenance verification, payload verification and origin publication must remain ordered');
+  assert.ok(collection >= 0 && fallback > collection && provenance > fallback && payload > provenance && publish > payload,
+    'source collection, safe core-only fallback, provenance verification, payload verification and origin publication must remain ordered');
   assert.match(workflow, /verifySourceProvenance/);
 });
