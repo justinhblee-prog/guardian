@@ -16,6 +16,29 @@ adb_cmd() {
   timeout --signal=TERM --kill-after=2s 30s adb "$@"
 }
 
+# The emulator can keep rendering the foreground Activity while adbd's host
+# transport drops offline under the first-boot system workload. Recover that
+# transport once before treating a failed log capture as an app failure.
+recover_adb_transport() {
+  echo "Android emulator ADB transport is offline; attempting bounded reconnect."
+  adb_cmd reconnect offline || true
+  for attempt in $(seq 1 10); do
+    local state
+    state="$(timeout --signal=TERM --kill-after=2s 3s adb get-state 2>/dev/null || true)"
+    if [[ "$state" == "device" ]]; then
+      echo "Android emulator ADB transport recovered without restarting the emulator."
+      return 0
+    fi
+    sleep 1
+  done
+
+  echo "ADB reconnect did not restore the emulator; restarting the host ADB server once."
+  adb_cmd kill-server || true
+  adb_cmd start-server
+  timeout --signal=TERM --kill-after=2s 30s adb wait-for-device
+  wait_for_boot
+}
+
 adb_cmd start-server
 adb_cmd wait-for-device
 
@@ -149,6 +172,26 @@ adb_cmd shell am start -n com.guardian.adblock/.MainActivity
 sleep 8
 adb_cmd shell dumpsys activity activities | tee /tmp/guardian-activities.txt
 grep -F 'com.guardian.adblock' /tmp/guardian-activities.txt
-adb_cmd logcat -d -t 5000 | tee /tmp/guardian-logcat.txt
-python3 scripts/verify_guardian_crash_log.py /tmp/guardian-logcat.txt
+set_verification_stage log_capture
+logcat_file="/tmp/guardian-logcat.txt"
+logcat_captured=0
+for attempt in 1 2; do
+  # The crash detector only needs AndroidRuntime fatal exceptions and
+  # ActivityManager process-death records; avoid pulling thousands of noisy
+  # first-boot Google/system log lines over the emulator's fragile ADB link.
+  if adb_cmd logcat -d -t 1500 -s AndroidRuntime:E ActivityManager:I > "$logcat_file"; then
+    logcat_captured=1
+    break
+  fi
+  echo "Filtered Guardian crash-log capture attempt $attempt failed."
+  if (( attempt == 1 )); then
+    recover_adb_transport
+  fi
+done
+if [[ "$logcat_captured" -ne 1 ]]; then
+  echo "Could not capture Guardian crash evidence after one bounded ADB recovery."
+  adb_cmd devices -l || true
+  exit 1
+fi
+python3 scripts/verify_guardian_crash_log.py "$logcat_file"
 set_verification_stage complete
