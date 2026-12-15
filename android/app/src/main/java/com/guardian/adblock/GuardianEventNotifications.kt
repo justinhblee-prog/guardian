@@ -12,13 +12,17 @@ import android.os.Build
 internal object GuardianEventNotifications {
     const val KEY_FILTER_SUCCESS = "notification_filter_update_success_v1"
     const val KEY_FILTER_FAILURE = "notification_filter_update_failure_v1"
+    const val DEFAULT_FILTER_SUCCESS_NOTIFICATION_ENABLED = true
     private const val CHANNEL_ID = "guardian_filter_updates"
     private const val SUCCESS_ID = 7421
     private const val FAILURE_ID = 7422
 
     fun showFilterUpdateResult(context: Context, success: Boolean) {
         val prefs = context.getSharedPreferences(GuardianVpnService.PREFS, Context.MODE_PRIVATE)
-        val enabled = prefs.getBoolean(if (success) KEY_FILTER_SUCCESS else KEY_FILTER_FAILURE, true)
+        val enabled = prefs.getBoolean(
+            if (success) KEY_FILTER_SUCCESS else KEY_FILTER_FAILURE,
+            if (success) DEFAULT_FILTER_SUCCESS_NOTIFICATION_ENABLED else true
+        )
         if (!enabled || !NotificationManagerCompatState.canNotify(context)) return
 
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
