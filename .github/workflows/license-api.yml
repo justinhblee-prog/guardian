@@ -27,7 +27,7 @@ on:
       - '.github/workflows/guardian-neon-production-deploy.yml'
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 # Keep only the latest commit's validation for a given PR and workflow.
 # Main pushes and manually dispatched runs are not canceled.
 concurrency:
@@ -147,3 +147,20 @@ jobs:
           path: ${{ runner.temp }}/guardianapi.zip
           if-no-files-found: error
           retention-days: 3
+      - name: Make temporary test deployment payload available on this isolated branch
+        if: github.event_name == 'pull_request'
+        env:
+          HEAD_BRANCH: ${{ github.head_ref }}
+        run: |
+          set -euo pipefail
+          mkdir -p .test-artifacts
+          base64 -w0 "$RUNNER_TEMP/guardianapi.zip" > .test-artifacts/guardianapi.zip.b64
+          git -C ../.. config user.name "github-actions[bot]"
+          git -C ../.. config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C ../.. add -f server/license-api/.test-artifacts/guardianapi.zip.b64
+          if git -C ../.. diff --cached --quiet; then
+            echo "Test bundle payload is already current."
+          else
+            git -C ../.. commit -m "Temporarily publish isolated Neon test bundle"
+            git -C ../.. push origin "HEAD:${HEAD_BRANCH}"
+          fi
