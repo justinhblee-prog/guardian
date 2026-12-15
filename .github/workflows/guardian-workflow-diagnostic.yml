@@ -4,12 +4,12 @@ on:
   pull_request:
     paths:
       - '.github/workflows/guardian-workflow-diagnostic.yml'
-      - '.github/workflows/guardian-daily-filter-publish-v2.yml'
+      - '.github/workflows/guardian-daily-filter-publish.yml'
   workflow_dispatch:
   push:
     branches: [main]
     paths:
-      - '.github/workflows/guardian-daily-filter-publish-v2.yml'
+      - '.github/workflows/guardian-daily-filter-publish.yml'
 
 permissions:
   contents: read
@@ -31,11 +31,11 @@ jobs:
       - name: Lint the exact daily filter workflow
         shell: bash
         run: |
-          "${{ steps.actionlint.outputs.executable }}" -color .github/workflows/guardian-daily-filter-publish-v2.yml
+          "${{ steps.actionlint.outputs.executable }}" -color .github/workflows/guardian-daily-filter-publish.yml
 
       - name: Report workflow file identity
         shell: bash
         run: |
           echo "Workflow file SHA:"
-          git rev-parse HEAD:.github/workflows/guardian-daily-filter-publish-v2.yml
+          git rev-parse HEAD:.github/workflows/guardian-daily-filter-publish.yml
           echo "The daily publisher is linted only; no filter collection or publication is executed."

@@ -13,7 +13,7 @@ on:
         default: false
   pull_request:
     paths:
-      - '.github/workflows/guardian-daily-filter-publish-v2.yml'
+      - '.github/workflows/guardian-daily-filter-publish.yml'
       - 'server/filter-distribution/**'
       - 'shared/filter_rules.txt'
   push:
