@@ -279,7 +279,8 @@ export async function updateFilters({ config, env = process.env, fetchImpl = fet
         sourceVersion: item.sourceVersion,
         ruleCount: item.ruleCount,
         sha256: item.digest,
-        manifestPath: published.manifestPath
+        manifestPath: published.manifestPath,
+        filterPath: published.filterPath
       });
     }
     await writeSourceProvenance({\n      staged,\n      published: results,\n      outputDir,\n      signingKey,\n      generatedAt: now\n    });\n    return results;
