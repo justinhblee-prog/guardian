@@ -63,7 +63,21 @@ if(-not $SigningOnly){
     $null -ne $license -and -not [string]::IsNullOrWhiteSpace([string]$license.Value) -and
       $null -ne $approved -and $approved.Value -eq $true -and
       $null -ne $approvalRef -and -not [string]::IsNullOrWhiteSpace([string]$approvalRef.Value) -and
-      $null -ne $commit -and [string]$commit.Value -match '^[a-f0-9]{40,64}
+      $null -ne $commit -and [string]$commit.Value -match '^[a-f0-9]{40,64}$' -and
+      $null -ne $provenance -and $provenance.Value -eq $true -and
+      $null -ne $compliance -and -not [string]::IsNullOrWhiteSpace([string]$compliance.Value)
+  })
+  $unapprovedSources = @($filterConfig.sources | Where-Object {
+    $sourceId = [string]$_.id
+    -not ($approvedSources | Where-Object { [string]$_.id -eq $sourceId })
+  })
+  if($unapprovedSources.Count -gt 0){
+    $blockedIds = ($unapprovedSources | ForEach-Object { [string]$_.id }) -join ', '
+    Write-Host "권리 검토가 끝나지 않은 필터는 정식 릴리스에서 제외합니다: $blockedIds"
+  }
+  if($approvedSources.Count -lt 1){
+    throw '정식 릴리스에 포함할 수 있는 승인된 외부 필터 원본이 없습니다.'
+  }
   $publishedBranch=(& git -C $repoRoot ls-remote --heads origin refs/heads/guardian-filter-data 2>$null | Out-String).Trim()
   if($LASTEXITCODE -ne 0 -or -not $publishedBranch){throw '공개 guardian-filter-data 브랜치가 없습니다. Update-And-Publish-GuardianFilters.ps1을 먼저 실행하세요.'}
   & (Join-Path $PSScriptRoot 'Verify-GuardianPublishedFilters.ps1') -Sources @($approvedSources) -ManifestBaseUrl $manifestBaseUrl -PublicKeyPath $filterPublicPath
@@ -133,107 +147,6 @@ if($SigningOnly){
   Write-Host '필터 재배포 승인 정책을 모두 거부(false)로 설정했습니다. 권리 검토 전 정식 Release는 차단됩니다.'
 } else {
   $approvalSources = @($approvedSources | ForEach-Object {
-    [ordered]@{
-      id = [string]$_.id
-      licenseId = [string]$_.licenseId
-      redistributionApproved = ($_.redistributionApproved -eq $true)
-      redistributionApprovalRef = [string]$_.redistributionApprovalRef
-    }
-  })
-  $approvalPolicyJson = ConvertTo-Json -InputObject ([ordered]@{ sources = $approvalSources }) -Depth 5 -Compress
-  Set-GitHubVariable 'GUARDIAN_FILTER_APPROVALS_JSON' $approvalPolicyJson
-}
-Set-GitHubVariable 'GUARDIAN_VERSION_NAME' $VersionName
-Set-GitHubVariable 'GUARDIAN_VERSION_CODE' ([string]$VersionCode)
-Write-Host 'Guardian Android production signing 설정을 GitHub에 등록했습니다.'
-Write-Host "버전: $VersionName (versionCode $VersionCode)"
-Write-Host "라이선스 API 주소: $licenseApiUrl"
-Write-Host "필터 manifest 주소: $manifestUrl"
-Write-Host '운영 개인키와 비밀번호는 콘솔·Git 저장소·CI 로그에 출력하지 않았습니다.'
-Write-Host '다음 단계: GitHub Actions > Guardian AdBlock Production Release > Run workflow' -and
-      $null -ne $provenance -and $provenance.Value -eq $true -and
-      $null -ne $compliance -and -not [string]::IsNullOrWhiteSpace([string]$compliance.Value)
-  })
-  $unapprovedSources = @($filterConfig.sources | Where-Object {
-    $sourceId = [string]$_.id
-    -not ($approvedSources | Where-Object { [string]$_.id -eq $sourceId })
-  })
-  if($unapprovedSources.Count -gt 0){
-    $blockedIds = ($unapprovedSources | ForEach-Object { [string]$_.id }) -join ', '
-    Write-Host "권리 검토가 끝나지 않은 필터는 정식 릴리스에서 제외합니다: $blockedIds"
-  }
-  if($approvedSources.Count -lt 1){
-    throw '정식 릴리스에 포함할 수 있는 승인된 외부 필터 원본이 없습니다.'
-  }
-  $publishedBranch=(& git -C $repoRoot ls-remote --heads origin refs/heads/guardian-filter-data 2>$null | Out-String).Trim()
-  if($LASTEXITCODE -ne 0 -or -not $publishedBranch){throw '공개 guardian-filter-data 브랜치가 없습니다. Update-And-Publish-GuardianFilters.ps1을 먼저 실행하세요.'}
-  & (Join-Path $PSScriptRoot 'Verify-GuardianPublishedFilters.ps1') -Sources @($filterConfig.sources) -ManifestBaseUrl $manifestBaseUrl -PublicKeyPath $filterPublicPath
-} else {
-  $manifestBaseUrl='https://raw.githubusercontent.com/justinhblee-prog/guardian/guardian-filter-data'
-  Write-Host 'Signing-only mode: filter source approvals and public filter branch are not asserted.'
-}
-New-Item -ItemType Directory -Force -Path $secretDir | Out-Null
-$currentIdentity=[Security.Principal.WindowsIdentity]::GetCurrent().Name
-& icacls.exe $secretDir /inheritance:r /grant:r ($currentIdentity + ':(OI)(CI)F') '*S-1-5-18:(OI)(CI)F' | Out-Null
-if($LASTEXITCODE -ne 0){throw '운영 비밀 폴더의 Windows ACL 설정에 실패했습니다.'}
-function New-RandomSecret([int]$Length=48){$bytes=[byte[]]::new($Length);$rng=[Security.Cryptography.RandomNumberGenerator]::Create();try{$rng.GetBytes($bytes)}finally{$rng.Dispose()};return [Convert]::ToBase64String($bytes).TrimEnd('=').Replace('+','A').Replace('/','B')}
-function Set-GitHubSecret([string]$Name,[string]$Value){
- $psi=[Diagnostics.ProcessStartInfo]::new();$psi.FileName=(Get-Command gh).Source
- foreach($arg in @('secret','set',$Name,'--repo',$Repository)){[void]$psi.ArgumentList.Add($arg)}
- $psi.UseShellExecute=$false;$psi.RedirectStandardInput=$true;$psi.RedirectStandardOutput=$true;$psi.RedirectStandardError=$true
- $process=[Diagnostics.Process]::Start($psi)
- try{$process.StandardInput.Write($Value);$process.StandardInput.Close();$stdout=$process.StandardOutput.ReadToEnd();$stderr=$process.StandardError.ReadToEnd();$process.WaitForExit();if($process.ExitCode -ne 0){throw "GitHub Secret $Name 등록 실패: $stderr $stdout"}}finally{$process.Dispose()}
-}
-function Set-GitHubVariable([string]$Name,[string]$Value){& gh variable set $Name --body $Value --repo $Repository;if($LASTEXITCODE -ne 0){throw "GitHub Variable $Name 등록 실패"}}
-if((Test-Path $keystorePath) -or (Test-Path $storePasswordPath) -or (Test-Path $keyPasswordPath)){
- if(-not((Test-Path $keystorePath) -and (Test-Path $storePasswordPath) -and (Test-Path $keyPasswordPath))){throw '기존 Android release keystore 구성이 일부만 존재합니다. 덮어쓰지 않고 중단합니다.'}
- $storeSecure=Get-Content -Raw $storePasswordPath | ConvertTo-SecureString;$keySecure=Get-Content -Raw $keyPasswordPath | ConvertTo-SecureString
- $storePtr=[IntPtr]::Zero;$keyPtr=[IntPtr]::Zero
- try{$storePtr=[Runtime.InteropServices.Marshal]::SecureStringToBSTR($storeSecure);$keyPtr=[Runtime.InteropServices.Marshal]::SecureStringToBSTR($keySecure);$storePassword=[Runtime.InteropServices.Marshal]::PtrToStringBSTR($storePtr);$keyPassword=[Runtime.InteropServices.Marshal]::PtrToStringBSTR($keyPtr)}
- finally{if($storePtr -ne [IntPtr]::Zero){[Runtime.InteropServices.Marshal]::ZeroFreeBSTR($storePtr)};if($keyPtr -ne [IntPtr]::Zero){[Runtime.InteropServices.Marshal]::ZeroFreeBSTR($keyPtr)}}
-}else{
- $storePassword=New-RandomSecret;$keyPassword=New-RandomSecret
- $env:GUARDIAN_NEW_STORE_PASSWORD=$storePassword;$env:GUARDIAN_NEW_KEY_PASSWORD=$keyPassword
- try{& keytool -genkeypair -noprompt -v -keystore $keystorePath -storetype JKS -storepass:env GUARDIAN_NEW_STORE_PASSWORD -keypass:env GUARDIAN_NEW_KEY_PASSWORD -alias guardian-release -keyalg RSA -keysize 3072 -validity 10000 -dname 'CN=Guardian AdBlock Production, OU=Android, O=Guardian, C=KR';if($LASTEXITCODE -ne 0 -or -not(Test-Path $keystorePath)){throw 'Android production keystore 생성 실패'}}
- finally{Remove-Item Env:GUARDIAN_NEW_STORE_PASSWORD,Env:GUARDIAN_NEW_KEY_PASSWORD -ErrorAction SilentlyContinue}
- ConvertTo-SecureString -String $storePassword -AsPlainText -Force | ConvertFrom-SecureString | Set-Content -NoNewline -Encoding ascii $storePasswordPath
- ConvertTo-SecureString -String $keyPassword -AsPlainText -Force | ConvertFrom-SecureString | Set-Content -NoNewline -Encoding ascii $keyPasswordPath
-}
-& icacls.exe $keystorePath /inheritance:r /grant:r ($currentIdentity + ':F') '*S-1-5-18:F' | Out-Null
-if($LASTEXITCODE -ne 0){throw 'Android keystore 파일 ACL 설정 실패'}
-# Validate the local key material before changing any GitHub repository secret or variable.
-$env:GUARDIAN_RELEASE_STORE_PASSWORD=$storePassword
-try {
-  & keytool -list -keystore $keystorePath -storepass:env GUARDIAN_RELEASE_STORE_PASSWORD -alias guardian-release *> $null
-  if($LASTEXITCODE -ne 0){throw '로컬 Android release keystore 검증 실패. GitHub 설정은 변경하지 않았습니다.'}
-} finally {
-  Remove-Item Env:GUARDIAN_RELEASE_STORE_PASSWORD -ErrorAction SilentlyContinue
-}
-$keystoreBase64=[Convert]::ToBase64String([IO.File]::ReadAllBytes($keystorePath))
-$filterPublic=(Get-Content -Raw $filterPublicPath).Trim();$licensePublic=(Get-Content -Raw $licensePublicPath).Trim()
-$manifestUrl='https://raw.githubusercontent.com/justinhblee-prog/guardian/guardian-filter-data'
-Set-GitHubSecret 'GUARDIAN_RELEASE_KEYSTORE_BASE64' $keystoreBase64
-Set-GitHubSecret 'GUARDIAN_RELEASE_STORE_PASSWORD' $storePassword
-Set-GitHubSecret 'GUARDIAN_RELEASE_KEY_ALIAS' 'guardian-release'
-Set-GitHubSecret 'GUARDIAN_RELEASE_KEY_PASSWORD' $keyPassword
-Set-GitHubVariable 'GUARDIAN_MANIFEST_BASE_URL' $manifestUrl
-Set-GitHubVariable 'GUARDIAN_MANIFEST_PUBLIC_KEY' $filterPublic
-Set-GitHubVariable 'GUARDIAN_LICENSE_PUBLIC_KEY' $licensePublic
-if(-not $SigningOnly){ Set-GitHubVariable 'GUARDIAN_LICENSE_API_BASE_URL' $licenseApiUrl }
-else { Write-Host 'Signing-only mode: GUARDIAN_LICENSE_API_BASE_URL is left unchanged until the private Tailscale HTTPS API is ready.' }
-if($SigningOnly){
-  # Explicitly reset the policy to deny all configured example sources so a stale approval variable cannot unlock release.
-  $exampleSourcesPath=Join-Path $repoRoot 'server\filter-distribution\sources.example.json'
-  if(-not(Test-Path -LiteralPath $exampleSourcesPath -PathType Leaf)){throw '필터 승인 기본 정책 파일이 없습니다.'}
-  $exampleConfig=Get-Content -Raw -LiteralPath $exampleSourcesPath | ConvertFrom-Json
-  $approvalSources = @($exampleConfig.sources | ForEach-Object {
-    [ordered]@{ id=[string]$_.id; licenseId=[string]$_.licenseId; redistributionApproved=$false; redistributionApprovalRef='' }
-  })
-  $approvalPolicyJson = ConvertTo-Json -InputObject ([ordered]@{ sources = $approvalSources }) -Depth 5 -Compress
-  Set-GitHubVariable 'GUARDIAN_FILTER_APPROVALS_JSON' $approvalPolicyJson
-  Write-Host '필터 재배포 승인 정책을 모두 거부(false)로 설정했습니다. 권리 검토 전 정식 Release는 차단됩니다.'
-} else {
-  $approvalSources = @($filterConfig.sources | ForEach-Object {
     [ordered]@{
       id = [string]$_.id
       licenseId = [string]$_.licenseId
