@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - '.github/workflows/guardian-workflow-diagnostic.yml'
+      - '.github/workflows/guardian-daily-filter-publish-v2.yml'
   workflow_dispatch:
 
 permissions:
