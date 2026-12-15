@@ -3,6 +3,8 @@
 # Verify the installed-app inventory and live per-app VPN exclusion routing.
 set -euo pipefail
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 # Avoid running the 15-phase VPN/DNS suite for UI-only or unrelated Android changes.
 # PR and push runs compare the actual change set; manual workflow_dispatch remains
 # an explicit full-suite request. If the base cannot be resolved, fail open and test.
@@ -34,7 +36,6 @@ else
 fi
 
 PACKAGE="com.guardian.adblock"
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APP_DATA="/data/user/0/$PACKAGE"
 PREFS="$APP_DATA/shared_prefs/guardian_settings.xml"
 MAIN_CACHE="adguard_dns_filter.txt"
