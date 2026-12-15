@@ -32,7 +32,7 @@ export async function writeSourceProvenance({ staged, published, outputDir, sign
     const item = staged[index];
     const result = published[index];
     if (!item?.source || !result || item.source.id !== result.sourceId ||
-        item.source.id !== result.sourceId || item.source.upstreamCommitSha !== item.source.upstreamCommitSha) {
+        !/^[a-f0-9]{40,64}$/i.test(item.source.upstreamCommitSha || '')) {
       throw new Error('Provenance source identity does not match its published artifact.');
     }
     const artifactBytes = await readFile(result.filterPath);
@@ -76,8 +76,8 @@ export async function writeSourceProvenance({ staged, published, outputDir, sign
     sourceCount: sources.length,
     sources
   };
-  const bytes = Buffer.from(JSON.stringify(document, null, 2) + '\\n', 'utf8');
-  const signature = rsaSign('RSA-SHA256', bytes, signingKey).toString('base64') + '\\n';
+  const bytes = Buffer.from(JSON.stringify(document, null, 2) + '\n', 'utf8');
+  const signature = rsaSign('RSA-SHA256', bytes, signingKey).toString('base64') + '\n';
   await atomicWrite(path.join(outputDir, PROVENANCE_FILE), bytes);
   await atomicWrite(path.join(outputDir, SIGNATURE_FILE), Buffer.from(signature, 'ascii'));
   return { provenancePath: path.join(outputDir, PROVENANCE_FILE), signaturePath: path.join(outputDir, SIGNATURE_FILE), sourceCount: sources.length };
