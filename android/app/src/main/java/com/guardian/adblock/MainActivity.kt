@@ -6220,7 +6220,7 @@ class MainActivity : Activity() {
                     syncFilterOptionControls()
                     val securityMessage = if (securityWasEnabled) {
                         when {
-                            securityResult != null -> " · 보안 ${DnsStatsNumberFormatter.format(securityResult.blocked)}개" +
+                            securityResult != null -> " · 보안 ${DnsStatsNumberFormatter.format(securityResult.blocked.toLong())}개" +
                                 if (securityResult.ignored > 0) " (DNS 제외: ${formatIgnoredReasonCounts(securityResult.ignoredByReason)})" else ""
                             prefs.getString(FilterListManager.KEY_SECURITY_LAST_ERROR, null) == "FILTER_SOURCE_NOT_PUBLISHED" ->
                                 " · 보안 위협 필터: 승인된 서명 배포 원본 미게시(현재 미적용)"
@@ -6230,7 +6230,7 @@ class MainActivity : Activity() {
                     } else ""
                     val androidAdsMessage = if (androidAdsWasEnabled) {
                         when {
-                            androidAdsResult != null -> " · Android 앱 광고 ${DnsStatsNumberFormatter.format(androidAdsResult.blocked)}개" +
+                            androidAdsResult != null -> " · Android 앱 광고 ${DnsStatsNumberFormatter.format(androidAdsResult.blocked.toLong())}개" +
                                 if (androidAdsResult.ignored > 0) " (DNS 제외: ${formatIgnoredReasonCounts(androidAdsResult.ignoredByReason)})" else ""
                             prefs.getString(FilterListManager.KEY_ANDROID_ADS_LAST_ERROR, null) == "FILTER_SOURCE_NOT_PUBLISHED" ->
                                 " · Android 앱 광고 SDK 필터: 승인된 서명 배포 원본 미게시(현재 미적용)"
@@ -6251,7 +6251,7 @@ class MainActivity : Activity() {
                         val reasonDetail = if (result.ignored > 0) {
                             " · 제외 사유: ${formatIgnoredReasonCounts(result.ignoredByReason)}"
                         } else ""
-                        "$selectedLabel · 광고·추적 ${DnsStatsNumberFormatter.format(result.blocked)}개 · ${FilterDnsStatusText.updateExcluded(result.ignored)}$reasonDetail · ${DnsStatsNumberFormatter.format((result.bytes / 1024).toLong())}KB"
+                        "$selectedLabel · 광고·추적 ${DnsStatsNumberFormatter.format(result.blocked.toLong())}개 · ${FilterDnsStatusText.updateExcluded(result.ignored)}$reasonDetail · ${DnsStatsNumberFormatter.format((result.bytes / 1024).toLong())}KB"
                     } else {
                         val cacheMessage = if (hadPreviousMainCache) "이전 정상 목록 유지" else "앱 내 기본 규칙 유지"
                         "$selectedLabel 업데이트 실패(${SafeFailureSummary.describeCode(baseFailureCode ?: "UNKNOWN")}) · $cacheMessage"
