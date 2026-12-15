@@ -142,8 +142,8 @@ test('production approval gate rejects Registry-hosted aggregate sources even wh
     filterId: 34,
     filterKey: 'hagezi_multinormal',
     assetPath: 'assets/filter_34.txt',
-    metadataUrl: \`https://raw.githubusercontent.com/AdguardTeam/HostlistsRegistry/\${commit}/assets/filters.json\`,
-    assetUrl: \`https://raw.githubusercontent.com/AdguardTeam/HostlistsRegistry/\${commit}/assets/filter_34.txt\`
+    metadataUrl: `https://raw.githubusercontent.com/AdguardTeam/HostlistsRegistry/${commit}/assets/filters.json`,
+    assetUrl: `https://raw.githubusercontent.com/AdguardTeam/HostlistsRegistry/${commit}/assets/filter_34.txt`
   };
   const source = reviewedSource({
     url: 'https://adguardteam.github.io/HostlistsRegistry/assets/filter_34.txt',
