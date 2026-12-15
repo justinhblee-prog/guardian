@@ -37,6 +37,8 @@ import kotlin.concurrent.thread
 class GuardianVpnService : VpnService() {
     companion object {
         const val ACTION_START = "com.guardian.adblock.START"
+        // Re-check durable user intent when the launcher Activity is finishing.
+        const val ACTION_ENSURE_RUNNING = "com.guardian.adblock.ENSURE_RUNNING"
         const val ACTION_STOP = "com.guardian.adblock.STOP"
         const val ACTION_RELOAD_RULES = "com.guardian.adblock.RELOAD_RULES"
         const val ACTION_CONTEXT_PROFILE_REFRESH = "com.guardian.adblock.CONTEXT_PROFILE_REFRESH"
@@ -235,6 +237,39 @@ class GuardianVpnService : VpnService() {
                 } else {
                     val generation = startCancellation.onStartRequested()
                     thread(name = "guardian-vpn-start") { startProtection(generation, startId) }
+                }
+            }
+            ACTION_ENSURE_RUNNING -> {
+                val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+                if (!prefs.getBoolean(KEY_RESTORE_REQUESTED, false)) {
+                    android.util.Log.i(
+                        "GuardianProtection",
+                        "Exit continuity check skipped; durable restore intent is false"
+                    )
+                    stopSelf(startId)
+                } else if (running.get() && tunnelActive) {
+                    android.util.Log.i(
+                        "GuardianProtection",
+                        "Exit continuity check passed; existing VPN tunnel remains active"
+                    )
+                } else {
+                    android.util.Log.w(
+                        "GuardianProtection",
+                        "Exit continuity check found no live tunnel; requesting recovery"
+                    )
+                    syncPremiumProfileAutomationCallback()
+                    ensureForegroundServiceNotification()
+                    val foregroundTarget = startForegroundAppMonitor()
+                    if (foregroundTarget != null) {
+                        pauseProtectionForCompatibility(foregroundTarget)
+                    } else if (prefs.getBoolean(AppForegroundPauseSettings.KEY_PAUSED, false)) {
+                        resumeProtectionAfterCompatibility()
+                    } else {
+                        val generation = startCancellation.onStartRequested()
+                        thread(name = "guardian-vpn-exit-recovery") {
+                            startProtection(generation, startId)
+                        }
+                    }
                 }
             }
             ACTION_RELOAD_RULES -> {
