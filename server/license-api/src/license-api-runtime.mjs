@@ -1166,6 +1166,7 @@ async function extendLicense(id, body, req) {
     const found = await client.query('SELECT status,expires_at FROM licenses WHERE id=$1 FOR UPDATE', [id]);
     if (!found.rowCount) throw Object.assign(new Error('라이선스를 찾을 수 없습니다.'), { status: 404 });
     if (found.rows[0].status !== 'active') throw Object.assign(new Error('정지된 라이선스는 연장할 수 없습니다.'), { status: 409 });
+    if (found.rows[0].expires_at == null) throw Object.assign(new Error('영구 라이선스는 기간 연장 대상이 아닙니다.'), { status: 409 });
     const updated = await client.query("UPDATE licenses SET expires_at=GREATEST(expires_at,now())+($2::int * interval '1 day') WHERE id=$1 RETURNING expires_at", [id, days]);
     const previousExpiresAt = found.rows[0].expires_at == null ? null : new Date(found.rows[0].expires_at).toISOString();
     const expiresAt = updated.rows[0].expires_at == null ? null : new Date(updated.rows[0].expires_at).toISOString();
