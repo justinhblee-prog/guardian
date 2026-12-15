@@ -55,6 +55,7 @@ export async function verifySourceProvenance({ config, outputDir }) {
         !/^[a-f0-9]{64}$/.test(source.artifact?.sha256 || '') ||
         source.artifact.sha256 !== source.input?.sha256 ||
         !Number.isSafeInteger(source.artifact.bytes) || source.artifact.bytes < 1 ||
+        !Number.isSafeInteger(source.input?.bytes) || source.input.bytes !== source.artifact.bytes ||
         !Number.isSafeInteger(source.artifact.ruleCount) || source.artifact.ruleCount < approved.minimumRules) {
       throw new Error('Provenance metadata does not match the approved source: ' + id);
     }
@@ -69,6 +70,14 @@ export async function verifySourceProvenance({ config, outputDir }) {
     const digest = createHash('sha256').update(artifactBytes).digest('hex');
     if (digest !== source.artifact.sha256 || artifactBytes.length !== source.artifact.bytes) {
       throw new Error('Provenance artifact hash or byte count mismatch: ' + id);
+    }
+    const ruleCount = artifactBytes.toString('utf8').split(/\\r?\\n/).filter(line => {
+      const value = line.trim();
+      return value && !value.startsWith('!') && !value.startsWith('#') &&
+        !value.startsWith('[') && !value.startsWith('@@');
+    }).length;
+    if (ruleCount !== source.artifact.ruleCount) {
+      throw new Error('Provenance rule count does not match final artifact bytes: ' + id);
     }
     const manifest = (await readFile(path.join(root, id + '.manifest'), 'utf8')).trim().split(/\r?\n/);
     const fields = Object.fromEntries(manifest.map(line => {
