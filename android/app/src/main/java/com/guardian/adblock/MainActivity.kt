@@ -1466,8 +1466,8 @@ class MainActivity : Activity() {
         body.addView(buildFilterNotificationSettingsCard(prefs).withTop(10))
 
         val securitySwitch = protectionSwitchCard(
-            "악성코드 · 피싱 보호",
-            "HaGeZi Threat Intelligence 도메인 목록을 추가 적용합니다. 서명 배포 서버에 승인된 원본이 게시되어야 적용됩니다.",
+            "의심·추적 도메인 차단",
+            "Steven Black가 직접 관리하는 개별 hosts 목록으로 의심 도메인과 추적 주소를 차단합니다. 악성 여부를 보증하는 위협 인텔리전스 목록은 아닙니다. 서명 배포 서버에 승인된 원본이 게시되어야 적용됩니다.",
             prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false),
             onToggleCreated = {
                 securityFilterSwitch = it
@@ -1482,7 +1482,7 @@ class MainActivity : Activity() {
                 startFilterUpdate()
             } else {
                 reloadProtectionRulesIfActive(prefs)
-                feedback.text = if (checked) "악성코드 · 피싱 필터를 활성화했습니다." else "보안 필터를 비활성화했습니다."
+                feedback.text = if (checked) "의심·추적 도메인 필터를 활성화했습니다." else "의심·추적 도메인 필터를 비활성화했습니다."
             }
         }
         body.addView(securitySwitch.withTop(8))
@@ -3249,8 +3249,8 @@ class MainActivity : Activity() {
             if (hasBaseCache) accent else muted
         ).withTop(14))
         body.addView(infoRow(
-            "악성코드 · 피싱 필터",
-            "HaGeZi 보안 필터 캐시",
+            "의심·추적 도메인 필터",
+            "Steven Black 개별 hosts 목록 캐시",
             if (hasSecurityCache) "캐시 있음" else "캐시 없음",
             if (hasSecurityCache) accent else muted
         ))
@@ -3761,6 +3761,30 @@ class MainActivity : Activity() {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/justinhblee-prog/guardian")))
                 }
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
+            addView(TextView(this@MainActivity).apply {
+                text = "제3자 필터 출처 및 라이선스 보기"
+                textSize = 12f
+                setTextColor(accent)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(
+                        "https://github.com/justinhblee-prog/guardian/blob/main/docs/THIRD_PARTY_FILTER_LICENSES_KO.md"
+                    )))
+                }
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(9) })
+            addView(TextView(this@MainActivity).apply {
+                text = "Steven Black MIT 라이선스 전문 보기"
+                textSize = 12f
+                setTextColor(accent)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(
+                        "https://raw.githubusercontent.com/justinhblee-prog/guardian/guardian-filter-data/licenses/stevenblack-hosts-MIT.txt"
+                    )))
+                }
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         }.withTop(12))
     }
 
@@ -5152,7 +5176,7 @@ class MainActivity : Activity() {
         ).withTop(3))
         val securityCheck = CheckBox(this).apply {
             applyToggleTint(this)
-            text = "악성코드·피싱 보호 (HaGeZi Threat Intelligence · 전체 사용자)"
+            text = "의심·추적 도메인 차단 (Steven Black 개별 hosts 목록 · MIT)"
             textSize = 12f
             setTextColor(white)
             isChecked = prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false)
