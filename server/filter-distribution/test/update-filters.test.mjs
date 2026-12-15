@@ -549,7 +549,7 @@ test('updater validates Registry metadata at an immutable commit and downloads i
   const metadataUrl = `https://raw.githubusercontent.com/AdguardTeam/HostlistsRegistry/${commit}/assets/filters.json`;
   const assetUrl = `https://raw.githubusercontent.com/AdguardTeam/HostlistsRegistry/${commit}/assets/filter_34.txt`;
   const filterUrl = 'https://adguardteam.github.io/HostlistsRegistry/assets/filter_34.txt';
-  const filterBytes = Buffer.from('||one.example^\n||two.example^\n');
+  const filterBytes = Buffer.from('! Compiled by @adguard/hostlist-compiler v3.0.0\n||one.example^\n||two.example^\n');
   const metadataBytes = Buffer.from(JSON.stringify({ filters: [{
     filterId: 34, filterKey: 'hagezi_multinormal', version: '1.0.34.36',
     downloadUrl: filterUrl, deprecated: false
