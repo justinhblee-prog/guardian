@@ -10,7 +10,7 @@ test('writes deterministic signed provenance tied to the exact published bytes',
   const root = await mkdtemp(path.join(os.tmpdir(), 'guardian-provenance-'));
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const filterPath = path.join(root, 'filters', 'demo', 'v1.txt');
-  const bytes = Buffer.from('||one.example^\\n||two.example^\\n');
+  const bytes = Buffer.from('||one.example^\n||two.example^\n');
   await writeFile(filterPath, bytes);
   const digest = createHash('sha256').update(bytes).digest('hex');
   const source = {
@@ -48,7 +48,7 @@ test('refuses to write provenance when published artifact bytes differ from the 
   const root = await mkdtemp(path.join(os.tmpdir(), 'guardian-provenance-mismatch-'));
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const filterPath = path.join(root, 'filter.txt');
-  await writeFile(filterPath, '||tampered.example^\\n');
+  await writeFile(filterPath, '||tampered.example^\n');
   const source = {
     id: 'demo', url: 'https://raw.githubusercontent.com/example/demo/' + 'a'.repeat(40) + '/list.txt',
     upstreamRepository: 'https://github.com/example/demo', upstreamVersion: '1.0.0',
