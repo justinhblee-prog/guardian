@@ -131,7 +131,7 @@ class GuardianBrowserActivity : Activity() {
             override fun onPageFinished(view: WebView, url: String) {
                 address.setText(url)
                 status.text = if (hideEmptyAdSlots) {
-                    "지원 CSS 규칙 ${cosmeticRuleCount}개 · Guardian 내부 브라우저 전용"
+                    "지원 CSS 규칙 ${DnsStatsNumberFormatter.format(cosmeticRuleCount.toLong())}개 · Guardian 내부 브라우저 전용"
                 } else {
                     "코스메틱 숨김 꺼짐 · Guardian 내부 브라우저"
                 }
@@ -182,7 +182,7 @@ class GuardianBrowserActivity : Activity() {
                 cosmeticRules = loaded
                 cosmeticRuleCount = loaded.genericHideRules.size + loaded.domainHideRules.size
                 if (::webView.isInitialized && webView.url != null && hideEmptyAdSlots) {
-                    status.text = "지원 CSS 규칙 ${cosmeticRuleCount}개 · Guardian 내부 브라우저 전용"
+                    status.text = "지원 CSS 규칙 ${DnsStatsNumberFormatter.format(cosmeticRuleCount.toLong())}개 · Guardian 내부 브라우저 전용"
                     applyCosmeticStyles()
                 }
             }
