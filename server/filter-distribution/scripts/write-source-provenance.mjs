@@ -42,7 +42,7 @@ export async function writeSourceProvenance({ staged, published, outputDir, sign
     }
     sources.push({
       sourceId: item.source.id,
-      sourceType: 'direct-immutable-git',
+      sourceType: item.registry ? 'registry-immutable-git' : 'direct-immutable-git',
       sourceUrl: item.source.url,
       upstreamRepository: item.source.upstreamRepository,
       upstreamVersion: item.source.upstreamVersion,
@@ -55,7 +55,11 @@ export async function writeSourceProvenance({ staged, published, outputDir, sign
         redistributionApprovalRef: item.source.redistributionApprovalRef
       },
       input: { sha256: item.digest, bytes: item.digestBytes ?? artifactBytes.length },
-      transformation: {
+      transformation: item.registry ? {
+        id: 'hostlistsregistry-compiled-asset',
+        version: item.registry.commitSha,
+        description: 'Pinned compiled Registry asset; Guardian performs no additional content transformation.'
+      } : {
         id: 'identity-utf8',
         version: '1',
         description: 'No content transformation; the exact validated upstream bytes are published.'
@@ -66,7 +70,7 @@ export async function writeSourceProvenance({ staged, published, outputDir, sign
         bytes: artifactBytes.length,
         ruleCount: item.ruleCount
       },
-      registry: { used: false }
+      registry: item.registry ? { used: true, ...item.registry } : { used: false }
     });
   }
   sources.sort((a, b) => a.sourceId.localeCompare(b.sourceId));
