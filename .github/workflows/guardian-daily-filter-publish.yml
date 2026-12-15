@@ -207,7 +207,7 @@ jobs:
         if: steps.approved_sources.outputs.approved_count != '0' && steps.collect_third_party.outcome == 'failure'
         working-directory: server/filter-distribution
         run: |
-          printf '%s\\n' '{"sources":[]}' > approved-sources.json
+          printf '%s\n' '{"sources":[]}' > approved-sources.json
           node scripts/prune-unapproved-filter-artifacts.mjs approved-sources.json dist
 
       - name: Publish Guardian-owned first-party baseline
@@ -307,7 +307,7 @@ jobs:
       - name: Reject a false full-success result after third-party collection failure
         if: steps.approved_sources.outputs.approved_count != '0' && steps.collect_third_party.outcome == 'failure'
         run: |
-          echo "::error::Guardian core may be published, but one or more approved third-party filter sources failed collection. This run must not be reported as a full success."
+          echo "::error::Guardian core was published, but one or more approved third-party filter sources failed collection. This run must not be reported as a full success."
           exit 1
 
       - name: Email filter update success through Neon
