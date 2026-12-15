@@ -432,7 +432,7 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
             with self.subTest(path=changed_path):
                 result = subprocess.run(
                     ["python3", str(helper)],
-                    input=changed_path + "\\n",
+                    input=changed_path + "\n",
                     text=True,
                     capture_output=True,
                     check=True,
@@ -453,7 +453,7 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
             with self.subTest(path=changed_path):
                 result = subprocess.run(
                     ["python3", str(helper)],
-                    input=changed_path + "\\n",
+                    input=changed_path + "\n",
                     text=True,
                     capture_output=True,
                     check=True,
