@@ -15,4 +15,9 @@ class FilterDnsStatusTextTest {
     @Test fun zeroExcludedRulesRemainExplicit() {
         assertEquals("DNS 적용 제외 0개", FilterDnsStatusText.updateExcluded(0))
     }
+
+    @Test fun largeExcludedCountsUseThousandsSeparators() {
+        assertEquals("DNS 적용 제외 12,345개", FilterDnsStatusText.updateExcluded(12_345))
+        assertEquals("DNS 적용 제외 12,345개", FilterDnsStatusText.summaryExcluded(10_000, 2_000, 300, 45))
+    }
 }
