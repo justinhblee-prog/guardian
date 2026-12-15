@@ -6,6 +6,14 @@ export function buildFilterNotification({ status, runUrl, commit, sourceCount, d
   if (!['success', 'failure'].includes(status)) throw new Error('status must be success or failure.');
   const label = status === 'success' ? '성공' : '실패';
   return {
+    // Keep the machine-readable delivery contract alongside the rendered email.
+    // Remote Neon delivery validates these fields before it sends SMTP mail.
+    status,
+    runUrl,
+    commit,
+    sourceCount,
+    details,
+    timestamp,
     subject: `[Guardian] 필터 업데이트 ${label}`,
     text: [
       `Guardian 필터 업데이트 ${label}`, '',
