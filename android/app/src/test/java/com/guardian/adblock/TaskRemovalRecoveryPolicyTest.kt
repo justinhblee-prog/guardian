@@ -37,10 +37,11 @@ class TaskRemovalRecoveryPolicyTest {
         ))
     }
 
-    @Test fun requestsExitCheckOnlyWhenActivityFinishesAndProtectionWasRequested() {
-        assertTrue(ActivityExitProtectionPolicy.shouldRequestContinuityCheck(true, true))
-        assertFalse(ActivityExitProtectionPolicy.shouldRequestContinuityCheck(false, true))
-        assertFalse(ActivityExitProtectionPolicy.shouldRequestContinuityCheck(true, false))
+    @Test fun requestsExitCheckWheneverProtectionRestoreIntentIsEnabled() {
+        // Some tablet/window-manager close paths do not report isFinishing
+        // during the Activity pause callback. Persisted user intent is decisive.
+        assertTrue(ActivityExitProtectionPolicy.shouldRequestContinuityCheck(true))
+        assertFalse(ActivityExitProtectionPolicy.shouldRequestContinuityCheck(false))
     }
 
     @Test fun restoresOnlyWhenUserIntentIsOnAndTunnelIsMissing() {
