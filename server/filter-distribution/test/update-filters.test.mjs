@@ -362,7 +362,7 @@ test('updater enforces the streamed body limit without trusting encoded Content-
         sources: [{ id: 'length', url: 'https://raw.githubusercontent.com/example/filter/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/filter.txt', minimumRules: 1, upstreamRepository: 'https://github.com/example/filter.git', licenseUrl: 'https://raw.githubusercontent.com/example/filter/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/LICENSE', upstreamVersion: 'test-1', upstreamCommitSha: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', thirdPartyProvenanceReviewed: true, complianceEvidenceRef: 'test-fixture', licenseId: 'LicenseRef-Test', redistributionApproved: true, redistributionApprovalRef: 'test-fixture' }]
       },
       env: { GUARDIAN_FILTER_SIGNING_PRIVATE_KEY: pem },
-      fetchImpl: async () => new Response('||example.test^\\n', {
+      fetchImpl: async () => new Response('||example.test^\n', {
         status: 200,
         headers: { 'content-length': '23' }
       })
