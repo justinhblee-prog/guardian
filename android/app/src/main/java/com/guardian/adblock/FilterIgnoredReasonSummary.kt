@@ -52,7 +52,7 @@ internal object FilterIgnoredReasonSummary {
             FilterRuleParser.IgnoredReason.INVALID to "형식 오류"
         )
         return labels.mapNotNull { (reason, label) ->
-            counts[reason]?.takeIf { it > 0 }?.let { "$label $it" }
+            counts[reason]?.takeIf { it > 0 }?.let { "$label ${DnsStatsNumberFormatter.format(it.toLong())}" }
         }.ifEmpty { listOf("세부 사유 없음") }.joinToString(" · ")
     }
 }
