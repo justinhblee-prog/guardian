@@ -1,0 +1,37 @@
+name: Guardian Daily Filter Workflow Diagnostic
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/guardian-workflow-diagnostic.yml'
+      - '.github/workflows/guardian-daily-filter-publish-v2.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-workflow-definition:
+    name: Validate the production daily filter workflow definition
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download actionlint
+        id: actionlint
+        shell: bash
+        run: bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash)
+
+      - name: Lint the exact daily filter workflow
+        shell: bash
+        run: |
+          "${{ steps.actionlint.outputs.executable }}" -color .github/workflows/guardian-daily-filter-publish-v2.yml
+
+      - name: Report workflow file identity
+        shell: bash
+        run: |
+          echo "Workflow file SHA:"
+          git rev-parse HEAD:.github/workflows/guardian-daily-filter-publish-v2.yml
+          echo "The daily publisher is linted only; no filter collection or publication is executed."
