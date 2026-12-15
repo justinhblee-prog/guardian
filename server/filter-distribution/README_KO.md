@@ -155,7 +155,7 @@ Publisher는 동일 output 디렉터리에서 source별 배타적 lock 파일(`.
 - 자동 작업: `Register-GuardianFilterUpdateTask.ps1`가 매일 다운로드 → 검증 → 서명 → 클라우드 게시까지 실행합니다.
 - `UPDATE_FILTERS.bat`도 Windows 노트북용 게시 wrapper를 호출합니다.
 
-게시 전에 노트북은 DPAPI 보호 개인키에서 공개키를 추출하고, 각 manifest의 RSA-SHA256 detached signature와 참조 필터의 SHA-256을 다시 검증합니다. 공개 브랜치에는 필터 원문, manifest, 버전별 `.sig`, 공개키 파일만 올라갑니다. 개인 서명키, `.env`, 라이선스 DB, `sources.json`, 로그는 게시 대상이 아니며 게시 스크립트가 허용 파일 경로와 파일 크기를 검사합니다.
+Windows 로컬 게시 경로는 DPAPI 보호 개인키에서 공개키를 추출하고 각 manifest의 RSA-SHA256 detached signature와 참조 필터 SHA-256을 검증합니다. GitHub Actions 일일 게시 경로는 여기에 더해 승인된 MIT 보안 필터의 저작권·허가문 사본 `licenses/stevenblack-hosts-MIT.txt`를 함께 게시합니다. 개인 서명키, `.env`, 라이선스 DB, `sources.json`, 로그는 공개 브랜치에 올리지 않습니다. Windows 로컬 게시 경로에서는 동일한 MIT 고지 파일도 `dist/licenses/`에 포함해야 합니다.
 
 정적 CDN은 사용자 지정 `X-Guardian-Signature` 응답 헤더를 제공하지 않으므로 Android 앱은 manifest 응답 헤더가 없을 때 `sourceId.sourceVersion.generatedAt.sig` sidecar를 같은 HTTPS 디렉터리에서 받아옵니다. 앱은 고정된 RSA 공개키로 manifest 서명을 검증한 다음 필터 SHA-256을 검증합니다. 현재 manifest의 CDN 캐시 지연은 GitHub raw 요청의 cache-busting query로 줄이고, 버전 고정 필터와 서명 파일은 immutable 경로를 사용합니다.
 
