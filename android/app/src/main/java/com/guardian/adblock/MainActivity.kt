@@ -504,24 +504,23 @@ class MainActivity : Activity() {
                 restoreRequested = restoreRequested
             )
         ) {
-                val continuityIntent = Intent(this, GuardianVpnService::class.java)
-                    .setAction(GuardianVpnService.ACTION_ENSURE_RUNNING)
-                try {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                        startForegroundService(continuityIntent)
-                    } else {
-                        startService(continuityIntent)
-                    }
-                    android.util.Log.i(
-                        "GuardianProtection",
-                        "MainActivity is finishing; requested VPN continuity check without changing user restore intent"
-                    )
-                } catch (error: Exception) {
-                    android.util.Log.e(
-                        "GuardianProtection",
-                        "Could not request VPN continuity check on Activity finish: ${SafeFailureSummary.codeFor(error)}"
-                    )
+            val continuityIntent = Intent(this, GuardianVpnService::class.java)
+                .setAction(GuardianVpnService.ACTION_ENSURE_RUNNING)
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    startForegroundService(continuityIntent)
+                } else {
+                    startService(continuityIntent)
                 }
+                android.util.Log.i(
+                    "GuardianProtection",
+                    "MainActivity is finishing; requested VPN continuity check without changing user restore intent"
+                )
+            } catch (error: Exception) {
+                android.util.Log.e(
+                    "GuardianProtection",
+                    "Could not request VPN continuity check on Activity finish: ${SafeFailureSummary.codeFor(error)}"
+                )
             }
         }
         super.onPause()
