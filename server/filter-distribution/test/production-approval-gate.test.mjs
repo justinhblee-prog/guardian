@@ -131,3 +131,36 @@ test('production approval gate rejects empty or malformed source configuration',
   assert.throws(() => verifyProductionRedistributionApprovals({ sources: [] }), /non-empty sources array/);
   assert.throws(() => verifyProductionRedistributionApprovals(null), /non-empty sources array/);
 });
+
+test('production approval gate accepts only a fully pinned Registry metadata and asset snapshot', () => {
+  const commit = 'c'.repeat(40);
+  const registry = {
+    repository: 'https://github.com/AdguardTeam/HostlistsRegistry',
+    commitSha: commit,
+    metadataPath: 'assets/filters.json',
+    metadataSha256: 'd'.repeat(64),
+    filterId: 34,
+    filterKey: 'hagezi_multinormal',
+    assetPath: 'assets/filter_34.txt',
+    metadataUrl: `https://raw.githubusercontent.com/AdguardTeam/HostlistsRegistry/${commit}/assets/filters.json`,
+    assetUrl: `https://raw.githubusercontent.com/AdguardTeam/HostlistsRegistry/${commit}/assets/filter_34.txt`
+  };
+  const source = reviewedSource({
+    url: 'https://adguardteam.github.io/HostlistsRegistry/assets/filter_34.txt',
+    upstreamRepository: registry.repository,
+    upstreamVersion: '1.0.34.36',
+    upstreamCommitSha: commit,
+    registry
+  });
+  assert.deepEqual(verifyProductionRedistributionApprovals({ sources: [source] }), { approvedSourceCount: 1 });
+  for (const override of [
+    { registry: { ...registry, metadataSha256: '0'.repeat(64) } },
+    { registry: { ...registry, assetUrl: 'https://raw.githubusercontent.com/AdguardTeam/HostlistsRegistry/main/assets/filter_34.txt' } },
+    { registry: { ...registry, filterId: 35 } },
+    { upstreamCommitSha: 'e'.repeat(40) }
+  ]) {
+    assert.throws(() => verifyProductionRedistributionApprovals({
+      sources: [reviewedSource({ ...source, ...override })]
+    }), /registry snapshot/);
+  }
+});
