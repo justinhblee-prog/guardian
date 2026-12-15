@@ -25,7 +25,7 @@ export GUARDIAN_FILTER_SIGNING_PRIVATE_KEY="$(awk '{printf "%s\\n", $0}' guardia
 
 ## 2-A. 자동 업데이트 (upstream 다운로드 + 검증 + 서명)
 
-수동 발행과 자동 수집을 모두 지원합니다. 기본 설정은 `sources.example.json`에서 읽으며, GitHub Repository Variable `GUARDIAN_FILTER_SOURCES_JSON`에 비어 있지 않은 source 배열을 넣으면 해당 설정으로 대체할 수 있습니다. 비어 있거나 source 배열이 빈 설정은 검토된 저장소 기본값으로 되돌아가며, 의도적으로 Guardian core만 게시하려면 `{"disableThirdParty":true,"sources":[]}`를 명시합니다. 현재 `security`는 Steven Black가 직접 작성한 개별 hosts 파일(MIT, immutable commit)을 사용하고 원본 MIT 전문을 공개 CDN에 함께 게시합니다. 나머지 6개 source는 `redistributionApproved:false`로 잠겨 있습니다. **라이선스 검토와 source별 재배포 승인 증빙이 없는 원본은 다운로드·서명·게시할 수 없습니다.**
+수동 발행과 자동 수집을 모두 지원합니다. 운영 source와 승인 정보는 버전 관리되는 `sources.example.json`이 기준입니다. 기존 GitHub Repository Variable `GUARDIAN_FILTER_SOURCES_JSON`에 남아 있는 오래된 source 배열은 검토된 source URL·commit·승인 정보를 덮어쓰지 못합니다. 해당 변수에서 제3자 필터를 끄려면 `{"disableThirdParty":true,"sources":[]}`를 명시해야 합니다. 현재 `security`는 Steven Black가 직접 작성한 개별 hosts 파일(MIT, immutable commit)을 사용하고 원본 MIT 전문을 공개 CDN에 함께 게시합니다. 나머지 6개 source는 `redistributionApproved:false`로 잠겨 있습니다. 새 source를 추가하거나 승인 상태를 바꾸려면 `sources.example.json` 및 source별 검토 기록을 PR로 수정해야 합니다. **라이선스 검토와 source별 재배포 승인 증빙이 없는 원본은 다운로드·서명·게시할 수 없습니다.**
 
 ```sh
 cp sources.example.json sources.json
