@@ -553,8 +553,8 @@ test('updater rejects Registry-hosted aggregate sources before any network acces
     filterId: 34,
     filterKey: 'hagezi_multinormal',
     assetPath: 'assets/filter_34.txt',
-    metadataUrl: \`https://raw.githubusercontent.com/AdguardTeam/HostlistsRegistry/\${commit}/assets/filters.json\`,
-    assetUrl: \`https://raw.githubusercontent.com/AdguardTeam/HostlistsRegistry/\${commit}/assets/filter_34.txt\`
+    metadataUrl: `https://raw.githubusercontent.com/AdguardTeam/HostlistsRegistry/${commit}/assets/filters.json`,
+    assetUrl: `https://raw.githubusercontent.com/AdguardTeam/HostlistsRegistry/${commit}/assets/filter_34.txt`
   };
   let calls = 0;
   await assert.rejects(updateFilters({
