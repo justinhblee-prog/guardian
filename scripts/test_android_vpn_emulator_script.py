@@ -37,18 +37,28 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
         ):
             self.assertIn(marker, reboot_phase)
 
-    def test_android_workflow_changes_require_runtime_e2e(self):
+    def test_android_workflow_uses_selective_vpn_scope_and_independent_layout_validation(self):
         workflow = (
             ROOT / ".github/workflows/android-apk.yml"
         ).read_text(encoding="utf-8")
         scope = workflow.split(
             "      - name: Determine whether Android runtime verification is required",
             1,
-        )[1].split("\n      - name:", 1)[0]
-        self.assertIn("scripts/test_android_direct_only_release_contract[.]py", scope)
-        self.assertIn("[.]github/workflows/android-apk[.]yml$", scope)
-        self.assertIn("required=true", scope)
-        self.assertIn("required=false", scope)
+        )[1].split("\\n      - name:", 1)[0]
+        self.assertIn("python3 scripts/android_vpn_runtime_scope.py", scope)
+        self.assertIn('required=true', scope)
+        self.assertIn('required=false', scope)
+        self.assertIn('scope == "required"', scope)
+        self.assertIn('scope == "not_required"', scope)
+        vpn_step = workflow.split(
+            "      - name: Verify Guardian VPN and DNS end-to-end", 1
+        )[1].split("      - name: Verify adaptive Android layouts", 1)[0]
+        self.assertIn("steps.android_runtime_scope.outputs.required == 'true'", vpn_step)
+        responsive_step = workflow.split(
+            "      - name: Verify adaptive Android layouts", 1
+        )[1].split("      - name: Verify cosmetic ad-slot rendering", 1)[0]
+        self.assertIn("steps.android_emulator_install.outcome == 'success'", responsive_step)
+        self.assertNotIn("steps.android_vpn_e2e.outcome == 'success'", responsive_step)
 
     def test_cr_filter_does_not_delete_lowercase_r(self):
         backslash = chr(92)
