@@ -71,7 +71,7 @@ const RATE_LIMITED_PATHS = new Set([
   '/v1/licenses/activate', '/v1/licenses/refresh', '/v1/licenses/deactivate',
   '/v1/licenses/status', '/v1/licenses/applications', '/v1/licenses/applications/status', '/v1/licenses/applications/acknowledge',
   '/v1/admin/licenses/applications', '/v1/admin/licenses/applications/*/approve', '/v1/admin/licenses/applications/*/reject',
-  '/v1/admin/licenses', '/v1/admin/licenses/*/key', '/v1/admin/licenses/*/email', '/v1/admin/licenses/*/reissue', '/v1/admin/events', '/v1/admin/customers',
+  '/v1/admin/licenses', '/v1/admin/licenses/*/key', '/v1/admin/licenses/*/email', '/v1/admin/licenses/*/reissue', '/v1/admin/licenses/*/extend', '/v1/admin/events', '/v1/admin/customers', '/v1/admin/customers/*/licenses',
   '/v1/support/tickets', '/v1/admin/support/tickets', '/v1/support/tickets/lookup',
   '/v1/updates/stable', '/v1/updates/beta', '/v1/updates/dev',
   '/v1/admin/auth/verify', '/v1/admin/auth/request-code', '/v1/admin/auth/verify-code', '/v1/admin/auth/neon-session', '/v1/admin/auth/logout', '/v1/admin/updates', '/v1/admin/updates/upload-url', '/v1/admin/updates/publish'
@@ -1139,6 +1139,12 @@ async function listCustomers(req, search = '') {
   );
   return { customers: result.rows };
 }
+async function listCustomerLicenses(customerId, req) {
+  requireEnv(); requireAdmin(req);
+  const id = validateUuid(customerId, '고객 ID');
+  const result = await pool.query(`SELECT l.id,l.license_ref,l.status,l.expires_at,l.max_devices,l.created_at, count(a.id) FILTER (WHERE a.deactivated_at IS NULL)::int AS active_devices FROM licenses l JOIN customers c ON c.id=l.customer_id LEFT JOIN activations a ON a.license_id=l.id WHERE c.id=$1 GROUP BY l.id ORDER BY l.created_at DESC LIMIT 100`, [id]);
+  return { licenses: result.rows };
+}
 async function listAuditEvents(req) {
   requireEnv();
   requireAdmin(req);
@@ -1148,6 +1154,27 @@ async function listAuditEvents(req) {
      ORDER BY e.created_at DESC,e.id DESC LIMIT 100`
   );
   return { events: result.rows };
+}
+async function extendLicense(id, body, req) {
+  requireEnv(); requireAdmin(req);
+  if (typeof id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) throw Object.assign(new Error('라이선스 ID 형식이 올바르지 않습니다.'), { status: 400 });
+  const days = body.validDays;
+  if (!Number.isInteger(days) || days < 1 || days > 36500) throw Object.assign(new Error('연장 기간은 1~36500일의 정수여야 합니다.'), { status: 400 });
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const found = await client.query('SELECT status,expires_at FROM licenses WHERE id=$1 FOR UPDATE', [id]);
+    if (!found.rowCount) throw Object.assign(new Error('라이선스를 찾을 수 없습니다.'), { status: 404 });
+    if (found.rows[0].status !== 'active') throw Object.assign(new Error('정지된 라이선스는 연장할 수 없습니다.'), { status: 409 });
+    if (found.rows[0].expires_at == null) throw Object.assign(new Error('영구 라이선스는 기간 연장 대상이 아닙니다.'), { status: 409 });
+    const updated = await client.query("UPDATE licenses SET expires_at=GREATEST(expires_at,now())+($2::int * interval '1 day') WHERE id=$1 RETURNING expires_at", [id, days]);
+    const previousExpiresAt = found.rows[0].expires_at == null ? null : new Date(found.rows[0].expires_at).toISOString();
+    const expiresAt = updated.rows[0].expires_at == null ? null : new Date(updated.rows[0].expires_at).toISOString();
+    await recordEvent(client, id, 'extended', 'admin', { days, previousExpiresAt, expiresAt });
+    await client.query('COMMIT');
+    return { extended: true, validDays: days, expiresAt };
+  } catch (error) { try { await client.query('ROLLBACK'); } catch {} throw error; }
+  finally { client.release(); }
 }
 async function revokeLicense(id, req) {
   requireEnv();
@@ -1586,6 +1613,8 @@ async function listAdminUpdates(req, channel = null, track = null) {
     if (req.method === 'GET' && url.pathname === '/v1/admin/support/tickets') return json(res, 200, await listSupportTickets(req));
     if (req.method === 'GET' && url.pathname === '/v1/admin/events') return json(res, 200, await listAuditEvents(req));
     if (req.method === 'GET' && url.pathname === '/v1/admin/customers') return json(res, 200, await listCustomers(req, url.searchParams.get('q') || ''));
+    const customerLicensesMatch = /^\/v1\/admin\/customers\/([^/]+)\/licenses$/.exec(url.pathname);
+    if (req.method === 'GET' && customerLicensesMatch) return json(res, 200, await listCustomerLicenses(customerLicensesMatch[1], req));
     const activationListMatch = /^\/v1\/admin\/licenses\/([^/]+)\/activations$/.exec(url.pathname);
     if (req.method === 'GET' && activationListMatch) {
       return json(res, 200, await listActivations(activationListMatch[1], req));
@@ -1627,7 +1656,9 @@ async function listAdminUpdates(req, channel = null, track = null) {
     } else if (/^\/v1\/admin\/licenses\/[^/]+\/email$/.test(url.pathname)) {
       result = await deliverIssuedLicenseEmail(url.pathname.split('/')[4], req);
     } else if (url.pathname === '/v1/admin/licenses' ) result = await createLicense({ ...body, req });
-    else if (url.pathname.startsWith('/v1/admin/licenses/') && url.pathname.endsWith('/revoke')) {
+    else if (/^\/v1\/admin\/licenses\/[^/]+\/extend$/.test(url.pathname)) {
+      result = await extendLicense(url.pathname.split('/')[4], body, req);
+    } else if (url.pathname.startsWith('/v1/admin/licenses/') && url.pathname.endsWith('/revoke')) {
       const id = url.pathname.split('/')[4];
       result = await revokeLicense(id, req);
     } else {
