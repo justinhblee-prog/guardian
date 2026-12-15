@@ -500,22 +500,28 @@ class MainActivity : Activity() {
         val prefs = getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE)
         val restoreRequested = prefs.getBoolean(GuardianVpnService.KEY_RESTORE_REQUESTED, false)
         if (ActivityExitProtectionPolicy.shouldRequestContinuityCheck(
-                activityFinishing = isFinishing,
                 restoreRequested = restoreRequested
             )
         ) {
             // Samsung DeX / tablet window-manager X closes the Activity without
             // invoking onBackPressed(), so the exit dialog is bypassed. Show a
             // brief system toast on this finishing path before the window goes away.
-            Toast.makeText(
-                applicationContext,
-                "Guardian 화면을 닫는 중입니다. DNS 보호 상태를 백그라운드에서 유지하도록 확인합니다. 완전히 중지하려면 앱에서 '보호 중지'를 선택하세요.",
-                Toast.LENGTH_LONG
-            ).show()
-            android.util.Log.i(
-                "GuardianProtection",
-                "Window-close notice displayed; requesting VPN continuity check"
-            )
+            if (isFinishing) {
+                Toast.makeText(
+                    applicationContext,
+                    "Guardian 화면을 닫는 중입니다. DNS 보호 상태를 백그라운드에서 유지하도록 확인합니다. 완전히 중지하려면 앱에서 '보호 중지'를 선택하세요.",
+                    Toast.LENGTH_LONG
+                ).show()
+                android.util.Log.i(
+                    "GuardianProtection",
+                    "Window-close notice displayed; requesting VPN continuity check"
+                )
+            } else {
+                android.util.Log.i(
+                    "GuardianProtection",
+                    "Activity lost foreground focus; requesting VPN continuity check"
+                )
+            }
             val continuityIntent = Intent(this, GuardianVpnService::class.java)
                 .setAction(GuardianVpnService.ACTION_ENSURE_RUNNING)
             try {
