@@ -3239,8 +3239,10 @@ run_activity_exit_vpn_continuity() {
   before_blocked="$(sed -n 's/.*name="dns_blocked"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
   before_blocked="${before_blocked:-0}"
 
-  echo "Finishing Guardian Activity with Android Back; this exercises Activity.finish() without stopping the VPN service."
+  echo "Finishing Guardian Activity through the app's exit confirmation; this exercises Activity.finish() without stopping the VPN service."
   adb_cmd shell input keyevent KEYCODE_BACK
+  sleep 1
+  tap_text "종료"
   local continuity_logged=0
   for attempt in $(seq 1 30); do
     prefs="$(read_prefs)"
