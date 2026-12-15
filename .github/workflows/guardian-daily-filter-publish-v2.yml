@@ -5,6 +5,12 @@ on:
   schedule:
     - cron: '0 19 * * *'
   workflow_dispatch:
+    inputs:
+      publish_live:
+        description: '실제 필터 게시 실행 (기본값은 검증 전용)'
+        required: true
+        type: boolean
+        default: false
   pull_request:
     paths:
       - '.github/workflows/guardian-daily-filter-publish-v2.yml'
@@ -51,7 +57,7 @@ jobs:
 
   build-and-publish:
     name: Collect, validate, sign and publish daily filters
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish_live == true))
     needs: validate-workflow
     permissions:
       contents: write
