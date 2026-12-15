@@ -17,7 +17,7 @@ object FilterListManager {
     const val SECURITY_FILTER_URL = "https://raw.githubusercontent.com/StevenBlack/hosts/a487e56cbcf32ba9ee9b52183d45361d289b5c12/data/StevenBlack/hosts"
     const val ANDROID_ADS_URL = "https://raw.githubusercontent.com/TG-Twilight/AWAvenue-Ads-Rule/b70d71b65b83e0c152641bb6bb4dcf5375e286b7/Filters/AWAvenue-Ads-Rule-Adguard.txt"
     private const val CACHE_FILE = "adguard_dns_filter.txt"
-    private const val SECURITY_CACHE_FILE = "hagezi_threat_intelligence.txt"
+    private const val SECURITY_CACHE_FILE = "stevenblack_suspicious_hosts.txt"
     private const val ANDROID_ADS_CACHE_FILE = "awavenue_android_ads.txt"
     private const val GUARDIAN_BASE_CACHE_FILE = "guardian_base_filter.txt"
     const val GUARDIAN_BASE_SOURCE_ID = "guardian_base"
