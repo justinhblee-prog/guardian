@@ -132,7 +132,7 @@ test('production approval gate rejects empty or malformed source configuration',
   assert.throws(() => verifyProductionRedistributionApprovals(null), /non-empty sources array/);
 });
 
-test('production approval gate accepts only a fully pinned Registry metadata and asset snapshot', () => {
+test('production approval gate rejects Registry-hosted aggregate sources even when snapshot metadata is pinned', () => {
   const commit = 'c'.repeat(40);
   const registry = {
     repository: 'https://github.com/AdguardTeam/HostlistsRegistry',
@@ -142,8 +142,8 @@ test('production approval gate accepts only a fully pinned Registry metadata and
     filterId: 34,
     filterKey: 'hagezi_multinormal',
     assetPath: 'assets/filter_34.txt',
-    metadataUrl: `https://raw.githubusercontent.com/AdguardTeam/HostlistsRegistry/${commit}/assets/filters.json`,
-    assetUrl: `https://raw.githubusercontent.com/AdguardTeam/HostlistsRegistry/${commit}/assets/filter_34.txt`
+    metadataUrl: \`https://raw.githubusercontent.com/AdguardTeam/HostlistsRegistry/\${commit}/assets/filters.json\`,
+    assetUrl: \`https://raw.githubusercontent.com/AdguardTeam/HostlistsRegistry/\${commit}/assets/filter_34.txt\`
   };
   const source = reviewedSource({
     url: 'https://adguardteam.github.io/HostlistsRegistry/assets/filter_34.txt',
@@ -152,15 +152,8 @@ test('production approval gate accepts only a fully pinned Registry metadata and
     upstreamCommitSha: commit,
     registry
   });
-  assert.deepEqual(verifyProductionRedistributionApprovals({ sources: [source] }), { approvedSourceCount: 1 });
-  for (const override of [
-    { registry: { ...registry, metadataSha256: 'not-a-sha' } },
-    { registry: { ...registry, assetUrl: 'https://raw.githubusercontent.com/AdguardTeam/HostlistsRegistry/main/assets/filter_34.txt' } },
-    { registry: { ...registry, filterId: 35 } },
-    { upstreamCommitSha: 'e'.repeat(40) }
-  ]) {
-    assert.throws(() => verifyProductionRedistributionApprovals({
-      sources: [reviewedSource({ ...source, ...override })]
-    }), /registry snapshot/);
-  }
+  assert.throws(
+    () => verifyProductionRedistributionApprovals({ sources: [source] }),
+    /Registry-hosted aggregate sources are not eligible/
+  );
 });
