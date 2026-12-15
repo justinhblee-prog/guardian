@@ -41,7 +41,7 @@ class GuardianThemeTest {
     }
 
     @Test fun companyWordmarkMaintainsContrastAcrossThemes() {
-        assertEquals(0xFFFFFFFF.toInt(), GuardianThemePalette.companyWordmarkColor(GuardianTheme.WHITE))
+        assertEquals(0xFF18212B.toInt(), GuardianThemePalette.companyWordmarkColor(GuardianTheme.WHITE))
         assertEquals(0xFFFFFFFF.toInt(), GuardianThemePalette.companyWordmarkColor(GuardianTheme.BLACK))
         assertEquals(0xFFFFFFFF.toInt(), GuardianThemePalette.companyWordmarkColor(GuardianTheme.GUARDIAN))
     }
