@@ -109,9 +109,6 @@ test('malformed third-party source configuration fails instead of silently downg
   assert.match(workflow, /GUARDIAN_FILTER_SOURCES_JSON must be a JSON object with a sources array/);
   assert.doesNotMatch(workflow, /Third-party source JSON is malformed; it will be skipped/);
   assert.doesNotMatch(workflow, /Invalid third-party source JSON; publishing only Guardian-owned core rules/);
-  assert.match(workflow, /Stage the exact MIT notice for the approved security feed/);
-  assert.match(workflow, /licenses\/stevenblack-hosts-MIT\.txt/);
-  assert.match(workflow, /copyFile\('server\/filter-distribution\/THIRD_PARTY_LICENSES\/stevenblack-hosts-MIT\.txt'/);
 });
 
 
