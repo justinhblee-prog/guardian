@@ -63,7 +63,7 @@ class FilterListProfilesTest {
 
     @Test fun optionalSecurityFeedsUseTheSameImmutableUpstreamCommitsAsThePublisherManifest() {
         assertEquals(
-            "https://raw.githubusercontent.com/hagezi/dns-blocklists/c4d94c8630c66513b2e3f06f0e41c930d70101a4/adblock/tif.medium.txt",
+            "https://raw.githubusercontent.com/StevenBlack/hosts/a487e56cbcf32ba9ee9b52183d45361d289b5c12/data/StevenBlack/hosts",
             FilterListManager.SECURITY_FILTER_URL
         )
         assertEquals(
@@ -72,6 +72,7 @@ class FilterListProfilesTest {
         )
         assertFalse(FilterListManager.SECURITY_FILTER_URL.contains("@latest"))
         assertFalse(FilterListManager.ANDROID_ADS_URL.endsWith("/filter_53.txt"))
+        assertTrue(FilterListManager.MIN_SECURITY_BLOCKS >= 2500)
         assertTrue(FilterListManager.MIN_ANDROID_ADS_BLOCKS >= 100)
     }
 
@@ -85,7 +86,7 @@ class FilterListProfilesTest {
     fun signedManifestMetadataIsIsolatedPerFilterProfile() {
         val adguard = FilterListManager.manifestPreferenceKeys("adguard_dns_filter.txt", "adguard")
         val oisd = FilterListManager.manifestPreferenceKeys("adguard_dns_filter.txt", "oisd_big")
-        val security = FilterListManager.manifestPreferenceKeys("hagezi_threat_intelligence.txt", "security")
+        val security = FilterListManager.manifestPreferenceKeys("stevenblack_suspicious_hosts.txt", "security")
 
         assertEquals("manifest_main_source_version", adguard.first)
         assertEquals("manifest_main_oisd_big_source_version", oisd.first)
@@ -99,7 +100,7 @@ class FilterListProfilesTest {
             FilterListManager.GUARDIAN_BASE_SOURCE_ID
         )
         val adguard = FilterListManager.manifestPreferenceKeys("adguard_dns_filter.txt", "adguard")
-        val security = FilterListManager.manifestPreferenceKeys("hagezi_threat_intelligence.txt", "security")
+        val security = FilterListManager.manifestPreferenceKeys("stevenblack_suspicious_hosts.txt", "security")
 
         assertEquals("guardian_base", FilterListManager.GUARDIAN_BASE_SOURCE_ID)
         assertEquals(10, FilterListManager.MIN_GUARDIAN_BASE_BLOCKS)
