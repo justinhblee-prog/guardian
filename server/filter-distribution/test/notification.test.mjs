@@ -11,8 +11,14 @@ const baseEnv = {
 test('builds distinct success and failure messages with run evidence', () => {
   const ok=buildFilterNotification({status:'success',runUrl:'https://example.test/run/1',commit:'abc123',sourceCount:7});
   assert.match(ok.subject,/성공/); assert.match(ok.text,/대상 필터 수: 7/); assert.match(ok.text,/abc123/);
+  assert.equal(ok.status, 'success');
+  assert.equal(ok.runUrl, 'https://example.test/run/1');
+  assert.equal(ok.commit, 'abc123');
+  assert.equal(ok.sourceCount, 7);
   const fail=buildFilterNotification({status:'failure',details:'upstream HTTP 503'});
   assert.match(fail.subject,/실패/); assert.match(fail.text,/upstream HTTP 503/);
+  assert.equal(fail.status, 'failure');
+  assert.equal(fail.details, 'upstream HTTP 503');
 });
 test('reuses administrator SMTP variables and sends to administrator email', async () => {
   let options, message;
