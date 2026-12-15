@@ -43,6 +43,10 @@ VPN_RUNTIME_CLASS_PREFIXES = (
 
 def requires_full_vpn_runtime(paths: list[str]) -> bool:
     for path in paths:
+        # Distribution tests validate publisher contracts but do not change the
+        # Android VPN/DNS runtime or bundled filter inputs.
+        if path.startswith("server/filter-distribution/test/"):
+            continue
         if path in VPN_RUNTIME_EXACT or path.startswith(VPN_RUNTIME_PREFIXES):
             return True
         if path.startswith("android/app/src/main/java/com/guardian/adblock/"):
