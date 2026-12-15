@@ -381,7 +381,7 @@ test('publisher cleanup removes only the source lock inode it owns', async () =>
   const movedPath = path.join(root, '.adguard.publish.lock.original');
   const handle = await open(lockPath, 'wx', 0o600);
   try {
-    await handle.writeFile('owned-lock\\n');
+    await handle.writeFile('owned-lock\n');
     await removeOwnedPublishLock(handle, lockPath);
     await assert.rejects(readFile(lockPath), { code: 'ENOENT' });
   } finally {
@@ -396,13 +396,13 @@ test('publisher cleanup preserves a replacement source lock', async () => {
   const movedPath = path.join(root, '.adguard.publish.lock.original');
   const handle = await open(lockPath, 'wx', 0o600);
   try {
-    await handle.writeFile('original-lock\\n');
+    await handle.writeFile('original-lock\n');
     // Keep the original inode alive under another name so the filesystem
     // cannot recycle its inode for the replacement lock at the old pathname.
     await rename(lockPath, movedPath);
-    await writeFile(lockPath, 'replacement-owner\\n', { flag: 'wx', mode: 0o600 });
+    await writeFile(lockPath, 'replacement-owner\n', { flag: 'wx', mode: 0o600 });
     await removeOwnedPublishLock(handle, lockPath);
-    assert.equal(await readFile(lockPath, 'utf8'), 'replacement-owner\\n');
+    assert.equal(await readFile(lockPath, 'utf8'), 'replacement-owner\n');
   } finally {
     await handle.close();
     await rm(root, { recursive: true, force: true });
@@ -549,7 +549,7 @@ test('updater validates Registry metadata at an immutable commit and downloads i
   const metadataUrl = `https://raw.githubusercontent.com/AdguardTeam/HostlistsRegistry/${commit}/assets/filters.json`;
   const assetUrl = `https://raw.githubusercontent.com/AdguardTeam/HostlistsRegistry/${commit}/assets/filter_34.txt`;
   const filterUrl = 'https://adguardteam.github.io/HostlistsRegistry/assets/filter_34.txt';
-  const filterBytes = Buffer.from('||one.example^\\n||two.example^\\n');
+  const filterBytes = Buffer.from('||one.example^\n||two.example^\n');
   const metadataBytes = Buffer.from(JSON.stringify({ filters: [{
     filterId: 34, filterKey: 'hagezi_multinormal', version: '1.0.34.36',
     downloadUrl: filterUrl, deprecated: false
