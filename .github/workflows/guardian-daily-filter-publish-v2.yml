@@ -204,7 +204,14 @@ jobs:
 
       - name: Verify signed source provenance before publishing
         working-directory: server/filter-distribution
-        run: node --input-type=module -e "import { readFile } from 'node:fs/promises'; import { verifySourceProvenance } from './scripts/verify-source-provenance.mjs'; const config = JSON.parse(await readFile('approved-sources.json', 'utf8')); const result = await verifySourceProvenance({ config, outputDir: 'dist' }); console.log('PASS signed source provenance:', result.verifiedSourceCount, 'approved sources');"
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFile } from 'node:fs/promises';
+          import { verifySourceProvenance } from './scripts/verify-source-provenance.mjs';
+          const config = JSON.parse(await readFile('approved-sources.json', 'utf8'));
+          const result = await verifySourceProvenance({ config, outputDir: 'dist' });
+          console.log('PASS signed source provenance:', result.verifiedSourceCount, 'approved sources');
+          NODE
 
       - name: Verify complete public payload before publishing
         working-directory: server/filter-distribution
