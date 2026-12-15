@@ -496,11 +496,7 @@ class MainActivity : Activity() {
         }
     }
 
-    override fun onStop() {
-        if (receiverRegistered) {
-            unregisterReceiver(stateReceiver)
-            receiverRegistered = false
-        }
+    override fun onPause() {
         if (isFinishing) {
             val prefs = getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE)
             if (prefs.getBoolean(GuardianVpnService.KEY_RESTORE_REQUESTED, false)) {
@@ -523,6 +519,14 @@ class MainActivity : Activity() {
                     )
                 }
             }
+        }
+        super.onPause()
+    }
+
+    override fun onStop() {
+        if (receiverRegistered) {
+            unregisterReceiver(stateReceiver)
+            receiverRegistered = false
         }
         super.onStop()
     }
