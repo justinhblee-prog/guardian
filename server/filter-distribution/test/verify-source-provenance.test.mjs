@@ -103,9 +103,9 @@ test('verifies Registry commit, filters.json digest and compiled asset provenanc
         upstreamCommitSha: commit, license: { id: source.licenseId, url: source.licenseUrl },
         compliance: { thirdPartyProvenanceReviewed: true, complianceEvidenceRef: source.complianceEvidenceRef, redistributionApproved: true, redistributionApprovalRef: source.redistributionApprovalRef },
         input: { sha256: digest, bytes: bytes.length },
-        transformation: { id: 'hostlistsregistry-compiled-asset', version: commit },
+        transformation: { id: 'hostlistsregistry-compiled-asset', version: '3.0.0' },
         artifact: { path: 'filters/' + source.id + '/1.0.34.36.txt', sha256: digest, bytes: bytes.length, ruleCount: 1 },
-        registry: { used: true, ...registry }
+        registry: { used: true, ...registry, compilerName: '@adguard/hostlist-compiler', compilerVersion: '3.0.0' }
       }]
     };
     const documentBytes = Buffer.from(JSON.stringify(document, null, 2) + '\n');
