@@ -654,3 +654,35 @@ test('approved Steven Black security feed publishes its exact MIT notice with th
     await rm(root, { recursive: true, force: true });
   }
 });
+
+
+test('security source id cannot be reassigned to a different MIT feed or approval record', async () => {
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
+  let fetchCalled = false;
+  await assert.rejects(updateFilters({
+    config: {
+      baseUrl: 'https://filters.example.com',
+      sources: [{
+        id: 'security',
+        url: 'https://raw.githubusercontent.com/example/filter/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/filter.txt',
+        minimumRules: 1,
+        upstreamRepository: 'https://github.com/example/filter',
+        licenseUrl: 'https://raw.githubusercontent.com/example/filter/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/LICENSE',
+        upstreamVersion: 'test-1',
+        upstreamCommitSha: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+        thirdPartyProvenanceReviewed: true,
+        complianceEvidenceRef: 'test-fixture',
+        licenseId: 'MIT',
+        redistributionApproved: true,
+        redistributionApprovalRef: 'test-fixture'
+      }]
+    },
+    env: { GUARDIAN_FILTER_SIGNING_PRIVATE_KEY: pem },
+    fetchImpl: async () => {
+      fetchCalled = true;
+      return new Response('||not-reviewed.example^', { status: 200 });
+    }
+  }), /security source id is reserved for the exact pinned Steven Black MIT file/);
+  assert.equal(fetchCalled, false);
+});
