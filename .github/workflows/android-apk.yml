@@ -87,7 +87,7 @@ jobs:
           required=true
           if [[ -n "$BASE_SHA" ]] && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
             changed="$(git diff --name-only "$BASE_SHA" "$GITHUB_SHA")"
-            scope="$(printf '%s\\n' "$changed" | python3 scripts/android_vpn_runtime_scope.py)"
+            scope="$(printf '%s\n' "$changed" | python3 scripts/android_vpn_runtime_scope.py)"
             if [[ "$scope" == "required" ]]; then
               required=true
             elif [[ "$scope" == "not_required" ]]; then
