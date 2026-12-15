@@ -185,25 +185,6 @@ jobs:
       - name: Remove previously published sources without current approval
         run: node server/filter-distribution/scripts/prune-unapproved-filter-artifacts.mjs server/filter-distribution/approved-sources.json server/filter-distribution/dist
 
-      - name: Stage the exact MIT notice for the approved security feed
-        run: |
-          node --input-type=module <<'NODE'
-          import { copyFile, mkdir, readFile, rm } from 'node:fs/promises';
-          const config = JSON.parse(await readFile('server/filter-distribution/approved-sources.json', 'utf8'));
-          const approved = config.sources.some(source =>
-            source.id === 'security' && source.licenseId === 'MIT' && source.redistributionApproved === true
-          );
-          const target = 'server/filter-distribution/dist/licenses/stevenblack-hosts-MIT.txt';
-          if (approved) {
-            await mkdir('server/filter-distribution/dist/licenses', { recursive: true });
-            await copyFile('server/filter-distribution/THIRD_PARTY_LICENSES/stevenblack-hosts-MIT.txt', target);
-            console.log('Staged the exact MIT copyright and permission notice with the security feed.');
-          } else {
-            await rm(target, { force: true });
-            console.log('No Steven Black MIT-licensed feed is approved; removed its stale public notice.');
-          }
-          NODE
-
       - name: Collect only fully approved third-party filters
         id: collect_third_party
         if: steps.approved_sources.outputs.approved_count != '0'
