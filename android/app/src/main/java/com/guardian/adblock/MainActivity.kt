@@ -100,6 +100,7 @@ class MainActivity : Activity() {
     private var otherBlockedValue: TextView? = null
     private var otherSubcategoryValue: TextView? = null
     private var savedDataValue: TextView? = null
+    private var homeSavedDataValue: TextView? = null
     private var premiumProfileStatusValue: TextView? = null
     private var premiumProfileButtons: LinearLayout? = null
     private var activityChart: ActivityStatsChart? = null
@@ -1044,6 +1045,23 @@ class MainActivity : Activity() {
         metrics.addView(metricCard("전체 DNS", queryCountValue!!, white), LinearLayout.LayoutParams(0, dp(104), 1f))
         body.addView(metrics.withTop(16))
 
+        val savedDataCard = card(homePanel, 14).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(15), dp(12), dp(15), dp(12))
+            addView(text("예상 절약 데이터", 12f, muted, true))
+            homeSavedDataValue = text(
+                estimatedSavedDataLabel(getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE)
+                    .getLong(GuardianVpnService.KEY_DNS_BLOCKED, 0L)),
+                20f, homeGreen, true
+            ).withTop(5) as TextView
+            addView(homeSavedDataValue!!)
+            addView(text(
+                "차단된 DNS 질의당 24KB를 가정한 추정치이며, 실제 절약량을 측정한 값은 아닙니다.",
+                10f, muted, false
+            ).withTop(4))
+        }
+        body.addView(savedDataCard.withTop(10))
+
         val versionName = try {
             if (Build.VERSION.SDK_INT >= 33) {
                 packageManager.getPackageInfo(packageName, android.content.pm.PackageManager.PackageInfoFlags.of(0)).versionName
@@ -1127,7 +1145,7 @@ class MainActivity : Activity() {
             setPadding(dp(15), dp(15), dp(15), dp(15))
             addView(text("실시간 DNS 통계", 14f, white, true))
             statsText = text(
-                "질의 ${prefs.getLong(GuardianVpnService.KEY_DNS_QUERIES, 0L)} · 차단 ${prefs.getLong(GuardianVpnService.KEY_DNS_BLOCKED, 0L)} · 전달 ${prefs.getLong(GuardianVpnService.KEY_DNS_FORWARDED, 0L)} · 실패 ${prefs.getLong(GuardianVpnService.KEY_DNS_FAILED, 0L)} · 무시 ${prefs.getLong(GuardianVpnService.KEY_DNS_IGNORED, 0L)}",
+                "질의 ${DnsStatsNumberFormatter.format(prefs.getLong(GuardianVpnService.KEY_DNS_QUERIES, 0L))} · 차단 ${DnsStatsNumberFormatter.format(prefs.getLong(GuardianVpnService.KEY_DNS_BLOCKED, 0L))} · 전달 ${DnsStatsNumberFormatter.format(prefs.getLong(GuardianVpnService.KEY_DNS_FORWARDED, 0L))} · 실패 ${DnsStatsNumberFormatter.format(prefs.getLong(GuardianVpnService.KEY_DNS_FAILED, 0L))} · 무시 ${DnsStatsNumberFormatter.format(prefs.getLong(GuardianVpnService.KEY_DNS_IGNORED, 0L))}",
                 12f, accent, true
             ).withTop(10) as TextView
             addView(statsText!!)
@@ -1140,6 +1158,10 @@ class MainActivity : Activity() {
             activityChart = ActivityStatsChart()
             addView(activityChart, LinearLayout.LayoutParams(-1, dp(178)).apply { topMargin = dp(12) })
             addView(text("예상 절약 데이터", 11f, muted, false).withTop(14))
+            addView(text(
+                "차단된 DNS 질의당 24KB를 가정한 추정치이며, 실제 절약량을 측정한 값은 아닙니다.",
+                10f, muted, false
+            ).withTop(3))
             savedDataValue = text(estimatedSavedDataLabel(prefs.getLong(GuardianVpnService.KEY_DNS_BLOCKED, 0L)), 18f, accent, true).withTop(4) as TextView
             addView(savedDataValue!!)
         }
@@ -6567,7 +6589,9 @@ class MainActivity : Activity() {
             prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_TELEMETRY_BLOCKED, 0L),
             prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_MISC_BLOCKED, 0L)
         )
-        savedDataValue?.text = estimatedSavedDataLabel(blockedQueries)
+        val estimatedSavedData = estimatedSavedDataLabel(blockedQueries)
+        savedDataValue?.text = estimatedSavedData
+        homeSavedDataValue?.text = estimatedSavedData
         activityChart?.update(adCount, trackerCount, otherCount, prefs.getLong(GuardianVpnService.KEY_DNS_FORWARDED, 0L))
         recentText?.text = prefs.getString(GuardianVpnService.KEY_DNS_RECENT, null) ?: "아직 기록된 DNS 활동이 없습니다."
         diagnosticText?.text = "마지막 패킷 진단: ${prefs.getString(GuardianVpnService.KEY_DNS_DIAGNOSTIC, "아직 기록 없음")}"
@@ -6734,11 +6758,13 @@ class MainActivity : Activity() {
         }
 
     private fun estimatedSavedDataLabel(blockedQueries: Long): String {
-        val bytes = blockedQueries.coerceAtLeast(0L).toDouble() * 24.0 * 1024.0
+        // A labeled heuristic, not measured traffic: assume each blocked DNS
+        // request prevents an average 24 KiB page payload.
+        val bytes = blockedQueries.coerceAtLeast(0L).toDouble() * ESTIMATED_BYTES_PER_BLOCKED_QUERY
         return if (bytes >= 1024.0 * 1024.0) {
-            String.format(Locale.getDefault(), "약 %.2f MB", bytes / (1024.0 * 1024.0))
+            String.format(Locale.getDefault(), "약 %,.2f MB", bytes / (1024.0 * 1024.0))
         } else {
-            String.format(Locale.getDefault(), "약 %.0f KB", bytes / 1024.0)
+            String.format(Locale.getDefault(), "약 %,.0f KB", bytes / 1024.0)
         }
     }
 
@@ -6857,6 +6883,7 @@ class MainActivity : Activity() {
         private const val REQUEST_VPN = 100
         private const val REQUEST_PREMIUM_APK = 104
         private const val MAX_USER_RULES = 1000
+        private const val ESTIMATED_BYTES_PER_BLOCKED_QUERY = 24.0 * 1024.0
         private const val KEY_APP_INVENTORY_DISCLOSURE_ACCEPTED = "app_inventory_disclosure_accepted_v1"
         private const val STATE_CURRENT_TAB = "guardian.ui.current_tab"
         private const val UI_STATE_PREFS = "guardian_ui_state"
