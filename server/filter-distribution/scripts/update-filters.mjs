@@ -291,6 +291,14 @@ export async function updateFilters({ config, env = process.env, fetchImpl = fet
         signal: AbortSignal.timeout(30_000)
       });
       const { bytes, text } = await readResponse(response);
+      if (registryProvenance) {
+        const compiler = /^!\\s*Compiled by @adguard\\/hostlist-compiler v([0-9][A-Za-z0-9.+-]*)\\s*$/m.exec(text);
+        if (!compiler) {
+          throw new Error(`Pinned Registry asset is missing a recognized hostlist-compiler version header for ${source.id}.`);
+        }
+        registryProvenance.compilerName = '@adguard/hostlist-compiler';
+        registryProvenance.compilerVersion = compiler[1];
+      }
       totalDownloadedBytes += bytes.length;
       if (totalDownloadedBytes > MAX_TOTAL_FILTER_BYTES) {
         throw new Error('Combined upstream filters exceed the 64 MiB batch limit.');
