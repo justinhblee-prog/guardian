@@ -8,7 +8,6 @@ import sys
 
 VPN_RUNTIME_PREFIXES = (
     "shared/",
-    "server/filter-distribution/",
     "android/app/src/main/assets/",
     "android/app/src/main/jniLibs/",
     "android/app/src/main/cpp/",
@@ -29,11 +28,26 @@ VPN_RUNTIME_EXACT = {
     "scripts/extract_dns_probe_domain.py",
 }
 
+# Keep the emulator gate tied to files that can change the actual DNS query,
+# VPN transport, or rule-evaluation path. Broad "Dns*" and "Filter*" prefixes
+# also matched UI helpers, remote source managers, and publisher scripts,
+# causing unrelated list/license changes to launch a 40-minute VPN/DNS suite.
+VPN_RUNTIME_CLASS_FILES = {
+    "DnsDohHttpCodec.kt",
+    "DnsQueryPolicy.kt",
+    "DnsTcpPacket.kt",
+    "DnsTcpSessionManager.kt",
+    "DnsTlsHostValidator.kt",
+    "FilterCacheStore.kt",
+    "FilterRedirectPolicy.kt",
+    "FilterRuleComposer.kt",
+    "FilterRuleParser.kt",
+    "FilterStartupGate.kt",
+}
+
 VPN_RUNTIME_CLASS_PREFIXES = (
     "GuardianVpn",
     "Vpn",
-    "Dns",
-    "Filter",
     "ProtectionRestore",
     "ProtectionForegroundRestoreRetryPolicy",
     "ForegroundAppMonitor",
@@ -44,14 +58,12 @@ VPN_RUNTIME_CLASS_PREFIXES = (
 
 def requires_full_vpn_runtime(paths: list[str]) -> bool:
     for path in paths:
-        # Distribution tests validate publisher contracts but do not change the
-        # Android VPN/DNS runtime or bundled filter inputs.
-        if path.startswith("server/filter-distribution/test/"):
-            continue
         if path in VPN_RUNTIME_EXACT or path.startswith(VPN_RUNTIME_PREFIXES):
             return True
         if path.startswith("android/app/src/main/java/com/guardian/adblock/"):
             filename = path.rsplit("/", 1)[-1]
+            if filename in VPN_RUNTIME_CLASS_FILES:
+                return True
             if filename.endswith(".kt") and filename.startswith(VPN_RUNTIME_CLASS_PREFIXES):
                 return True
     return False
