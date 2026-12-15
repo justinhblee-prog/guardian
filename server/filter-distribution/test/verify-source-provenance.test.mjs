@@ -65,7 +65,7 @@ test('requires stale provenance to be absent for a core-only distribution', asyn
 test('verifies Registry commit, filters.json digest and compiled asset provenance', async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'guardian-verify-registry-provenance-'));
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
-  const bytes = Buffer.from('||registry.example^\n');
+  const bytes = Buffer.from('! Compiled by @adguard/hostlist-compiler v3.0.0\n||registry.example^\n');
   const digest = createHash('sha256').update(bytes).digest('hex');
   const commit = 'c'.repeat(40);
   const registry = {
