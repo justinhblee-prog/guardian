@@ -1797,7 +1797,8 @@ root=ET.fromstring(sys.stdin.read())
 for node in root.iter("node"):
     label=node.attrib.get("text","")+" "+node.attrib.get("content-desc","")
     if not any(key in label for key in ("PRO 라이선스 활성화","PRO 라이선스 관리")):
-        continue    if (node.attrib.get("class")!="android.widget.Button"
+        continue
+    if (node.attrib.get("class")!="android.widget.Button"
         or node.attrib.get("visible-to-user","true")!="true"
         or node.attrib.get("clickable")!="true"
         or node.attrib.get("enabled")!="true"):
