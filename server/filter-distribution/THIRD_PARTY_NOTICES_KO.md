@@ -1,4 +1,4 @@
-# Guardian AdBlock — 제3자 필터 라이선스 예비 목록
+# Guardian AdBlock — 제3자 필터 라이선스 및 승인 상태
 
 검토 기준일: 2026-12-15  
 적용 범위: `server/filter-distribution/sources.example.json`의 7개 필터 원본  
