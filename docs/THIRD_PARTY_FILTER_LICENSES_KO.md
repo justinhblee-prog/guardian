@@ -1,8 +1,8 @@
 # Guardian 필터 원본 라이선스 감사
 
-검토일: 2026-11-18
+검토일: 2026-12-15
 
-이 문서는 `server/filter-distribution/sources.example.json`에 등록된 7개 필터 원본의 공개 라이선스 표시를 정리한 것입니다. 법률 자문이나 최종 배포 승인 문서가 아닙니다. 원본 저장소의 LICENSE/FAQ와 실제 다운로드한 산출물의 헤더·출처를 배포 시점마다 다시 확인해야 합니다.
+이 문서는 `server/filter-distribution/sources.example.json`의 7개 원본을 검토한 기록입니다. 법률 자문이나 외부 법무 의견서는 아닙니다. 2026-12-15 기준 `security` 한 건만 정확한 개별 원본·MIT 라이선스·고지 동봉 조건을 확인해 내부 엔지니어링 재배포 승인 기록을 남겼으며, 나머지 6개 원본은 계속 차단합니다.
 
 ## 현재 예제 소스와 공개 라이선스 표시
 
@@ -13,7 +13,7 @@
 | `oisd_big` | OISD Big (`filter_27.txt`) | GPL-3.0 — [OISD FAQ](https://oisd.nl/?p=faq) | OISD는 목록 자체의 GPL-3.0 표시를 FAQ에서 명시합니다. |
 | `hagezi_normal` | HaGeZi Normal (`filter_34.txt`) | GPL-3.0 — [HaGeZi DNS Blocklists](https://github.com/hagezi/dns-blocklists) | GPL-3.0 라이선스와 최신 disclaimer의 재배포 조건을 확인합니다. |
 | `hagezi_pro` | HaGeZi Pro (`filter_48.txt`) | GPL-3.0 — [HaGeZi DNS Blocklists](https://github.com/hagezi/dns-blocklists) | Normal과 Pro는 별도 버전·해시·고지로 관리합니다. |
-| `security` | HaGeZi TIF Medium | GPL-3.0 — [HaGeZi DNS Blocklists](https://github.com/hagezi/dns-blocklists) | 직접 jsDelivr URL을 쓰므로 원본 프로젝트의 최신 라이선스·면책 고지를 확인합니다. |
+| `security` | Steven Black 개별 작성 hosts 목록 (`data/StevenBlack/hosts`) | MIT — [StevenBlack/hosts](https://github.com/StevenBlack/hosts) · commit `a487e56cbcf32ba9ee9b52183d45361d289b5c12` | 집계 결과물이 아닌 저자 본인의 개별 목록만 사용합니다. MIT 전문·저작권 고지를 저장소 및 공개 CDN에 동봉합니다. 검토 기록 `ENGINEERING-COMPLIANCE-REVIEW-2026-12-15-SECURITY-001`. |
 | `android_ads` | AWAvenue Ads Rule (`filter_53.txt`) | GPL-3.0 — [AWAvenue-Ads-Rule](https://github.com/TG-Twilight/AWAvenue-Ads-Rule) | 원본 LICENSE와 파일 내 출처·버전·라이선스 주석을 보존합니다. |
 
 ## 배포 전 필수 확인
@@ -27,7 +27,8 @@
 
 ## 현재 판정
 
-- 공개 원본 저장소/FAQ에서 GPL-3.0 또는 MPL-2.0 표시를 확인한 항목이 있습니다.
-- 이 저장소에는 운영 필터 원본의 법률 검토 결과, 각 upstream의 고지/라이선스 사본, 릴리스별 corresponding-source 패키지 확인 증거가 아직 없습니다.
-- 따라서 7개 소스는 기술적으로 다운로드·서명할 수 있어도 **상용 제품에 포함해 배포하도록 법률 승인된 상태는 아닙니다.**
-- 실제 운영에서 필터를 게시하기 전, 해당 라이선스 조건을 반영한 attribution/notice/source 패키지를 함께 준비하고 승인 기록을 남겨야 합니다.
+- `security`는 Steven Black가 직접 작성한 `data/StevenBlack/hosts` 파일만 사용합니다. 저장소 README의 개별 원본 표는 이 파일을 MIT로 식별하며, 원본 커밋 `a487e56cbcf32ba9ee9b52183d45361d289b5c12`의 GitHub 서명 검증 상태는 `verified`입니다.
+- 승인 근거: `ENGINEERING-COMPLIANCE-REVIEW-2026-12-15-SECURITY-001`. 파일 자체의 저작권 표시는 `Copyright © 2026 Steven Black`이며, 원본 LICENSE는 MIT입니다. MIT는 상업적 사용·배포를 허용하되 저작권 및 허가문을 모든 사본 또는 상당 부분에 포함하도록 요구합니다. 이 조건에 맞춰 원본 MIT 전문을 `server/filter-distribution/THIRD_PARTY_LICENSES/stevenblack-hosts-MIT.txt`에 보존하고, 게시 workflow가 공개 CDN의 `licenses/stevenblack-hosts-MIT.txt`로 동봉합니다.
+- 이 승인은 이 정확한 단일 파일과 고정 커밋에만 적용됩니다. Steven Black 저장소의 통합 `hosts` 산출물이나 AdAway 등 다른 데이터 소스, Guardian 전체 코드 또는 다른 제3자 source를 승인하지 않습니다.
+- MIT 원본 고지 및 권한 조건은 원본 LICENSE와 [SPDX MIT License](https://spdx.org/licenses/MIT.html)로 대조했습니다. 이 검토는 내부 엔지니어링 라이선스 평가이며 외부 법률 자문이나 Guardian 전체 제품 약관에 대한 법무 의견은 아닙니다. 다른 6개 source는 여전히 기술적으로 다운로드·서명할 수 있어도 **상용 운영 재배포 승인 상태가 아닙니다.**
+- 배포 설정이 비어 있거나 빈 source 배열을 전달하면 검토된 `sources.example.json`을 기본값으로 사용합니다. 운영자가 제3자 필터를 끄려면 `disableThirdParty:true`를 명시해야 합니다.
