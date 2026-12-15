@@ -13,12 +13,12 @@ on:
         default: false
   pull_request:
     paths:
+      - '.github/workflows/guardian-daily-filter-publish-v2.yml'
       - 'server/filter-distribution/**'
       - 'shared/filter_rules.txt'
   push:
     branches: [main]
     paths:
-      - '.github/workflows/guardian-daily-filter-publish-v2.yml'
       - 'server/filter-distribution/scripts/update-filters.mjs'
       - 'server/filter-distribution/scripts/send-filter-notification.mjs'
       - 'server/filter-distribution/test/notification.test.mjs'
