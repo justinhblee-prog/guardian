@@ -61,6 +61,67 @@ test('requires stale provenance to be absent for a core-only distribution', asyn
   }
 });
 
+
+test('verifies Registry commit, filters.json digest and compiled asset provenance', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'guardian-verify-registry-provenance-'));
+  const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const bytes = Buffer.from('||registry.example^\\n');
+  const digest = createHash('sha256').update(bytes).digest('hex');
+  const commit = 'c'.repeat(40);
+  const registry = {
+    repository: 'https://github.com/AdguardTeam/HostlistsRegistry',
+    commitSha: commit, metadataPath: 'assets/filters.json',
+    metadataSha256: 'd'.repeat(64), filterId: 34, filterKey: 'hagezi_multinormal',
+    assetPath: 'assets/filter_34.txt',
+    metadataUrl: `https://raw.githubusercontent.com/AdguardTeam/HostlistsRegistry/${commit}/assets/filters.json`,
+    assetUrl: `https://raw.githubusercontent.com/AdguardTeam/HostlistsRegistry/${commit}/assets/filter_34.txt`
+  };
+  const source = {
+    id: 'hagezi_normal',
+    url: 'https://adguardteam.github.io/HostlistsRegistry/assets/filter_34.txt',
+    upstreamRepository: registry.repository, upstreamVersion: '1.0.34.36',
+    upstreamCommitSha: commit, licenseId: 'GPL-3.0',
+    licenseUrl: 'https://github.com/hagezi/dns-blocklists/blob/main/LICENSE',
+    thirdPartyProvenanceReviewed: true, complianceEvidenceRef: 'review-registry',
+    redistributionApproved: true, redistributionApprovalRef: 'approval-registry',
+    minimumRules: 1, registry
+  };
+  try {
+    await mkdir(path.join(root, 'filters', source.id), { recursive: true });
+    await writeFile(path.join(root, 'filters', source.id, '1.0.34.36.txt'), bytes);
+    await writeFile(path.join(root, 'guardian-filter-public-key.x509.b64'), createPublicKeyText(publicKey) + '\\n');
+    await writeFile(path.join(root, source.id + '.manifest'), [
+      'manifestVersion=1', 'generatedAt=1', 'sourceId=' + source.id,
+      'sourceVersion=1.0.34.36', 'url=https://filters.example.com/filters/' + source.id + '/1.0.34.36.txt',
+      'sha256=' + digest, 'minimumRules=1', ''
+    ].join('\\n'));
+    const document = {
+      schemaVersion: 1, generatedAt: '2026-12-15T00:00:00.000Z', sourceCount: 1,
+      sources: [{
+        sourceId: source.id, sourceType: 'registry-immutable-git', sourceUrl: source.url,
+        upstreamRepository: source.upstreamRepository, upstreamVersion: source.upstreamVersion,
+        upstreamCommitSha: commit, license: { id: source.licenseId, url: source.licenseUrl },
+        compliance: { thirdPartyProvenanceReviewed: true, complianceEvidenceRef: source.complianceEvidenceRef, redistributionApproved: true, redistributionApprovalRef: source.redistributionApprovalRef },
+        input: { sha256: digest, bytes: bytes.length },
+        transformation: { id: 'hostlistsregistry-compiled-asset', version: commit },
+        artifact: { path: 'filters/' + source.id + '/1.0.34.36.txt', sha256: digest, bytes: bytes.length, ruleCount: 1 },
+        registry: { used: true, ...registry }
+      }]
+    };
+    const documentBytes = Buffer.from(JSON.stringify(document, null, 2) + '\\n');
+    await writeFile(path.join(root, 'sources.provenance.json'), documentBytes);
+    await writeFile(path.join(root, 'sources.provenance.sig'), sign('RSA-SHA256', documentBytes, privateKey).toString('base64') + '\\n');
+    assert.deepEqual(await verifySourceProvenance({ config: { sources: [source] }, outputDir: root }), { verifiedSourceCount: 1 });
+    const tampered = { ...document, sources: [{ ...document.sources[0], registry: { ...document.sources[0].registry, metadataSha256: '0'.repeat(64) } }] };
+    const tamperedBytes = Buffer.from(JSON.stringify(tampered, null, 2) + '\\n');
+    await writeFile(path.join(root, 'sources.provenance.json'), tamperedBytes);
+    await writeFile(path.join(root, 'sources.provenance.sig'), sign('RSA-SHA256', tamperedBytes, privateKey).toString('base64') + '\\n');
+    await assert.rejects(verifySourceProvenance({ config: { sources: [source] }, outputDir: root }), /Provenance metadata does not match/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 function createPublicKeyText(key) {
   return key.export({ type: 'spki', format: 'der' }).toString('base64');
 }
