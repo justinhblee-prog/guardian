@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Net.Http;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -84,7 +85,7 @@ public partial class MainWindow : Window
             ConfigureClient();
             var email = AdminEmailBox.Text.Trim();
             var code = OtpCodeBox.Password.Trim();
-            if (string.IsNullOrWhiteSpace(email) || !System.Text.RegularExpressions.Regex.IsMatch(code, @"^\\d{6}$"))
+            if (string.IsNullOrWhiteSpace(email) || !System.Text.RegularExpressions.Regex.IsMatch(code, @"^\d{6}$"))
                 throw new InvalidOperationException("관리자 이메일과 6자리 인증 코드를 입력하세요.");
             var result = await Post<AuthResponse>("v1/admin/auth/verify-code", new { email, code });
             if (!result.Authenticated) throw new InvalidOperationException("관리자 인증이 완료되지 않았습니다.");
@@ -112,7 +113,8 @@ public partial class MainWindow : Window
                 using (await _http.PostAsync("v1/admin/auth/logout", new StringContent("{}", System.Text.Encoding.UTF8, "application/json"))) { }
         }
         catch { /* Local session data is cleared even if the server is unreachable. */ }
-        if (_http.BaseAddress is not null) _cookies.GetCookies(_http.BaseAddress).Cast<Cookie>().ToList().ForEach(c => _cookies.GetCookies(_http.BaseAddress).Remove(c));
+        if (_http.BaseAddress is not null)
+            _cookies.SetCookies(_http.BaseAddress, "guardian_admin_session=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/; secure; httponly");
         OtpCodeBox.Clear();
         _rows.Clear(); TotalCount.Text = ActiveCount.Text = ExpiredCount.Text = RevokedCount.Text = "—";
         ConnectionLabel.Text = "연결되지 않음"; StatusText.Text = "관리자 세션이 해제되었습니다.";
