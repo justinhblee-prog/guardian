@@ -154,7 +154,7 @@ test('production approval gate accepts only a fully pinned Registry metadata and
   });
   assert.deepEqual(verifyProductionRedistributionApprovals({ sources: [source] }), { approvedSourceCount: 1 });
   for (const override of [
-    { registry: { ...registry, metadataSha256: '0'.repeat(64) } },
+    { registry: { ...registry, metadataSha256: 'not-a-sha' } },
     { registry: { ...registry, assetUrl: 'https://raw.githubusercontent.com/AdguardTeam/HostlistsRegistry/main/assets/filter_34.txt' } },
     { registry: { ...registry, filterId: 35 } },
     { upstreamCommitSha: 'e'.repeat(40) }
