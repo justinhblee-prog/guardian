@@ -39,7 +39,9 @@ export async function verifySourceProvenance({ config, outputDir }) {
     const approved = expected.get(id);
     if (!approved || seen.has(id)) throw new Error('Provenance contains an unapproved or duplicate source: ' + id);
     seen.add(id);
-    if (source.sourceType !== 'direct-immutable-git' ||
+    const registryMode = approved.registry !== undefined;
+    const expectedRegistry = approved.registry;
+    if (source.sourceType !== (registryMode ? 'registry-immutable-git' : 'direct-immutable-git') ||
         source.sourceUrl !== approved.url ||
         source.upstreamRepository !== approved.upstreamRepository ||
         source.upstreamVersion !== approved.upstreamVersion ||
@@ -50,8 +52,17 @@ export async function verifySourceProvenance({ config, outputDir }) {
         source.compliance?.complianceEvidenceRef !== approved.complianceEvidenceRef ||
         source.compliance?.redistributionApproved !== true ||
         source.compliance?.redistributionApprovalRef !== approved.redistributionApprovalRef ||
-        source.transformation?.id !== 'identity-utf8' ||
-        source.registry?.used !== false ||
+        source.transformation?.id !== (registryMode ? 'hostlistsregistry-compiled-asset' : 'identity-utf8') ||
+        source.registry?.used !== registryMode ||
+        (registryMode && (source.registry.repository !== expectedRegistry.repository ||
+          source.registry.commitSha !== expectedRegistry.commitSha.toLowerCase() ||
+          source.registry.metadataPath !== expectedRegistry.metadataPath ||
+          source.registry.metadataSha256 !== expectedRegistry.metadataSha256.toLowerCase() ||
+          source.registry.filterId !== expectedRegistry.filterId ||
+          source.registry.filterKey !== expectedRegistry.filterKey ||
+          source.registry.assetPath !== expectedRegistry.assetPath ||
+          source.registry.metadataUrl !== expectedRegistry.metadataUrl ||
+          source.registry.assetUrl !== expectedRegistry.assetUrl)) ||
         !/^[a-f0-9]{64}$/.test(source.artifact?.sha256 || '') ||
         source.artifact.sha256 !== source.input?.sha256 ||
         !Number.isSafeInteger(source.artifact.bytes) || source.artifact.bytes < 1 ||
