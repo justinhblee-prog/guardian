@@ -3243,6 +3243,27 @@ run_activity_exit_vpn_continuity() {
   adb_cmd shell input keyevent KEYCODE_BACK
   sleep 1
   tap_text "종료"
+
+  # A log written immediately after Toast.show() proves only that the request
+  # was issued. Inspect the live accessibility hierarchy as well so this
+  # phase fails if the exit notice never becomes visible to the user.
+  local notice_visible=0 notice_ui
+  for attempt in $(seq 1 6); do
+    notice_ui="$(dump_ui_hierarchy /sdcard/guardian-exit-notice.xml 2>/dev/null || true)"
+    if grep -Fq "Guardian 화면을 닫는 중입니다" <<<"$notice_ui"; then
+      notice_visible=1
+      break
+    fi
+    sleep 0.25
+  done
+  if [[ "$notice_visible" -ne 1 ]]; then
+    echo "The exit notice was requested but did not appear in the accessibility hierarchy."
+    echo "${notice_ui:-No UI hierarchy was available after Activity finish.}"
+    adb_cmd logcat -d -t 3000 | grep -E 'GuardianProtection|Toast|FATAL EXCEPTION' | tail -120 || true
+    exit 1
+  fi
+  echo "Activity-finish notice became visible in the Android accessibility hierarchy."
+
   local continuity_logged=0
   for attempt in $(seq 1 30); do
     prefs="$(read_prefs)"
