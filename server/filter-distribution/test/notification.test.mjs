@@ -74,7 +74,17 @@ test('daily publisher treats SMTP notification as best-effort and passes CLI def
   assert.match(workflow, /id-token: write/);
   assert.match(workflow, /success-remote/);
   assert.match(workflow, /failure-remote/);
-  assert.match(workflow, /- name: Email filter update success through Neon\n        if: success\(\)\n        continue-on-error: true/);
+  assert.match(workflow, /- name: Email filter update success through Neon\\n        if: success\\(\\)\\n        continue-on-error: true/);
+  const failureDetailsLine = workflow.split('\\n').find(line =>
+    line.includes('GUARDIAN_FILTER_NOTIFICATION_DETAILS:') &&
+    line.includes('steps.collect_third_party.outcome')
+  );
+  assert.ok(failureDetailsLine, 'failure notification details environment value must exist');
+  assert.match(
+    failureDetailsLine,
+    /^\\s+GUARDIAN_FILTER_NOTIFICATION_DETAILS: "\\$\\{\\{.*\\}\\}"$/,
+    'failure notification expression must be quoted as a YAML string to keep embedded colons parseable'
+  );
 });
 
 
