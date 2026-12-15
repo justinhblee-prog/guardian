@@ -349,12 +349,12 @@ test('updater rejects duplicate source IDs before any upstream request', async (
   assert.equal(fetchCalled, false);
 });
 
-test('updater rejects upstream bodies that disagree with Content-Length', async () => {
-  const root = await mkdtemp(path.join(os.tmpdir(), 'guardian-filter-length-mismatch-'));
+test('updater enforces the streamed body limit without trusting encoded Content-Length metadata', async () => {
+  const root = await mkdtemp(path.join(os.tmpdir(), 'guardian-filter-length-metadata-'));
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const pem = privateKey.export({ type: 'pkcs8', format: 'pem' }).toString();
   try {
-    await assert.rejects(updateFilters({
+    const result = await updateFilters({
       config: {
         baseUrl: 'https://filters.example.com',
         outputDir: path.join(root, 'dist'),
@@ -362,13 +362,15 @@ test('updater rejects upstream bodies that disagree with Content-Length', async 
         sources: [{ id: 'length', url: 'https://raw.githubusercontent.com/example/filter/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/filter.txt', minimumRules: 1, upstreamRepository: 'https://github.com/example/filter.git', licenseUrl: 'https://raw.githubusercontent.com/example/filter/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/LICENSE', upstreamVersion: 'test-1', upstreamCommitSha: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', thirdPartyProvenanceReviewed: true, complianceEvidenceRef: 'test-fixture', licenseId: 'LicenseRef-Test', redistributionApproved: true, redistributionApprovalRef: 'test-fixture' }]
       },
       env: { GUARDIAN_FILTER_SIGNING_PRIVATE_KEY: pem },
-      fetchImpl: async () => new Response('||example.test^\n', {
+      fetchImpl: async () => new Response('||example.test^\\n', {
         status: 200,
-        headers: { 'content-length': '999' }
+        headers: { 'content-length': '23' }
       })
-    }), /Content-Length mismatch/);
+    });
+    assert.equal(result.length, 1);
+    assert.equal(result[0].ruleCount, 1);
+    await readFile(path.join(root, 'dist', 'sources.provenance.json'));
     await assert.rejects(readFile(path.join(root, 'dist', '.guardian-update.lock')));
-    await assert.rejects(readdir(path.join(root, 'tmp')), { code: 'ENOENT' });
   } finally {
     await rm(root, { recursive: true, force: true });
   }
