@@ -71,7 +71,7 @@ export async function verifySourceProvenance({ config, outputDir }) {
     if (digest !== source.artifact.sha256 || artifactBytes.length !== source.artifact.bytes) {
       throw new Error('Provenance artifact hash or byte count mismatch: ' + id);
     }
-    const ruleCount = artifactBytes.toString('utf8').split(/\\r?\\n/).filter(line => {
+    const ruleCount = artifactBytes.toString('utf8').split(/\r?\n/).filter(line => {
       const value = line.trim();
       return value && !value.startsWith('!') && !value.startsWith('#') &&
         !value.startsWith('[') && !value.startsWith('@@');
