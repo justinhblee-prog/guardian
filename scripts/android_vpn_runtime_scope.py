@@ -35,6 +35,7 @@ VPN_RUNTIME_CLASS_PREFIXES = (
     "Dns",
     "Filter",
     "ProtectionRestore",
+    "ProtectionForegroundRestoreRetryPolicy",
     "ForegroundAppMonitor",
     "AppForegroundPauseSettings",
     "InstalledAppInventory",
