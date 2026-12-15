@@ -22,12 +22,15 @@ const approvedSource = overrides => ({
   ...overrides
 });
 
-test('first-party publication can continue while unapproved example feeds remain excluded', () => {
+test('only the individually authored, MIT-licensed Steven Black security source is approved by default', () => {
   const result = prepareApprovedSources(exampleConfig);
-  assert.equal(result.approvedSourceCount, 0);
-  assert.deepEqual(result.config.sources, []);
-  assert.equal(result.rejected.length, exampleConfig.sources.length);
-  for (const item of result.rejected) assert.ok(item.id);
+  assert.equal(result.approvedSourceCount, 1);
+  assert.deepEqual(result.config.sources.map(source => source.id), ['security']);
+  assert.equal(result.rejected.length, exampleConfig.sources.length - 1);
+  assert.equal(result.config.sources[0].licenseId, 'MIT');
+  assert.equal(result.config.sources[0].redistributionApproved, true);
+  assert.equal(result.config.sources[0].upstreamCommitSha, 'a487e56cbcf32ba9ee9b52183d45361d289b5c12');
+  assert.equal(result.config.sources[0].complianceEvidenceRef, 'docs/THIRD_PARTY_FILTER_LICENSES_KO.md:stevenblack-security');
   assert.equal(result.config.baseUrl, exampleConfig.baseUrl);
   assert.equal(result.config.outputDir, exampleConfig.outputDir);
 });
