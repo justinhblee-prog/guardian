@@ -103,7 +103,9 @@ public partial class MainWindow : Window
             int? days;
             if (plan == "permanent")
             {
-                days = null;
+                // The active API contract uses planCode=lifetime and validDays=0.
+                days = 0;
+                plan = "lifetime";
             }
             else if (plan == "custom")
             {
