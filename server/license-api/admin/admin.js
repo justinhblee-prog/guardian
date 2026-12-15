@@ -418,6 +418,7 @@ function renderEvents() {
     email_failed: ["발급 이메일 실패", "!"],
     key_viewed: ["발급 키 조회", "K"],
     admin_reissue: ["키 재발급", "↻"],
+    extended: ["기간 연장", "↻"],
     revoked: ["라이선스 정지", "!"]
   };
   for (const item of eventItems) {
