@@ -85,6 +85,12 @@ export async function verifySourceProvenance({ config, outputDir }) {
     if (digest !== source.artifact.sha256 || artifactBytes.length !== source.artifact.bytes) {
       throw new Error('Provenance artifact hash or byte count mismatch: ' + id);
     }
+    if (registryMode) {
+      const compiler = /^!\\s*Compiled by @adguard\\/hostlist-compiler v([0-9][A-Za-z0-9.+-]*)\\s*$/m.exec(artifactBytes.toString('utf8'));
+      if (!compiler || compiler[1] !== source.registry.compilerVersion) {
+        throw new Error('Registry compiler version does not match the final compiled asset header: ' + id);
+      }
+    }
     const ruleCount = artifactBytes.toString('utf8').split(/\r?\n/).filter(line => {
       const value = line.trim();
       return value && !value.startsWith('!') && !value.startsWith('#') &&
