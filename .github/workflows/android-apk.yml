@@ -87,10 +87,14 @@ jobs:
           required=true
           if [[ -n "$BASE_SHA" ]] && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
             changed="$(git diff --name-only "$BASE_SHA" "$GITHUB_SHA")"
-            if printf '%s\\n' "$changed" | grep -Eq '^(android/|shared/|server/license-api/|server/filter-distribution/|gradle/|build[.]gradle|settings[.]gradle|gradle[.]properties$|gradlew$|scripts/verify_android_|scripts/test_android_vpn_emulator_script[.]py|scripts/test_android_navigation_compat[.]py|scripts/test_android_responsive_navigation_contract[.]py|scripts/test_android_direct_only_release_contract[.]py|[.]github/workflows/android-apk[.]yml$|scripts/resolve_android_)'; then
+            scope="$(printf '%s\\n' "$changed" | python3 scripts/android_vpn_runtime_scope.py)"
+            if [[ "$scope" == "required" ]]; then
               required=true
-            else
+            elif [[ "$scope" == "not_required" ]]; then
               required=false
+            else
+              echo "Unexpected Android VPN runtime scope result: $scope"
+              exit 1
             fi
           fi
           echo "required=$required" >> "$GITHUB_OUTPUT"
@@ -795,7 +799,7 @@ jobs:
 
       - name: Verify adaptive Android layouts
         id: android_responsive
-        if: steps.android_vpn_e2e.outcome == 'success'
+        if: steps.android_emulator_install.outcome == 'success'
         timeout-minutes: 5
         continue-on-error: true
         env:
