@@ -13,6 +13,7 @@ class FilterSourceCacheCleanupTest {
         val directory = Files.createTempDirectory("guardian-filter-source-cleanup").toFile()
         val cacheNames = listOf(
             "adguard_dns_filter.txt",
+            "stevenblack_suspicious_hosts.txt",
             "hagezi_threat_intelligence.txt",
             "awavenue_android_ads.txt",
             "guardian_base_filter.txt"
@@ -29,7 +30,7 @@ class FilterSourceCacheCleanupTest {
 
         val deleted = FilterListManager.deleteCacheArtifacts(directory, cacheNames)
 
-        assertEquals(12, deleted)
+        assertEquals(15, deleted)
         cacheNames.forEach { name ->
             assertFalse(File(directory, name).exists())
             assertFalse(File(directory, "$name.bak").exists())

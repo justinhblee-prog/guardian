@@ -1466,8 +1466,8 @@ class MainActivity : Activity() {
         body.addView(buildFilterNotificationSettingsCard(prefs).withTop(10))
 
         val securitySwitch = protectionSwitchCard(
-            "악성코드 · 피싱 보호",
-            "HaGeZi Threat Intelligence 도메인 목록을 추가 적용합니다. 서명 배포 서버에 승인된 원본이 게시되어야 적용됩니다.",
+            "의심·추적 도메인 차단",
+            "Steven Black의 개별 hosts 목록으로 의심 도메인과 추적 주소를 차단합니다. 악성 여부를 보증하는 위협 인텔리전스 목록은 아닙니다. 서명 배포 서버에 승인된 원본이 게시되어야 적용됩니다.",
             prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false),
             onToggleCreated = {
                 securityFilterSwitch = it
@@ -1478,11 +1478,11 @@ class MainActivity : Activity() {
             prefs.edit().putBoolean(FilterListManager.KEY_SECURITY_ENABLED, checked)
                 .putBoolean("security_filter_user_choice_v1", true).apply()
             if (checked && !FilterListManager.hasCachedSecurityList(this)) {
-                feedback.text = "보안 필터 목록을 다운로드합니다."
+                feedback.text = "의심·추적 도메인 목록을 다운로드합니다."
                 startFilterUpdate()
             } else {
                 reloadProtectionRulesIfActive(prefs)
-                feedback.text = if (checked) "악성코드 · 피싱 필터를 활성화했습니다." else "보안 필터를 비활성화했습니다."
+                feedback.text = if (checked) "의심·추적 도메인 필터를 활성화했습니다." else "의심·추적 도메인 필터를 비활성화했습니다."
             }
         }
         body.addView(securitySwitch.withTop(8))
@@ -3230,7 +3230,7 @@ class MainActivity : Activity() {
     private fun buildFilterSourceMaintenance(body: LinearLayout) {
         body.addView(text("보호 및 필터 소스 삭제", 25f, white, true))
         body.addView(text(
-            "다운로드된 광고·추적, 악성코드·피싱, Android 앱 광고 필터 캐시를 별도로 삭제합니다. 사용자 차단·허용 규칙과 필터 선택 설정은 유지됩니다.",
+            "다운로드된 광고·추적, 의심·추적 도메인, Android 앱 광고 필터 캐시를 별도로 삭제합니다. 사용자 차단·허용 규칙과 필터 선택 설정은 유지됩니다.",
             12f, muted, false
         ).withTop(5))
 
@@ -3249,8 +3249,8 @@ class MainActivity : Activity() {
             if (hasBaseCache) accent else muted
         ).withTop(14))
         body.addView(infoRow(
-            "악성코드 · 피싱 필터",
-            "HaGeZi 보안 필터 캐시",
+            "의심·추적 도메인 필터",
+            "Steven Black 개별 hosts 목록 캐시",
             if (hasSecurityCache) "캐시 있음" else "캐시 없음",
             if (hasSecurityCache) accent else muted
         ))
@@ -3761,6 +3761,30 @@ class MainActivity : Activity() {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/justinhblee-prog/guardian")))
                 }
             }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(7) })
+            addView(TextView(this@MainActivity).apply {
+                text = "제3자 필터 출처 및 라이선스 보기"
+                textSize = 12f
+                setTextColor(accent)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(
+                        "https://github.com/justinhblee-prog/guardian/blob/main/docs/THIRD_PARTY_FILTER_LICENSES_KO.md"
+                    )))
+                }
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(9) })
+            addView(TextView(this@MainActivity).apply {
+                text = "Steven Black MIT 라이선스 전문 보기"
+                textSize = 12f
+                setTextColor(accent)
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(
+                        "https://raw.githubusercontent.com/justinhblee-prog/guardian/guardian-filter-data/licenses/stevenblack-hosts-MIT.txt"
+                    )))
+                }
+            }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(6) })
         }.withTop(12))
     }
 
@@ -5152,7 +5176,7 @@ class MainActivity : Activity() {
         ).withTop(3))
         val securityCheck = CheckBox(this).apply {
             applyToggleTint(this)
-            text = "악성코드·피싱 보호 (HaGeZi Threat Intelligence · 전체 사용자)"
+            text = "의심·추적 도메인 차단 (Steven Black 개별 hosts 목록 · MIT)"
             textSize = 12f
             setTextColor(white)
             isChecked = prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false)
@@ -5161,7 +5185,7 @@ class MainActivity : Activity() {
                 prefs.edit().putBoolean(FilterListManager.KEY_SECURITY_ENABLED, checked)
                     .putBoolean("security_filter_user_choice_v1", true).apply()
                 if (checked && !FilterListManager.hasCachedSecurityList(this@MainActivity)) {
-                    filterStatusText?.text = "보안 필터 목록을 다운로드합니다."
+                    filterStatusText?.text = "의심·추적 도메인 목록을 다운로드합니다."
                     startFilterUpdate()
                 } else {
                     // Apply both enabling and disabling immediately when protection is already active.
@@ -6047,7 +6071,7 @@ class MainActivity : Activity() {
             exclusionDetailLine,
             signedManifestStatus,
             lastError?.takeIf { it.isNotBlank() }?.let { "광고 필터 업데이트 실패(이전 목록 유지): ${SafeFailureSummary.describeCode(it)}" },
-            securityError?.takeIf { it.isNotBlank() }?.let { "보안 필터 업데이트 실패(이전 목록 유지): ${SafeFailureSummary.describeCode(it)}" },
+            securityError?.takeIf { it.isNotBlank() }?.let { "의심·추적 도메인 필터 업데이트 실패(이전 목록 유지): ${SafeFailureSummary.describeCode(it)}" },
             androidAdsError?.takeIf { it.isNotBlank() }?.let { "Android 앱 광고 필터 업데이트 실패(이전 목록 유지): ${SafeFailureSummary.describeCode(it)}" },
             guardianBaseError?.takeIf { it.isNotBlank() }?.let { "Guardian 자체 필터 업데이트 실패(기존 규칙 유지): ${SafeFailureSummary.describeCode(it)}" }
         ).joinToString(" · ")
@@ -6334,7 +6358,7 @@ class MainActivity : Activity() {
                 }
                 if (prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false) &&
                     !runCatching { FilterListManager.hasCachedSecurityList(this) }.getOrDefault(false)
-                ) unavailable.add("악성코드·피싱")
+                ) unavailable.add("의심·추적 도메인")
                 if (prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false) &&
                     !runCatching { FilterListManager.hasCachedAndroidAdsList(this) }.getOrDefault(false)
                 ) unavailable.add("Android 앱 광고")

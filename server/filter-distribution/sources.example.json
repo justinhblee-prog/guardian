@@ -75,17 +75,17 @@
     },
     {
       "id": "security",
-      "url": "https://raw.githubusercontent.com/hagezi/dns-blocklists/c4d94c8630c66513b2e3f06f0e41c930d70101a4/adblock/tif.medium.txt",
-      "minimumRules": 100,
-      "licenseId": "GPL-3.0",
-      "redistributionApproved": false,
-      "redistributionApprovalRef": "",
-      "upstreamRepository": "https://github.com/hagezi/dns-blocklists",
-      "licenseUrl": "https://github.com/hagezi/dns-blocklists/blob/c4d94c8630c66513b2e3f06f0e41c930d70101a4/LICENSE",
-      "upstreamCommitSha": "c4d94c8630c66513b2e3f06f0e41c930d70101a4",
-      "upstreamVersion": "2026.1209.2254.22",
-      "thirdPartyProvenanceReviewed": false,
-      "complianceEvidenceRef": ""
+      "url": "https://raw.githubusercontent.com/StevenBlack/hosts/a487e56cbcf32ba9ee9b52183d45361d289b5c12/data/StevenBlack/hosts",
+      "minimumRules": 2500,
+      "licenseId": "MIT",
+      "redistributionApproved": true,
+      "redistributionApprovalRef": "ENGINEERING-COMPLIANCE-REVIEW-2026-12-15-SECURITY-001",
+      "upstreamRepository": "https://github.com/StevenBlack/hosts",
+      "licenseUrl": "https://raw.githubusercontent.com/StevenBlack/hosts/a487e56cbcf32ba9ee9b52183d45361d289b5c12/license.txt",
+      "upstreamCommitSha": "a487e56cbcf32ba9ee9b52183d45361d289b5c12",
+      "upstreamVersion": "2026-11-30",
+      "thirdPartyProvenanceReviewed": true,
+      "complianceEvidenceRef": "docs/THIRD_PARTY_FILTER_LICENSES_KO.md:stevenblack-security"
     },
     {
       "id": "android_ads",

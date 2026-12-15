@@ -417,17 +417,17 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
         self.assertEqual(result.stdout.strip(), "not_required")
         self.assertIn("GUARDIAN_ANDROID_E2E_RESULT=skipped_non_vpn_change", SCRIPT)
 
-    def test_vpn_runtime_scope_keeps_core_network_and_filter_changes_required(self):
+    def test_vpn_runtime_scope_keeps_core_network_and_filter_engine_changes_required(self):
         import subprocess
 
         helper = ROOT / "scripts/android_vpn_runtime_scope.py"
         for changed_path in (
             "android/app/src/main/java/com/guardian/adblock/GuardianVpnService.kt",
-            "android/app/src/main/java/com/guardian/adblock/FilterUpdateWorker.kt",
             "android/app/src/main/java/com/guardian/adblock/DnsProxy.kt",
+            "android/app/src/main/java/com/guardian/adblock/DnsQueryPolicy.kt",
+            "android/app/src/main/java/com/guardian/adblock/FilterRuleParser.kt",
             "android/app/src/main/AndroidManifest.xml",
             "shared/filter_rules.txt",
-            "server/filter-distribution/src/index.ts",
         ):
             with self.subTest(path=changed_path):
                 result = subprocess.run(
@@ -439,6 +439,26 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
                 )
                 self.assertEqual(result.stdout.strip(), "required")
 
+    def test_vpn_runtime_scope_skips_remote_filter_source_and_publisher_changes(self):
+        import subprocess
+
+        helper = ROOT / "scripts/android_vpn_runtime_scope.py"
+        for changed_path in (
+            "android/app/src/main/java/com/guardian/adblock/FilterListManager.kt",
+            "android/app/src/main/java/com/guardian/adblock/FilterUpdateWorker.kt",
+            "android/app/src/main/java/com/guardian/adblock/FilterManifestVerifier.kt",
+            "server/filter-distribution/src/index.ts",
+            "server/filter-distribution/scripts/update-filters.mjs",
+        ):
+            with self.subTest(path=changed_path):
+                result = subprocess.run(
+                    ["python3", str(helper)],
+                    input=changed_path + "\n",
+                    text=True,
+                    capture_output=True,
+                    check=True,
+                )
+                self.assertEqual(result.stdout.strip(), "not_required")
 
 
 if __name__ == "__main__":

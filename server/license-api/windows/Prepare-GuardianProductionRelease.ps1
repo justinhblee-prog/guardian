@@ -53,21 +53,34 @@ if(-not $SigningOnly){
   if(-not(Test-Path -LiteralPath $paths.FilterSources -PathType Leaf)){throw '운영 sources.json이 없습니다. Setup-GuardianServer.ps1을 먼저 실행하세요.'}
   $filterConfig=Get-Content -Raw -LiteralPath $paths.FilterSources | ConvertFrom-Json
   if($null -eq $filterConfig.sources -or @($filterConfig.sources).Count -lt 1){throw 'sources.json에 필터 공급원이 없습니다.'}
-  $unapprovedSources = @($filterConfig.sources | Where-Object {
+  $approvedSources = @($filterConfig.sources | Where-Object {
     $license = $_.PSObject.Properties['licenseId']
     $approved = $_.PSObject.Properties['redistributionApproved']
     $approvalRef = $_.PSObject.Properties['redistributionApprovalRef']
-    $null -eq $license -or [string]::IsNullOrWhiteSpace([string]$license.Value) -or
-      $null -eq $approved -or $approved.Value -ne $true -or
-      $null -eq $approvalRef -or [string]::IsNullOrWhiteSpace([string]$approvalRef.Value)
+    $commit = $_.PSObject.Properties['upstreamCommitSha']
+    $provenance = $_.PSObject.Properties['thirdPartyProvenanceReviewed']
+    $compliance = $_.PSObject.Properties['complianceEvidenceRef']
+    $null -ne $license -and -not [string]::IsNullOrWhiteSpace([string]$license.Value) -and
+      $null -ne $approved -and $approved.Value -eq $true -and
+      $null -ne $approvalRef -and -not [string]::IsNullOrWhiteSpace([string]$approvalRef.Value) -and
+      $null -ne $commit -and [string]$commit.Value -match '^[a-f0-9]{40,64}$' -and
+      $null -ne $provenance -and $provenance.Value -eq $true -and
+      $null -ne $compliance -and -not [string]::IsNullOrWhiteSpace([string]$compliance.Value)
+  })
+  $unapprovedSources = @($filterConfig.sources | Where-Object {
+    $sourceId = [string]$_.id
+    -not ($approvedSources | Where-Object { [string]$_.id -eq $sourceId })
   })
   if($unapprovedSources.Count -gt 0){
     $blockedIds = ($unapprovedSources | ForEach-Object { [string]$_.id }) -join ', '
-    throw "운영 필터 재배포 승인 증빙이 없어 Release 설정을 중단합니다: $blockedIds. 권리 검토 후 licenseId, redistributionApproved=true, redistributionApprovalRef를 sources.json에 기록하세요."
+    Write-Host "권리 검토가 끝나지 않은 필터는 정식 릴리스에서 제외합니다: $blockedIds"
+  }
+  if($approvedSources.Count -lt 1){
+    throw '정식 릴리스에 포함할 수 있는 승인된 외부 필터 원본이 없습니다.'
   }
   $publishedBranch=(& git -C $repoRoot ls-remote --heads origin refs/heads/guardian-filter-data 2>$null | Out-String).Trim()
   if($LASTEXITCODE -ne 0 -or -not $publishedBranch){throw '공개 guardian-filter-data 브랜치가 없습니다. Update-And-Publish-GuardianFilters.ps1을 먼저 실행하세요.'}
-  & (Join-Path $PSScriptRoot 'Verify-GuardianPublishedFilters.ps1') -Sources @($filterConfig.sources) -ManifestBaseUrl $manifestBaseUrl -PublicKeyPath $filterPublicPath
+  & (Join-Path $PSScriptRoot 'Verify-GuardianPublishedFilters.ps1') -Sources @($approvedSources) -ManifestBaseUrl $manifestBaseUrl -PublicKeyPath $filterPublicPath
 } else {
   $manifestBaseUrl='https://raw.githubusercontent.com/justinhblee-prog/guardian/guardian-filter-data'
   Write-Host 'Signing-only mode: filter source approvals and public filter branch are not asserted.'
@@ -133,7 +146,7 @@ if($SigningOnly){
   Set-GitHubVariable 'GUARDIAN_FILTER_APPROVALS_JSON' $approvalPolicyJson
   Write-Host '필터 재배포 승인 정책을 모두 거부(false)로 설정했습니다. 권리 검토 전 정식 Release는 차단됩니다.'
 } else {
-  $approvalSources = @($filterConfig.sources | ForEach-Object {
+  $approvalSources = @($approvedSources | ForEach-Object {
     [ordered]@{
       id = [string]$_.id
       licenseId = [string]$_.licenseId

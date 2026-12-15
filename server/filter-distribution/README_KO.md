@@ -25,7 +25,7 @@ export GUARDIAN_FILTER_SIGNING_PRIVATE_KEY="$(awk '{printf "%s\\n", $0}' guardia
 
 ## 2-A. 자동 업데이트 (upstream 다운로드 + 검증 + 서명)
 
-수동 발행과 자동 수집을 모두 지원합니다. `sources.example.json`을 복사해 `sources.json`을 만들 수 있습니다. 예제에는 AdGuard DNS Filter, 1Hosts Lite, OISD Big, HaGeZi Normal, HaGeZi Pro, Security, Android 앱 광고 등 7개 공급원 URL과 공개 라이선스 식별자가 기록되어 있지만, 모든 항목은 기본적으로 `redistributionApproved: false`로 잠겨 있습니다. **라이선스 검토 및 상용 재배포 승인 기록이 없는 source는 다운로드·서명·게시할 수 없습니다.** 검토가 완료된 개별 source에 한해 `redistributionApproved: true`와 추적 가능한 `redistributionApprovalRef`(예: 사내 법무 티켓/승인 문서 ID)를 기록하세요. 승인 참조를 공란 또는 공백으로 두면 게시가 거부됩니다. 기술적 다운로드 성공이나 공개 라이선스 이름만으로 승인된 것으로 간주하지 마세요. 예제 URL과 최소 규칙 수도 실제 운영 전에 원본 배포처와 대조해야 합니다.
+수동 발행과 자동 수집을 모두 지원합니다. 운영 source와 승인 정보는 버전 관리되는 `sources.example.json`이 기준입니다. 기존 GitHub Repository Variable `GUARDIAN_FILTER_SOURCES_JSON`에 남아 있는 오래된 source 배열은 검토된 source URL·commit·승인 정보를 덮어쓰지 못합니다. 해당 변수에서 제3자 필터를 끄려면 `{"disableThirdParty":true,"sources":[]}`를 명시해야 합니다. 현재 `security`는 Steven Black가 직접 작성한 개별 hosts 파일(MIT, immutable commit)을 사용하고 원본 MIT 전문을 공개 CDN에 함께 게시합니다. 나머지 6개 source는 `redistributionApproved:false`로 잠겨 있습니다. 새 source를 추가하거나 승인 상태를 바꾸려면 `sources.example.json` 및 source별 검토 기록을 PR로 수정해야 합니다. **라이선스 검토와 source별 재배포 승인 증빙이 없는 원본은 다운로드·서명·게시할 수 없습니다.**
 
 ```sh
 cp sources.example.json sources.json
@@ -103,7 +103,7 @@ node scripts/publish-manifest.mjs \
 | OISD Big | `oisd_big` | 100 | GPL-3.0 |
 | HaGeZi Normal | `hagezi_normal` | 100 | GPL-3.0 |
 | HaGeZi Pro | `hagezi_pro` | 100 | GPL-3.0 |
-| 보안 필터 | `security` | 100 | GPL-3.0 |
+| 의심·추적 도메인 | `security` | 2500 | MIT |
 | Android 앱 광고 | `android_ads` | 100 | GPL-3.0 |
 
 각 sourceId/version에 대해 같은 버전의 다른 콘텐츠로 덮어쓰는 것을 publisher가 거부합니다. 새 필터는 반드시 새 sourceVersion으로 발행하세요. 동일 초 내 연속 발행도 anti-rollback 조건을 만족하도록 generatedAt을 증가시킵니다.
@@ -124,7 +124,7 @@ Docker 컨테이너 내부 프로세스는 포트 포워딩을 위해 `0.0.0.0:8
 
 ## 제3자 필터 라이선스와 재배포 승인
 
-현재 7개 예시 원본의 upstream 프로젝트/라이선스 표기와 별도 주의사항은 [THIRD_PARTY_NOTICES_KO.md](THIRD_PARTY_NOTICES_KO.md)에 정리합니다. 이 목록은 예비 조사이며 재배포 승인서가 아닙니다. 각 원본을 유료 앱에 포함하고 서명 CDN으로 다시 배포할 권리가 실제 배포 버전 및 포함된 제3자 데이터까지 확인되기 전에는 `redistributionApproved=false`를 유지해야 합니다. 권리 검토가 끝난 source만 추적 가능한 법무/승인 참조를 기록하세요.
+source별 검토 및 승인 상태는 [THIRD_PARTY_NOTICES_KO.md](THIRD_PARTY_NOTICES_KO.md)와 [Guardian 필터 원본 라이선스 감사](../../docs/THIRD_PARTY_FILTER_LICENSES_KO.md)를 따릅니다. `security` 한 건은 저자 본인의 개별 MIT 파일과 필수 고지 동봉을 확인해 내부 엔지니어링 승인 기록을 남겼고, 나머지 6개 source는 계속 `redistributionApproved=false`입니다. 이 검토는 외부 법률 자문이나 Guardian 전체 제품 라이선스에 대한 법무 의견이 아닙니다.
 
 ## 보안 및 운영
 
@@ -155,7 +155,7 @@ Publisher는 동일 output 디렉터리에서 source별 배타적 lock 파일(`.
 - 자동 작업: `Register-GuardianFilterUpdateTask.ps1`가 매일 다운로드 → 검증 → 서명 → 클라우드 게시까지 실행합니다.
 - `UPDATE_FILTERS.bat`도 Windows 노트북용 게시 wrapper를 호출합니다.
 
-게시 전에 노트북은 DPAPI 보호 개인키에서 공개키를 추출하고, 각 manifest의 RSA-SHA256 detached signature와 참조 필터의 SHA-256을 다시 검증합니다. 공개 브랜치에는 필터 원문, manifest, 버전별 `.sig`, 공개키 파일만 올라갑니다. 개인 서명키, `.env`, 라이선스 DB, `sources.json`, 로그는 게시 대상이 아니며 게시 스크립트가 허용 파일 경로와 파일 크기를 검사합니다.
+Windows 로컬 게시 경로는 DPAPI 보호 개인키에서 공개키를 추출하고 각 manifest의 RSA-SHA256 detached signature와 참조 필터 SHA-256을 검증합니다. GitHub Actions 일일 게시 경로는 여기에 더해 승인된 MIT 보안 필터의 저작권·허가문 사본 `licenses/stevenblack-hosts-MIT.txt`를 함께 게시합니다. 개인 서명키, `.env`, 라이선스 DB, `sources.json`, 로그는 공개 브랜치에 올리지 않습니다. Windows 로컬 게시 경로에서는 동일한 MIT 고지 파일도 `dist/licenses/`에 포함해야 합니다.
 
 정적 CDN은 사용자 지정 `X-Guardian-Signature` 응답 헤더를 제공하지 않으므로 Android 앱은 manifest 응답 헤더가 없을 때 `sourceId.sourceVersion.generatedAt.sig` sidecar를 같은 HTTPS 디렉터리에서 받아옵니다. 앱은 고정된 RSA 공개키로 manifest 서명을 검증한 다음 필터 SHA-256을 검증합니다. 현재 manifest의 CDN 캐시 지연은 GitHub raw 요청의 cache-busting query로 줄이고, 버전 고정 필터와 서명 파일은 immutable 경로를 사용합니다.
 

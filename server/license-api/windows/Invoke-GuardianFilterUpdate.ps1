@@ -15,11 +15,17 @@ try {
   $env:GUARDIAN_FILTER_SIGNING_PRIVATE_KEY=$plainKey
   New-Item -ItemType Directory -Force -Path $paths.FilterLogs | Out-Null
   $logPath=Join-Path $paths.FilterLogs ((Get-Date -Format 'yyyyMMdd')+'.log')
+  $preparedSources=Join-Path $env:TEMP ("guardian-approved-filter-sources-" + [guid]::NewGuid().ToString('N') + ".json")
   Push-Location $filterDir
   try {
-    npm run update -- $paths.FilterSources *>&1 | Tee-Object -FilePath $logPath -Append
+    node (Join-Path $filterDir 'scripts\prepare-approved-sources.mjs') $paths.FilterSources $preparedSources *>&1 | Tee-Object -FilePath $logPath -Append
+    if ($LASTEXITCODE -ne 0) {throw "필터 재배포 승인 검사 실패 (exit $LASTEXITCODE). 로그: $logPath"}
+    npm run update -- $preparedSources *>&1 | Tee-Object -FilePath $logPath -Append
     if ($LASTEXITCODE -ne 0) {throw "필터 다운로드/서명 발행 실패 (exit $LASTEXITCODE). 로그: $logPath"}
-  } finally {Pop-Location}
+  } finally {
+    Remove-Item -LiteralPath $preparedSources -Force -ErrorAction SilentlyContinue
+    Pop-Location
+  }
 } finally {
   Remove-Item Env:\GUARDIAN_FILTER_SIGNING_PRIVATE_KEY -ErrorAction SilentlyContinue
   $plainKey=$null

@@ -85,25 +85,33 @@ jobs:
         run: npm install --ignore-scripts
 
       - name: Validate required cloud configuration
+        working-directory: server/filter-distribution
         env:
           FILTER_SOURCES_JSON: ${{ vars.GUARDIAN_FILTER_SOURCES_JSON }}
           FILTER_SIGNING_PRIVATE_KEY: ${{ secrets.GUARDIAN_FILTER_SIGNING_PRIVATE_KEY }}
           FILTER_EXPECTED_PUBLIC_KEY: ${{ secrets.GUARDIAN_MANIFEST_PUBLIC_KEY || vars.GUARDIAN_MANIFEST_PUBLIC_KEY }}
         run: |
           node --input-type=module <<'NODE'
+          import { readFile } from 'node:fs/promises';
           const raw = process.env.FILTER_SOURCES_JSON;
           const key = process.env.FILTER_SIGNING_PRIVATE_KEY;
           if (!key?.trim()) throw new Error('Missing repository secret GUARDIAN_FILTER_SIGNING_PRIVATE_KEY.');
           if (!process.env.FILTER_EXPECTED_PUBLIC_KEY?.trim()) throw new Error('Missing GUARDIAN_MANIFEST_PUBLIC_KEY repository secret or variable.');
-          // An intentionally empty variable means core-only publication.
-          // A non-empty malformed value is an operator configuration error,
-          // not permission to silently downgrade the publication.
-          let config = { sources: [] };
-          if (raw?.trim()) config = JSON.parse(raw);
-          if (!config || typeof config !== 'object' || Array.isArray(config) || !Array.isArray(config.sources)) {
+          // The checked-in source file is authoritative. An older repository
+          // variable must not replace a newly reviewed pinned source. The only
+          // supported variable override is an explicit core-only opt-out.
+          const configured = raw?.trim() ? JSON.parse(raw) : null;
+          if (configured !== null && (!configured || typeof configured !== 'object' || Array.isArray(configured) || !Array.isArray(configured.sources))) {
             throw new Error('GUARDIAN_FILTER_SOURCES_JSON must be a JSON object with a sources array.');
           }
-          console.log('Cloud signing configuration present; configured third-party sources:', config.sources.length);
+          const config = configured?.disableThirdParty === true
+            ? { sources: [] }
+            : JSON.parse(await readFile('sources.example.json', 'utf8'));
+          if (!Array.isArray(config.sources)) throw new Error('Default filter source configuration is invalid.');
+          if (configured?.sources?.length && configured.disableThirdParty !== true) {
+            console.log('Ignoring repository source overrides; the reviewed sources.example.json is authoritative.');
+          }
+          console.log('Effective third-party source candidates:', config.sources.length);
           NODE
 
       - name: Verify Neon-backed filter notification channel before publishing
@@ -143,14 +151,21 @@ jobs:
         run: |
           node --input-type=module <<'NODE'
           import { createPrivateKey, createPublicKey } from 'node:crypto';
-          import { mkdir, writeFile } from 'node:fs/promises';
-          // Empty is an explicit core-only configuration. Never turn a
-          // malformed non-empty value into a successful core-only publish.
-          const supplied = process.env.FILTER_SOURCES_JSON?.trim()
+          import { mkdir, readFile, writeFile } from 'node:fs/promises';
+          // The reviewed source list is committed with the code. Existing
+          // repository variable contents cannot replace source pins or approvals.
+          const configured = process.env.FILTER_SOURCES_JSON?.trim()
             ? JSON.parse(process.env.FILTER_SOURCES_JSON)
-            : { sources: [] };
-          if (!supplied || typeof supplied !== 'object' || Array.isArray(supplied) || !Array.isArray(supplied.sources)) {
+            : null;
+          if (configured !== null && (!configured || typeof configured !== 'object' || Array.isArray(configured) || !Array.isArray(configured.sources))) {
             throw new Error('GUARDIAN_FILTER_SOURCES_JSON must be a JSON object with a sources array.');
+          }
+          const supplied = configured?.disableThirdParty === true
+            ? { sources: [] }
+            : JSON.parse(await readFile('sources.example.json', 'utf8'));
+          if (!Array.isArray(supplied.sources)) throw new Error('Default filter source configuration is invalid.');
+          if (configured?.sources?.length && configured.disableThirdParty !== true) {
+            console.log('Ignoring repository source overrides; the reviewed sources.example.json is authoritative.');
           }
           const config = {
             baseUrl: 'https://raw.githubusercontent.com/justinhblee-prog/guardian/guardian-filter-data/',

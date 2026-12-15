@@ -13,6 +13,8 @@ $filterRoot = Join-Path $repoRoot 'server\filter-distribution'
 . (Join-Path $PSScriptRoot 'Guardian-Paths.ps1')
 $paths = Get-GuardianPaths -RepositoryRoot $repoRoot
 $dist = $paths.FilterDist
+$expectedStevenBlackNotice = Join-Path $filterRoot 'THIRD_PARTY_LICENSES\stevenblack-hosts-MIT.txt'
+$publicStevenBlackNotice = Join-Path $dist 'licenses\stevenblack-hosts-MIT.txt'
 $secretPath = Join-Path $paths.Secrets 'guardian-filter-private.dpapi'
 if (-not (Test-Path -LiteralPath $dist -PathType Container)) { throw '서명된 dist 폴더가 없습니다. 필터 업데이트를 먼저 실행하세요.' }
 if (-not (Test-Path -LiteralPath $secretPath -PathType Leaf)) { throw 'DPAPI 보호 필터 서명키가 없습니다.' }
@@ -46,6 +48,17 @@ try {
     }
     if ($file.Length -gt 10MB) { throw "파일 크기 제한 초과: $relative" }
     if ($relative -eq 'guardian-filter-public-key.x509.b64') { continue }
+    if ($relative -eq 'licenses/stevenblack-hosts-MIT.txt') {
+      if (-not (Test-Path -LiteralPath $expectedStevenBlackNotice -PathType Leaf)) {
+        throw '원본 Steven Black MIT 라이선스 고지 파일이 저장소에 없습니다.'
+      }
+      $expectedNoticeHash = (Get-FileHash -LiteralPath $expectedStevenBlackNotice -Algorithm SHA256).Hash
+      $publishedNoticeHash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
+      if ($publishedNoticeHash -ne $expectedNoticeHash) {
+        throw '공개 dist의 MIT 고지 파일이 저장소의 검토된 원본과 일치하지 않습니다.'
+      }
+      continue
+    }
     if ($relative -match '^[A-Za-z0-9_.+-]+\.manifest$') { continue }
     if ($relative -match '^[A-Za-z0-9_.+-]+\.[A-Za-z0-9_.+-]+\.[0-9]+\.sig$') { continue }
     if ($relative -match '^filters/[A-Za-z0-9_-]{1,64}/[A-Za-z0-9_.+-]{1,64}\.txt$') { continue }
@@ -53,6 +66,10 @@ try {
   }
   $manifestFiles = @(Get-ChildItem -LiteralPath $dist -File -Filter '*.manifest')
   if ($manifestFiles.Count -lt 1) { throw '서명 manifest가 없습니다.' }
+  if ((Test-Path -LiteralPath (Join-Path $dist 'security.manifest') -PathType Leaf) -and
+      -not (Test-Path -LiteralPath $publicStevenBlackNotice -PathType Leaf)) {
+    throw 'security manifest가 있지만 필수 Steven Black MIT 저작권/허가문이 dist에 없습니다.'
+  }
   $utf8 = [System.Text.UTF8Encoding]::new($false, $true)
   foreach ($manifestFile in $manifestFiles) {
     $bytes = [IO.File]::ReadAllBytes($manifestFile.FullName)

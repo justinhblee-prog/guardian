@@ -16,7 +16,7 @@ class AndroidFinalVerificationReportTests(unittest.TestCase):
         self.assertIn("ui_required=false", source)
         self.assertIn("android/", source)
         self.assertIn("server/license-api/", source)
-        self.assertIn("server/filter-distribution/", classifier)
+        self.assertNotIn("server/filter-distribution/", classifier)
         self.assertIn("scripts/verify_android_emulator.sh", classifier)
         self.assertIn("VPN_RUNTIME_CLASS_PREFIXES", classifier)
         self.assertIn("Android VPN/DNS 실동작 검증 범위:", source)
