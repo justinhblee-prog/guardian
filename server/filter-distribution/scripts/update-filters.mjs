@@ -25,6 +25,47 @@ async function removeOwnedBatchLock(lockHandle, lockPath) {
   }
 }
 
+const STEVEN_BLACK_SECURITY_SOURCE = Object.freeze({
+  id: 'security',
+  licenseId: 'MIT',
+  upstreamRepository: 'https://github.com/StevenBlack/hosts',
+  upstreamCommitSha: 'a487e56cbcf32ba9ee9b52183d45361d289b5c12',
+  url: 'https://raw.githubusercontent.com/StevenBlack/hosts/a487e56cbcf32ba9ee9b52183d45361d289b5c12/data/StevenBlack/hosts'
+});
+
+/**
+ * Keep the copyright and permission notice beside the independently signed
+ * MIT-licensed security feed in every distribution path (GitHub Actions and
+ * the Windows local publisher). The notice is removed when that exact feed
+ * is no longer part of the approved batch, preventing stale attributions.
+ */
+async function syncThirdPartyLicenseNotices(sources, outputDir) {
+  const noticeName = 'stevenblack-hosts-MIT.txt';
+  const noticePath = path.join(outputDir, 'licenses', noticeName);
+  const source = sources.find(item => item.id === STEVEN_BLACK_SECURITY_SOURCE.id);
+  const exactApprovedSource = source &&
+    source.licenseId === STEVEN_BLACK_SECURITY_SOURCE.licenseId &&
+    source.upstreamRepository === STEVEN_BLACK_SECURITY_SOURCE.upstreamRepository &&
+    source.upstreamCommitSha.toLowerCase() === STEVEN_BLACK_SECURITY_SOURCE.upstreamCommitSha &&
+    source.url === STEVEN_BLACK_SECURITY_SOURCE.url &&
+    source.redistributionApproved === true;
+  if (!exactApprovedSource) {
+    await rm(noticePath, { force: true });
+    return false;
+  }
+  const originalNotice = new URL('../THIRD_PARTY_LICENSES/stevenblack-hosts-MIT.txt', import.meta.url);
+  const bytes = await readFile(originalNotice);
+  const notice = bytes.toString('utf8');
+  if (!notice.includes('Copyright © 2026 Steven Black') ||
+      !notice.includes('The MIT License (MIT)') ||
+      !notice.includes('The above copyright notice and this permission notice shall be included')) {
+    throw new Error('Pinned Steven Black source license notice is incomplete; refusing to publish the filter.');
+  }
+  await mkdir(path.dirname(noticePath), { recursive: true });
+  await writeFile(noticePath, bytes, { mode: 0o644 });
+  return true;
+}
+
 async function readResponse(response) {
   if (!response.ok) throw new Error(`Upstream returned HTTP ${response.status}.`);
   const declaredLength = response.headers.get('content-length');
@@ -367,6 +408,7 @@ export async function updateFilters({ config, env = process.env, fetchImpl = fet
       signingKey,
       generatedAt: now
     });
+    await syncThirdPartyLicenseNotices(normalizedSources, outputDir);
     return results;
   } finally {
     try {
