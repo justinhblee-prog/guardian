@@ -5,7 +5,7 @@ on:
       - 'apps/GuardianLicenseManager/**'
       - '.github/workflows/guardian-license-manager.yml'
   push:
-    branches: [main, 'feature/**']
+    branches: [main, 'feature/**', 'work/**']
     paths:
       - 'apps/GuardianLicenseManager/**'
       - '.github/workflows/guardian-license-manager.yml'
