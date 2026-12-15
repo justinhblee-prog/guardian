@@ -19,6 +19,7 @@ on:
   push:
     branches: [main]
     paths:
+      - '.github/workflows/guardian-daily-filter-publish-v2.yml'
       - 'server/filter-distribution/scripts/update-filters.mjs'
       - 'server/filter-distribution/scripts/send-filter-notification.mjs'
       - 'server/filter-distribution/test/notification.test.mjs'
