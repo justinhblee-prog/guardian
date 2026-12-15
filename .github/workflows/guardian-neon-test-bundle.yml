@@ -1,0 +1,44 @@
+name: Guardian Neon Test Function Bundle
+on:
+  push:
+    branches:
+      - test/guardian-neon-function-bundle
+    paths:
+      - ".github/workflows/guardian-neon-test-bundle.yml"
+      - "server/license-api/**"
+permissions:
+  contents: read
+  actions: write
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server/license-api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install API dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Build and verify admin assets
+        run: |
+          npm run build:admin-assets
+          git diff --exit-code -- src/admin-assets.mjs
+      - name: Run API tests
+        run: npm test
+      - name: Bundle Neon Function
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/guardianapi/dist"
+          npx --yes esbuild@0.25.12 functions/guardianapi/index.mjs --bundle --platform=node --target=node24 --format=esm --banner:js='import{createRequire as ___cr}from"module";import{fileURLToPath as ___f}from"url";import{dirname as ___d}from"path";const require=___cr(import.meta.url);const __filename=___f(import.meta.url);const __dirname=___d(___f(import.meta.url));' --outfile="$RUNNER_TEMP/guardianapi/dist/index.mjs"
+          node --check "$RUNNER_TEMP/guardianapi/dist/index.mjs"
+          (cd "$RUNNER_TEMP/guardianapi/dist" && zip -q "$RUNNER_TEMP/guardianapi-test.zip" index.mjs)
+          unzip -t "$RUNNER_TEMP/guardianapi-test.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: guardianapi-test-bundle
+          path: ${{ runner.temp }}/guardianapi-test.zip
+          if-no-files-found: error
+          retention-days: 3
