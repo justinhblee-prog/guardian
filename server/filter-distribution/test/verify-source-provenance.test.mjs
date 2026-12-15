@@ -65,7 +65,7 @@ test('requires stale provenance to be absent for a core-only distribution', asyn
 test('verifies Registry commit, filters.json digest and compiled asset provenance', async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), 'guardian-verify-registry-provenance-'));
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
-  const bytes = Buffer.from('||registry.example^\\n');
+  const bytes = Buffer.from('||registry.example^\n');
   const digest = createHash('sha256').update(bytes).digest('hex');
   const commit = 'c'.repeat(40);
   const registry = {
@@ -89,12 +89,12 @@ test('verifies Registry commit, filters.json digest and compiled asset provenanc
   try {
     await mkdir(path.join(root, 'filters', source.id), { recursive: true });
     await writeFile(path.join(root, 'filters', source.id, '1.0.34.36.txt'), bytes);
-    await writeFile(path.join(root, 'guardian-filter-public-key.x509.b64'), createPublicKeyText(publicKey) + '\\n');
+    await writeFile(path.join(root, 'guardian-filter-public-key.x509.b64'), createPublicKeyText(publicKey) + '\n');
     await writeFile(path.join(root, source.id + '.manifest'), [
       'manifestVersion=1', 'generatedAt=1', 'sourceId=' + source.id,
       'sourceVersion=1.0.34.36', 'url=https://filters.example.com/filters/' + source.id + '/1.0.34.36.txt',
       'sha256=' + digest, 'minimumRules=1', ''
-    ].join('\\n'));
+    ].join('\n'));
     const document = {
       schemaVersion: 1, generatedAt: '2026-12-15T00:00:00.000Z', sourceCount: 1,
       sources: [{
@@ -108,14 +108,14 @@ test('verifies Registry commit, filters.json digest and compiled asset provenanc
         registry: { used: true, ...registry }
       }]
     };
-    const documentBytes = Buffer.from(JSON.stringify(document, null, 2) + '\\n');
+    const documentBytes = Buffer.from(JSON.stringify(document, null, 2) + '\n');
     await writeFile(path.join(root, 'sources.provenance.json'), documentBytes);
-    await writeFile(path.join(root, 'sources.provenance.sig'), sign('RSA-SHA256', documentBytes, privateKey).toString('base64') + '\\n');
+    await writeFile(path.join(root, 'sources.provenance.sig'), sign('RSA-SHA256', documentBytes, privateKey).toString('base64') + '\n');
     assert.deepEqual(await verifySourceProvenance({ config: { sources: [source] }, outputDir: root }), { verifiedSourceCount: 1 });
     const tampered = { ...document, sources: [{ ...document.sources[0], registry: { ...document.sources[0].registry, metadataSha256: '0'.repeat(64) } }] };
-    const tamperedBytes = Buffer.from(JSON.stringify(tampered, null, 2) + '\\n');
+    const tamperedBytes = Buffer.from(JSON.stringify(tampered, null, 2) + '\n');
     await writeFile(path.join(root, 'sources.provenance.json'), tamperedBytes);
-    await writeFile(path.join(root, 'sources.provenance.sig'), sign('RSA-SHA256', tamperedBytes, privateKey).toString('base64') + '\\n');
+    await writeFile(path.join(root, 'sources.provenance.sig'), sign('RSA-SHA256', tamperedBytes, privateKey).toString('base64') + '\n');
     await assert.rejects(verifySourceProvenance({ config: { sources: [source] }, outputDir: root }), /Provenance metadata does not match/);
   } finally {
     await rm(root, { recursive: true, force: true });
