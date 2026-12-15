@@ -16,7 +16,7 @@ export function createNeonLicenseHandler(environment = process.env, options = {}
       repository: 'justinhblee-prog/guardian',
       repositoryId: '1456390200',
       ref: 'refs/heads/main',
-      workflowRef: 'justinhblee-prog/guardian/.github/workflows/guardian-daily-filter-publish.yml@refs/heads/main',
+      workflowRef: 'justinhblee-prog/guardian/.github/workflows/guardian-daily-filter-publish-v2.yml@refs/heads/main',
       eventNames: ['push', 'schedule', 'workflow_dispatch']
     }
   });

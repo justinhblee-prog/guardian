@@ -1,0 +1,56 @@
+name: Guardian Neon Function Bundle Validation
+
+"on":
+  pull_request:
+    paths:
+      - 'server/license-api/**'
+      - '.github/workflows/guardian-neon-function-bundle.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    name: Build and smoke-test the Neon Function deployment bundle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: server/license-api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install API dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Bundle the Neon Function entrypoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          bundle="$RUNNER_TEMP/guardianapi-bundle"
+          mkdir -p "$bundle"
+          npx --yes esbuild@0.25.12 functions/guardianapi/index.mjs \
+            --bundle --platform=node --target=node24 --format=esm \
+            --banner:js='import{createRequire as ___cr}from"module";import{fileURLToPath as ___f}from"url";import{dirname as ___d}from"path";const require=___cr(import.meta.url);const __filename=___f(import.meta.url);const __dirname=___d(___f(import.meta.url));' \
+            --outfile="$bundle/index.mjs"
+          node --check "$bundle/index.mjs"
+          BUNDLE_ENTRY="$bundle/index.mjs" node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { pathToFileURL } from 'node:url';
+          const { default: app } = await import(pathToFileURL(process.env.BUNDLE_ENTRY).href);
+          const health = await app.fetch(new Request('https://guardian.example/health'));
+          assert.equal(health.status, 200);
+          const ready = await app.fetch(new Request('https://guardian.example/ready'));
+          assert.equal(ready.status, 503, 'readiness must fail closed without production secrets');
+          console.log('Bundled Neon entrypoint health/readiness smoke test passed.');
+          NODE
+          (cd "$bundle" && zip -q "$RUNNER_TEMP/guardianapi-deployment-bundle.zip" index.mjs)
+          unzip -t "$RUNNER_TEMP/guardianapi-deployment-bundle.zip"
+          test "$(unzip -Z1 "$RUNNER_TEMP/guardianapi-deployment-bundle.zip" | tr -d '\r')" = 'index.mjs'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: guardianapi-neon-deployment-bundle
+          path: ${{ runner.temp }}/guardianapi-deployment-bundle.zip
+          if-no-files-found: error
+          retention-days: 7
