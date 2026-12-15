@@ -100,6 +100,7 @@ class MainActivity : Activity() {
     private var otherBlockedValue: TextView? = null
     private var otherSubcategoryValue: TextView? = null
     private var savedDataValue: TextView? = null
+    private var homeSavedDataValue: TextView? = null
     private var premiumProfileStatusValue: TextView? = null
     private var premiumProfileButtons: LinearLayout? = null
     private var activityChart: ActivityStatsChart? = null
@@ -1044,6 +1045,23 @@ class MainActivity : Activity() {
         metrics.addView(metricCard("전체 DNS", queryCountValue!!, white), LinearLayout.LayoutParams(0, dp(104), 1f))
         body.addView(metrics.withTop(16))
 
+        val savedDataCard = card(homePanel, 14).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(15), dp(12), dp(15), dp(12))
+            addView(text("예상 절약 데이터", 12f, muted, true))
+            homeSavedDataValue = text(
+                estimatedSavedDataLabel(getSharedPreferences(GuardianVpnService.PREFS, MODE_PRIVATE)
+                    .getLong(GuardianVpnService.KEY_DNS_BLOCKED, 0L)),
+                20f, homeGreen, true
+            ).withTop(5) as TextView
+            addView(homeSavedDataValue!!)
+            addView(text(
+                "차단된 DNS 질의당 24KB를 가정한 추정치이며, 실제 절약량을 측정한 값은 아닙니다.",
+                10f, muted, false
+            ).withTop(4))
+        }
+        body.addView(savedDataCard.withTop(10))
+
         val versionName = try {
             if (Build.VERSION.SDK_INT >= 33) {
                 packageManager.getPackageInfo(packageName, android.content.pm.PackageManager.PackageInfoFlags.of(0)).versionName
@@ -1127,7 +1145,7 @@ class MainActivity : Activity() {
             setPadding(dp(15), dp(15), dp(15), dp(15))
             addView(text("실시간 DNS 통계", 14f, white, true))
             statsText = text(
-                "질의 ${prefs.getLong(GuardianVpnService.KEY_DNS_QUERIES, 0L)} · 차단 ${prefs.getLong(GuardianVpnService.KEY_DNS_BLOCKED, 0L)} · 전달 ${prefs.getLong(GuardianVpnService.KEY_DNS_FORWARDED, 0L)} · 실패 ${prefs.getLong(GuardianVpnService.KEY_DNS_FAILED, 0L)} · 무시 ${prefs.getLong(GuardianVpnService.KEY_DNS_IGNORED, 0L)}",
+                "질의 ${DnsStatsNumberFormatter.format(prefs.getLong(GuardianVpnService.KEY_DNS_QUERIES, 0L))} · 차단 ${DnsStatsNumberFormatter.format(prefs.getLong(GuardianVpnService.KEY_DNS_BLOCKED, 0L))} · 전달 ${DnsStatsNumberFormatter.format(prefs.getLong(GuardianVpnService.KEY_DNS_FORWARDED, 0L))} · 실패 ${DnsStatsNumberFormatter.format(prefs.getLong(GuardianVpnService.KEY_DNS_FAILED, 0L))} · 무시 ${DnsStatsNumberFormatter.format(prefs.getLong(GuardianVpnService.KEY_DNS_IGNORED, 0L))}",
                 12f, accent, true
             ).withTop(10) as TextView
             addView(statsText!!)
@@ -1140,6 +1158,10 @@ class MainActivity : Activity() {
             activityChart = ActivityStatsChart()
             addView(activityChart, LinearLayout.LayoutParams(-1, dp(178)).apply { topMargin = dp(12) })
             addView(text("예상 절약 데이터", 11f, muted, false).withTop(14))
+            addView(text(
+                "차단된 DNS 질의당 24KB를 가정한 추정치이며, 실제 절약량을 측정한 값은 아닙니다.",
+                10f, muted, false
+            ).withTop(3))
             savedDataValue = text(estimatedSavedDataLabel(prefs.getLong(GuardianVpnService.KEY_DNS_BLOCKED, 0L)), 18f, accent, true).withTop(4) as TextView
             addView(savedDataValue!!)
         }
@@ -2106,7 +2128,7 @@ class MainActivity : Activity() {
                             feedback.text = if (versions.isEmpty()) {
                                 "${track.name} 트랙에 설치 가능한 새 버전이 없습니다. 트랙 선택과 최신 버전 확인은 계속 사용할 수 있습니다."
                             } else {
-                                "${track.name} 트랙 · 최신 설치 가능 버전 ${versions.size}개를 표시합니다."
+                                "${track.name} 트랙 · 최신 설치 가능 버전 ${DnsStatsNumberFormatter.format(versions.size.toLong())}개를 표시합니다."
                             }
                             val selectedChannelForAutoCheck = channelSelector.selectedItem?.toString()?.lowercase() ?: "dev"
                             val autoCheckInterval = if (selectedChannelForAutoCheck == "dev") {
@@ -2649,7 +2671,7 @@ class MainActivity : Activity() {
             body.addView(card(panel, 14).apply {
                 setPadding(dp(15), dp(14), dp(15), dp(14))
                 addView(text(
-                    "최근 로컬 기록 ${PremiumDnsThreatEventStore.total(this@MainActivity)}개 · 최대 50개 보관",
+                    "최근 로컬 기록 ${DnsStatsNumberFormatter.format(PremiumDnsThreatEventStore.total(this@MainActivity).toLong())}개 · 최대 50개 보관",
                     10f, muted, false
                 ))
                 if (threatEvents.isEmpty()) {
@@ -4953,7 +4975,7 @@ class MainActivity : Activity() {
                     }
                 }
                 AlertDialog.Builder(this@MainActivity)
-                    .setTitle("내 문의함 · ${titledReceipts.size}건")
+                    .setTitle("내 문의함 · ${DnsStatsNumberFormatter.format(titledReceipts.size.toLong())}건")
                     .setAdapter(adapter) { _, index ->
                         showSupportTicketConversation(titledReceipts[index])
                     }
@@ -5350,7 +5372,7 @@ class MainActivity : Activity() {
         })
 
         val appsButton = Button(this).apply {
-            text = "일시중지 앱 선택 (${selected.size}개)"
+            text = "일시중지 앱 선택 (${DnsStatsNumberFormatter.format(selected.size.toLong())}개)"
             setTextColor(white)
             background = shape(panel2, 10)
             contentDescription = "VPN 자동 일시중지 앱 선택"
@@ -5733,9 +5755,9 @@ class MainActivity : Activity() {
             !usageAccess -> "사용 정보 접근 권한을 허용해야 선택 앱의 실행 상태를 감지할 수 있습니다."
             selected.isEmpty() -> "일시중지할 앱을 선택하면 Wallet 등 호환성 문제가 있는 앱에서 자동 전환할 수 있습니다."
             enabled -> "자동 일시중지 활성화 · 선택 앱 종료 후 VPN 자동 재연결"
-            else -> "선택 앱 ${selected.size}개 저장됨 · 자동 일시중지 꺼짐"
+            else -> "선택 앱 ${DnsStatsNumberFormatter.format(selected.size.toLong())}개 저장됨 · 자동 일시중지 꺼짐"
         }
-        compatibilityAppsButton?.text = "일시중지 앱 선택 (${selected.size}개)"
+        compatibilityAppsButton?.text = "일시중지 앱 선택 (${DnsStatsNumberFormatter.format(selected.size.toLong())}개)"
     }
 
     private fun refreshAppExclusionsAppliedStatus() {
@@ -5749,9 +5771,9 @@ class MainActivity : Activity() {
             GuardianVpnService.isTunnelActive()
         )
         target.text = when {
-            !active -> "VPN 미연결 · 저장된 제외 ${requested.size}개 · 다음 보호 연결 때 적용"
-            rejected.isNotEmpty() -> "VPN 연결됨 · 제외 적용 ${applied.size}/${requested.size}개 · 적용 실패 ${rejected.size}개"
-            else -> "VPN 연결됨 · 앱별 보호 제외 ${applied.size}/${requested.size}개 적용"
+            !active -> "VPN 미연결 · 저장된 제외 ${DnsStatsNumberFormatter.format(requested.size.toLong())}개 · 다음 보호 연결 때 적용"
+            rejected.isNotEmpty() -> "VPN 연결됨 · 제외 적용 ${DnsStatsNumberFormatter.format(applied.size.toLong())}/${DnsStatsNumberFormatter.format(requested.size.toLong())}개 · 적용 실패 ${DnsStatsNumberFormatter.format(rejected.size.toLong())}개"
+            else -> "VPN 연결됨 · 앱별 보호 제외 ${DnsStatsNumberFormatter.format(applied.size.toLong())}/${DnsStatsNumberFormatter.format(requested.size.toLong())}개 적용"
         }
         target.setTextColor(if (active && rejected.isNotEmpty()) red else muted)
     }
@@ -5863,7 +5885,7 @@ class MainActivity : Activity() {
         body.addView(card.withTop(10))
         body.addView(appListCard.withTop(8))
         appFilterFeedback = text(
-            "설치 앱 ${apps.size}개 · 보호 제외 앱 ${excluded.size}개",
+            "설치 앱 ${DnsStatsNumberFormatter.format(apps.size.toLong())}개 · 보호 제외 앱 ${DnsStatsNumberFormatter.format(excluded.size.toLong())}개",
             11f, muted, false
         ).withTop(8) as TextView
         body.addView(appFilterFeedback!!)
@@ -5914,9 +5936,9 @@ class MainActivity : Activity() {
         fun updateSaveState() {
             val dirty = excluded != savedExclusions
             saveButton.isEnabled = dirty
-            saveButton.text = if (dirty) "변경사항 저장 (${excluded.size}개 제외 선택)" else "변경사항 저장"
+            saveButton.text = if (dirty) "변경사항 저장 (${DnsStatsNumberFormatter.format(excluded.size.toLong())}개 제외 선택)" else "변경사항 저장"
             if (dirty) {
-                appFilterFeedback?.text = "저장되지 않은 변경사항 · 제외 앱 ${excluded.size}개"
+                appFilterFeedback?.text = "저장되지 않은 변경사항 · 제외 앱 ${DnsStatsNumberFormatter.format(excluded.size.toLong())}개"
             }
         }
         fun renderApps(rawQuery: String) {
@@ -5972,7 +5994,7 @@ class MainActivity : Activity() {
             }
             updateSaveState()
             if (excluded == savedExclusions) {
-                appFilterFeedback?.text = "검색 결과 ${visible.size}개 / 전체 ${apps.size}개 · 저장된 제외 앱 ${excluded.size}개"
+                appFilterFeedback?.text = "검색 결과 ${DnsStatsNumberFormatter.format(visible.size.toLong())}개 / 전체 ${DnsStatsNumberFormatter.format(apps.size.toLong())}개 · 저장된 제외 앱 ${DnsStatsNumberFormatter.format(excluded.size.toLong())}개"
             }
         }
         search.addTextChangedListener(object : android.text.TextWatcher {
@@ -6063,7 +6085,7 @@ class MainActivity : Activity() {
         val profileLabel = if (FilterListManager.hasCachedList(this) && selectedProfile.key != cachedProfile.key) {
             "선택: ${selectedProfile.label} · 적용 중: ${cachedProfile.label}"
         } else selectedProfile.label
-        val summary = "$profileLabel · 광고·추적 ${count}개 · 보안 ${if (securityOn) securityCount else 0}개 · 앱 광고 ${if (androidAdsOn) androidAdsCount else 0}개 · Guardian 자체 ${guardianBaseCount}개 · ${FilterDnsStatusText.summaryExcluded(ignored, securityIgnored, androidAdsIgnored, guardianBaseIgnored)} · 업데이트: $time"
+        val summary = "$profileLabel · 광고·추적 ${DnsStatsNumberFormatter.format(count.toLong())}개 · 보안 ${DnsStatsNumberFormatter.format((if (securityOn) securityCount else 0).toLong())}개 · 앱 광고 ${DnsStatsNumberFormatter.format((if (androidAdsOn) androidAdsCount else 0).toLong())}개 · Guardian 자체 ${DnsStatsNumberFormatter.format(guardianBaseCount.toLong())}개 · ${FilterDnsStatusText.summaryExcluded(ignored, securityIgnored, androidAdsIgnored, guardianBaseIgnored)} · 업데이트: $time"
         val exclusionDetailLine = exclusionDetails.takeIf { it.isNotBlank() }?.let { "제외 사유: $it" }
         val signedManifestStatus = FilterListManager.signedManifestStatus(this)
         return listOfNotNull(
@@ -6198,7 +6220,7 @@ class MainActivity : Activity() {
                     syncFilterOptionControls()
                     val securityMessage = if (securityWasEnabled) {
                         when {
-                            securityResult != null -> " · 보안 ${securityResult.blocked}개" +
+                            securityResult != null -> " · 보안 ${DnsStatsNumberFormatter.format(securityResult.blocked.toLong())}개" +
                                 if (securityResult.ignored > 0) " (DNS 제외: ${formatIgnoredReasonCounts(securityResult.ignoredByReason)})" else ""
                             prefs.getString(FilterListManager.KEY_SECURITY_LAST_ERROR, null) == "FILTER_SOURCE_NOT_PUBLISHED" ->
                                 " · 보안 위협 필터: 승인된 서명 배포 원본 미게시(현재 미적용)"
@@ -6208,7 +6230,7 @@ class MainActivity : Activity() {
                     } else ""
                     val androidAdsMessage = if (androidAdsWasEnabled) {
                         when {
-                            androidAdsResult != null -> " · Android 앱 광고 ${androidAdsResult.blocked}개" +
+                            androidAdsResult != null -> " · Android 앱 광고 ${DnsStatsNumberFormatter.format(androidAdsResult.blocked.toLong())}개" +
                                 if (androidAdsResult.ignored > 0) " (DNS 제외: ${formatIgnoredReasonCounts(androidAdsResult.ignoredByReason)})" else ""
                             prefs.getString(FilterListManager.KEY_ANDROID_ADS_LAST_ERROR, null) == "FILTER_SOURCE_NOT_PUBLISHED" ->
                                 " · Android 앱 광고 SDK 필터: 승인된 서명 배포 원본 미게시(현재 미적용)"
@@ -6217,7 +6239,7 @@ class MainActivity : Activity() {
                         }
                     } else ""
                     val guardianBaseMessage = when {
-                        guardianBaseResult != null -> " · Guardian 자체 ${guardianBaseResult?.blocked ?: 0}개 서명 적용" +
+                        guardianBaseResult != null -> " · Guardian 자체 ${DnsStatsNumberFormatter.format((guardianBaseResult?.blocked ?: 0).toLong())}개 서명 적용" +
                             if ((guardianBaseResult?.ignored ?: 0) > 0) {
                                 " (DNS 제외: ${formatIgnoredReasonCounts(guardianBaseResult?.ignoredByReason.orEmpty())})"
                             } else ""
@@ -6229,7 +6251,7 @@ class MainActivity : Activity() {
                         val reasonDetail = if (result.ignored > 0) {
                             " · 제외 사유: ${formatIgnoredReasonCounts(result.ignoredByReason)}"
                         } else ""
-                        "$selectedLabel · 광고·추적 ${result.blocked}개 · ${FilterDnsStatusText.updateExcluded(result.ignored)}$reasonDetail · ${result.bytes / 1024}KB"
+                        "$selectedLabel · 광고·추적 ${DnsStatsNumberFormatter.format(result.blocked.toLong())}개 · ${FilterDnsStatusText.updateExcluded(result.ignored)}$reasonDetail · ${DnsStatsNumberFormatter.format((result.bytes / 1024).toLong())}KB"
                     } else {
                         val cacheMessage = if (hadPreviousMainCache) "이전 정상 목록 유지" else "앱 내 기본 규칙 유지"
                         "$selectedLabel 업데이트 실패(${SafeFailureSummary.describeCode(baseFailureCode ?: "UNKNOWN")}) · $cacheMessage"
@@ -6273,7 +6295,7 @@ class MainActivity : Activity() {
                         "앱 내 기본 DNS 규칙으로 보호를 시작할 수 있지만, 추가 광고·추적 필터는 다운로드 후 적용됩니다."
                     }
                     val guardianBaseMessage = when {
-                        guardianBaseResult != null -> " Guardian 자체 규칙 ${guardianBaseResult?.blocked ?: 0}개는 서명 검증 후 적용했습니다."
+                        guardianBaseResult != null -> " Guardian 자체 규칙 ${DnsStatsNumberFormatter.format((guardianBaseResult?.blocked ?: 0).toLong())}개는 서명 검증 후 적용했습니다."
                         guardianBaseFailureCode != null -> " Guardian 자체 규칙 갱신도 실패했습니다(${SafeFailureSummary.describeCode(guardianBaseFailureCode!!)})."
                         else -> ""
                     }
@@ -6458,10 +6480,10 @@ class MainActivity : Activity() {
             val applied = prefs.getStringSet(GuardianVpnService.KEY_EXCLUDED_APPS_APPLIED, emptySet()).orEmpty()
             val stale = prefs.getStringSet(GuardianVpnService.KEY_EXCLUDED_APPS_ERROR, emptySet()).orEmpty()
             feedback.text = when {
-                stale.isNotEmpty() -> "제외 적용 실패 또는 미설치 앱 ${stale.size}개 · 적용 ${applied.size}/${requested.size}"
-                active && requested != applied -> "제외 적용 확인 필요 · 적용 ${applied.size}/${requested.size}"
-                active -> "앱별 보호 제외 적용 완료 · ${applied.size}개"
-                else -> "제외 앱 ${requested.size}개 저장됨 · 보호 연결 시 적용"
+                stale.isNotEmpty() -> "제외 적용 실패 또는 미설치 앱 ${DnsStatsNumberFormatter.format(stale.size.toLong())}개 · 적용 ${DnsStatsNumberFormatter.format(applied.size.toLong())}/${DnsStatsNumberFormatter.format(requested.size.toLong())}"
+                active && requested != applied -> "제외 적용 확인 필요 · 적용 ${DnsStatsNumberFormatter.format(applied.size.toLong())}/${DnsStatsNumberFormatter.format(requested.size.toLong())}"
+                active -> "앱별 보호 제외 적용 완료 · ${DnsStatsNumberFormatter.format(applied.size.toLong())}개"
+                else -> "제외 앱 ${DnsStatsNumberFormatter.format(requested.size.toLong())}개 저장됨 · 보호 연결 시 적용"
             }
         }
         val recoveryPending = prefs.getBoolean(GuardianVpnService.KEY_RECOVERY_PENDING, false) && !active
@@ -6567,7 +6589,9 @@ class MainActivity : Activity() {
             prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_TELEMETRY_BLOCKED, 0L),
             prefs.getLong(GuardianVpnService.KEY_DNS_OTHER_MISC_BLOCKED, 0L)
         )
-        savedDataValue?.text = estimatedSavedDataLabel(blockedQueries)
+        val estimatedSavedData = estimatedSavedDataLabel(blockedQueries)
+        savedDataValue?.text = estimatedSavedData
+        homeSavedDataValue?.text = estimatedSavedData
         activityChart?.update(adCount, trackerCount, otherCount, prefs.getLong(GuardianVpnService.KEY_DNS_FORWARDED, 0L))
         recentText?.text = prefs.getString(GuardianVpnService.KEY_DNS_RECENT, null) ?: "아직 기록된 DNS 활동이 없습니다."
         diagnosticText?.text = "마지막 패킷 진단: ${prefs.getString(GuardianVpnService.KEY_DNS_DIAGNOSTIC, "아직 기록 없음")}"
@@ -6733,14 +6757,8 @@ class MainActivity : Activity() {
             }
         }
 
-    private fun estimatedSavedDataLabel(blockedQueries: Long): String {
-        val bytes = blockedQueries.coerceAtLeast(0L).toDouble() * 24.0 * 1024.0
-        return if (bytes >= 1024.0 * 1024.0) {
-            String.format(Locale.getDefault(), "약 %.2f MB", bytes / (1024.0 * 1024.0))
-        } else {
-            String.format(Locale.getDefault(), "약 %.0f KB", bytes / 1024.0)
-        }
-    }
+    private fun estimatedSavedDataLabel(blockedQueries: Long): String =
+        EstimatedSavedDataFormatter.label(blockedQueries)
 
     private inner class ActivityStatsChart : View(this@MainActivity) {
         private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG)

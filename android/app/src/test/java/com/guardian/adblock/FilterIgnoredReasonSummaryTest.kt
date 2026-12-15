@@ -87,6 +87,19 @@ class FilterIgnoredReasonSummaryTest {
     }
 
     @Test
+    fun formatGroupsLargeReasonCounts() {
+        assertEquals(
+            "꾸미기 규칙 12,345 · URL 조건 2,000",
+            FilterIgnoredReasonSummary.format(
+                mapOf(
+                    FilterRuleParser.IgnoredReason.COSMETIC to 12_345,
+                    FilterRuleParser.IgnoredReason.URL_CONSTRAINED to 2_000
+                )
+            )
+        )
+    }
+
+    @Test
     fun formatShowsOnlyObservedNonZeroReasons() {
         assertEquals(
             "꾸미기 규칙 3 · URL 조건 2",

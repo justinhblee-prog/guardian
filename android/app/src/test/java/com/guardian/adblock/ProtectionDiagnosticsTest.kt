@@ -10,6 +10,14 @@ class ProtectionDiagnosticsTest {
         assertTrue(detail.contains("실제 광고 제거 여부는 별도 확인"))
     }
 
+    @Test fun largeObservedTrafficCountersUseThousandsSeparators() {
+        val detail = ProtectionDiagnostics.statusDetail(true, 12_345, 9_876, 2_345, 124, "off")
+        assertTrue(detail.contains("DNS 질의 12,345건"))
+        assertTrue(detail.contains("차단 9,876"))
+        assertTrue(detail.contains("업스트림 전달 2,345"))
+        assertTrue(detail.contains("응답 실패 124"))
+    }
+
     @Test fun observedTrafficShowsRealCountersAndLimitsClaim() {
         val detail = ProtectionDiagnostics.statusDetail(true, 12, 3, 8, 1, "off")
         assertTrue(detail.contains("DNS 질의 12건"))
@@ -155,7 +163,7 @@ class ProtectionDiagnosticsTest {
         assertTrue(report.contains("필터 시작 준비 상태: 기본 규칙으로 시작 · 추가 필터 준비 필요: 광고·추적, 보안"))
         assertTrue(report.contains("내장 DNS 규칙 파일: 누락 또는 읽기 실패"))
         assertTrue(report.contains("기본 필터 캐시: 없음"))
-        assertTrue(report.contains("보안 필터: 있음 (2048 bytes)"))
+        assertTrue(report.contains("보안 필터: 있음 (2,048 bytes)"))
         assertTrue(report.contains("Android 앱 광고 필터: 사용 안 함"))
         assertTrue(report.contains("최근 필터 업데이트 오류 기록: 있음"))
         assertTrue(report.contains("DNS 요청/방문 도메인"))
@@ -194,12 +202,12 @@ class ProtectionDiagnosticsTest {
         )
 
         assertTrue(report.contains("기본 필터 프로필 일치: 불일치"))
-        assertTrue(report.contains("기본 필터 검증: 실패 또는 준비되지 않음 · 유효 규칙 1200개"))
-        assertTrue("보안 필터 진단 누락: $report", report.contains("보안 필터: 있음 (2048 bytes)"))
+        assertTrue(report.contains("기본 필터 검증: 실패 또는 준비되지 않음 · 유효 규칙 1,200개"))
+        assertTrue("보안 필터 진단 누락: $report", report.contains("보안 필터: 있음 (2,048 bytes)"))
         assertTrue("보안 필터 검증 상태 누락: $report", report.contains("검증 정상"))
         println("CACHE_DIAGNOSTICS_TEST_REPORT_BEGIN\n$report\nCACHE_DIAGNOSTICS_TEST_REPORT_END")
-        assertTrue("보안 필터 규칙 수 누락: $report", report.contains("유효 규칙 4500개"))
-        assertTrue("Android 광고 필터 진단 누락: $report", report.contains("Android 앱 광고 필터: 있음 (1024 bytes)"))
+        assertTrue("보안 필터 규칙 수 누락: $report", report.contains("유효 규칙 4,500개"))
+        assertTrue("Android 광고 필터 진단 누락: $report", report.contains("Android 앱 광고 필터: 있음 (1,024 bytes)"))
         assertTrue("Android 광고 필터 검증 상태 누락: $report", report.contains("검증 실패 또는 준비되지 않음"))
         assertTrue("Android 광고 필터 규칙 수 누락: $report", report.contains("유효 규칙 25개"))
         assertTrue(!report.contains("/data/"))
@@ -228,7 +236,7 @@ class ProtectionDiagnosticsTest {
         )
 
         assertTrue(report.contains("내장 DNS 규칙 파일: 정상"))
-        assertTrue(report.contains("기본 필터 캐시: 있음 (4096 bytes)"))
+        assertTrue(report.contains("기본 필터 캐시: 있음 (4,096 bytes)"))
         assertTrue(report.contains("업데이트 주기: 1시간"))
         assertTrue(report.contains("서명 필터 배포 설정: 설정됨"))
         assertTrue(report.contains("라이선스 API 설정: 설정됨"))
