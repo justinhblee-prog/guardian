@@ -85,7 +85,7 @@ test('approved third-party collection failures cannot be reported as full succes
   assert.match(workflow, /Fall back to Guardian core after approved upstream collection failure/);
   assert.match(workflow, /Fall back to Guardian core after approved upstream collection failure[\s\S]*?approved-sources\.json/);
   assert.match(workflow, /Guardian core 필터만 게시했습니다/);
-  assert.match(workflow, /GUARDIAN_FILTER_SOURCE_COUNT: \\$\\{\\{ steps\\.collect_third_party\\.outcome == 'failure' && '0'/);
+  assert.ok(workflow.includes("GUARDIAN_FILTER_SOURCE_COUNT: ${{ steps.collect_third_party.outcome == 'failure' && '0' || steps.approved_sources.outputs.approved_count }}"));
 });
 
 test('core-only publication is explicitly distinguished from full filter coverage', () => {
