@@ -40,7 +40,18 @@ export async function pruneUnapprovedFilterArtifacts({ config, outputDir }) {
     throw new Error('Filter output directory must be a real directory.');
   }
 
-  const removed = [];\n  if (config.sources.length === 0) {\n    for (const name of ['sources.provenance.json', 'sources.provenance.sig']) {\n      const fullPath = path.join(root, name);\n      try {\n        await rm(fullPath);\n        removed.push(name);\n      } catch (error) {\n        if (error.code !== 'ENOENT') throw error;\n      }\n    }\n  }
+  const removed = [];
+  if (config.sources.length === 0) {
+    for (const name of ['sources.provenance.json', 'sources.provenance.sig']) {
+      const fullPath = path.join(root, name);
+      try {
+        await rm(fullPath);
+        removed.push(name);
+      } catch (error) {
+        if (error.code !== 'ENOENT') throw error;
+      }
+    }
+  }
   for (const entry of await readdir(root, { withFileTypes: true })) {
     const fullPath = path.join(root, entry.name);
     if (entry.isFile() && entry.name.endsWith('.manifest')) {
