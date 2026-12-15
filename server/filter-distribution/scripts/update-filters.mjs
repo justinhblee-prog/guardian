@@ -126,7 +126,10 @@ export async function updateFilters({ config, env = process.env, fetchImpl = fet
     const commitSha = typeof source.upstreamCommitSha === 'string' &&
       /^[a-f0-9]{40,64}$/i.test(source.upstreamCommitSha);
     const registry = source.registry;
-    const registryMode = registry !== undefined;
+    if (registry !== undefined) {
+      throw new Error(`Source ${source.id} uses a Registry-hosted aggregate; only direct immutable Git sources are eligible for production redistribution.`);
+    }
+    const registryMode = false;
     let registrySnapshotValid = false;
     if (registryMode) {
       const registryCommit = typeof registry?.commitSha === 'string' &&
