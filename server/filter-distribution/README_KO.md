@@ -25,7 +25,7 @@ export GUARDIAN_FILTER_SIGNING_PRIVATE_KEY="$(awk '{printf "%s\\n", $0}' guardia
 
 ## 2-A. 자동 업데이트 (upstream 다운로드 + 검증 + 서명)
 
-수동 발행과 자동 수집을 모두 지원합니다. `sources.example.json`을 복사해 `sources.json`을 만들 수 있습니다. 예제에는 AdGuard DNS Filter, 1Hosts Lite, OISD Big, HaGeZi Normal, HaGeZi Pro, Security, Android 앱 광고 등 7개 공급원 URL과 공개 라이선스 식별자가 기록되어 있지만, 모든 항목은 기본적으로 `redistributionApproved: false`로 잠겨 있습니다. **라이선스 검토 및 상용 재배포 승인 기록이 없는 source는 다운로드·서명·게시할 수 없습니다.** 검토가 완료된 개별 source에 한해 `redistributionApproved: true`와 추적 가능한 `redistributionApprovalRef`(예: 사내 법무 티켓/승인 문서 ID)를 기록하세요. 승인 참조를 공란 또는 공백으로 두면 게시가 거부됩니다. 기술적 다운로드 성공이나 공개 라이선스 이름만으로 승인된 것으로 간주하지 마세요. 예제 URL과 최소 규칙 수도 실제 운영 전에 원본 배포처와 대조해야 합니다.
+수동 발행과 자동 수집을 모두 지원합니다. 기본 설정은 `sources.example.json`에서 읽으며, GitHub Repository Variable `GUARDIAN_FILTER_SOURCES_JSON`에 비어 있지 않은 source 배열을 넣으면 해당 설정으로 대체할 수 있습니다. 비어 있거나 source 배열이 빈 설정은 검토된 저장소 기본값으로 되돌아가며, 의도적으로 Guardian core만 게시하려면 `{"disableThirdParty":true,"sources":[]}`를 명시합니다. 현재 `security`는 Steven Black가 직접 작성한 개별 hosts 파일(MIT, immutable commit)을 사용하고 원본 MIT 전문을 공개 CDN에 함께 게시합니다. 나머지 6개 source는 `redistributionApproved:false`로 잠겨 있습니다. **라이선스 검토와 source별 재배포 승인 증빙이 없는 원본은 다운로드·서명·게시할 수 없습니다.**
 
 ```sh
 cp sources.example.json sources.json
@@ -124,7 +124,7 @@ Docker 컨테이너 내부 프로세스는 포트 포워딩을 위해 `0.0.0.0:8
 
 ## 제3자 필터 라이선스와 재배포 승인
 
-현재 7개 예시 원본의 upstream 프로젝트/라이선스 표기와 별도 주의사항은 [THIRD_PARTY_NOTICES_KO.md](THIRD_PARTY_NOTICES_KO.md)에 정리합니다. 이 목록은 예비 조사이며 재배포 승인서가 아닙니다. 각 원본을 유료 앱에 포함하고 서명 CDN으로 다시 배포할 권리가 실제 배포 버전 및 포함된 제3자 데이터까지 확인되기 전에는 `redistributionApproved=false`를 유지해야 합니다. 권리 검토가 끝난 source만 추적 가능한 법무/승인 참조를 기록하세요.
+source별 검토 및 승인 상태는 [THIRD_PARTY_NOTICES_KO.md](THIRD_PARTY_NOTICES_KO.md)와 [Guardian 필터 원본 라이선스 감사](../../docs/THIRD_PARTY_FILTER_LICENSES_KO.md)를 따릅니다. `security` 한 건은 저자 본인의 개별 MIT 파일과 필수 고지 동봉을 확인해 내부 엔지니어링 승인 기록을 남겼고, 나머지 6개 source는 계속 `redistributionApproved=false`입니다. 이 검토는 외부 법률 자문이나 Guardian 전체 제품 라이선스에 대한 법무 의견이 아닙니다.
 
 ## 보안 및 운영
 
