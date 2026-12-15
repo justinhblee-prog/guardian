@@ -252,7 +252,7 @@ export async function updateFilters({ config, env = process.env, fetchImpl = fet
         await stagedHandle.sync();
         await stagedHandle.close();
         stagedHandle = undefined;
-        staged.push({ source, inputPath, sourceVersion, ruleCount, digest });
+        staged.push({ source, inputPath, sourceVersion, ruleCount, digest, digestBytes: bytes.length });
       } catch (error) {
         // A failed write can leave a partial file before it is registered in
         // the staged list; close and remove it before propagating the failure.
