@@ -24,6 +24,9 @@ on:
       - 'server/filter-distribution/test/notification.test.mjs'
       - 'server/filter-distribution/scripts/publish-manifest.mjs'
       - 'server/filter-distribution/scripts/verify-production-approvals.mjs'
+      - 'server/filter-distribution/scripts/write-source-provenance.mjs'
+      - 'server/filter-distribution/scripts/verify-source-provenance.mjs'
+      - 'server/filter-distribution/scripts/prune-unapproved-filter-artifacts.mjs'
       - 'server/filter-distribution/sources.example.json'
       - 'shared/filter_rules.txt'
 
