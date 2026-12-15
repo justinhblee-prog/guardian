@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, createPublicKey, generateKeyPairSync, verify } from 'node:crypto';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { writeSourceProvenance } from '../scripts/write-source-provenance.mjs';
@@ -11,6 +11,7 @@ test('writes deterministic signed provenance tied to the exact published bytes',
   const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const filterPath = path.join(root, 'filters', 'demo', 'v1.txt');
   const bytes = Buffer.from('||one.example^\n||two.example^\n');
+  await mkdir(path.dirname(filterPath), { recursive: true });
   await writeFile(filterPath, bytes);
   const digest = createHash('sha256').update(bytes).digest('hex');
   const source = {
