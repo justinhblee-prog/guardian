@@ -3324,14 +3324,21 @@ run_android_reboot_recovery() {
   echo "Verifying automatic VPN protection recovery after a full Android device reboot."
   adb_cmd shell monkey -p "$PACKAGE" 1 >/dev/null
   sleep 1
-  if ! tap_text "보호 시작"; then
-    echo "Could not start Guardian protection before the reboot recovery check."
-    exit 1
-  fi
   local prefs protection_started=0 before_restore_at before_dns before_blocked after_restore_at after_dns after_blocked
+  prefs="$(read_prefs)"
+  # The preceding Activity-exit phase intentionally leaves protection running.
+  # Do not tap the start/stop toggle blindly: on an already-protected device
+  # that tap can explicitly stop the VPN and clear the durable restore intent.
+  if ! grep -q 'name="protection_active"[^>]*value="true"' <<<"$prefs"; then
+    if ! tap_text "보호 시작"; then
+      echo "Could not start Guardian protection before the reboot recovery check."
+      exit 1
+    fi
+  fi
   for attempt in $(seq 1 30); do
     prefs="$(read_prefs)"
     if grep -q 'name="protection_active"[^>]*value="true"' <<<"$prefs" &&
+       grep -q 'name="protection_restore_requested"[^>]*value="true"' <<<"$prefs" &&
        ! grep -q 'name="protection_recovery_pending"[^>]*value="true"' <<<"$prefs"; then
       protection_started=1
       break
