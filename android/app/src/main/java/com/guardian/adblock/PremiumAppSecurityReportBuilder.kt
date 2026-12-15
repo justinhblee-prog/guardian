@@ -7,7 +7,7 @@ internal object PremiumAppSecurityReportBuilder {
         if (!summary.inventoryAvailable) {
             appendLine(summary.inventoryMessage ?: "설치 앱 목록을 확인하지 못했습니다.")
         } else {
-            appendLine("점검한 사용자 앱: ${summary.scannedApps}개")
+            appendLine("점검한 사용자 앱: ${DnsStatsNumberFormatter.format(summary.scannedApps.toLong())}개")
             appendLine("검토 신호가 있는 앱: ${DnsStatsNumberFormatter.format(summary.findings.size.toLong())}개")
             val high = summary.findings.count { it.level == PremiumAppRiskLevel.HIGH_SIGNAL }
             appendLine("복합 위험 신호: ${DnsStatsNumberFormatter.format(high.toLong())}개 · 일반 검토 신호: ${DnsStatsNumberFormatter.format((summary.findings.size - high).toLong())}개")
