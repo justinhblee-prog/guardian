@@ -1,12 +1,7 @@
 name: Guardian Neon Production License API Deploy
 
 "on":
-  push:
-    branches: [main]
-    paths:
-      - 'server/license-api/**'
-      - '.github/workflows/guardian-neon-production-deploy.yml'
-      - 'android/app/build.gradle.kts'
+  # Production migrations and deployments must be explicitly dispatched; never run on merge/push.
   workflow_dispatch:
 
 permissions:
@@ -21,7 +16,7 @@ jobs:
     name: Test, package and deploy Neon Function
     # Bind environment-scoped NEON_API_KEY secrets and deployment approvals.
     environment: production
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
