@@ -240,6 +240,9 @@ class GuardianVpnService : VpnService() {
                 }
             }
             ACTION_ENSURE_RUNNING -> {
+                // This action is dispatched with startForegroundService(). Enter foreground
+                // even when a concurrent explicit stop has already cleared the restore intent.
+                ensureForegroundServiceNotification()
                 val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
                 val restoreRequested = prefs.getBoolean(KEY_RESTORE_REQUESTED, false)
                 if (!restoreRequested) {
@@ -263,7 +266,6 @@ class GuardianVpnService : VpnService() {
                         "Exit continuity check found no live tunnel; requesting recovery"
                     )
                     syncPremiumProfileAutomationCallback()
-                    ensureForegroundServiceNotification()
                     val foregroundTarget = startForegroundAppMonitor()
                     if (foregroundTarget != null) {
                         pauseProtectionForCompatibility(foregroundTarget)
