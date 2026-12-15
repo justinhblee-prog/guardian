@@ -5035,11 +5035,15 @@ class MainActivity : Activity() {
             orientation = if (asRail) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setBackgroundColor(panel)
-            // A rail must never clip its labels: keep the full width available
-            // to each item instead of spending it on nested horizontal padding.
             clipChildren = false
             clipToPadding = false
-            setPadding(if (asRail) 0 else dp(5), dp(8), if (asRail) 0 else dp(5), dp(8))
+            if (asRail) {
+                // Spread destinations evenly over the rail height.
+                setPadding(dp(6), dp(16), dp(6), dp(16))
+                weightSum = GuardianNavigation.primaryItems.size.toFloat()
+            } else {
+                setPadding(dp(5), dp(8), dp(5), dp(8))
+            }
         }
         val items = GuardianNavigation.primaryItems.map { Triple(it.id, it.icon, it.label) }
         items.forEach { (id, icon, label) ->
@@ -5047,7 +5051,7 @@ class MainActivity : Activity() {
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(0, if (asRail) dp(12) else dp(4), 0, if (asRail) dp(12) else dp(4))
+                setPadding(dp(4), if (asRail) dp(8) else dp(4), dp(4), if (asRail) dp(8) else dp(4))
                 clipChildren = false
                 clipToPadding = false
                 contentDescription = label
@@ -5055,18 +5059,25 @@ class MainActivity : Activity() {
                 setOnClickListener { navigateToTab(id) }
                 if (active) background = shape(panel2, 14)
             }
-            item.addView(text(icon, if (asRail) 24f else 23f, if (active) accent else muted, true).apply { gravity = Gravity.CENTER })
-            item.addView(text(label, if (asRail) 13f else 11f, if (active) white else muted, active).apply {
+            item.addView(text(icon, if (asRail) 24f else 23f, if (active) accent else muted, true).apply {
                 gravity = Gravity.CENTER
-                maxLines = 1
+                textAlignment = View.TEXT_ALIGNMENT_CENTER
+            })
+            item.addView(text(label, if (asRail) 12f else 11f, if (active) white else muted, active).apply {
+                gravity = Gravity.CENTER
+                textAlignment = View.TEXT_ALIGNMENT_CENTER
+                maxLines = if (asRail) 2 else 1
                 includeFontPadding = false
-                isSingleLine = true
+                isSingleLine = !asRail
                 setHorizontallyScrolling(false)
                 minWidth = 0
-                setPadding(0, dp(2), 0, 0)
-            }, LinearLayout.LayoutParams(if (asRail) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT, -2))
+                setPadding(0, dp(3), 0, 0)
+            }, LinearLayout.LayoutParams(
+                if (asRail) ViewGroup.LayoutParams.MATCH_PARENT else ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
             if (asRail) {
-                nav.addView(item, LinearLayout.LayoutParams(-1, dp(68)))
+                nav.addView(item, LinearLayout.LayoutParams(-1, 0, 1f))
             } else {
                 nav.addView(item, LinearLayout.LayoutParams(0, dp(56), 1f))
             }
