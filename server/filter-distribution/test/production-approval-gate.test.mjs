@@ -22,12 +22,28 @@ const reviewedSource = overrides => ({
   ...overrides
 });
 
-test('production approval gate blocks every currently unreviewed example filter source', () => {
+test('production approval gate accepts only the reviewed security source and blocks the six pending examples', () => {
+  const approved = exampleConfig.sources.filter(source => source.redistributionApproved === true);
+  const pending = exampleConfig.sources.filter(source => source.redistributionApproved !== true);
+  assert.deepEqual(approved.map(source => source.id), ['security']);
+  assert.equal(verifyProductionRedistributionApprovals({ sources: approved }).approvedSourceCount, 1);
+  assert.equal(pending.length, 6);
+  for (const source of pending) {
+    assert.throws(
+      () => verifyProductionRedistributionApprovals({ sources: [source] }),
+      error => {
+        assert.match(error.message, /redistributionApproved/);
+        assert.match(error.message, new RegExp(source.id));
+        return true;
+      }
+    );
+  }
   assert.throws(
     () => verifyProductionRedistributionApprovals(exampleConfig),
     error => {
       assert.match(error.message, /Production filter redistribution approval gate blocked release/);
-      for (const source of exampleConfig.sources) assert.match(error.message, new RegExp(source.id));
+      for (const source of pending) assert.match(error.message, new RegExp(source.id));
+      assert.doesNotMatch(error.message, /security: redistributionApproved/);
       return true;
     }
   );
