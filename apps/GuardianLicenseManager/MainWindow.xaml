@@ -6,10 +6,11 @@
 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center"><Button Content="제품 업데이트" Background="#365B83" Click="Updates_Click" Margin="0,0,10,0"/><TextBlock x:Name="ConnectionLabel" Text="연결되지 않음" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,12,0"/><Button x:Name="ConnectButton" Content="서버 연결" Click="Connect_Click"/></StackPanel>
 </DockPanel>
 <Border Grid.Row="1" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="14" Padding="14" Margin="0,0,0,12">
-<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="2*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-<StackPanel><TextBlock Text="API 서버 주소" Foreground="{StaticResource MutedBrush}" FontSize="11"/><TextBox x:Name="ApiUrlBox" Text="" ToolTip="실제 운영 License API의 HTTPS 주소를 입력하세요. licenses.example.com은 예시 주소이며 실제 서버가 아닙니다." Margin="0,5,16,0"/></StackPanel>
-<StackPanel Grid.Column="1"><TextBlock Text="관리자 토큰" Foreground="{StaticResource MutedBrush}" FontSize="11"/><PasswordBox x:Name="TokenBox" Background="#0C1728" Foreground="White" BorderBrush="#344966" Padding="11,9" Margin="0,5,16,0"/></StackPanel>
-<StackPanel Grid.Column="2" VerticalAlignment="Bottom"><TextBlock Text="토큰은 앱 메모리에만 보관됩니다." Foreground="{StaticResource MutedBrush}" FontSize="10" Margin="0,0,0,8"/><Button Content="연결 해제" Background="#293A56" Click="Disconnect_Click"/></StackPanel>
+<Grid><Grid.ColumnDefinitions><ColumnDefinition Width="1.35*"/><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="0.9*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+<StackPanel><TextBlock Text="API 서버 주소" Foreground="{StaticResource MutedBrush}" FontSize="11"/><TextBox x:Name="ApiUrlBox" Text="" ToolTip="실제 운영 License API의 HTTPS 주소를 입력하세요." Margin="0,5,10,0"/></StackPanel>
+<StackPanel Grid.Column="1"><TextBlock Text="관리자 이메일" Foreground="{StaticResource MutedBrush}" FontSize="11"/><TextBox x:Name="AdminEmailBox" Margin="0,5,10,0"/></StackPanel>
+<StackPanel Grid.Column="2"><TextBlock Text="이메일 인증 코드" Foreground="{StaticResource MutedBrush}" FontSize="11"/><PasswordBox x:Name="OtpCodeBox" MaxLength="6" Background="#0C1728" Foreground="White" BorderBrush="#344966" Padding="11,9" Margin="0,5,10,0"/></StackPanel>
+<StackPanel Grid.Column="3" VerticalAlignment="Bottom"><Button Content="코드 발송" Background="#365B83" Click="RequestCode_Click" Margin="0,0,0,5"/><Button Content="인증 및 연결" Click="VerifyCode_Click" Margin="0,0,0,5"/><Button Content="연결 해제" Background="#293A56" Click="Disconnect_Click"/></StackPanel>
 </Grid></Border>
 <Grid Grid.Row="2" Margin="0,0,0,14"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
 <Border Grid.Column="0" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource BorderBrush}" BorderThickness="1" CornerRadius="12" Padding="12" Margin="0,0,8,0"><StackPanel><TextBlock Text="전체 라이선스" Foreground="{StaticResource MutedBrush}" FontSize="11"/><TextBlock x:Name="TotalCount" Text="—" FontSize="26" FontWeight="Bold" Margin="0,6,0,0"/></StackPanel></Border>
@@ -40,5 +41,5 @@
 <DataGrid.Columns><DataGridTextColumn Header="고객 / 라이선스 ID" Binding="{Binding DisplayRef}" Width="2*"/><DataGridTextColumn Header="상태" Binding="{Binding StatusLabel}" Width="*"/><DataGridTextColumn Header="만료일" Binding="{Binding ExpiresLabel}" Width="1.4*"/><DataGridTextColumn Header="기기" Binding="{Binding DeviceLabel}" Width="*"/><DataGridTemplateColumn Header="관리" Width="Auto"><DataGridTemplateColumn.CellTemplate><DataTemplate><Button Content="라이선스 정지" ToolTip="선택된 고객 라이선스를 즉시 정지합니다." Padding="10,5" Background="#7B3548" Click="Revoke_Click" Tag="{Binding Id}"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn></DataGrid.Columns>
 </DataGrid></Grid></Border>
 </Grid>
-<TextBlock Grid.Row="4" x:Name="StatusText" Text="서버 주소와 관리자 토큰을 입력한 뒤 연결하세요." Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="2,14,0,0"/>
+<TextBlock Grid.Row="4" x:Name="StatusText" Text="API 주소와 관리자 이메일을 입력한 뒤 인증 코드를 요청하세요." Foreground="{StaticResource MutedBrush}" FontSize="11" Margin="2,14,0,0"/>
 </Grid></Window>
