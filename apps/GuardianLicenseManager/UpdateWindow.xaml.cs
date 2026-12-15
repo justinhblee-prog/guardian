@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.Net.Http;
-using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Windows;
@@ -9,15 +8,14 @@ namespace GuardianLicenseManager;
 
 public partial class UpdateWindow : Window
 {
-    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(30) };
+    private readonly HttpClient _http;
     private readonly ObservableCollection<UpdateRow> _rows = [];
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
-    public UpdateWindow(Uri baseAddress, string token)
+    public UpdateWindow(HttpClient authenticatedClient)
     {
         InitializeComponent();
-        _http.BaseAddress = baseAddress;
-        _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        _http = authenticatedClient;
         _http.DefaultRequestHeaders.CacheControl = new System.Net.Http.Headers.CacheControlHeaderValue { NoStore = true };
         UpdateGrid.ItemsSource = _rows;
         Loaded += async (_, _) => await LoadUpdates();
