@@ -3,8 +3,39 @@
 # Verify the installed-app inventory and live per-app VPN exclusion routing.
 set -euo pipefail
 
-PACKAGE="com.guardian.adblock"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# Avoid running the 15-phase VPN/DNS suite for UI-only or unrelated Android changes.
+# PR and push runs compare the actual change set; manual workflow_dispatch remains
+# an explicit full-suite request. If the base cannot be resolved, fail open and test.
+if [[ "${GITHUB_EVENT_NAME:-}" == "pull_request" && -n "${GITHUB_BASE_REF:-}" ]]; then
+  runtime_base="origin/${GITHUB_BASE_REF}"
+elif [[ "${GITHUB_EVENT_NAME:-}" == "push" && -n "${GITHUB_EVENT_BEFORE:-}" &&
+        "${GITHUB_EVENT_BEFORE}" != "0000000000000000000000000000000000000000" ]]; then
+  runtime_base="${GITHUB_EVENT_BEFORE}"
+else
+  runtime_base=""
+fi
+
+if [[ -n "$runtime_base" ]] && git rev-parse --verify "${runtime_base}^{commit}" >/dev/null 2>&1; then
+  changed_paths="$(git diff --name-only "${runtime_base}...${GITHUB_SHA:-HEAD}" 2>/dev/null || true)"
+  if [[ -n "$changed_paths" ]]; then
+    runtime_scope="$(printf '%s\n' "$changed_paths" | python3 "$SCRIPT_DIR/android_vpn_runtime_scope.py")"
+    if [[ "$runtime_scope" == "not_required" ]]; then
+      echo "Skipping the broad VPN/DNS emulator suite: this change set does not touch VPN, DNS, filter-engine, or recovery code."
+      echo "UI/layout and dedicated instrumentation checks remain eligible to run in their own workflow steps."
+      echo "GUARDIAN_ANDROID_E2E_RESULT=skipped_non_vpn_change"
+      exit 0
+    fi
+    echo "VPN/DNS emulator suite required by changed paths."
+  else
+    echo "Changed-path list is empty; running the full VPN/DNS suite as a safe fallback."
+  fi
+else
+  echo "Could not resolve a trustworthy base commit; running the full VPN/DNS suite as a safe fallback."
+fi
+
+PACKAGE="com.guardian.adblock"
 APP_DATA="/data/user/0/$PACKAGE"
 PREFS="$APP_DATA/shared_prefs/guardian_settings.xml"
 MAIN_CACHE="adguard_dns_filter.txt"

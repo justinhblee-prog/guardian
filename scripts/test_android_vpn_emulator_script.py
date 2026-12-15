@@ -37,18 +37,28 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
         ):
             self.assertIn(marker, reboot_phase)
 
-    def test_android_workflow_changes_require_runtime_e2e(self):
+    def test_android_workflow_uses_selective_vpn_scope_and_independent_layout_validation(self):
         workflow = (
             ROOT / ".github/workflows/android-apk.yml"
         ).read_text(encoding="utf-8")
         scope = workflow.split(
             "      - name: Determine whether Android runtime verification is required",
             1,
-        )[1].split("\n      - name:", 1)[0]
-        self.assertIn("scripts/test_android_direct_only_release_contract[.]py", scope)
-        self.assertIn("[.]github/workflows/android-apk[.]yml$", scope)
-        self.assertIn("required=true", scope)
-        self.assertIn("required=false", scope)
+        )[1].split("\\n      - name:", 1)[0]
+        self.assertIn("python3 scripts/android_vpn_runtime_scope.py", scope)
+        self.assertIn('required=true', scope)
+        self.assertIn('required=false', scope)
+        self.assertIn('== "required"', scope)
+        self.assertIn('== "not_required"', scope)
+        vpn_step = workflow.split(
+            "      - name: Verify Guardian VPN and DNS end-to-end", 1
+        )[1].split("      - name: Verify adaptive Android layouts", 1)[0]
+        self.assertIn("steps.android_runtime_scope.outputs.required == 'true'", vpn_step)
+        responsive_step = workflow.split(
+            "      - name: Verify adaptive Android layouts", 1
+        )[1].split("      - name: Verify cosmetic ad-slot rendering", 1)[0]
+        self.assertIn("steps.android_emulator_install.outcome == 'success'", responsive_step)
+        self.assertNotIn("steps.android_vpn_e2e.outcome == 'success'", responsive_step)
 
     def test_cr_filter_does_not_delete_lowercase_r(self):
         backslash = chr(92)
@@ -386,6 +396,49 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
             "current_queries > before_update_queries && current_blocked > before_update_blocked",
             SCRIPT,
         )
+
+
+    def test_vpn_runtime_scope_skips_notification_and_ui_only_changes(self):
+        import subprocess
+
+        helper = ROOT / "scripts/android_vpn_runtime_scope.py"
+        changed = (
+            "android/app/src/main/java/com/guardian/adblock/GuardianEventNotifications.kt\n"
+            "android/app/src/main/java/com/guardian/adblock/MainActivity.kt\n"
+            "android/app/src/test/java/com/guardian/adblock/FilterUpdateNotificationDefaultsTest.kt\n"
+        )
+        result = subprocess.run(
+            ["python3", str(helper)],
+            input=changed,
+            text=True,
+            capture_output=True,
+            check=True,
+        )
+        self.assertEqual(result.stdout.strip(), "not_required")
+        self.assertIn("GUARDIAN_ANDROID_E2E_RESULT=skipped_non_vpn_change", SCRIPT)
+
+    def test_vpn_runtime_scope_keeps_core_network_and_filter_changes_required(self):
+        import subprocess
+
+        helper = ROOT / "scripts/android_vpn_runtime_scope.py"
+        for changed_path in (
+            "android/app/src/main/java/com/guardian/adblock/GuardianVpnService.kt",
+            "android/app/src/main/java/com/guardian/adblock/FilterUpdateWorker.kt",
+            "android/app/src/main/java/com/guardian/adblock/DnsProxy.kt",
+            "android/app/src/main/AndroidManifest.xml",
+            "shared/filter_rules.txt",
+            "server/filter-distribution/src/index.ts",
+        ):
+            with self.subTest(path=changed_path):
+                result = subprocess.run(
+                    ["python3", str(helper)],
+                    input=changed_path + "\n",
+                    text=True,
+                    capture_output=True,
+                    check=True,
+                )
+                self.assertEqual(result.stdout.strip(), "required")
+
 
 
 if __name__ == "__main__":

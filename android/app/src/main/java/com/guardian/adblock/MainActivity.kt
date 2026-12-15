@@ -1588,7 +1588,7 @@ class MainActivity : Activity() {
             card.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
         }
         addOption("업데이트 실패 알림", "필터 갱신에 실패하면 알림을 표시합니다.", GuardianEventNotifications.KEY_FILTER_FAILURE, true)
-        addOption("업데이트 완료 알림", "새 필터가 실제로 적용된 경우에만 알립니다.", GuardianEventNotifications.KEY_FILTER_SUCCESS, false)
+        addOption("업데이트 완료 알림", "새 필터가 실제로 적용된 경우에만 알립니다.", GuardianEventNotifications.KEY_FILTER_SUCCESS, GuardianEventNotifications.DEFAULT_FILTER_SUCCESS_NOTIFICATION_ENABLED)
         return card
     }
 
