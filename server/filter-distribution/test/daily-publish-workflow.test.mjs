@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 
-const workflowPath = new URL('../../../.github/workflows/guardian-daily-filter-publish-v2.yml', import.meta.url);
+const workflowPath = new URL('../../../.github/workflows/guardian-daily-filter-publish.yml', import.meta.url);
 const workflow = await readFile(workflowPath, 'utf8');
 const firstPartyWorkflowPath = new URL('../../../.github/workflows/guardian-first-party-filter-publish.yml', import.meta.url);
 const firstPartyWorkflow = await readFile(firstPartyWorkflowPath, 'utf8');
@@ -23,7 +23,7 @@ test('daily filter publication is restricted to the protected main branch', () =
   assert.match(workflow, /push:\s*\n\s+branches: \[main\]/,
     'only main pushes may trigger a publication');
   const dailyPush = workflow.split('\n  push:\n')[1]?.split('\n\npermissions:')[0] ?? '';
-  assert.ok(!dailyPush.includes('.github/workflows/guardian-daily-filter-publish-v2.yml'),
+  assert.ok(!dailyPush.includes('.github/workflows/guardian-daily-filter-publish.yml'),
     'workflow-only changes must not trigger live filter publication');
   assert.match(workflow, /- 'server\/filter-distribution\/scripts\/update-filters\.mjs'/,
     'upstream filter changes must trigger production publication');
@@ -114,7 +114,7 @@ test('merging publisher workflow-only edits cannot trigger a live filter publica
   const firstPartyPush = firstPartyWorkflow.split('\n  push:\n')[1]?.split('\n\npermissions:')[0] ?? '';
   assert.ok(dailyPush.includes('branches: [main]'));
   assert.ok(firstPartyPush.includes('branches: [main]'));
-  assert.ok(!dailyPush.includes('.github/workflows/guardian-daily-filter-publish-v2.yml'),
+  assert.ok(!dailyPush.includes('.github/workflows/guardian-daily-filter-publish.yml'),
     'workflow-only edits must not start the live daily publisher on merge');
   assert.ok(!firstPartyPush.includes('.github/workflows/guardian-first-party-filter-publish.yml'),
     'workflow-only edits must not start the live first-party publisher on merge');
