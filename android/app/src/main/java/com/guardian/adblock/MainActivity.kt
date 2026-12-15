@@ -6757,16 +6757,8 @@ class MainActivity : Activity() {
             }
         }
 
-    private fun estimatedSavedDataLabel(blockedQueries: Long): String {
-        // A labeled heuristic, not measured traffic: assume each blocked DNS
-        // request prevents an average 24 KiB page payload.
-        val bytes = blockedQueries.coerceAtLeast(0L).toDouble() * ESTIMATED_BYTES_PER_BLOCKED_QUERY
-        return if (bytes >= 1024.0 * 1024.0) {
-            String.format(Locale.getDefault(), "약 %,.2f MB", bytes / (1024.0 * 1024.0))
-        } else {
-            String.format(Locale.getDefault(), "약 %,.0f KB", bytes / 1024.0)
-        }
-    }
+    private fun estimatedSavedDataLabel(blockedQueries: Long): String =
+        EstimatedSavedDataFormatter.label(blockedQueries)
 
     private inner class ActivityStatsChart : View(this@MainActivity) {
         private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -6883,7 +6875,6 @@ class MainActivity : Activity() {
         private const val REQUEST_VPN = 100
         private const val REQUEST_PREMIUM_APK = 104
         private const val MAX_USER_RULES = 1000
-        private const val ESTIMATED_BYTES_PER_BLOCKED_QUERY = 24.0 * 1024.0
         private const val KEY_APP_INVENTORY_DISCLOSURE_ACCEPTED = "app_inventory_disclosure_accepted_v1"
         private const val STATE_CURRENT_TAB = "guardian.ui.current_tab"
         private const val UI_STATE_PREFS = "guardian_ui_state"
