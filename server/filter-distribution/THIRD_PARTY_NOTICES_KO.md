@@ -1,10 +1,10 @@
 # Guardian AdBlock — 제3자 필터 라이선스 예비 목록
 
-검토 기준일: 2026-12-10  
+검토 기준일: 2026-12-15  
 적용 범위: `server/filter-distribution/sources.example.json`의 7개 필터 원본  
-상태: **예비 라이선스 목록이며 재배포 승인서가 아닙니다.**
+상태: **`security` 한 건은 고정된 개별 MIT 원본으로 내부 엔지니어링 승인 기록 완료, 나머지 6개 source는 미승인·배포 차단입니다.**
 
-이 문서는 각 upstream 저장소/공식 배포 페이지에서 확인 가능한 라이선스 표기와 출처를 기록합니다. 저장소에 표시된 SPDX 라이선스만으로 해당 데이터에 포함된 모든 제3자 원본의 권리까지 확인되는 것은 아닙니다. 법률 검토와 실제 배포 버전 기준의 권리 확인이 끝나기 전까지 `redistributionApproved`는 `false`로 유지합니다.
+이 문서는 source별 원본 파일, 불변 commit, upstream의 공개 라이선스 표기와 배포 고지 상태를 기록합니다. `security` 승인은 단일 저자 파일과 MIT 고지에만 한정됩니다. 나머지 목록은 집계 입력과 각 upstream의 권리·고지 사항이 해결되지 않아 `redistributionApproved:false`를 유지합니다. 본 문서는 내부 엔지니어링 라이선스 검토 기록이며 외부 법률 자문을 대체하지 않습니다.
 
 ## 필터별 출처 및 라이선스
 
@@ -15,7 +15,7 @@
 | `oisd_big` | OISD Blocklist Big | [HostlistsRegistry filter_27.txt](https://adguardteam.github.io/HostlistsRegistry/assets/filter_27.txt), upstream [big.oisd.nl](https://big.oisd.nl/) | [oisd](https://github.com/sjhgvr/oisd) — GPL-3.0 | upstream 저장소의 LICENSE 파일에 GPL-3.0 전문이 있습니다. HostlistsRegistry는 이 목록을 OISD Blocklist Big으로 식별합니다. 실제 재배포본의 동일성과 upstream 데이터 출처/고지를 점검해야 합니다. |
 | `hagezi_normal` | HaGeZi Normal | [HostlistsRegistry filter_34.txt](https://adguardteam.github.io/HostlistsRegistry/assets/filter_34.txt) | [HaGeZi DNS Blocklists](https://github.com/hagezi/dns-blocklists) — GPL-3.0 | upstream README는 목록을 GPL-3.0으로 배포하고 라이선스 사본을 재배포물에 포함하라고 안내합니다. 별도 upstream 입력 데이터는 그 자체의 권리 조건을 확인하라고 명시합니다. |
 | `hagezi_pro` | HaGeZi Pro | [HostlistsRegistry filter_48.txt](https://adguardteam.github.io/HostlistsRegistry/assets/filter_48.txt) | [HaGeZi DNS Blocklists](https://github.com/hagezi/dns-blocklists) — GPL-3.0 | Normal과 동일한 upstream 저장소/라이선스 검토가 필요합니다. 각 릴리스/원본 버전의 provenance를 보존해야 합니다. |
-| `security` | HaGeZi TIF Medium | [TIF Medium 2026.1209.2254.22](https://raw.githubusercontent.com/hagezi/dns-blocklists/c4d94c8630c66513b2e3f06f0e41c930d70101a4/adblock/tif.medium.txt) — commit `c4d94c8630c66513b2e3f06f0e41c930d70101a4` | [HaGeZi DNS Blocklists](https://github.com/hagezi/dns-blocklists) — GPL-3.0 | 261,491개 항목을 포함한 별도 Threat Intelligence Feed입니다. upstream README는 GPL 사본을 재배포물에 포함하도록 요구하고, feed 입력에 포함된 제3자 threat-intelligence 데이터는 별도 조건을 확인하라고 명시합니다. 현재 URL은 immutable commit으로 고정했지만 재배포 승인은 아닙니다. |
+| `security` | Steven Black 개별 작성 hosts 목록 | [raw pinned file](https://raw.githubusercontent.com/StevenBlack/hosts/a487e56cbcf32ba9ee9b52183d45361d289b5c12/data/StevenBlack/hosts) — commit `a487e56cbcf32ba9ee9b52183d45361d289b5c12` | [StevenBlack/hosts](https://github.com/StevenBlack/hosts) — MIT | 저장소 README의 source table은 `Steven Black's ad-hoc list`를 MIT로 식별하고, 이를 저자가 직접 추가하는 sketch-domain 목록이라고 설명합니다. 통합 `hosts` 파일은 사용하지 않습니다. 원본 commit 서명은 GitHub에서 `verified`입니다. 내부 검토 기록 `ENGINEERING-COMPLIANCE-REVIEW-2026-12-15-SECURITY-001`; MIT 전문은 `THIRD_PARTY_LICENSES/stevenblack-hosts-MIT.txt` 및 공개 CDN `licenses/stevenblack-hosts-MIT.txt`로 동봉합니다. |
 | `android_ads` | AWAvenue Ads Rule | [AWAvenue AdGuard format 1.7.9-release](https://raw.githubusercontent.com/TG-Twilight/AWAvenue-Ads-Rule/b70d71b65b83e0c152641bb6bb4dcf5375e286b7/Filters/AWAvenue-Ads-Rule-Adguard.txt) — commit `b70d71b65b83e0c152641bb6bb4dcf5375e286b7` | [AWAvenue-Ads-Rule](https://github.com/TG-Twilight/AWAvenue-Ads-Rule) — GPL-3.0 | 984개 규칙의 AdGuard 형식 파일을 immutable commit으로 고정했습니다. upstream LICENSE는 GPL-3.0이며, 공식 지원 페이지는 문서(CC BY-NC-SA 4.0)와 필터 규칙(GPLv3)을 구분합니다. 문서 콘텐츠를 제품에 복사하지 말고, 필터 파일의 원본 고지와 포함된 제3자 규칙을 별도 확인해야 합니다. 현재 고정은 재배포 승인이 아닙니다. |
 
 ## 검토 시 확인할 배포 의무
@@ -42,13 +42,13 @@ MPL-2.0은 Covered Software의 소스 형태와 실행 형태를 배포할 때 �
 4. Guardian 앱 APK 안에 포함하고, 서명된 정적 필터 CDN으로 재배포하고, 유료 앱에서 제공하는 형태가 라이선스 조건에 맞는지 검토한 기록.
 5. 검토 담당자/일자/결정과 근거 문서 또는 법무 티켓 ID.
 
-승인 기록은 실제 검토 문서 ID를 `redistributionApprovalRef`에 적습니다. 라이선스 이름이나 이 문서의 URL을 승인 증빙 대신 입력하지 않습니다. 승인 불가능하거나 조건을 이행하기 어려운 목록은 정식 제품의 필터 선택지에서 제외하고, 별도 URL을 통해 사용자가 원본 제공자에게서 직접 구독하게 하는 방식을 검토합니다.
+승인 기록은 source별 검토 문서 ID를 `redistributionApprovalRef`에 적습니다. `security`의 기록은 `ENGINEERING-COMPLIANCE-REVIEW-2026-12-15-SECURITY-001`이며, 정확한 파일·commit·MIT 고지 동봉에만 적용됩니다. 라이선스 이름이나 이 문서의 URL만으로 다른 source를 승인하지 않습니다. 승인 불가능하거나 조건을 이행하기 어려운 목록은 정식 제품의 필터 선택지에서 제외합니다.
 
 ## 현재 승인 상태
 
-- 7개 source 모두 `redistributionApproved=false`.
-- 7개 source 모두 `redistributionApprovalRef=""`.
-- 이 문서 작성으로 승인 상태는 변경되지 않았습니다.
-- 정식 릴리스 워크플로는 실제 운영 승인 자료가 확인되기 전까지 fail-closed 상태를 유지해야 합니다.
+- `security`: `redistributionApproved=true`, 승인 참조 `ENGINEERING-COMPLIANCE-REVIEW-2026-12-15-SECURITY-001`. 이 정확한 MIT 원본 파일에 한해 공개 CDN 재배포와 저작권·허가문 동봉을 승인했습니다.
+- `adguard`, `1hosts_lite`, `oisd_big`, `hagezi_normal`, `hagezi_pro`, `android_ads`: `redistributionApproved=false`, 승인 참조 공란. 계속 배포 차단 상태입니다.
+- 상기 승인은 Guardian 전체 제품 라이선스 판단이나 외부 법무 의견이 아닙니다. 원본 파일, commit, 라이선스 또는 배포 방식이 바뀌면 재검토합니다.
+- 게시 workflow는 승인된 개별 source만 서명·게시하고 미승인 source는 기존 fail-closed 검증으로 계속 제외합니다.
 
 이 문서는 기술 운영을 위한 예비 조사입니다. 특정 상용 배포 형태가 법적으로 허용된다는 보증이나 법률 자문을 제공하지 않습니다.
