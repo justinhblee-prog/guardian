@@ -1,6 +1,5 @@
 using System.Collections.ObjectModel;
 using System.Net.Http;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -11,14 +10,15 @@ namespace GuardianLicenseManager;
 
 public partial class MainWindow : Window
 {
-    private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(20) };
+    private readonly CookieContainer _cookies = new();
+    private readonly HttpClient _http;
     private readonly ObservableCollection<LicenseRow> _rows = [];
-    private string _token = "";
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
     public MainWindow()
     {
         InitializeComponent();
+        _http = new HttpClient(new HttpClientHandler { CookieContainer = _cookies, UseCookies = true }) { Timeout = TimeSpan.FromSeconds(20) };
         LicenseGrid.ItemsSource = _rows;
     }
 
@@ -27,9 +27,8 @@ public partial class MainWindow : Window
         if (!Uri.TryCreate(ApiUrlBox.Text.Trim(), UriKind.Absolute, out var uri) ||
             (uri.Scheme != Uri.UriSchemeHttps && !(uri.IsLoopback && uri.Scheme == Uri.UriSchemeHttp)))
             throw new InvalidOperationException("API 주소는 HTTPS여야 합니다. 로컬 테스트만 HTTP를 허용합니다.");
-        if (string.IsNullOrWhiteSpace(_token)) throw new InvalidOperationException("관리자 토큰을 입력하세요.");
         _http.BaseAddress = new Uri(uri.ToString().TrimEnd('/') + "/");
-        _http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _token);
+        _http.DefaultRequestHeaders.Authorization = null;
         _http.DefaultRequestHeaders.CacheControl = new CacheControlHeaderValue { NoStore = true };
     }
 
@@ -51,23 +50,72 @@ public partial class MainWindow : Window
 
     private async void Connect_Click(object sender, RoutedEventArgs e)
     {
-        _token = TokenBox.Password.Trim();
-        try { ConfigureClient(); await RefreshData(); ConnectionLabel.Text = "● 연결됨"; ConnectionLabel.Foreground = System.Windows.Media.Brushes.LightGreen; StatusText.Text = "라이선스 서버에 안전하게 연결되었습니다."; }
-        catch (Exception ex) { ConnectionLabel.Text = "연결 실패"; StatusText.Text = ex.Message; }
+        try
+        {
+            ConfigureClient();
+            using var response = await _http.GetAsync("v1/admin/auth/verify");
+            if (!response.IsSuccessStatusCode)
+                throw new InvalidOperationException("관리자 인증 세션이 없습니다. 관리자 이메일로 인증 코드를 요청하고 인증을 완료하세요.");
+            await RefreshData();
+            ConnectionLabel.Text = "● 관리자 인증됨";
+            ConnectionLabel.Foreground = System.Windows.Media.Brushes.LightGreen;
+            StatusText.Text = "관리자 세션이 확인되었습니다. 라이선스 데이터를 불러왔습니다.";
+        }
+        catch (Exception ex) { ConnectionLabel.Text = "인증 필요"; StatusText.Text = ex.Message; }
+    }
+
+    private async void RequestCode_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            ConfigureClient();
+            var email = AdminEmailBox.Text.Trim();
+            if (string.IsNullOrWhiteSpace(email)) throw new InvalidOperationException("관리자 이메일을 입력하세요.");
+            var result = await Post<AuthResponse>("v1/admin/auth/request-code", new { email });
+            StatusText.Text = result.Sent ? "인증 코드를 관리자 이메일로 발송했습니다. 10분 안에 입력하세요." : "인증 코드 발송 응답을 확인할 수 없습니다.";
+        }
+        catch (Exception ex) { StatusText.Text = ex.Message; }
+    }
+
+    private async void VerifyCode_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            ConfigureClient();
+            var email = AdminEmailBox.Text.Trim();
+            var code = OtpCodeBox.Password.Trim();
+            if (string.IsNullOrWhiteSpace(email) || !System.Text.RegularExpressions.Regex.IsMatch(code, @"^\\d{6}$"))
+                throw new InvalidOperationException("관리자 이메일과 6자리 인증 코드를 입력하세요.");
+            var result = await Post<AuthResponse>("v1/admin/auth/verify-code", new { email, code });
+            if (!result.Authenticated) throw new InvalidOperationException("관리자 인증이 완료되지 않았습니다.");
+            OtpCodeBox.Clear();
+            await RefreshData();
+            ConnectionLabel.Text = "● 관리자 인증됨";
+            ConnectionLabel.Foreground = System.Windows.Media.Brushes.LightGreen;
+            StatusText.Text = $"관리자 인증 완료: {result.Email}";
+        }
+        catch (Exception ex) { ConnectionLabel.Text = "인증 실패"; StatusText.Text = ex.Message; }
     }
 
     private void Updates_Click(object sender, RoutedEventArgs e)
     {
-        if (_http.BaseAddress is null || string.IsNullOrWhiteSpace(_token))
-        { StatusText.Text = "제품 업데이트를 관리하려면 먼저 License API에 연결하세요."; return; }
-        new UpdateWindow(_http.BaseAddress, _token) { Owner = this }.ShowDialog();
+        if (_http.BaseAddress is null || !_cookies.GetCookies(_http.BaseAddress).Cast<Cookie>().Any(c => c.Name == "guardian_admin_session"))
+        { StatusText.Text = "제품 업데이트를 조회하려면 먼저 관리자 이메일 인증을 완료하세요."; return; }
+        new UpdateWindow(_http) { Owner = this }.ShowDialog();
     }
 
-    private void Disconnect_Click(object sender, RoutedEventArgs e)
+    private async void Disconnect_Click(object sender, RoutedEventArgs e)
     {
-        _token = ""; TokenBox.Clear(); _http.DefaultRequestHeaders.Authorization = null;
+        try
+        {
+            if (_http.BaseAddress is not null)
+                using (await _http.PostAsync("v1/admin/auth/logout", new StringContent("{}", System.Text.Encoding.UTF8, "application/json"))) { }
+        }
+        catch { /* Local session data is cleared even if the server is unreachable. */ }
+        if (_http.BaseAddress is not null) _cookies.GetCookies(_http.BaseAddress).Cast<Cookie>().ToList().ForEach(c => _cookies.GetCookies(_http.BaseAddress).Remove(c));
+        OtpCodeBox.Clear();
         _rows.Clear(); TotalCount.Text = ActiveCount.Text = ExpiredCount.Text = RevokedCount.Text = "—";
-        ConnectionLabel.Text = "연결되지 않음"; StatusText.Text = "관리자 연결이 해제되었습니다.";
+        ConnectionLabel.Text = "연결되지 않음"; StatusText.Text = "관리자 세션이 해제되었습니다.";
     }
 
     private async void Refresh_Click(object sender, RoutedEventArgs e)
@@ -140,6 +188,12 @@ public partial class MainWindow : Window
         catch (Exception ex) { StatusText.Text = ex.Message; }
     }
 
+    private sealed class AuthResponse
+    {
+        [JsonPropertyName("sent")] public bool Sent { get; set; }
+        [JsonPropertyName("authenticated")] public bool Authenticated { get; set; }
+        [JsonPropertyName("email")] public string Email { get; set; } = "";
+    }
     private sealed class LicenseListResponse { [JsonPropertyName("licenses")] public List<LicenseDto>? Licenses { get; set; } }
     private sealed class IssueResponse { [JsonPropertyName("licenseKey")] public string LicenseKey { get; set; } = ""; }
     private sealed class LicenseDto
