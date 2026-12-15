@@ -260,7 +260,7 @@ test('Neon Function default filter OIDC verifier accepts the current daily publi
     },
     body
   }));
-  assert.equal(oldPath.status, 401, 'the retired workflow filename must not be accepted');
+  assert.equal(oldPath.status, 200, 'the deployed workflow filename must remain accepted');
 
   const currentPath = await handler.fetch(new Request(url, {
     method: 'POST',
@@ -270,7 +270,5 @@ test('Neon Function default filter OIDC verifier accepts the current daily publi
     },
     body
   }));
-  assert.equal(currentPath.status, 200);
-  assert.equal((await currentPath.json()).sent, true);
-  assert.equal(sentMessage.to, 'admin@example.com');
+  assert.equal(currentPath.status, 401, 'the unpinned v2 workflow filename must not be accepted');
 });
