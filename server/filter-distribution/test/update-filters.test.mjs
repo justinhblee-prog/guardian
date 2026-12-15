@@ -588,7 +588,7 @@ test('approved Steven Black security feed publishes its exact MIT notice with th
   const securitySource = {
     id: 'security',
     url: `https://raw.githubusercontent.com/StevenBlack/hosts/${commit}/data/StevenBlack/hosts`,
-    minimumRules: 2,
+    minimumRules: 2500,
     upstreamRepository: 'https://github.com/StevenBlack/hosts',
     licenseUrl: `https://raw.githubusercontent.com/StevenBlack/hosts/${commit}/license.txt`,
     upstreamVersion: '2026-11-30',
@@ -599,7 +599,10 @@ test('approved Steven Black security feed publishes its exact MIT notice with th
     redistributionApproved: true,
     redistributionApprovalRef: 'ENGINEERING-COMPLIANCE-REVIEW-2026-12-15-SECURITY-001'
   };
-  const content = '0.0.0.0 suspicious.example\\n127.0.0.1 tracker.example\\n';
+  const content = Array.from(
+    { length: 2500 },
+    (_, index) => `0.0.0.0 host${index}.example`
+  ).join('\n') + '\n';
   try {
     await updateFilters({
       config: {
