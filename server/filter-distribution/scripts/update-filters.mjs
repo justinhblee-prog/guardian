@@ -148,6 +148,23 @@ export async function updateFilters({ config, env = process.env, fetchImpl = fet
         upstream.search || upstream.hash) {
       throw new Error(`Source ${source.id} must use a clean HTTPS URL.`);
     }
+    if (canonicalSourceId === STEVEN_BLACK_SECURITY_SOURCE.id) {
+      const exactSecurityApproval =
+        source.licenseId === STEVEN_BLACK_SECURITY_SOURCE.licenseId &&
+        source.upstreamRepository === STEVEN_BLACK_SECURITY_SOURCE.upstreamRepository &&
+        source.upstreamCommitSha === STEVEN_BLACK_SECURITY_SOURCE.upstreamCommitSha &&
+        source.url === STEVEN_BLACK_SECURITY_SOURCE.url &&
+        source.licenseUrl === 'https://raw.githubusercontent.com/StevenBlack/hosts/a487e56cbcf32ba9ee9b52183d45361d289b5c12/license.txt' &&
+        source.upstreamVersion === '2026-11-30' &&
+        source.thirdPartyProvenanceReviewed === true &&
+        source.complianceEvidenceRef === 'docs/THIRD_PARTY_FILTER_LICENSES_KO.md:stevenblack-security' &&
+        source.redistributionApproved === true &&
+        source.redistributionApprovalRef === 'ENGINEERING-COMPLIANCE-REVIEW-2026-12-15-SECURITY-001' &&
+        source.minimumRules >= 2500;
+      if (!exactSecurityApproval) {
+        throw new Error('The security source id is reserved for the exact pinned Steven Black MIT file and its reviewed approval record.');
+      }
+    }
     // A license label alone does not establish the provenance of every
     // upstream component in an aggregated list. Require a traceable, source-
     // specific compliance review before any upstream request or publication.
