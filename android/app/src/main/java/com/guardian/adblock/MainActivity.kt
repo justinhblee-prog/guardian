@@ -1467,7 +1467,7 @@ class MainActivity : Activity() {
 
         val securitySwitch = protectionSwitchCard(
             "의심·추적 도메인 차단",
-            "Steven Black가 직접 관리하는 개별 hosts 목록으로 의심 도메인과 추적 주소를 차단합니다. 악성 여부를 보증하는 위협 인텔리전스 목록은 아닙니다. 서명 배포 서버에 승인된 원본이 게시되어야 적용됩니다.",
+            "Steven Black의 개별 hosts 목록으로 의심 도메인과 추적 주소를 차단합니다. 악성 여부를 보증하는 위협 인텔리전스 목록은 아닙니다. 서명 배포 서버에 승인된 원본이 게시되어야 적용됩니다.",
             prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false),
             onToggleCreated = {
                 securityFilterSwitch = it
@@ -1478,7 +1478,7 @@ class MainActivity : Activity() {
             prefs.edit().putBoolean(FilterListManager.KEY_SECURITY_ENABLED, checked)
                 .putBoolean("security_filter_user_choice_v1", true).apply()
             if (checked && !FilterListManager.hasCachedSecurityList(this)) {
-                feedback.text = "보안 필터 목록을 다운로드합니다."
+                feedback.text = "의심·추적 도메인 목록을 다운로드합니다."
                 startFilterUpdate()
             } else {
                 reloadProtectionRulesIfActive(prefs)
@@ -3230,7 +3230,7 @@ class MainActivity : Activity() {
     private fun buildFilterSourceMaintenance(body: LinearLayout) {
         body.addView(text("보호 및 필터 소스 삭제", 25f, white, true))
         body.addView(text(
-            "다운로드된 광고·추적, 악성코드·피싱, Android 앱 광고 필터 캐시를 별도로 삭제합니다. 사용자 차단·허용 규칙과 필터 선택 설정은 유지됩니다.",
+            "다운로드된 광고·추적, 의심·추적 도메인, Android 앱 광고 필터 캐시를 별도로 삭제합니다. 사용자 차단·허용 규칙과 필터 선택 설정은 유지됩니다.",
             12f, muted, false
         ).withTop(5))
 
@@ -5185,7 +5185,7 @@ class MainActivity : Activity() {
                 prefs.edit().putBoolean(FilterListManager.KEY_SECURITY_ENABLED, checked)
                     .putBoolean("security_filter_user_choice_v1", true).apply()
                 if (checked && !FilterListManager.hasCachedSecurityList(this@MainActivity)) {
-                    filterStatusText?.text = "보안 필터 목록을 다운로드합니다."
+                    filterStatusText?.text = "의심·추적 도메인 목록을 다운로드합니다."
                     startFilterUpdate()
                 } else {
                     // Apply both enabling and disabling immediately when protection is already active.
@@ -6071,7 +6071,7 @@ class MainActivity : Activity() {
             exclusionDetailLine,
             signedManifestStatus,
             lastError?.takeIf { it.isNotBlank() }?.let { "광고 필터 업데이트 실패(이전 목록 유지): ${SafeFailureSummary.describeCode(it)}" },
-            securityError?.takeIf { it.isNotBlank() }?.let { "보안 필터 업데이트 실패(이전 목록 유지): ${SafeFailureSummary.describeCode(it)}" },
+            securityError?.takeIf { it.isNotBlank() }?.let { "의심·추적 도메인 필터 업데이트 실패(이전 목록 유지): ${SafeFailureSummary.describeCode(it)}" },
             androidAdsError?.takeIf { it.isNotBlank() }?.let { "Android 앱 광고 필터 업데이트 실패(이전 목록 유지): ${SafeFailureSummary.describeCode(it)}" },
             guardianBaseError?.takeIf { it.isNotBlank() }?.let { "Guardian 자체 필터 업데이트 실패(기존 규칙 유지): ${SafeFailureSummary.describeCode(it)}" }
         ).joinToString(" · ")
@@ -6358,7 +6358,7 @@ class MainActivity : Activity() {
                 }
                 if (prefs.getBoolean(FilterListManager.KEY_SECURITY_ENABLED, false) &&
                     !runCatching { FilterListManager.hasCachedSecurityList(this) }.getOrDefault(false)
-                ) unavailable.add("악성코드·피싱")
+                ) unavailable.add("의심·추적 도메인")
                 if (prefs.getBoolean(FilterListManager.KEY_ANDROID_ADS_ENABLED, false) &&
                     !runCatching { FilterListManager.hasCachedAndroidAdsList(this) }.getOrDefault(false)
                 ) unavailable.add("Android 앱 광고")
