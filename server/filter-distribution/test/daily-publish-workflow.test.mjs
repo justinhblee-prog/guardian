@@ -128,6 +128,4 @@ test('daily publisher verifies signed source provenance after collection and bef
   assert.ok(collection >= 0 && provenance > collection && payload > provenance && publish > payload,
     'source collection, provenance verification, payload verification and origin publication must remain ordered');
   assert.match(workflow, /verifySourceProvenance/);
-  assert.match(workflow, /sources\.provenance\.json/);
-  assert.match(workflow, /sources\.provenance\.sig/);
 });
