@@ -388,5 +388,48 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
         )
 
 
+    def test_vpn_runtime_scope_skips_notification_and_ui_only_changes(self):
+        import subprocess
+
+        helper = ROOT / "scripts/android_vpn_runtime_scope.py"
+        changed = (
+            "android/app/src/main/java/com/guardian/adblock/GuardianEventNotifications.kt\n"
+            "android/app/src/main/java/com/guardian/adblock/MainActivity.kt\n"
+            "android/app/src/test/java/com/guardian/adblock/FilterUpdateNotificationDefaultsTest.kt\n"
+        )
+        result = subprocess.run(
+            ["python3", str(helper)],
+            input=changed,
+            text=True,
+            capture_output=True,
+            check=True,
+        )
+        self.assertEqual(result.stdout.strip(), "not_required")
+        self.assertIn("GUARDIAN_ANDROID_E2E_RESULT=skipped_non_vpn_change", SCRIPT)
+
+    def test_vpn_runtime_scope_keeps_core_network_and_filter_changes_required(self):
+        import subprocess
+
+        helper = ROOT / "scripts/android_vpn_runtime_scope.py"
+        for changed_path in (
+            "android/app/src/main/java/com/guardian/adblock/GuardianVpnService.kt",
+            "android/app/src/main/java/com/guardian/adblock/FilterUpdateWorker.kt",
+            "android/app/src/main/java/com/guardian/adblock/DnsProxy.kt",
+            "android/app/src/main/AndroidManifest.xml",
+            "shared/filter_rules.txt",
+            "server/filter-distribution/src/index.ts",
+        ):
+            with self.subTest(path=changed_path):
+                result = subprocess.run(
+                    ["python3", str(helper)],
+                    input=changed_path + "\n",
+                    text=True,
+                    capture_output=True,
+                    check=True,
+                )
+                self.assertEqual(result.stdout.strip(), "required")
+
+
+
 if __name__ == "__main__":
     unittest.main()
