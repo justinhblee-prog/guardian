@@ -100,12 +100,18 @@ test('core publication completes before a third-party partial result fails the w
 });
 
 test('malformed third-party source configuration fails instead of silently downgrading to core-only', () => {
-  assert.match(workflow, /if \(raw\?\.trim\(\)\) config = JSON\.parse\(raw\);/);
-  assert.match(workflow, /const supplied = process\.env\.FILTER_SOURCES_JSON\?\.trim\(\)\s*\?/);
+  assert.match(workflow, /let config = raw\?\.trim\(\) \? JSON\.parse\(raw\) : null;/);
+  assert.match(workflow, /readFile\('sources\.example\.json', 'utf8'\)/);
+  assert.match(workflow, /disableThirdParty === true/,
+    'core-only publishing requires an explicit opt-out rather than an empty variable');
+  assert.match(workflow, /let supplied = process\.env\.FILTER_SOURCES_JSON\?\.trim\(\)\s*\?/);
   assert.match(workflow, /JSON\.parse\(process\.env\.FILTER_SOURCES_JSON\)/);
   assert.match(workflow, /GUARDIAN_FILTER_SOURCES_JSON must be a JSON object with a sources array/);
   assert.doesNotMatch(workflow, /Third-party source JSON is malformed; it will be skipped/);
   assert.doesNotMatch(workflow, /Invalid third-party source JSON; publishing only Guardian-owned core rules/);
+  assert.match(workflow, /Stage the exact MIT notice for the approved security feed/);
+  assert.match(workflow, /licenses\/stevenblack-hosts-MIT\.txt/);
+  assert.match(workflow, /copyFile\('server\/filter-distribution\/THIRD_PARTY_LICENSES\/stevenblack-hosts-MIT\.txt'/);
 });
 
 
