@@ -6085,7 +6085,7 @@ class MainActivity : Activity() {
         val profileLabel = if (FilterListManager.hasCachedList(this) && selectedProfile.key != cachedProfile.key) {
             "선택: ${selectedProfile.label} · 적용 중: ${cachedProfile.label}"
         } else selectedProfile.label
-        val summary = "$profileLabel · 광고·추적 ${count}개 · 보안 ${if (securityOn) securityCount else 0}개 · 앱 광고 ${if (androidAdsOn) androidAdsCount else 0}개 · Guardian 자체 ${guardianBaseCount}개 · ${FilterDnsStatusText.summaryExcluded(ignored, securityIgnored, androidAdsIgnored, guardianBaseIgnored)} · 업데이트: $time"
+        val summary = "$profileLabel · 광고·추적 ${DnsStatsNumberFormatter.format(count.toLong())}개 · 보안 ${DnsStatsNumberFormatter.format((if (securityOn) securityCount else 0).toLong())}개 · 앱 광고 ${DnsStatsNumberFormatter.format((if (androidAdsOn) androidAdsCount else 0).toLong())}개 · Guardian 자체 ${DnsStatsNumberFormatter.format(guardianBaseCount.toLong())}개 · ${FilterDnsStatusText.summaryExcluded(ignored, securityIgnored, androidAdsIgnored, guardianBaseIgnored)} · 업데이트: $time"
         val exclusionDetailLine = exclusionDetails.takeIf { it.isNotBlank() }?.let { "제외 사유: $it" }
         val signedManifestStatus = FilterListManager.signedManifestStatus(this)
         return listOfNotNull(
