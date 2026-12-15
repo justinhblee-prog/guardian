@@ -70,7 +70,7 @@ export async function verifySourceProvenance({ config, outputDir }) {
     if (digest !== source.artifact.sha256 || artifactBytes.length !== source.artifact.bytes) {
       throw new Error('Provenance artifact hash or byte count mismatch: ' + id);
     }
-    const manifest = (await readFile(path.join(root, id + '.manifest'), 'utf8')).trim().split(/\\r?\\n/);
+    const manifest = (await readFile(path.join(root, id + '.manifest'), 'utf8')).trim().split(/\r?\n/);
     const fields = Object.fromEntries(manifest.map(line => {
       const index = line.indexOf('=');
       if (index < 1) throw new Error('Malformed source manifest: ' + id);
