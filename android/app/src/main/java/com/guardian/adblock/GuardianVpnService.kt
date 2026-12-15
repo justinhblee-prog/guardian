@@ -1740,6 +1740,60 @@ class GuardianVpnService : VpnService() {
         stopSelf()
     }
 
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val restoreRequested = prefs.getBoolean(KEY_RESTORE_REQUESTED, false)
+        val serviceStarting = starting.get()
+        val tunnelRunning = running.get() && tunnelActive
+        if (!TaskRemovalRecoveryPolicy.shouldRestartService(
+                restoreRequested = restoreRequested,
+                serviceStarting = serviceStarting,
+                tunnelRunning = tunnelRunning
+            )
+        ) {
+            android.util.Log.i(
+                "GuardianProtection",
+                "Task removed; keeping existing VPN service or respecting explicit stop: restoreRequested=$restoreRequested serviceStarting=$serviceStarting tunnelRunning=$tunnelRunning"
+            )
+            return
+        }
+
+        // Some tablet launchers/OEM task managers tear down the service together
+        // with the removed task. Preserve the user's durable intent and request a
+        // foreground-service restart only when no live tunnel or startup owns it.
+        prefs.edit()
+            .putBoolean(KEY_ACTIVE, false)
+            .putBoolean(KEY_RECOVERY_PENDING, true)
+            .putLong("protection_recovery_requested_at", System.currentTimeMillis())
+            .putString(KEY_STATUS, "앱 화면 종료 후 VPN 보호를 다시 연결하고 있습니다.")
+            .commit()
+        sendBroadcast(Intent(ACTION_STATUS_CHANGED).setPackage(packageName))
+        val restart = Intent(this, GuardianVpnService::class.java).setAction(ACTION_START)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                startForegroundService(restart)
+            } else {
+                startService(restart)
+            }
+            android.util.Log.i("GuardianProtection", "Requested VPN recovery after task removal")
+        } catch (error: Exception) {
+            android.util.Log.e(
+                "GuardianProtection",
+                "Could not request VPN recovery after task removal: ${SafeFailureSummary.codeFor(error)}"
+            )
+            prefs.edit()
+                .putBoolean(KEY_ACTIVE, false)
+                .putBoolean(KEY_RECOVERY_PENDING, false)
+                .putString(
+                    KEY_STATUS,
+                    "앱 화면 종료 후 VPN 자동 복구를 시작하지 못했습니다. Guardian을 다시 열어 보호 상태를 확인해 주세요."
+                )
+                .apply()
+            sendBroadcast(Intent(ACTION_STATUS_CHANGED).setPackage(packageName))
+        }
+    }
+
     override fun onRevoke() {
         // Android revoked the user's VPN authorization; do not silently retry it.
         stopProtection(explicitStop = true)
