@@ -42,7 +42,7 @@ class AndroidSettingsAutoUpdateCheckContractTests(unittest.TestCase):
 
     def test_ui_explains_auto_download_but_manual_install_approval(self):
         self.assertIn("자동 확인: 개발판 6시간 간격, BETA·STABLE 24시간 간격", self.updater)
-        self.assertIn("설치 화면을 열었습니다.", self.updater)
+        self.assertIn("Android 시스템 설치 확인 화면을 열었습니다.", self.updater)
 
 
 if __name__ == "__main__":
