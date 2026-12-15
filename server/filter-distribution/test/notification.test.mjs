@@ -68,7 +68,7 @@ test('retries when SMTP accepts no recipient instead of reporting delivery succe
 
 test('daily publisher treats SMTP notification as best-effort and passes CLI defaults', async () => {
   const script = await readFile(new URL('../scripts/send-filter-notification.mjs', import.meta.url), 'utf8');
-  const workflow = await readFile(new URL('../../../.github/workflows/guardian-daily-filter-publish.yml', import.meta.url), 'utf8');
+  const workflow = await readFile(new URL('../../../.github/workflows/guardian-daily-filter-publish-v2.yml', import.meta.url), 'utf8');
   assert.match(script, /sendFilterNotificationViaApi\(\{ payload: \{ status: 'verify' \} \}\)/);
   assert.match(workflow, /- name: Verify Neon-backed filter notification channel before publishing\n        continue-on-error: true/);
   assert.match(workflow, /id-token: write/);
