@@ -18,7 +18,7 @@ internal object GuardianEventNotifications {
 
     fun showFilterUpdateResult(context: Context, success: Boolean) {
         val prefs = context.getSharedPreferences(GuardianVpnService.PREFS, Context.MODE_PRIVATE)
-        val enabled = prefs.getBoolean(if (success) KEY_FILTER_SUCCESS else KEY_FILTER_FAILURE, !success)
+        val enabled = prefs.getBoolean(if (success) KEY_FILTER_SUCCESS else KEY_FILTER_FAILURE, true)
         if (!enabled || !NotificationManagerCompatState.canNotify(context)) return
 
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
