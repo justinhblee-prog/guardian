@@ -21,10 +21,15 @@ class AndroidSettingsAutoUpdateCheckContractTests(unittest.TestCase):
         self.assertIn("GuardianAutoUpdateCheckPolicy.DEVELOPMENT_INTERVAL_MILLIS", self.updater)
         self.assertIn("postSettingsUpdateCheck(selectedChannelForAutoCheck, autoCheckInterval, checkButton, feedback)", self.updater)
 
-    def test_customer_channels_use_twenty_four_hour_auto_check(self):
+    def test_customer_channels_keep_the_twenty_four_hour_refresh_policy(self):
         self.assertIn("GuardianAutoUpdateCheckPolicy.STABLE_INTERVAL_MILLIS", self.updater)
         self.assertIn("postSettingsUpdateCheck(", self.updater)
-        self.assertIn("initialChannel,", self.updater)
+
+    def test_opening_the_updates_screen_starts_latest_version_check_automatically(self):
+        self.assertIn("checkButton.post {", self.updater)
+        self.assertIn("if (checkButton.isEnabled) checkButton.performClick()", self.updater)
+        self.assertIn("DevUpdateManager.checkForUpdate(this@MainActivity", self.updater)
+        self.assertIn("GuardianChannelUpdateManager.checkForUpdate(", self.updater)
 
     def test_successful_dev_and_customer_checks_record_channel_throttle(self):
         self.assertIn('recordSettingsUpdateCheck("dev")', self.updater)
@@ -40,8 +45,9 @@ class AndroidSettingsAutoUpdateCheckContractTests(unittest.TestCase):
         self.assertIn("GuardianStableUpdateManager.install(this@MainActivity, apk)", self.updater)
         self.assertIn("업데이트 설치", self.updater)
 
-    def test_ui_explains_auto_download_but_manual_install_approval(self):
-        self.assertIn("자동 확인: 개발판 6시간 간격, BETA·STABLE 24시간 간격", self.updater)
+    def test_ui_explains_entry_auto_check_download_and_manual_install_approval(self):
+        self.assertIn("화면 진입 시 최신 업데이트를 자동 조회하고", self.updater)
+        self.assertIn("새 APK는 자동 다운로드·검증합니다", self.updater)
         self.assertIn("Android 시스템 설치 확인 화면을 열었습니다.", self.updater)
 
 
