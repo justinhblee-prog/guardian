@@ -1,6 +1,22 @@
 # Guardian Android 1.0 — Progress Tracker
 
-- **전체 상태**: 진행 중 — 외부 실행/운영 증거 대기 (완료율: 30%)
+## 0. 2026-12-16 현재 상태 (이 섹션을 먼저 읽습니다)
+
+아래 2026-11-20 기록은 그 시점의 이력입니다. 당시 "로컬/Actions 실행 환경 없음"으로 적은 차단 사유는 이후 CI가 정상 동작하면서 더 이상 유효하지 않으므로, 현재 판단은 이 섹션을 기준으로 합니다.
+
+- **기준 main**: `c87a6461a66b4e657e2daba8c71da9000aa810d1`
+- **최신 개발 릴리스**: `0.7.143-dev` (tag `guardian-dev-v4052`, 2026-12-16 06:18Z). 개발 버전은 발행된 릴리스에서 단조 증가로 계산됩니다.
+- **main CI (run `49727458355`, 2026-12-16 05:33Z push, 44m14s)**: 34개 기능 단계 전부 success — 단위 테스트, lint, APK 조립·패키지/버전/체크섬·필터 asset 검증, API 35 에뮬레이터 부팅·이전 APK 설치·VPN/DNS E2E·적응형 레이아웃·WebView 빈 광고 슬롯 계측 테스트, 개발 업데이트 릴리스 게시.
+- **같은 main push의 다른 workflow**: License API `49727458373` success, Graphify `49727458381` success, Production Release `49727458386` success(서명 게이트로 `production-release` job은 설계상 skipped), Engineering Orchestrator `49727458394` success.
+- **병합 승인 대기(임의 병합 금지)**: PR #647(업데이트 화면 진입 시 검증된 업데이트 자동 준비, 16개 체크 GREEN/mergeable), PR #641(Activity 종료 후 보호 유지, 체크 GREEN, Lenovo 태블릿 창 X 실기기 확인 필요).
+- **남은 외부 차단**: (1) 사용자 소유 운영 keystore/secrets 없음 → Production APK/AAB·정식 배포 불가, (2) 예시 필터 원본 7종의 재배포 승인 근거 없음 → 서명 필터 게시 fail-closed 유지, (3) Galaxy Z Fold7/Lenovo 실기기 수용시험 증거 없음, (4) 비운영 Neon 테스트 경로·시크릿 없음 → 관리자 OTP→JWT→admin API E2E 미검증.
+- **2026-12-16 수정(브랜치 `ci/self-hosted-runner-manual-dispatch-20261216`)**: `Aider Qwen Local Runner Verification`이 Offline self-hosted runner 때문에 영구 queued로 남고(`cancel-in-progress: false`로 main push마다 누적) check 결과를 내지 못하던 문제를 `workflow_dispatch` 전용으로 바꾸어 수정하고, 재발 방지 테스트 `scripts/test_self_hosted_runners_manual_dispatch.py`를 추가했습니다. 상세 원인·증거는 `docs/GIT_CLI_AUTOMATION_KO.md`에 기록했습니다.
+- **이 세션에서 실제 실행한 로컬 검증**: `python3 -m pytest -q scripts/` 203 passed, 순수 Kotlin/JVM 하네스로 Android 단위 테스트 411건 통과(Android SDK 없이 컴파일 가능한 59개 테스트 클래스), `server/filter-distribution` node 테스트 98 passed, `server/license-api` 172 passed(1 skipped), `server/cloudflare` 30 passed, chrome MV3·cosmetic·DNR 계약 테스트 통과. IPv6 소켓을 쓰는 엔진 테스트는 이 환경에 IPv6가 없어 실패하며 CI 결과와 구분합니다.
+- **완료 판정 원칙은 그대로**: 소스·단위 테스트·에뮬레이터·실기기·운영환경·Production 산출물을 각각 별도 증거로 관리하고, 위 외부 차단이 해소되기 전에는 정식 출시 완료로 표기하지 않습니다.
+
+## 2026-11-20 기록 (이력)
+
+- **당시 전체 상태**: 진행 중 — 외부 실행/운영 증거 대기 (완료율: 30%)
 - **마지막 업데이트**: Step 3 — 필터 무결성 정적 감사 및 외부 실행 차단 요인 기록
 - **기준일**: 2026-11-20 (KST)
 - **저장소**: https://github.com/justinhblee-prog/guardian
