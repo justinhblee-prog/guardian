@@ -3,6 +3,14 @@ import ipaddress,socket,socketserver,struct,threading
 from .rules import DomainRules
 from .wire import DnsFormatError,make_nxdomain,make_servfail,parse_question,response_matches
 
+# Mirror Android DnsUpstreamProbe.isRetryableResolverError: only genuine resolver
+# failures (SERVFAIL=2, REFUSED=5) fall back to the next upstream. NOERROR and
+# NXDOMAIN are valid final answers and must be returned without retrying.
+RETRYABLE_RCODES=frozenset({2,5})
+
+def _rcode(response): return response[3]&15
+def _is_retryable_rcode(response): return _rcode(response) in RETRYABLE_RCODES
+
 class _UdpHandler(socketserver.BaseRequestHandler):
     def handle(self):
         packet,sock=self.request; proxy=self.server.proxy
@@ -56,7 +64,7 @@ class DnsProxy:
             if length<12 or length>65535: raise ValueError("invalid upstream TCP DNS length")
             response=self._recv_exact(client,length)
         if not response_matches(query,response): raise ValueError("mismatched TCP DNS response")
-        if response[3]&15!=0: raise ValueError(f"upstream TCP DNS RCODE={response[3]&15}")
+        if _is_retryable_rcode(response): raise ValueError(f"upstream TCP DNS RCODE={_rcode(response)}")
         return response
     def forward(self,query):
         parse_question(query); errors=[]
@@ -68,8 +76,8 @@ class DnsProxy:
                 with socket.socket(family,socket.SOCK_DGRAM) as client:
                     client.settimeout(self.timeout); client.connect((host,port)); client.send(query); response=client.recv(4096)
                 if not response_matches(query,response): raise ValueError("mismatched UDP DNS response")
-                if response[3]&15!=0: raise ValueError(f"upstream UDP DNS RCODE={response[3]&15}")
                 if response[2]&0x02: response=self._forward_tcp(query,host,port)
+                if _is_retryable_rcode(response): raise ValueError(f"upstream UDP DNS RCODE={_rcode(response)}")
                 return response
             except (OSError,ValueError) as exc: errors.append(f"{upstream}: {exc}")
         raise OSError("all DNS upstreams failed: "+"; ".join(errors))

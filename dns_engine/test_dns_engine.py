@@ -98,6 +98,79 @@ def test_truncated_udp_upstream_retries_over_tcp():
         for thread in threads: thread.join(timeout=2)
 
 
+def flagged_response(packet,rcode=0,tc=False):
+    answer=bytearray(packet); answer[2]=0x83 if tc else 0x81; answer[3]=0x80|rcode; return bytes(answer)
+
+
+def udp_server(answer_for):
+    import socket,threading
+    sock=socket.socket(socket.AF_INET,socket.SOCK_DGRAM); sock.bind(("127.0.0.1",0)); sock.settimeout(2)
+    hits=[]
+    def serve():
+        try:
+            while True:
+                packet,address=sock.recvfrom(4096); hits.append(packet)
+                reply=answer_for(packet)
+                if reply is not None: sock.sendto(reply,address)
+        except socket.timeout: pass
+        except OSError: pass
+    thread=threading.Thread(target=serve,daemon=True); thread.start()
+    return sock,thread,hits
+
+
+@pytest.mark.parametrize("rcode",[2,5])
+def test_servfail_and_refused_upstream_responses_fall_back_to_next_upstream(rcode):
+    from dns_engine.proxy import DnsProxy
+    first,first_thread,first_hits=udp_server(lambda packet: flagged_response(packet,rcode=rcode))
+    second,second_thread,second_hits=udp_server(lambda packet: flagged_response(packet,rcode=0))
+    try:
+        proxy=DnsProxy(DomainRules(),upstreams=(("127.0.0.1",first.getsockname()[1]),("127.0.0.1",second.getsockname()[1])),listen=("127.0.0.1",0))
+        response=proxy.forward(query("normal.example"))
+        assert response[3]&15==0 and len(first_hits)==1 and len(second_hits)==1
+    finally:
+        first.close(); second.close(); first_thread.join(timeout=2); second_thread.join(timeout=2)
+
+
+def test_nxdomain_upstream_response_is_returned_without_fallback():
+    from dns_engine.proxy import DnsProxy
+    first,first_thread,first_hits=udp_server(lambda packet: flagged_response(packet,rcode=3))
+    second,second_thread,second_hits=udp_server(lambda packet: flagged_response(packet,rcode=0))
+    try:
+        proxy=DnsProxy(DomainRules(),upstreams=(("127.0.0.1",first.getsockname()[1]),("127.0.0.1",second.getsockname()[1])),listen=("127.0.0.1",0))
+        request=query("missing.example",ident=0x4321)
+        response=proxy.process_query(request)
+        assert response[3]&15==3 and response[:2]==request[:2]
+        assert len(first_hits)==1 and second_hits==[]
+        assert proxy.forwarded_count==1 and proxy.failed_count==0
+    finally:
+        first.close(); second.close(); first_thread.join(timeout=2); second_thread.join(timeout=2)
+
+
+def test_tcp_forward_returns_nxdomain_and_retries_only_resolver_errors():
+    import socket,threading
+    from dns_engine.proxy import DnsProxy
+    server=socket.socket(socket.AF_INET,socket.SOCK_STREAM); server.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1)
+    server.bind(("127.0.0.1",0)); server.listen(2); server.settimeout(2)
+    port=server.getsockname()[1]; rcodes=[3,2]
+    def serve():
+        try:
+            for rcode in rcodes:
+                conn,_=server.accept()
+                with conn:
+                    size=struct.unpack("!H",recv_exact(conn,2))[0]; packet=recv_exact(conn,size)
+                    answer=flagged_response(packet,rcode=rcode)
+                    conn.sendall(struct.pack("!H",len(answer))+answer)
+        except (OSError,socket.timeout): pass
+    thread=threading.Thread(target=serve,daemon=True); thread.start()
+    try:
+        proxy=DnsProxy(DomainRules(),upstreams=(("127.0.0.1",port),),listen=("127.0.0.1",0))
+        nxdomain=proxy._forward_tcp(query("missing.example"),"127.0.0.1",port)
+        assert nxdomain[3]&15==3
+        with pytest.raises(ValueError): proxy._forward_tcp(query("broken.example"),"127.0.0.1",port)
+    finally:
+        server.close(); thread.join(timeout=2)
+
+
 def test_ipv6_upstream_dns_query():
     import socket,threading
     from dns_engine.proxy import DnsProxy

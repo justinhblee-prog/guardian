@@ -16,7 +16,12 @@ import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.SystemClock
 import android.os.ParcelFileDescriptor
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.DatagramPacket
@@ -110,6 +115,8 @@ class GuardianVpnService : VpnService() {
         )
         private val DNS_STATS_LOCK = Any()
         private const val DNS_STATS_BROADCAST_INTERVAL_MS = 500L
+        private const val DNS_WORKER_THREAD_COUNT = 4
+        private const val DNS_WORKER_QUEUE_CAPACITY = 256
         @Volatile private var tunnelActive = false
         fun isTunnelActive(): Boolean = tunnelActive
     }
@@ -197,6 +204,8 @@ class GuardianVpnService : VpnService() {
     private val pendingStart = AtomicReference<PendingStart?>(null)
     private val startCancellation = VpnStartCancellationGate()
     private val lastStatsBroadcastAt = AtomicLong(0L)
+    private val dnsResponseCache = DnsResponseCache()
+    private data class DnsActivity(val domain: String, val blocked: Boolean, val forwarded: Boolean)
     @Volatile private var premiumProfileNetworkCallback: ConnectivityManager.NetworkCallback? = null
     @Volatile private var premiumProfileUnderlyingNetworkCallback: ConnectivityManager.NetworkCallback? = null
     private val premiumProfileAutomationExecutor = Executors.newSingleThreadExecutor { task ->
@@ -899,31 +908,94 @@ class GuardianVpnService : VpnService() {
 
     private fun packetLoop(descriptor: ParcelFileDescriptor) {
         var loopFailure: Throwable? = null
+        val outputLock = Any()
+        // Each new tunnel starts with a clean DNS answer cache so answers learned
+        // under a previous filter/upstream configuration are never reused.
+        dnsResponseCache.clear()
+        var dnsExecutor: ThreadPoolExecutor? = null
+        var tcpExecutor: ThreadPoolExecutor? = null
+        var statsExecutor: ExecutorService? = null
         try {
             val input = FileInputStream(descriptor.fileDescriptor)
             val output = FileOutputStream(descriptor.fileDescriptor)
             val buffer = ByteArray(32767)
             val tcpDns = DnsTcpSessionManager()
+            val activeStatsExecutor = Executors.newSingleThreadExecutor { task ->
+                Thread(task, "guardian-dns-stats").apply { isDaemon = true }
+            }
+            statsExecutor = activeStatsExecutor
+            val activeDnsExecutor = ThreadPoolExecutor(
+                DNS_WORKER_THREAD_COUNT,
+                DNS_WORKER_THREAD_COUNT,
+                0L,
+                TimeUnit.MILLISECONDS,
+                LinkedBlockingQueue<Runnable>(DNS_WORKER_QUEUE_CAPACITY),
+                { task -> Thread(task, "guardian-dns-worker").apply { isDaemon = true } },
+                ThreadPoolExecutor.CallerRunsPolicy()
+            )
+            dnsExecutor = activeDnsExecutor
+            // TCP DNS segments for one session must stay in arrival order, so they run
+            // on a dedicated single-thread executor that never blocks the UDP read loop.
+            val activeTcpExecutor = ThreadPoolExecutor(
+                1,
+                1,
+                0L,
+                TimeUnit.MILLISECONDS,
+                LinkedBlockingQueue<Runnable>(DNS_WORKER_QUEUE_CAPACITY),
+                { task -> Thread(task, "guardian-dns-tcp").apply { isDaemon = true } },
+                ThreadPoolExecutor.CallerRunsPolicy()
+            )
+            tcpExecutor = activeTcpExecutor
+            val scheduleActivity = { domain: String, blocked: Boolean, forwarded: Boolean ->
+                try {
+                    activeStatsExecutor.execute { recordDnsActivity(domain, blocked, forwarded) }
+                } catch (_: RejectedExecutionException) {
+                    // The tunnel is shutting down; dropping a late counter update is safe.
+                }
+            }
             while (running.get()) {
                 try {
                     val length = input.read(buffer)
                     if (length < 0) break
                     if (length == 0) continue
 
-                    val tcpReplies = tcpDns.handle(buffer, length) { query ->
-                        val result = DnsQueryPolicy.resolve(query, ::forwardDns)
-                        if (result == null) {
-                            recordIgnoredPacket("TCP DNS 질의 형식 또는 질문 영역 검증 실패")
-                            null
-                        } else {
-                            recordDnsActivity(result.domain, result.blocked, result.forwarded)
-                            result.response
-                        }
-                    }
-                    if (tcpReplies.isNotEmpty()) {
-                        synchronized(output) {
-                            tcpReplies.forEach { output.write(it) }
-                            output.flush()
+                    if (DnsTcpPacket.parse(buffer, length) != null) {
+                        val packet = buffer.copyOf(length)
+                        try {
+                            activeTcpExecutor.execute {
+                                if (!running.get()) return@execute
+                                try {
+                                    val activities = ArrayList<DnsActivity>(2)
+                                    val tcpReplies = tcpDns.handle(packet, packet.size) { query ->
+                                        val result = DnsQueryPolicy.resolve(query, dnsResponseCache, ::forwardDns)
+                                        if (result == null) {
+                                            recordIgnoredPacket("TCP DNS 질의 형식 또는 질문 영역 검증 실패")
+                                            null
+                                        } else {
+                                            activities.add(DnsActivity(result.domain, result.blocked, result.forwarded))
+                                            result.response
+                                        }
+                                    }
+                                    if (tcpReplies.isNotEmpty()) {
+                                        synchronized(outputLock) {
+                                            if (running.get()) {
+                                                tcpReplies.forEach { output.write(it) }
+                                                output.flush()
+                                            }
+                                        }
+                                    }
+                                    activities.forEach { scheduleActivity(it.domain, it.blocked, it.forwarded) }
+                                } catch (e: Exception) {
+                                    if (running.get()) {
+                                        android.util.Log.w(
+                                            "GuardianDns",
+                                            "TCP DNS worker failed: ${SafeFailureSummary.codeFor(e)}"
+                                        )
+                                    }
+                                }
+                            }
+                        } catch (_: RejectedExecutionException) {
+                            if (!running.get()) break
                         }
                         continue
                     }
@@ -936,23 +1008,45 @@ class GuardianVpnService : VpnService() {
                         // packets when their IP protocol explicitly identifies UDP.
                         continue
                     }
-                    val result = DnsQueryPolicy.resolve(payload, ::forwardDns)
-                    if (result == null) {
-                        recordIgnoredPacket("IPv4/IPv6 UDP DNS 질의 형식 또는 질문 영역 검증 실패")
-                        continue
-                    }
-                    // Keep UDP DNS replies within the IPv6 minimum-MTU safe payload.
-                    // Oversized upstream answers are returned as TC responses instead
-                    // of emitting an IP packet that exceeds the VPN interface MTU.
-                    val boundedDnsResponse = if (result.response.size > MAX_UDP_DNS_RESPONSE_BYTES) {
-                        DomainFilter.makeTruncatedResponse(payload) ?: continue
-                    } else result.response
-                    recordDnsActivity(result.domain, result.blocked, result.forwarded)
-                    val responsePacket = if (ipv4 != null) Ipv4Udp.response(ipv4, boundedDnsResponse)
-                        else Ipv6Udp.response(ipv6!!, boundedDnsResponse)
-                    synchronized(output) {
-                        output.write(responsePacket)
-                        output.flush()
+                    val query = payload.copyOf()
+                    try {
+                        activeDnsExecutor.execute {
+                            if (!running.get()) return@execute
+                            try {
+                                val result = DnsQueryPolicy.resolve(query, dnsResponseCache, ::forwardDns)
+                                if (result == null) {
+                                    recordIgnoredPacket("IPv4/IPv6 UDP DNS 질의 형식 또는 질문 영역 검증 실패")
+                                    return@execute
+                                }
+                                // Keep UDP DNS replies within the IPv6 minimum-MTU safe payload.
+                                // Oversized upstream answers are returned as TC responses instead
+                                // of emitting an IP packet that exceeds the VPN interface MTU.
+                                val boundedDnsResponse = if (result.response.size > MAX_UDP_DNS_RESPONSE_BYTES) {
+                                    DomainFilter.makeTruncatedResponse(query) ?: return@execute
+                                } else result.response
+                                val responsePacket = if (ipv4 != null) Ipv4Udp.response(ipv4, boundedDnsResponse)
+                                    else Ipv6Udp.response(ipv6!!, boundedDnsResponse)
+                                synchronized(outputLock) {
+                                    if (running.get()) {
+                                        output.write(responsePacket)
+                                        output.flush()
+                                    }
+                                }
+                                // Persist counters and refresh the UI only after the reply is on
+                                // the wire, through a serial queue, so stats I/O never delays
+                                // DNS responses while preserving the existing stats contract.
+                                scheduleActivity(result.domain, result.blocked, result.forwarded)
+                            } catch (e: Exception) {
+                                if (running.get()) {
+                                    android.util.Log.w(
+                                        "GuardianDns",
+                                        "UDP DNS worker failed: ${SafeFailureSummary.codeFor(e)}"
+                                    )
+                                }
+                            }
+                        }
+                    } catch (_: RejectedExecutionException) {
+                        if (!running.get()) break
                     }
                 } catch (e: Exception) {
                     if (!running.get()) break
@@ -969,6 +1063,18 @@ class GuardianVpnService : VpnService() {
         } catch (e: LinkageError) {
             if (running.get()) loopFailure = e
         } finally {
+            // Interrupt in-flight upstream lookups and wait for workers before the
+            // descriptor is closed, so stop/restart never leaves orphaned writers.
+            dnsExecutor?.let { shutdownDnsExecutor(it) }
+            tcpExecutor?.let { shutdownDnsExecutor(it) }
+            statsExecutor?.let { executor ->
+                executor.shutdown()
+                try {
+                    executor.awaitTermination(1_000L, TimeUnit.MILLISECONDS)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                }
+            }
             // A dead packet loop must never leave the UI claiming protection is active.
             if (running.compareAndSet(true, false)) {
                 tunnelActive = false
@@ -979,6 +1085,17 @@ class GuardianVpnService : VpnService() {
                 publishState(false, "DNS 패킷 처리 중단$detail. 보호를 다시 시작해 주세요.")
                 stopSelf()
             }
+        }
+    }
+
+    private fun shutdownDnsExecutor(executor: ThreadPoolExecutor) {
+        executor.shutdownNow()
+        try {
+            if (!executor.awaitTermination(1_500L, TimeUnit.MILLISECONDS)) {
+                android.util.Log.w("GuardianDns", "DNS worker pool did not terminate within timeout")
+            }
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
         }
     }
 
@@ -1418,6 +1535,9 @@ class GuardianVpnService : VpnService() {
     }
 
     private fun reloadUserRules() {
+        // Any rule change can alter block/allow decisions, so cached upstream answers
+        // must not survive a reload.
+        dnsResponseCache.clear()
         if (!running.get()) return
         try {
             loadConfiguredRules()
