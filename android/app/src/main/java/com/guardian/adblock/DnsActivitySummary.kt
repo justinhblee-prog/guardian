@@ -12,8 +12,9 @@ internal object DnsActivitySummary {
         val counts = raw.orEmpty()
             .lineSequence()
             .mapNotNull { line ->
-                if (!line.startsWith("차단 · ")) return@mapNotNull null
-                line.removePrefix("차단 · ").trim()
+                val description = DnsRecentEventLog.parseLine(line).description
+                if (!description.startsWith("차단 · ")) return@mapNotNull null
+                description.removePrefix("차단 · ").trim()
                     .trimEnd('.')
                     .lowercase(Locale.ROOT)
                     .takeIf { it.isNotEmpty() && it.none(Char::isWhitespace) }
