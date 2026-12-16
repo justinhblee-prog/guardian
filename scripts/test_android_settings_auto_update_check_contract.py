@@ -38,6 +38,13 @@ class AndroidSettingsAutoUpdateCheckContractTests(unittest.TestCase):
         auto_start = self.updater.split("// Discover the latest build on entry.", 1)[1]
         self.assertNotIn(".install(", auto_start)
 
+    def test_changing_channel_invalidates_downloaded_apk_before_install(self):
+        self.assertIn("if (developmentBuild || stableUpdaterEnabled)", self.updater)
+        self.assertIn("updateSelectionGeneration++", self.updater)
+        self.assertIn("downloaded = null", self.updater)
+        self.assertIn("setUpdateActionState(installButton, false)", self.updater)
+        self.assertIn('putString("guardian_update_channel_v1", selected)', self.updater)
+
     def test_ui_distinguishes_automatic_discovery_from_user_approved_install(self):
         self.assertIn("화면 진입 시 최신 업데이트를 자동 조회하고", self.updater)
         self.assertIn("새 APK는 자동 다운로드·검증합니다", self.updater)
