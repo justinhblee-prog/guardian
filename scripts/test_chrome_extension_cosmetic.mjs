@@ -20,14 +20,155 @@ assert.ok(contentScript.css?.includes("cosmetic.css"), "Cosmetic stylesheet must
 assert.ok(contentScript.js?.includes("cosmetic.js"), "Cosmetic DOM observer must be registered");
 assert.equal(contentScript.run_at, "document_idle");
 
+// The old broad substring selectors matched normal UI such as "download-banner"
+// (downlo|ad-banner), "head-slot" (he|ad-slot) and "thread-unit" (thre|ad-unit).
+assert.doesNotMatch(
+  css,
+  /\[(?:class|id)\*="ad-/i,
+  "class/id substring selectors must require a token boundary before 'ad-'"
+);
+
+function parseWhereSelectors(source) {
+  const block = /:where\(([\s\S]*?)\)\s*\{/.exec(source);
+  assert.ok(block, "cosmetic.css must declare a :where(...) rule");
+  return block[1].split(",").map(selector => selector.trim()).filter(Boolean);
+}
+
+const selectors = parseWhereSelectors(css);
+
+function classTokens(element) {
+  return String(element.className || "").trim().split(/\s+/).filter(Boolean);
+}
+
+// Evaluates the simple selector forms used in cosmetic.css against a synthetic
+// element. Keeping this in the test lets us assert the actual stylesheet, not a
+// re-implementation, does not hide normal UI and still hides real ad slots.
+function matchesSelector(selector, element) {
+  if (selector.startsWith(".")) {
+    return classTokens(element).includes(selector.slice(1));
+  }
+  const attr = /^\[([a-z-]+)(\^=|\$=|\*=|=)"([^"]*)"(\s+i)?\]$/i.exec(selector);
+  if (!attr) {
+    if (/^iframe\[/.test(selector)) return false;
+    throw new Error(`Unsupported selector in cosmetic.css test: ${selector}`);
+  }
+  const [, name, operator, needle, caseFlag] = attr;
+  const actualAttribute = name === "class" ? element.className : element[name];
+  if (actualAttribute === undefined) return false;
+  const raw = String(actualAttribute);
+  const fold = value => caseFlag ? value.toLowerCase() : value;
+  const actual = fold(raw);
+  const expected = fold(needle);
+  if (operator === "=") return actual === expected;
+  if (operator === "^=") return actual.startsWith(expected);
+  if (operator === "$=") return actual.endsWith(expected);
+  return actual.includes(expected);
+}
+
+function isHiddenByCosmeticCss(element) {
+  return selectors.some(selector => matchesSelector(selector, element));
+}
+
 for (const selector of [
   ".adsbygoogle",
-  '[id*="ad-placeholder" i]',
-  '[class*="ad-placement" i]',
+  ".ad-banner",
+  ".ad-placeholder",
+  ".ad-placement",
+  '[class^="ad-banner" i]',
+  '[class*="-ad-placement" i]',
+  '[id^="ad-placeholder" i]',
+  '[id*="-ad-slot" i]',
   'iframe[src*="doubleclick.net"]',
   'iframe[src*="googlesyndication.com"]'
 ]) {
   assert.ok(css.includes(selector), `Missing cosmetic selector: ${selector}`);
+}
+
+const normalUiSamples = [
+  { className: "download-banner" },
+  { className: "upload-banner" },
+  { className: "head-banner" },
+  { className: "thread-banner" },
+  { className: "bread-banner" },
+  { className: "download-slot" },
+  { className: "upload-slot" },
+  { className: "head-slot" },
+  { className: "thread-slot" },
+  { className: "download-unit" },
+  { className: "upload-unit" },
+  { className: "head-unit" },
+  { className: "download-placeholder" },
+  { className: "head-placeholder" },
+  { className: "thread-placeholder" },
+  { className: "upload-placeholder" },
+  { className: "head-placement" },
+  { className: "thread-placement" },
+  { className: "upload-placement" },
+  { className: "card download-banner" },
+  { className: "field upload-slot active" },
+  { className: "panel thread-unit" },
+  { id: "download-banner" },
+  { id: "upload-banner" },
+  { id: "head-slot" },
+  { id: "thread-slot" },
+  { id: "download-unit" },
+  { id: "head-unit" },
+  { id: "upload-placeholder" },
+  { id: "thread-placeholder" },
+  { id: "head-placement" },
+  { id: "download-placement" },
+  { ariaLabel: "advertisement-free plan" },
+  { title: "Advertisement policy" },
+  { title: "Non-advertisement" }
+];
+for (const sample of normalUiSamples) {
+  const element = {
+    className: undefined,
+    id: undefined,
+    "aria-label": undefined,
+    title: undefined,
+    ...sample
+  };
+  if (sample.ariaLabel !== undefined) element["aria-label"] = sample.ariaLabel;
+  assert.equal(
+    isHiddenByCosmeticCss(element),
+    false,
+    `Normal UI must not be hidden: ${JSON.stringify(sample)}`
+  );
+}
+
+const adSamples = [
+  { className: "adsbygoogle" },
+  { className: "ad-banner" },
+  { className: "ad-slot" },
+  { className: "ad-unit" },
+  { className: "ad-placeholder" },
+  { className: "ad-placement" },
+  { className: "ad-banner-top" },
+  { className: "ad-slot-container" },
+  { className: "top-ad-banner" },
+  { className: "article-ad-slot" },
+  { className: "col-ad-unit-box" },
+  { className: "x ad-unit y" },
+  { className: "ad-placement-inline" },
+  { id: "ad-banner" },
+  { id: "ad-banner-top" },
+  { id: "top-ad-banner" },
+  { id: "ad-slot-container" },
+  { id: "ad-unit-1" },
+  { id: "ad-placeholder" },
+  { id: "ad-placement-top" },
+  { id: "x-ad-banner-y" },
+  { "aria-label": "Advertisement" },
+  { "aria-label": "Sponsored advertisement" },
+  { title: "Advertisement space" }
+];
+for (const sample of adSamples) {
+  assert.equal(
+    isHiddenByCosmeticCss(sample),
+    true,
+    `Ad-like element must be hidden: ${JSON.stringify(sample)}`
+  );
 }
 
 assert.equal(normalizeGuardianAdLabel("  Advertisement\n "), "advertisement");
