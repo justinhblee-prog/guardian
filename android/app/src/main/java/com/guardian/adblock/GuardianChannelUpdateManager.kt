@@ -167,7 +167,7 @@ internal object GuardianChannelUpdateManager {
         require(update.optInt("minSupportedVersionCode", 0) <= BuildConfig.VERSION_CODE) {
             "이 업데이트는 현재 설치 버전에서 직접 적용할 수 없습니다."
         }
-        val expectedName = if (channel == "stable") {
+        val expectedName = if (normalizedChannel == "stable") {
             Regex("[0-9]+\\.[0-9]+\\.[0-9]+")
         } else {
             Regex("[0-9]+\\.[0-9]+\\.[0-9]+-beta(?:\\.[0-9]+)?")
