@@ -138,15 +138,40 @@ class CosmeticFilterEngineTest {
 
         assertTrue(selectors.contains(".advertisement"))
         assertTrue(selectors.contains("#advertisement"))
-        assertTrue(selectors.contains("[id*='advertisement']"))
+        assertTrue(selectors.contains("[id^='advertisement']"))
         assertTrue(selectors.contains(".ad-box"))
-        assertTrue(selectors.contains("[id*='ad-placeholder']"))
-        assertTrue(selectors.contains("[class*='ad-placement']"))
-        assertTrue(selectors.contains("[class*='adbox']"))
-        assertTrue(selectors.contains("[aria-label*='advertisement' i]"))
+        assertTrue(selectors.contains("[id^='ad-placeholder']"))
+        assertTrue(selectors.contains("[class*='-ad-placement']"))
+        assertTrue(selectors.contains("[class^='adbox']"))
+        assertTrue(selectors.contains("[aria-label='sponsored advertisement' i]"))
+        assertTrue(selectors.contains("[aria-label$=' advertisement' i]"))
         assertTrue(selectors.contains("div:has(iframe[src*='doubleclick.net'])"))
         assertTrue(selectors.contains("div:has(ins.adsbygoogle)"))
         assertTrue(selectors.contains(".site-sponsored"))
+    }
+
+    @Test fun builtInDefaultsUseTokenBoundariesInsteadOfBroadSubstringMatches() {
+        val rules = CosmeticFilterEngine.parse(CosmeticFilterEngine.DEFAULT_RULES)
+        val selectors = CosmeticFilterEngine.selectorsForHost(rules, "shop.example")
+
+        assertEquals(0, rules.ignored)
+        assertEquals(selectors.size, rules.genericHideRules.size)
+        // Broad substring selectors used to hide normal UI names such as
+        // download-banner, head-slot, thread-unit and download-container.
+        val broadSubstring = Regex("\\[(class|id)\\*=['\"]ad", RegexOption.IGNORE_CASE)
+        assertTrue(
+            "Default cosmetic selectors must not match a bare 'ad' substring inside another token",
+            selectors.none { broadSubstring.containsMatchIn(it) }
+        )
+        assertFalse(selectors.contains("[class*='ad-banner']"))
+        assertFalse(selectors.contains("[id*='ad-slot']"))
+        assertFalse(selectors.contains("[aria-label*='advertisement' i]"))
+        assertFalse(selectors.contains("[title*='advertisement' i]"))
+        assertTrue(selectors.contains("[class^='ad-banner']"))
+        assertTrue(selectors.contains("[class*=' ad-slot']"))
+        assertTrue(selectors.contains("[class*='-ad-unit']"))
+        assertTrue(selectors.contains("[id^='ad-container']"))
+        assertTrue(selectors.contains("[id*='-ad-box']"))
     }
 
     @Test fun downloadedDomainExceptionsCanPreserveExplicitAdSlotWrappers() {
