@@ -19,12 +19,13 @@ internal object GuardianChannelUpdateManager {
         channel: String,
         track: GuardianUpdateTrack
     ): List<GuardianDevUpdateVersion> {
-        require(isSupportedCustomerChannel(channel)) { "관리자 버전 목록은 BETA 또는 STABLE 채널만 지원합니다." }
+        val normalizedChannel = normalizeCustomerChannel(channel)
+        require(isSupportedCustomerChannel(normalizedChannel)) { "관리자 버전 목록은 BETA 또는 STABLE 채널만 지원합니다." }
         val stored = AdminChannelAuthClient.loadToken(context)
             ?: throw AdminChannelAuthenticationRequiredException()
         val activeToken = AdminChannelAuthClient.currentAccessToken(context, stored)
         val base = parseLicenseApiBaseUrl(LicenseApiClient.configuredBaseUrl(context))
-        val endpoint = URL(base, "/v1/admin/updates?channel=$channel&track=${track.name}")
+        val endpoint = URL(base, "/v1/admin/updates?channel=$normalizedChannel&track=${track.name}")
         val connection = (endpoint.openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 12_000
@@ -56,7 +57,7 @@ internal object GuardianChannelUpdateManager {
             connection.disconnect()
         }
         val updates = response.optJSONArray("updates") ?: return emptyList()
-        val versionPattern = if (channel == "stable") {
+        val versionPattern = if (normalizedChannel == "stable") {
             Regex("[0-9]+\\.[0-9]+\\.[0-9]+")
         } else {
             Regex("[0-9]+\\.[0-9]+\\.[0-9]+-beta(?:\\.[0-9]+)?")
@@ -65,7 +66,7 @@ internal object GuardianChannelUpdateManager {
             val item = updates.optJSONObject(index) ?: return@mapNotNull null
             val code = item.optInt("version_code", item.optInt("versionCode", 0))
             val name = item.optString("version_name", item.optString("versionName"))
-            if (item.optString("channel") != channel ||
+            if (item.optString("channel").lowercase() != normalizedChannel ||
                 GuardianUpdateTrack.fromName(item.optString("track")) != track ||
                 !item.optBoolean("published", false) ||
                 code <= BuildConfig.VERSION_CODE ||
@@ -86,14 +87,15 @@ internal object GuardianChannelUpdateManager {
         track: GuardianUpdateTrack = GuardianUpdateTrack.FREE,
         selectedVersionCode: Int? = null
     ): GuardianStableUpdate? {
-        require(isSupportedCustomerChannel(channel)) {
+        val normalizedChannel = normalizeCustomerChannel(channel)
+        require(isSupportedCustomerChannel(normalizedChannel)) {
             "일반 사용자 업데이트 채널은 BETA 또는 STABLE만 선택할 수 있습니다."
         }
         require(selectedVersionCode == null || selectedVersionCode > BuildConfig.VERSION_CODE) {
             "현재 설치 버전보다 높은 버전만 선택할 수 있습니다."
         }
         val base = parseLicenseApiBaseUrl(LicenseApiClient.configuredBaseUrl(context))
-        val endpoint = URL(base, buildManifestPath(channel, track, selectedVersionCode))
+        val endpoint = URL(base, buildManifestPath(normalizedChannel, track, selectedVersionCode))
         val connection = (endpoint.openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
             connectTimeout = 12_000
@@ -110,7 +112,7 @@ internal object GuardianChannelUpdateManager {
             // Admin development builds may inspect private BETA manifests.
             // Without a verified admin session the server exposes only BETA
             // releases explicitly approved for public users.
-            if (BuildConfig.DEBUG && (channel == "beta" || channel == "stable")) {
+            if (BuildConfig.DEBUG && (normalizedChannel == "beta" || normalizedChannel == "stable")) {
                 val adminToken = runCatching {
                     val stored = AdminChannelAuthClient.loadToken(context) ?: return@runCatching null
                     AdminChannelAuthClient.currentAccessToken(context, stored)
@@ -149,7 +151,7 @@ internal object GuardianChannelUpdateManager {
         }
 
         val update = JSONObject(body).optJSONObject("update") ?: return null
-        require(update.optString("channel") == channel) { "업데이트 채널이 요청과 일치하지 않습니다." }
+        require(update.optString("channel").lowercase() == normalizedChannel) { "업데이트 채널이 요청과 일치하지 않습니다." }
         require(GuardianUpdateTrack.fromName(update.optString("track")) == track) {
             "업데이트 제품 구분이 요청과 일치하지 않습니다."
         }
@@ -194,15 +196,19 @@ internal object GuardianChannelUpdateManager {
         track: GuardianUpdateTrack,
         selectedVersionCode: Int?
     ): String {
+        val normalizedChannel = normalizeCustomerChannel(channel)
         val query = buildList {
             add("track=" + track.name)
             selectedVersionCode?.let { add("versionCode=$it") }
         }.joinToString("&")
-        return "/v1/updates/$channel?$query"
+        return "/v1/updates/$normalizedChannel?$query"
     }
 
+    internal fun normalizeCustomerChannel(channel: String): String =
+        channel.trim().lowercase(java.util.Locale.ROOT)
+
     internal fun isSupportedCustomerChannel(channel: String): Boolean =
-        channel == "beta" || channel == "stable"
+        normalizeCustomerChannel(channel) == "beta" || normalizeCustomerChannel(channel) == "stable"
 
     internal fun isPrivateUpdateDownloadUrl(address: String, apiBase: URL): Boolean = runCatching {
         val uri = java.net.URI(address)
