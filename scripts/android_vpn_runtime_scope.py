@@ -36,6 +36,7 @@ VPN_RUNTIME_CLASS_FILES = {
     "DnsDohHttpCodec.kt",
     "DnsProxy.kt",
     "DnsQueryPolicy.kt",
+    "DnsResponseCache.kt",
     "DnsTcpPacket.kt",
     "DnsTcpSessionManager.kt",
     "DnsTlsHostValidator.kt",
