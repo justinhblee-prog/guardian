@@ -104,7 +104,7 @@ class DnsQueryPolicyTest {
             0x00, 0x04,           // RDLENGTH 4
             0x5d, 0xb8.toByte(), 0xd8.toByte(), 0x22 // 93.184.216.34
         )
-        response.copyOf(request.size + answer.size).also {
+        return response.copyOf(request.size + answer.size).also {
             answer.copyInto(it, request.size)
         }
     }
