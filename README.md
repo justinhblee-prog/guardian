@@ -1,6 +1,8 @@
-# Guardian AdBlock — Android 0.7.14-dev / Windows client
+# Guardian AdBlock — Android 0.7.143-dev / Windows client
 
-## Android 1.0 출시 게이트 — 2026-11-18
+> 현재 기준(2026-12-16): 최신 Android 개발 릴리스 `0.7.143-dev` (versionCode `4052`, prerelease `guardian-dev-v4052`), 기준 main 커밋 `c87a6461a66b4e657e2daba8c71da9000aa810d1`. 아래 날짜별 상세 기록은 작성 시점의 이력이며, 오래된 버전 수치를 현재 버전으로 인용하지 않습니다.
+
+## Android 1.0 출시 게이트 — 2026-11-18 (이력)
 
 - 출시 범위 동결 및 단일 완료 기준: [Issue #141](https://github.com/justinhblee-prog/guardian/issues/141)
 - Track A Android 보호 엔진: [Issue #142](https://github.com/justinhblee-prog/guardian/issues/142)

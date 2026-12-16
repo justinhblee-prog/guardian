@@ -11,75 +11,94 @@ import java.io.Reader
 object CosmeticFilterEngine {
     private const val MAX_RULES = 5_000
     private const val MAX_SELECTOR_CHARS = 1_000_000
-    /** Conservative, generic ad-slot selectors used only by Guardian's own WebView. */
-    val DEFAULT_RULES = listOf(
-        "##.adsbygoogle",
-        "##[id^='google_ads']",
-        "##[id^='div-gpt-ad']",
-        "##[id^='ad-container']",
-        "##[id^='ad-slot']",
-        "##[id^='adunit']",
-        "###advertisement",
-        "###ad-banner",
-        "##[id*='advertisement']",
-        "##[class*='advertisement']",
-        "##[id*='ad-banner']",
-        "##[class*='ad-banner']",
-        "##[class*='ad-container']",
-        "##[class*='ad-slot']",
-        "##[class*='ad-unit']",
-        "##[id*='ad-placeholder']",
-        "##[class*='ad-placeholder']",
-        "##[id*='ad-placement']",
-        "##[class*='ad-placement']",
-        "##[id*='adbox']",
-        "##[class*='adbox']",
-        "##[id*='ad_box']",
-        "##[class*='ad_box']",
-        "##[id*='ad-box']",
-        "##[class*='ad-box']",
-        "##[aria-label*='advertisement' i]",
-        "##[title*='advertisement' i]",
-        "##div:has(iframe[src*='doubleclick.net'])",
-        "##div:has(iframe[src*='googlesyndication.com'])",
-        "##div:has(ins.adsbygoogle)",
-        "##.adunit",
-        "##.ad-unit",
-        "##.ad-slot",
-        "##.ad-slot-container",
-        "##.advertisement-container",
-        "##.advertising-slot",
-        "##.ads-container",
-        "##[data-ad-container]",
-        "##[data-ad-placeholder]",
-        "##[data-ad-empty='true']",
-        "##[data-ad-status='empty']",
-        "##[data-ad-status='blocked']",
-        "##.ad-wrapper",
-        "##.ad-banner",
-        "##.ad-box",
-        "##.advertisement-box",
-        "##.ad-placeholder",
-        "##.advert",
-        "##.advertisement",
-        "##[data-ad]",
-        "##[data-ad-slot]",
-        "##[data-ad-client]",
-        "##[data-ad-unit]",
-        "##[aria-label='advertisement']",
-        "##iframe[src*='doubleclick.net']",
-        "##iframe[src*='googlesyndication.com']",
-        "##iframe[src*='adservice.google']",
-        "##iframe[id^='google_ads_iframe']",
-        "##div[id^='google_ads_iframe']",
-        "##[id^='aswift_']",
-        "##.google-auto-placed",
-        "##[data-google-query-id]",
-        "##[data-ad-status='unfilled']",
-        "##amp-ad",
-        "##ins.adsbygoogle",
-        "##[aria-label='Ads']"
+    /**
+     * Ad tokens are matched only at the start of an attribute value, after whitespace,
+     * or after a hyphen. A bare substring match like `[class*='ad-banner']` also hides
+     * normal UI such as `download-banner`, `head-slot`, `thread-unit` or
+     * `download-container`.
+     */
+    private val BOUNDARY_SAFE_TOKENS = listOf(
+        "advertisement",
+        "ad-banner",
+        "ad-container",
+        "ad-slot",
+        "ad-unit",
+        "ad-placeholder",
+        "ad-placement",
+        "adbox",
+        "ad_box",
+        "ad-box"
     )
+
+    private fun boundarySafeSelectors(token: String): List<String> = listOf(
+        "##[class^='$token']",
+        "##[class*=' $token']",
+        "##[class*='-$token']",
+        "##[id^='$token']",
+        "##[id*='-$token']"
+    )
+
+    /** Conservative, generic ad-slot selectors used only by Guardian's own WebView. */
+    val DEFAULT_RULES: List<String> = (
+        listOf(
+            "##.adsbygoogle",
+            "##[id^='google_ads']",
+            "##[id^='div-gpt-ad']",
+            "##[id^='adunit']",
+            "###advertisement",
+            "###ad-banner",
+            "##[aria-label='advertisement' i]",
+            "##[aria-label='advertisement space' i]",
+            "##[aria-label='sponsored advertisement' i]",
+            "##[aria-label='your ad here' i]",
+            "##[aria-label$=' advertisement' i]",
+            "##[title='advertisement' i]",
+            "##[title='advertisement space' i]",
+            "##[title='sponsored advertisement' i]",
+            "##[title='your ad here' i]",
+            "##[title$=' advertisement' i]",
+            "##div:has(iframe[src*='doubleclick.net'])",
+            "##div:has(iframe[src*='googlesyndication.com'])",
+            "##div:has(ins.adsbygoogle)",
+            "##.adunit",
+            "##.ad-unit",
+            "##.ad-slot",
+            "##.ad-slot-container",
+            "##.advertisement-container",
+            "##.advertising-slot",
+            "##.ads-container",
+            "##[data-ad-container]",
+            "##[data-ad-placeholder]",
+            "##[data-ad-empty='true']",
+            "##[data-ad-status='empty']",
+            "##[data-ad-status='blocked']",
+            "##.ad-wrapper",
+            "##.ad-banner",
+            "##.ad-box",
+            "##.advertisement-box",
+            "##.ad-placeholder",
+            "##.ad-placement",
+            "##.advert",
+            "##.advertisement",
+            "##[data-ad]",
+            "##[data-ad-slot]",
+            "##[data-ad-client]",
+            "##[data-ad-unit]",
+            "##[aria-label='advertisement']",
+            "##iframe[src*='doubleclick.net']",
+            "##iframe[src*='googlesyndication.com']",
+            "##iframe[src*='adservice.google']",
+            "##iframe[id^='google_ads_iframe']",
+            "##div[id^='google_ads_iframe']",
+            "##[id^='aswift_']",
+            "##.google-auto-placed",
+            "##[data-google-query-id]",
+            "##[data-ad-status='unfilled']",
+            "##amp-ad",
+            "##ins.adsbygoogle",
+            "##[aria-label='Ads']"
+        ) + BOUNDARY_SAFE_TOKENS.flatMap(::boundarySafeSelectors)
+    ).distinct()
 
     /** Retain bundled ad-slot coverage when an optional downloaded cosmetic feed is present. */
     fun withBuiltInDefaults(cached: RuleSet): RuleSet =
@@ -131,7 +150,7 @@ object CosmeticFilterEngine {
             val parts = line.split(marker, limit = 2)
             if (parts.size != 2) { ignored++; continue }
             val selector = parts[1].trim()
-            if (!isSafeCssSelector(selector)) { ignored++; continue }
+            if (!isSafeCssSelector(selector) || hasBroadAdSubstringSelector(selector)) { ignored++; continue }
 
             val domainTokens = if (parts[0].isBlank()) emptyList() else parts[0].split(",").map { it.trim().lowercase() }
             val included = domainTokens.filterNot { it.startsWith("~") }.toSet()
@@ -237,6 +256,35 @@ object CosmeticFilterEngine {
         ":min-text-length(",
         ":max-text-length("
     )
+
+    private val attributeSubstringSelector = Regex(
+        """\[\s*([a-z-]+)\s*(\*=|\${'$'}=)\s*(?:"([^"]*)"|'([^']*)'|([^\]]*?))\s*[isIS]?\s*\]"""
+    )
+
+    /** Ad tokens that collide with unrelated names when matched mid-word. */
+    private val broadAdToken = Regex(
+        "^(?:ad|ads|adv|advert|adverts|advertise|advertised|advertisement|advertising|adbox|adslot|adunit)(?:$|[-_.\\s].*)"
+    )
+
+    private val substringMatchAttributes = setOf("class", "id", "aria-label", "title")
+
+    /**
+     * Downloaded cosmetic feeds must not reintroduce broad substring selectors such as
+     * `[class*='ad-banner']`, `[id*='ad-slot']` or `[title*='advertisement']`. A needle that
+     * begins with whitespace or a hyphen carries a token boundary and stays accepted, as do
+     * `^=` prefix selectors and exact class/id/attribute selectors.
+     */
+    private fun hasBroadAdSubstringSelector(value: String): Boolean {
+        for (match in attributeSubstringSelector.findAll(value)) {
+            val attribute = match.groupValues[1].lowercase()
+            if (attribute !in substringMatchAttributes) continue
+            val needle = match.groupValues[3].ifEmpty { match.groupValues[4] }
+                .ifEmpty { match.groupValues[5] }
+            if (needle.isEmpty() || needle.first() in charArrayOf(' ', '\t', '-', '_')) continue
+            if (broadAdToken.containsMatchIn(needle.lowercase())) return true
+        }
+        return false
+    }
 
     private fun isSafeCssSelector(value: String): Boolean {
         if (value.isBlank() || value.length > 512) return false

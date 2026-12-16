@@ -1,4 +1,6 @@
-# Guardian AdBlock Android 0.7.28-dev
+# Guardian AdBlock Android 0.7.143-dev
+
+> 최신 개발 릴리스 기준(2026-12-16): `0.7.143-dev` (versionCode `4052`, prerelease `guardian-dev-v4052`). 아래 버전별 수치는 작성 시점의 이력입니다.
 
 ## 제품 개요
 
@@ -8,7 +10,7 @@ Guardian은 Android `VpnService`를 사용해 기기 안에서 DNS 질의를 필
 - 최소 Android: API 26
 - compile/target SDK: 35
 - 빌드 JDK: 17
-- 현재 버전: `0.7.28-dev` (versionCode 41)
+- 현재 버전: `0.7.143-dev` (versionCode 4052)
 
 ## 현재 구현 기능
 

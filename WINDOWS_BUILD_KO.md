@@ -29,6 +29,23 @@ py -m compileall -q dns_engine windows_engine
 - `dist/GuardianDnsProxy/GuardianDnsProxy.exe`: 백그라운드 DNS 필터 프로세스
 - `dist/installer/Guardian-AdBlock-Windows-Setup-0.1.0-dev.exe`: 개발용 설치 프로그램
 
+## 서명 검증 (로컬 및 CI 공통)
+
+빌드한 EXE와 설치 프로그램의 Authenticode 상태는 다음 스크립트로 로컬에서 CI와 같은 기준으로 확인합니다.
+
+```powershell
+./scripts/Verify-GuardianWindowsSignatures.ps1
+```
+
+- 기본 대상은 `dist/GuardianAdBlock/GuardianAdBlock.exe`, `dist/GuardianDnsProxy/GuardianDnsProxy.exe`, `dist/installer/Guardian-AdBlock-Windows-Setup-*.exe`입니다. 다른 파일은 `-Paths`로 지정할 수 있습니다.
+- 서명 인증서가 설정되지 않은 개발 빌드에서는 `NotSigned`를 경고로 보고 통과하지만, `-RequireSigned`를 주거나 `GUARDIAN_SIGNING_CERT_BASE64`가 설정된 빌드에서는 서명되지 않은 산출물을 실패로 처리합니다.
+- `Valid`가 아닌 상태(`HashMismatch`, `NotTrusted` 등)는 개발 빌드에서도 항상 실패로 처리합니다. 이 스크립트는 조회만 하며 서명·인증서 가져오기·DNS 설정 변경을 수행하지 않습니다.
+
+```powershell
+# 서명본이어야 통과
+./scripts/Verify-GuardianWindowsSignatures.ps1 -RequireSigned
+```
+
 ## 필터 업데이트 설정
 
 데스크톱 화면의 '필터 서버 설정'에서 HTTPS manifest origin, source ID 및 RSA X.509 SPKI 공개키 Base64를 입력합니다. 공개키는 배포 서버의 오프라인 서명 개인키에 대응하는 값이어야 합니다. 앱은 manifest RSA 서명, 같은 HTTPS origin의 filter URL, SHA-256, 최소 규칙 수, 버전 anti-rollback을 확인한 뒤 원자적으로 캐시를 교체합니다. 수동/자동 업데이트는 프로세스 간 잠금으로 직렬화됩니다.

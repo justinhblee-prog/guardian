@@ -1,3 +1,24 @@
+# Guardian AdBlock — 개발·릴리스 상태 (최신: 2026-12-16)
+
+> 이 문서는 최신 상태를 맨 위에 기록합니다. 아래의 날짜별 절(2026-11-21 ~ 2026-11-18)은 작성 시점의 이력이며, 현재 판단은 이 절을 기준으로 합니다.
+
+## 2026-12-16 현재 상태 — main 기준
+
+- 기준 main 커밋: `c87a6461a66b4e657e2daba8c71da9000aa810d1`.
+- 최신 Android 개발 릴리스: `0.7.143-dev`, versionCode `4052`, prerelease `guardian-dev-v4052` (2026-12-16 06:18Z 게시). 개발 버전은 발행된 릴리스에서 단조 증가로 계산합니다.
+- Android main CI [run 49727458355](https://github.com/justinhblee-prog/guardian/actions/runs/49727458355) (2026-12-16 05:33Z push, 44m14s): 단위 테스트, lint, APK 조립·패키지/버전/체크섬·필터 asset 검증, API 35 에뮬레이터 부팅·이전 APK 설치·VPN/DNS E2E·적응형 레이아웃·WebView 빈 광고 슬롯 계측 테스트, 개발 업데이트 릴리스 게시까지 전 단계 success.
+- 같은 main push의 다른 workflow: License API `49727458373` success, Graphify `49727458381` success, Production Release `49727458386` success(운영 서명키가 없어 `production-release` job은 설계상 skipped), Engineering Orchestrator `49727458394` success.
+- 병합 승인 대기(임의 병합 금지): PR #647(업데이트 화면 진입 시 검증된 업데이트 자동 준비, 16개 체크 GREEN), PR #641(Activity 종료 후 보호 유지, 체크 GREEN, Lenovo 태블릿 창 닫기 실기기 확인 필요).
+- 외부 차단 4종: (1) 사용자 소유 운영 keystore/secrets 없음 → Production APK/AAB·정식 배포 불가, (2) 예시 필터 원본 7종의 재배포 승인 근거 없음 → 서명 필터 게시 fail-closed 유지, (3) Galaxy Z Fold7/Lenovo 실기기 수용 시험 증거 없음, (4) 비운영 Neon 테스트 경로·시크릿 없음 → 관리자 OTP→JWT→admin API E2E 미검증.
+- 저장소 쓰기 차단: Pickle GitHub 연결의 코드 쓰기가 HTTP 403으로 거부되어 push/PR 생성이 불가합니다. 코드는 로컬 브랜치 `ci/self-hosted-runner-manual-dispatch-20261216`과 패치 `/workspace/projects/guardian-patch-20261216.patch`로 보존합니다.
+- 로컬 브랜치 작업(2026-12-16): `29a94913f` self-hosted Aider 검증을 `workflow_dispatch` 전용으로 변경, `fec2734ad` `progress.md` 현재 상태 기록, `615a2b2b2` 로컬 빌드 버전 기준값을 `0.7.143-dev`/`4052`로 상향, Chrome 확장 cosmetic CSS의 광범위 substring 선택자를 토큰 경계 선택자로 교체(Android 내장 cosmetic 기본 규칙 포함), `RELEASE_STATUS_KO.md`·`README.md` 현재 상태 정합, Windows Authenticode 로컬 검증 스크립트(`scripts/Verify-GuardianWindowsSignatures.ps1`) 및 회귀 테스트 추가.
+- 로컬 검증(이 세션): `python3 -m pytest -q scripts/` 214 passed, Android 순수 Kotlin/JVM 하네스 412 tests OK, filter-distribution node 98 passed, cloudflare node 30 passed, Chrome MV3·cosmetic·DNR 테스트 통과. license-api는 node 모듈(`nodemailer`, `@neon/functions`)이 이 클론에 설치되어 있지 않아 7개 테스트 파일이 모듈 로드 단계에서 실패했습니다(변경과 무관한 환경 문제이며 CI 결과로 대체하지 않습니다). Android Gradle 빌드·에뮬레이터·PowerShell 실행은 이 환경에 JDK/Android SDK/pwsh가 없어 CI/로컬 Windows 담당이며 통과로 기록하지 않습니다.
+- 완료 판정 원칙: 소스·단위 테스트·에뮬레이터·실기기·운영환경·Production 산출물을 각각 별도 증거로 관리하며, 위 외부 차단이 해소되기 전에는 정식 출시 완료로 표기하지 않습니다.
+
+---
+
+> 아래 절들은 2026-11-21 ~ 2026-11-18 시점의 이력입니다. 당시 최신으로 적힌 버전·CI 결과를 현재 상태로 인용하지 않습니다.
+
 ## 2026-11-18 정식 출시 준비 최신 보충 (PR #155 / #156)
 - Main code commit: `794f98f7a5e2acc8443658b599e6ff00eb8a128f`.
 - PR #155 merged: production GitHub Actions now rechecks source-level license ID, explicit redistribution approval and traceable reference from `GUARDIAN_FILTER_APPROVALS_JSON`; it requires the signed static origin branch `guardian-filter-data` before production signing.
