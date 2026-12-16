@@ -148,6 +148,31 @@ internal object GuardianChannelUpdateManager {
             connection.disconnect()
         }
 
+        return parseManifestUpdate(
+            body = body,
+            channel = channel,
+            track = track,
+            selectedVersionCode = selectedVersionCode,
+            installedVersionCode = BuildConfig.VERSION_CODE,
+            apiBase = base
+        )
+    }
+
+    /**
+     * Validates a `/v1/updates` manifest body for the installed build.
+     *
+     * The server returns the highest published manifest for the channel even when that
+     * version is already installed, so a manifest that is not newer than the installed
+     * build resolves to `null` (up to date) instead of a validation failure.
+     */
+    internal fun parseManifestUpdate(
+        body: String,
+        channel: String,
+        track: GuardianUpdateTrack,
+        selectedVersionCode: Int?,
+        installedVersionCode: Int,
+        apiBase: URL
+    ): GuardianStableUpdate? {
         val update = JSONObject(body).optJSONObject("update") ?: return null
         require(update.optString("channel") == channel) { "업데이트 채널이 요청과 일치하지 않습니다." }
         require(GuardianUpdateTrack.fromName(update.optString("track")) == track) {
@@ -158,11 +183,18 @@ internal object GuardianChannelUpdateManager {
         }
         val versionCode = update.optInt("versionCode", 0)
         val versionName = update.optString("versionName")
-        require(versionCode > BuildConfig.VERSION_CODE &&
-            (selectedVersionCode == null || versionCode == selectedVersionCode)) {
-            "업데이트 버전이 현재 설치 버전 또는 선택한 버전과 일치하지 않습니다."
+        when (GuardianChannelManifestPolicy.versionDecision(
+            publishedVersionCode = versionCode,
+            installedVersionCode = installedVersionCode,
+            selectedVersionCode = selectedVersionCode
+        )) {
+            ChannelManifestVersionDecision.UP_TO_DATE -> return null
+            ChannelManifestVersionDecision.MISMATCH -> throw IllegalArgumentException(
+                "업데이트 버전이 현재 설치 버전 또는 선택한 버전과 일치하지 않습니다."
+            )
+            ChannelManifestVersionDecision.UPDATE_AVAILABLE -> Unit
         }
-        require(update.optInt("minSupportedVersionCode", 0) <= BuildConfig.VERSION_CODE) {
+        require(update.optInt("minSupportedVersionCode", 0) <= installedVersionCode) {
             "이 업데이트는 현재 설치 버전에서 직접 적용할 수 없습니다."
         }
         val expectedName = if (channel == "stable") {
@@ -178,7 +210,7 @@ internal object GuardianChannelUpdateManager {
         require(digest.matches(Regex("[a-f0-9]{64}"))) { "업데이트 SHA-256 형식이 올바르지 않습니다." }
         require(signer.matches(Regex("[a-f0-9]{64}"))) { "업데이트 서명 지문 형식이 올바르지 않습니다." }
         require(size in 1..150L * 1024L * 1024L) { "업데이트 APK 크기가 허용 범위를 벗어났습니다." }
-        require(isPrivateUpdateDownloadUrl(apkUrl, base)) { "업데이트 다운로드 주소가 Guardian 업데이트 서버가 아닙니다." }
+        require(isPrivateUpdateDownloadUrl(apkUrl, apiBase)) { "업데이트 다운로드 주소가 Guardian 업데이트 서버가 아닙니다." }
         return GuardianStableUpdate(
             versionName = versionName,
             versionCode = versionCode,
