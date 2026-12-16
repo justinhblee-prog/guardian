@@ -96,7 +96,7 @@ PR별 최종 상태는 UPDATED, already based, BLOCKED, skipped, ERROR로 기록
 - `scripts/guardian_multiflow.py`: 작업 선택, 로컬 Ollama 호출, patch 검증, lease, worktree, allowlist 검증, commit/push 및 Draft PR을 수행합니다.
 - `scripts/guardian-multiflow.ps1`: 기존 Windows Git agent와 같은 Windows 사용자 환경에서 Python worker를 실행하는 진입점입니다. GitHub runner 예약 작업과 Windows local Git Agent 예약 작업은 같은 현재 사용자 계정으로 실행되어 로컬 lease/state 및 Ollama slot을 공유합니다. Runner는 Windows 서비스(LocalSystem)가 아닙니다.
 - `.github/workflows/guardian-windows-multiflow.yml`: 전용 Windows runner label을 요구하며 현재는 수동 dispatch만 허용합니다. runner가 등록되기 전 자동 schedule로 대기 작업을 쌓지 않습니다.
-- `.github/workflows/aider-qwen-local.yml`: 기존 파일 경로를 유지하되 이제 Aider가 아니라 실제 localhost Ollama inference를 검증합니다.
+- `.github/workflows/aider-qwen-local.yml`: 기존 파일 경로를 유지하되 이제 Aider가 아니라 실제 localhost Ollama inference를 검증합니다. 전용 Windows runner가 Online이 되기 전에는 수동 dispatch만 허용합니다(아래 참조).
 
 ### Windows 사전 조건
 
@@ -128,7 +128,17 @@ gh auth setup-git
 
 `.github/workflows/guardian-windows-multiflow.yml`의 `runs-on`은 `[self-hosted, Windows, guardian-windows, ollama]`입니다. Runner는 LocalSystem 서비스가 아니라 현재 Windows 사용자 로그인 세션에서 실행되어 해당 사용자의 Python·Git·GitHub CLI·Ollama 모델 환경을 사용합니다.
 
-GitHub multi-flow workflow는 현재 `workflow_dispatch`로만 실행됩니다. 실제 15분 주기 자동화는 Windows의 `Guardian-Git-Automation` 예약 작업이 담당합니다. 수동 실행 입력은 다음과 같습니다.
+#### self-hosted 작업은 수동 dispatch만 허용
+
+GitHub은 runner가 job을 가져간 뒤에야 `timeout-minutes`를 시작합니다. 해당 label의 runner가 Offline이면 job은 영원히 queued 상태로 남고, 그 check는 성공/실패 결과를 내지 않습니다. 2026-12-16 확인 결과 `Aider Qwen Local Runner Verification`이 이 상태였습니다.
+
+- `guardian-windows-multiflow.yml`은 이미 `workflow_dispatch`만 사용합니다.
+- `aider-qwen-local.yml`도 2026-12-16에 main push 자동 실행을 제거하고 `workflow_dispatch`만 남겼습니다. 남겨 두었을 때 `cancel-in-progress: false`와 결합해 main push마다 정체된 run이 하나씩 쌓였습니다(예: run `49455701237`은 27시간 넘게 queued, run `49727458377`은 pending).
+- 두 workflow 모두 read-only 검증이 아닌 작업은 `cancel-in-progress: false`를 유지합니다(multiflow는 worktree/PR 쓰기 작업). read-only 검증인 `aider-qwen-local.yml`은 `cancel-in-progress: true`입니다.
+- `scripts/test_self_hosted_runners_manual_dispatch.py`가 self-hosted workflow에 자동 trigger(`push`, `pull_request`, `schedule`, `workflow_run` 등)가 다시 들어오면 CI에서 실패합니다. runner가 실제로 Online임을 확인한 뒤에만 자동 trigger를 되살립니다.
+- **분리 보관 안내(2026-12-16)**: 현재 Pickle GitHub App 연결 토큰에는 `workflows` 권한이 없어 `.github/workflows/aider-qwen-local.yml` YAML 수정분은 `guardian-workflows-only.patch`로 분리되어 있습니다. 이 변경이 반영되기 전까지 위 가드 테스트는 "workflow patch pending" 사유로 skip되어 다른 저장소 상태를 실패로 오인하지 않습니다.
+
+자동화는 계속 Windows의 `Guardian-Git-Automation` 예약 작업이 담당합니다. GitHub multi-flow workflow는 현재 `workflow_dispatch`로만 실행됩니다. 수동 실행 입력은 다음과 같습니다.
 
 - `max_tasks`: 기본값 3. 서로 파일 범위가 겹치지 않는 독립 작업을 최대 3개까지 동시에 실행하며, `--max-tasks 1`로 직렬 실행도 선택 가능
 - `task_id`: manifest의 특정 작업 ID. 비워 두면 우선순위 순서로 선택
