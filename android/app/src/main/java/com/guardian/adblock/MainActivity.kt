@@ -2171,11 +2171,14 @@ class MainActivity : Activity() {
                 }
             }
         }
-        if (!developmentBuild && stableUpdaterEnabled) {
+        if (developmentBuild || stableUpdaterEnabled) {
             channelSelector.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
                 override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
                 override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
                     val selected = updateChannels.getOrElse(position) { if (developmentBuild) "DEV" else "STABLE" }
+                    // A downloaded APK belongs to the channel selected when its request began.
+                    // Invalidate it whenever the user switches channels, so Install can never
+                    // dispatch a DEV APK through the public updater (or vice versa).
                     updateSelectionGeneration++
                     selectedVersionCode = null
                     downloaded = null
@@ -2185,7 +2188,13 @@ class MainActivity : Activity() {
                     versionSelectorLabel.visibility = if (developmentBuild) View.VISIBLE else View.GONE
                     versionSelector.visibility = if (developmentBuild) View.VISIBLE else View.GONE
                     if (developmentBuild) {
-                        loadTrackVersionsAction?.invoke(selectedUpdateTrack)
+                        versionSelector.isEnabled = false
+                        setUpdateActionState(checkButton, true)
+                        feedback.text = when (selected) {
+                            "DEV" -> "비공개 DEV 최신 업데이트를 확인할 수 있습니다."
+                            "BETA" -> "공개 BETA 업데이트를 확인할 수 있습니다."
+                            else -> "정식 STABLE 업데이트를 확인할 수 있습니다."
+                        }
                     } else {
                         versionSelector.isEnabled = false
                         setUpdateActionState(checkButton, stableUpdaterEnabled)
