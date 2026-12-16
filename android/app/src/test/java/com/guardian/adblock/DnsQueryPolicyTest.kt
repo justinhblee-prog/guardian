@@ -26,7 +26,7 @@ class DnsQueryPolicyTest {
         var calls = 0
         val result = DnsQueryPolicy.resolve(query("cdn.trusted.ads.example")) {
             calls++
-            DomainFilter.makeServfail(it)
+            successfulAResponse(it)
         }
         assertNotNull(result)
         assertFalse(result!!.blocked)
