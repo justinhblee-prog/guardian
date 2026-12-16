@@ -1575,8 +1575,14 @@ class GuardianVpnService : VpnService() {
     }
 
     private fun forwardDnsOverTls(query: ByteArray, upstreamAddress: String): ByteArray? {
-        if (query.size !in 17..4096) return null
-        val tlsHost = DnsTlsHostValidator.normalize(configuredUpstreamTlsHost()) ?: return null
+        if (query.size !in 17..4096) {
+            lastUpstreamFailure = "DoT: DNS 질의 길이가 유효하지 않습니다"
+            return null
+        }
+        val tlsHost = DnsTlsHostValidator.normalize(configuredUpstreamTlsHost()) ?: run {
+            lastUpstreamFailure = "DoT: TLS 호스트 이름이 유효하지 않습니다"
+            return null
+        }
         var rawSocket: Socket? = null
         var socket: SSLSocket? = null
         return try {
@@ -1614,10 +1620,16 @@ class GuardianVpnService : VpnService() {
 
             val input = DataInputStream(socket.inputStream)
             val length = input.readUnsignedShort()
-            if (length !in 17..4096) return null
+            if (length !in 17..4096) {
+                lastUpstreamFailure = "DoT: DNS 응답 길이가 유효하지 않습니다"
+                return null
+            }
             val answer = ByteArray(length)
             input.readFully(answer)
-            if (DomainFilter.isMatchingResponse(query, answer)) answer else null
+            if (DomainFilter.isMatchingResponse(query, answer)) answer else {
+                lastUpstreamFailure = "DoT: DNS 트랜잭션 ID 또는 질문이 일치하지 않는 응답"
+                null
+            }
         } catch (error: Exception) {
             lastUpstreamFailure = "DoT: ${SafeFailureSummary.describe(error)}"
             null
@@ -1628,9 +1640,18 @@ class GuardianVpnService : VpnService() {
     }
 
     private fun forwardDnsOverHttps(query: ByteArray, upstreamAddress: String): ByteArray? {
-        if (query.size !in 17..4096) return null
-        val tlsHost = DnsTlsHostValidator.normalize(configuredUpstreamTlsHost()) ?: return null
-        val request = DnsDohHttpCodec.buildPostRequest(tlsHost, "/dns-query", query) ?: return null
+        if (query.size !in 17..4096) {
+            lastUpstreamFailure = "DoH: DNS 질의 길이가 유효하지 않습니다"
+            return null
+        }
+        val tlsHost = DnsTlsHostValidator.normalize(configuredUpstreamTlsHost()) ?: run {
+            lastUpstreamFailure = "DoH: TLS 호스트 이름이 유효하지 않습니다"
+            return null
+        }
+        val request = DnsDohHttpCodec.buildPostRequest(tlsHost, "/dns-query", query) ?: run {
+            lastUpstreamFailure = "DoH: DNS-over-HTTPS 요청 생성 실패"
+            return null
+        }
         var rawSocket: Socket? = null
         var socket: SSLSocket? = null
         return try {
@@ -1660,8 +1681,14 @@ class GuardianVpnService : VpnService() {
 
             socket.outputStream.write(request)
             socket.outputStream.flush()
-            val answer = DnsDohHttpCodec.readResponse(socket.inputStream) ?: return null
-            if (DomainFilter.isMatchingResponse(query, answer)) answer else null
+            val answer = DnsDohHttpCodec.readResponse(socket.inputStream) ?: run {
+                lastUpstreamFailure = "DoH: HTTP DNS 응답 해석 실패"
+                return null
+            }
+            if (DomainFilter.isMatchingResponse(query, answer)) answer else {
+                lastUpstreamFailure = "DoH: DNS 트랜잭션 ID 또는 질문이 일치하지 않는 응답"
+                null
+            }
         } catch (error: Exception) {
             lastUpstreamFailure = "DoH: ${SafeFailureSummary.describe(error)}"
             null
