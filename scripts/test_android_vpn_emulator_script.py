@@ -74,6 +74,32 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
         self.assertIn("tr -d '" + backslash + "r'", workflow)
         self.assertNotIn("tr -d '" + backslash * 2 + "r'", workflow)
 
+    def test_android_smoke_log_capture_recovers_offline_adb_and_filters_noise(self):
+        emulator_script = (
+            ROOT / "scripts/verify_android_emulator.sh"
+        ).read_text(encoding="utf-8")
+        self.assertIn("recover_adb_transport() {", emulator_script)
+        self.assertIn("adb_cmd reconnect offline || true", emulator_script)
+        self.assertIn("adb_cmd kill-server || true", emulator_script)
+        self.assertIn("set_verification_stage log_capture", emulator_script)
+        self.assertIn(
+            "adb_cmd logcat -d -t 1500 -s AndroidRuntime:E ActivityManager:I",
+            emulator_script,
+        )
+        self.assertIn("for attempt in 1 2; do", emulator_script)
+        self.assertIn(
+            'python3 scripts/verify_guardian_crash_log.py "$logcat_file"',
+            emulator_script,
+        )
+        self.assertLess(
+            emulator_script.index("set_verification_stage app_launch"),
+            emulator_script.index("set_verification_stage log_capture"),
+        )
+        self.assertLess(
+            emulator_script.index("set_verification_stage log_capture"),
+            emulator_script.index("set_verification_stage complete"),
+        )
+
     def test_pr_verification_workflows_supersede_stale_runs_only_for_same_workflow(self):
         for workflow_name in (
             "android-apk.yml",
