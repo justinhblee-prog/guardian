@@ -1301,7 +1301,7 @@ class GuardianVpnService : VpnService() {
             }.getOrDefault(false)
             addOptionalCache(
                 "Guardian 자체 규칙",
-                "guardian_base_filter.txt",
+                FilterListManager.GUARDIAN_BASE_CACHE_FILE,
                 FilterListManager.MIN_GUARDIAN_BASE_BLOCKS,
                 guardianBaseReady
             )
@@ -1316,7 +1316,7 @@ class GuardianVpnService : VpnService() {
         }.getOrDefault(false)
         addOptionalCache(
             "광고·추적",
-            "adguard_dns_filter.txt",
+            FilterListManager.CACHE_FILE,
             selectedProfile.minimumRules,
             mainCacheReady
         )
@@ -1331,7 +1331,7 @@ class GuardianVpnService : VpnService() {
                     }.getOrDefault(false)
                     addOptionalCache(
                         "보안",
-                        "hagezi_threat_intelligence.txt",
+                        FilterListManager.SECURITY_CACHE_FILE,
                         FilterListManager.MIN_SECURITY_BLOCKS,
                         securityReady
                     )
@@ -1342,7 +1342,7 @@ class GuardianVpnService : VpnService() {
                     }.getOrDefault(false)
                     addOptionalCache(
                         "Android 앱 광고",
-                        "awavenue_android_ads.txt",
+                        FilterListManager.ANDROID_ADS_CACHE_FILE,
                         FilterListManager.MIN_ANDROID_ADS_BLOCKS,
                         androidAdsReady
                     )
