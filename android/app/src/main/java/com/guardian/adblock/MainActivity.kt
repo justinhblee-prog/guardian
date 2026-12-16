@@ -264,9 +264,8 @@ class MainActivity : Activity() {
             }
             filterPrefs.edit().putBoolean("filter_auto_update_default_on_v2", true).apply()
         }
-        // Update discovery is user-initiated from Settings. Do not run a
-        // background development/stable update check or show an install prompt
-        // automatically on every app launch.
+        // App update discovery runs only when the Updates screen is opened.
+        // Do not query update channels or show installer prompts on every app launch.
         checkStartupFilterReadiness()
         // WorkManager initialization/cancellation is not part of first-run filter
         // readiness. Run scheduler reconciliation away from the UI thread so a
@@ -1870,8 +1869,8 @@ class MainActivity : Activity() {
         }
         val feedback = text(
             when {
-                developmentBuild -> "관리자 인증 후 비공개 개발 채널에서 새 버전을 확인할 수 있습니다."
-                stableUpdaterEnabled -> "정식 업데이트 확인 전"
+                developmentBuild -> "업데이트 화면 진입 시 비공개 개발 채널의 최신 버전을 자동 확인합니다."
+                stableUpdaterEnabled -> "업데이트 화면 진입 시 최신 버전을 자동 확인합니다."
                 else -> "이 배포 유형에서는 인앱 업데이트가 비활성화되어 있습니다."
             },
             12f, white, false
@@ -1917,7 +1916,7 @@ class MainActivity : Activity() {
         val versionSelector = Spinner(this).apply {
             background = shape(inputSurface, 10)
             setPopupBackgroundDrawable(shape(panel, 10))
-            adapter = updateSpinnerAdapter(listOf("업데이트 확인 버튼을 눌러주세요"))
+            adapter = updateSpinnerAdapter(listOf("최신 버전 자동 조회 중…"))
             isEnabled = false
         }
         val versionSelectorLabel = text("설치 버전 선택", 13f, white, true).withTop(10)
@@ -1957,7 +1956,7 @@ class MainActivity : Activity() {
             alpha = 0.88f
         }
         val checkButton = Button(this).apply {
-            text = "업데이트 확인"
+            text = "다시 확인"
             isAllCaps = false
             val actionButton = this
             setTextColor(bg)
@@ -1966,7 +1965,7 @@ class MainActivity : Activity() {
             setOnClickListener {
                 android.util.Log.i(
                     "GuardianDevUpdate",
-                    "Manual update check requested: channel=${if (developmentBuild) "dev" else "stable"} installedVersionCode=${BuildConfig.VERSION_CODE} adminAuthRequired=${developmentBuild}"
+                    "Update check started: channel=${if (developmentBuild) "dev" else "stable"} installedVersionCode=${BuildConfig.VERSION_CODE} adminAuthRequired=${developmentBuild}"
                 )
                 setUpdateActionState(actionButton, false)
                 setUpdateActionState(installButton, false)
@@ -1986,7 +1985,7 @@ class MainActivity : Activity() {
                     try {
                         if (selectedChannel == "DEV") {
                             check(developmentBuild) { "DEV 업데이트는 관리자 개발 빌드에서만 사용할 수 있습니다." }
-                            android.util.Log.i("GuardianDevUpdate", "Manual dev update request started")
+                            android.util.Log.i("GuardianDevUpdate", "Development update lookup started")
                             val update = DevUpdateManager.checkForUpdate(this@MainActivity, selectedVersionCodeAtRequest, selectedTrack)
                             recordSettingsUpdateCheck("dev")
                             android.util.Log.i(
@@ -2075,7 +2074,7 @@ class MainActivity : Activity() {
                     } catch (error: Exception) {
                         android.util.Log.e(
                             "GuardianDevUpdate",
-                            "Manual update check failed: failureCode=${SafeFailureSummary.codeFor(error)} causeTypes=${SafeFailureSummary.diagnosticTypeChain(error)}"
+                            "Update check or download failed: failureCode=${SafeFailureSummary.codeFor(error)} causeTypes=${SafeFailureSummary.diagnosticTypeChain(error)}"
                         )
                         runOnUiThread {
                             if (requestSelectionGeneration != updateSelectionGeneration) {
@@ -2167,7 +2166,7 @@ class MainActivity : Activity() {
                     }
                     selectedVersionCode = nextVersionCode
                     if (selectedVersion != null) {
-                        feedback.text = "${selectedVersion.versionName} 선택됨 · 업데이트 확인을 눌러 다운로드를 진행해 주세요."
+                        feedback.text = "${selectedVersion.versionName} 선택됨 · 다시 확인하면 해당 버전을 다운로드합니다."
                     }
                 }
             }
