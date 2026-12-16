@@ -1036,8 +1036,11 @@ class GuardianVpnService : VpnService() {
                 forwarded -> "전달"
                 else -> "DNS 응답 실패"
             }
-            val previous = prefs.getString(KEY_DNS_RECENT, "").orEmpty()
-            val lines = (listOf("$outcome · $domain") + previous.lineSequence().filter { it.isNotBlank() }.toList()).take(8)
+            val recentEvents = DnsRecentEventLog.prepend(
+                prefs.getString(KEY_DNS_RECENT, ""),
+                outcome,
+                domain
+            )
             prefs.edit()
                 .putLong(KEY_DNS_QUERIES, queries)
                 .putLong(KEY_DNS_BLOCKED, blockedCount)
@@ -1054,7 +1057,7 @@ class GuardianVpnService : VpnService() {
                 .putLong(KEY_DNS_TELEMETRY_BLOCKED, telemetryBlocked)
                 .putLong(KEY_DNS_FINGERPRINTING_BLOCKED, fingerprintingBlocked)
                 .putLong(KEY_DNS_SOCIAL_BLOCKED, socialBlocked)
-                .putString(KEY_DNS_RECENT, lines.joinToString("\n"))
+                .putString(KEY_DNS_RECENT, recentEvents)
                 .putString(dailyKey, PremiumDailyStatsStore.encode(dailyStats))
                 .also { editor -> expiredDailyKeys.forEach { editor.remove(it) } }
                 .apply()
