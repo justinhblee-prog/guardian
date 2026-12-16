@@ -1236,8 +1236,8 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(10) })
         body.addView(text("최근 DNS 요청", 18f, white, true).withTop(24))
         recentText = text(
-            prefs.getString(GuardianVpnService.KEY_DNS_RECENT, null)
-                ?: "아직 DNS 요청 기록이 없습니다. 보호를 시작한 뒤 앱이나 웹사이트를 이용해 주세요.",
+            DnsRecentEventLog.display(prefs.getString(GuardianVpnService.KEY_DNS_RECENT, null))
+                .ifBlank { "아직 DNS 요청 기록이 없습니다. 보호를 시작한 뒤 앱이나 웹사이트를 이용해 주세요." },
             12f, muted, false
         ).withTop(10) as TextView
         body.addView(card(panel, 16).apply {
@@ -6593,7 +6593,8 @@ class MainActivity : Activity() {
         savedDataValue?.text = estimatedSavedData
         homeSavedDataValue?.text = estimatedSavedData
         activityChart?.update(adCount, trackerCount, otherCount, prefs.getLong(GuardianVpnService.KEY_DNS_FORWARDED, 0L))
-        recentText?.text = prefs.getString(GuardianVpnService.KEY_DNS_RECENT, null) ?: "아직 기록된 DNS 활동이 없습니다."
+        recentText?.text = DnsRecentEventLog.display(prefs.getString(GuardianVpnService.KEY_DNS_RECENT, null))
+            .ifBlank { "아직 기록된 DNS 활동이 없습니다." }
         diagnosticText?.text = "마지막 패킷 진단: ${prefs.getString(GuardianVpnService.KEY_DNS_DIAGNOSTIC, "아직 기록 없음")}"
         updateCompatibilityPauseStatus()
     }

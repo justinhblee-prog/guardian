@@ -26,7 +26,7 @@ class DnsQueryPolicyTest {
         var calls = 0
         val result = DnsQueryPolicy.resolve(query("cdn.trusted.ads.example")) {
             calls++
-            DomainFilter.makeServfail(it)
+            successfulAResponse(it)
         }
         assertNotNull(result)
         assertFalse(result!!.blocked)
@@ -69,11 +69,44 @@ class DnsQueryPolicyTest {
     @Test fun validUpstreamResponseIsForwarded() {
         DomainFilter.loadRules(listOf("block=ads.example"))
         val request = query("news.example")
-        val expected = DomainFilter.makeServfail(request)!!
+        val expected = successfulAResponse(request)
         val result = DnsQueryPolicy.resolve(request) { expected }
         assertNotNull(result)
         assertTrue(result!!.forwarded)
         assertArrayEquals(expected, result.response)
+    }
+
+    @Test fun upstreamServfailIsNotMarkedForwardedAndReturnsLocalServfail() {
+        DomainFilter.loadRules(listOf("block=ads.example"))
+        val request = query("news.example")
+        val upstreamServfail = DomainFilter.makeServfail(request)!!
+        val result = DnsQueryPolicy.resolve(request) { upstreamServfail }
+        assertNotNull(result)
+        assertFalse(result!!.forwarded)
+        assertEquals(2, DnsUpstreamProbe.responseCode(result.response))
+    }
+
+    private fun successfulAResponse(request: ByteArray): ByteArray {
+        val response = request.copyOf(request.size + 16)
+        response[2] = 0x81.toByte()
+        response[3] = 0x80.toByte()
+        response[6] = 0
+        response[7] = 1
+        response[8] = 0
+        response[9] = 0
+        response[10] = 0
+        response[11] = 0
+        val answer = byteArrayOf(
+            0xc0.toByte(), 0x0c, // name pointer to the question
+            0x00, 0x01,           // A
+            0x00, 0x01,           // IN
+            0x00, 0x00, 0x00, 0x3c, // TTL 60
+            0x00, 0x04,           // RDLENGTH 4
+            0x5d, 0xb8.toByte(), 0xd8.toByte(), 0x22 // 93.184.216.34
+        )
+        return response.copyOf(request.size + answer.size).also {
+            answer.copyInto(it, request.size)
+        }
     }
 
     @Test fun mismatchedUpstreamTransactionReturnsServfailInsteadOfForwarding() {

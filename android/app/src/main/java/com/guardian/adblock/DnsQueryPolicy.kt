@@ -20,7 +20,10 @@ internal object DnsQueryPolicy {
         }
 
         val forwardedResponse = try {
-            upstream(query)?.takeIf { DomainFilter.isMatchingResponse(query, it) }
+            upstream(query)?.takeIf {
+                DomainFilter.isMatchingResponse(query, it) &&
+                    !DnsUpstreamProbe.isRetryableResolverError(it)
+            }
         } catch (_: Exception) {
             null
         }

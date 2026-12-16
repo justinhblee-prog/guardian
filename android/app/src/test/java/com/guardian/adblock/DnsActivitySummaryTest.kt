@@ -13,6 +13,15 @@ class DnsActivitySummaryTest {
         assertEquals("ads.example · 3회\ntracker.example · 2회", DnsActivitySummary.recentBlockedDomains(raw))
     }
 
+    @Test fun summarizesTimestampedAndLegacyRowsTogether() {
+        val raw = listOf(
+            "1765800000000|차단 · ads.example",
+            "차단 · ads.example",
+            "1765800001000|전달 · www.example.com"
+        ).joinToString("\n")
+        assertEquals("ads.example · 2회", DnsActivitySummary.recentBlockedDomains(raw))
+    }
+
     @Test fun groupsDomainNamesWithoutCaseOrTrailingDotDifferences() {
         val raw = listOf("차단 · ADS.Example.", "차단 · ads.example", "차단 · Tracker.Example.").joinToString("\n")
         assertEquals("ads.example · 2회\ntracker.example · 1회", DnsActivitySummary.recentBlockedDomains(raw))
