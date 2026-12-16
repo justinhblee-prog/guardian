@@ -1841,7 +1841,7 @@ class MainActivity : Activity() {
     private fun buildUpdates(body: LinearLayout) {
         body.addView(text("프로그램 업데이트", 25f, white, true))
         body.addView(text("Guardian 앱 자체 업데이트입니다. 광고·보안 필터 목록 갱신과 별개입니다.", 13f, muted, false).withTop(5))
-        body.addView(text("자동 확인: 개발판 6시간 간격, BETA·STABLE 24시간 간격. 새 APK는 자동 다운로드·검증되며 설치는 직접 승인해야 합니다.", 12f, muted, false).withTop(5))
+        body.addView(text("업데이트 서버 조회는 ‘업데이트 확인’ 버튼을 눌렀을 때만 실행됩니다. 새 APK 설치는 직접 승인해야 합니다.", 12f, muted, false).withTop(5))
         val versionName = try {
             packageManager.getPackageInfo(packageName, 0).versionName ?: "확인 불가"
         } catch (_: Exception) { "확인 불가" }
@@ -1917,7 +1917,7 @@ class MainActivity : Activity() {
         val versionSelector = Spinner(this).apply {
             background = shape(inputSurface, 10)
             setPopupBackgroundDrawable(shape(panel, 10))
-            adapter = updateSpinnerAdapter(listOf("버전 목록 조회 중…"))
+            adapter = updateSpinnerAdapter(listOf("업데이트 확인 버튼을 눌러주세요"))
             isEnabled = false
         }
         val versionSelectorLabel = text("설치 버전 선택", 13f, white, true).withTop(10)
@@ -1926,7 +1926,7 @@ class MainActivity : Activity() {
             body.addView(withDropdownChevron(channelSelector), LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(6) })
             body.addView(versionSelectorLabel)
             body.addView(withDropdownChevron(versionSelector), LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(6) })
-            val showDevVersion = developmentBuild
+            val showDevVersion = false
             versionSelectorLabel.visibility = if (showDevVersion) View.VISIBLE else View.GONE
             versionSelector.visibility = if (showDevVersion) View.VISIBLE else View.GONE
         }
@@ -2096,7 +2096,7 @@ class MainActivity : Activity() {
         body.addView(checkButton, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(14) })
         var loadTrackVersionsAction: ((GuardianUpdateTrack) -> Unit)? = null
         if (developmentBuild) {
-            setUpdateActionState(checkButton, false)
+            setUpdateActionState(checkButton, true)
             var versionLoadGeneration = 0
             fun loadTrackVersions(track: GuardianUpdateTrack) {
                 val generation = ++versionLoadGeneration
@@ -2171,7 +2171,6 @@ class MainActivity : Activity() {
                     }
                 }
             }
-            loadTrackVersions(selectedUpdateTrack)
         }
         if (!developmentBuild && stableUpdaterEnabled) {
             channelSelector.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
@@ -2220,12 +2219,7 @@ class MainActivity : Activity() {
         )
         if (!developmentBuild && stableUpdaterEnabled) {
             val initialChannel = selectedUpdateChannel.lowercase()
-            postSettingsUpdateCheck(
-                initialChannel,
-                GuardianAutoUpdateCheckPolicy.STABLE_INTERVAL_MILLIS,
-                checkButton,
-                feedback
-            )
+            // Update discovery is deliberately manual: opening this screen never queries the server.
         }
 
     }
