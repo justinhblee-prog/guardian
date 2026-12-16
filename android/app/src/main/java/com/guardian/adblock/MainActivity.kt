@@ -264,9 +264,8 @@ class MainActivity : Activity() {
             }
             filterPrefs.edit().putBoolean("filter_auto_update_default_on_v2", true).apply()
         }
-        // Update discovery is user-initiated from Settings. Do not run a
-        // background development/stable update check or show an install prompt
-        // automatically on every app launch.
+        // App update discovery runs only when the Updates screen is opened.
+        // Do not query update channels or show installer prompts on every app launch.
         checkStartupFilterReadiness()
         // WorkManager initialization/cancellation is not part of first-run filter
         // readiness. Run scheduler reconciliation away from the UI thread so a
@@ -1841,7 +1840,7 @@ class MainActivity : Activity() {
     private fun buildUpdates(body: LinearLayout) {
         body.addView(text("프로그램 업데이트", 25f, white, true))
         body.addView(text("Guardian 앱 자체 업데이트입니다. 광고·보안 필터 목록 갱신과 별개입니다.", 13f, muted, false).withTop(5))
-        body.addView(text("자동 확인: 개발판 6시간 간격, BETA·STABLE 24시간 간격. 새 APK는 자동 다운로드·검증되며 설치는 직접 승인해야 합니다.", 12f, muted, false).withTop(5))
+        body.addView(text("화면 진입 시 최신 업데이트를 자동 조회하고, 새 APK는 자동 다운로드·검증합니다. 설치는 직접 승인해야 합니다.", 12f, muted, false).withTop(5))
         val versionName = try {
             packageManager.getPackageInfo(packageName, 0).versionName ?: "확인 불가"
         } catch (_: Exception) { "확인 불가" }
@@ -1870,8 +1869,8 @@ class MainActivity : Activity() {
         }
         val feedback = text(
             when {
-                developmentBuild -> "관리자 인증 후 비공개 개발 채널에서 새 버전을 확인할 수 있습니다."
-                stableUpdaterEnabled -> "정식 업데이트 확인 전"
+                developmentBuild -> "업데이트 화면 진입 시 비공개 개발 채널의 최신 버전을 자동 확인합니다."
+                stableUpdaterEnabled -> "업데이트 화면 진입 시 최신 버전을 자동 확인합니다."
                 else -> "이 배포 유형에서는 인앱 업데이트가 비활성화되어 있습니다."
             },
             12f, white, false
@@ -1917,7 +1916,7 @@ class MainActivity : Activity() {
         val versionSelector = Spinner(this).apply {
             background = shape(inputSurface, 10)
             setPopupBackgroundDrawable(shape(panel, 10))
-            adapter = updateSpinnerAdapter(listOf("버전 목록 조회 중…"))
+            adapter = updateSpinnerAdapter(listOf("최신 버전 자동 조회 중…"))
             isEnabled = false
         }
         val versionSelectorLabel = text("설치 버전 선택", 13f, white, true).withTop(10)
@@ -1926,7 +1925,7 @@ class MainActivity : Activity() {
             body.addView(withDropdownChevron(channelSelector), LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(6) })
             body.addView(versionSelectorLabel)
             body.addView(withDropdownChevron(versionSelector), LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(6) })
-            val showDevVersion = developmentBuild
+            val showDevVersion = false
             versionSelectorLabel.visibility = if (showDevVersion) View.VISIBLE else View.GONE
             versionSelector.visibility = if (showDevVersion) View.VISIBLE else View.GONE
         }
@@ -1957,7 +1956,7 @@ class MainActivity : Activity() {
             alpha = 0.88f
         }
         val checkButton = Button(this).apply {
-            text = "업데이트 확인"
+            text = "다시 확인"
             isAllCaps = false
             val actionButton = this
             setTextColor(bg)
@@ -1966,7 +1965,7 @@ class MainActivity : Activity() {
             setOnClickListener {
                 android.util.Log.i(
                     "GuardianDevUpdate",
-                    "Manual update check requested: channel=${if (developmentBuild) "dev" else "stable"} installedVersionCode=${BuildConfig.VERSION_CODE} adminAuthRequired=${developmentBuild}"
+                    "Update check started: channel=${if (developmentBuild) "dev" else "stable"} installedVersionCode=${BuildConfig.VERSION_CODE} adminAuthRequired=${developmentBuild}"
                 )
                 setUpdateActionState(actionButton, false)
                 setUpdateActionState(installButton, false)
@@ -1986,7 +1985,7 @@ class MainActivity : Activity() {
                     try {
                         if (selectedChannel == "DEV") {
                             check(developmentBuild) { "DEV 업데이트는 관리자 개발 빌드에서만 사용할 수 있습니다." }
-                            android.util.Log.i("GuardianDevUpdate", "Manual dev update request started")
+                            android.util.Log.i("GuardianDevUpdate", "Development update lookup started")
                             val update = DevUpdateManager.checkForUpdate(this@MainActivity, selectedVersionCodeAtRequest, selectedTrack)
                             recordSettingsUpdateCheck("dev")
                             android.util.Log.i(
@@ -2075,7 +2074,7 @@ class MainActivity : Activity() {
                     } catch (error: Exception) {
                         android.util.Log.e(
                             "GuardianDevUpdate",
-                            "Manual update check failed: failureCode=${SafeFailureSummary.codeFor(error)} causeTypes=${SafeFailureSummary.diagnosticTypeChain(error)}"
+                            "Update check or download failed: failureCode=${SafeFailureSummary.codeFor(error)} causeTypes=${SafeFailureSummary.diagnosticTypeChain(error)}"
                         )
                         runOnUiThread {
                             if (requestSelectionGeneration != updateSelectionGeneration) {
@@ -2096,7 +2095,7 @@ class MainActivity : Activity() {
         body.addView(checkButton, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(14) })
         var loadTrackVersionsAction: ((GuardianUpdateTrack) -> Unit)? = null
         if (developmentBuild) {
-            setUpdateActionState(checkButton, false)
+            setUpdateActionState(checkButton, true)
             var versionLoadGeneration = 0
             fun loadTrackVersions(track: GuardianUpdateTrack) {
                 val generation = ++versionLoadGeneration
@@ -2167,17 +2166,19 @@ class MainActivity : Activity() {
                     }
                     selectedVersionCode = nextVersionCode
                     if (selectedVersion != null) {
-                        feedback.text = "${selectedVersion.versionName} 선택됨 · 업데이트 확인을 눌러 다운로드를 진행해 주세요."
+                        feedback.text = "${selectedVersion.versionName} 선택됨 · 다시 확인하면 해당 버전을 다운로드합니다."
                     }
                 }
             }
-            loadTrackVersions(selectedUpdateTrack)
         }
-        if (!developmentBuild && stableUpdaterEnabled) {
+        if (developmentBuild || stableUpdaterEnabled) {
             channelSelector.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
                 override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
                 override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
                     val selected = updateChannels.getOrElse(position) { if (developmentBuild) "DEV" else "STABLE" }
+                    // A downloaded APK belongs to the channel selected when its request began.
+                    // Invalidate it whenever the user switches channels, so Install can never
+                    // dispatch a DEV APK through the public updater (or vice versa).
                     updateSelectionGeneration++
                     selectedVersionCode = null
                     downloaded = null
@@ -2187,7 +2188,13 @@ class MainActivity : Activity() {
                     versionSelectorLabel.visibility = if (developmentBuild) View.VISIBLE else View.GONE
                     versionSelector.visibility = if (developmentBuild) View.VISIBLE else View.GONE
                     if (developmentBuild) {
-                        loadTrackVersionsAction?.invoke(selectedUpdateTrack)
+                        versionSelector.isEnabled = false
+                        setUpdateActionState(checkButton, true)
+                        feedback.text = when (selected) {
+                            "DEV" -> "비공개 DEV 최신 업데이트를 확인할 수 있습니다."
+                            "BETA" -> "공개 BETA 업데이트를 확인할 수 있습니다."
+                            else -> "정식 STABLE 업데이트를 확인할 수 있습니다."
+                        }
                     } else {
                         versionSelector.isEnabled = false
                         setUpdateActionState(checkButton, stableUpdaterEnabled)
@@ -2218,14 +2225,10 @@ class MainActivity : Activity() {
             text("업데이트 설치는 새 APK 다운로드와 서명 검증이 완료된 경우에만 활성화됩니다.", 11f, muted, false)
                 .withTop(5)
         )
-        if (!developmentBuild && stableUpdaterEnabled) {
-            val initialChannel = selectedUpdateChannel.lowercase()
-            postSettingsUpdateCheck(
-                initialChannel,
-                GuardianAutoUpdateCheckPolicy.STABLE_INTERVAL_MILLIS,
-                checkButton,
-                feedback
-            )
+        // Discover the latest build on entry. A verified APK enables the explicit install button;
+        // Android's package installer still requires the user to approve installation.
+        checkButton.post {
+            if (checkButton.isEnabled) checkButton.performClick()
         }
 
     }
