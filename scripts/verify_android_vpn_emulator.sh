@@ -2697,8 +2697,7 @@ done
 adb_cmd shell uiautomator dump /sdcard/guardian-support-top.xml >/dev/null 2>&1
 support_top_xml="$(adb_cmd exec-out cat /sdcard/guardian-support-top.xml | tr -d '\r')"
 if ! grep -Fq "고객지원 센터" <<<"$support_top_xml"; then
-  echo "Could not confirm the dedicated Customer Support submenu is visible."
-  echo "$support_top_xml"
+  echo "Could not confirm the dedicated Customer Support submenu is visible."  echo "$support_top_xml"
   exit 1
 fi
 
@@ -3208,18 +3207,138 @@ echo "Home protection start/stop toggle passed."
 
 }
 
+run_activity_exit_vpn_continuity() {
+  echo "Verifying VPN/DNS protection remains active after the Guardian Activity finishes."
+  adb_cmd shell monkey -p "$PACKAGE" 1 >/dev/null
+  sleep 1
+  tap_content_description "홈"
+  sleep 1
+  local prefs protection_started=0 before_dns before_blocked after_dns after_blocked
+  prefs="$(read_prefs)"
+  if ! grep -q 'name="protection_active"[^>]*value="true"' <<<"$prefs"; then
+    tap_text "보호 시작"
+  fi
+  for attempt in $(seq 1 30); do
+    prefs="$(read_prefs)"
+    if grep -q 'name="protection_active"[^>]*value="true"' <<<"$prefs" &&
+       grep -q 'name="protection_restore_requested"[^>]*value="true"' <<<"$prefs"; then
+      protection_started=1
+      break
+    fi
+    sleep 1
+  done
+  if [[ "$protection_started" -ne 1 ]]; then
+    echo "Could not establish active VPN protection and persisted restore intent before Activity finish."
+    read_prefs
+    exit 1
+  fi
+
+  before_dns="$(sed -n 's/.*name="dns_queries"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
+  before_dns="${before_dns:-0}"
+  before_blocked="$(sed -n 's/.*name="dns_blocked"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
+  before_blocked="${before_blocked:-0}"
+
+  echo "Finishing Guardian Activity through the app's exit confirmation; this exercises Activity.finish() without stopping the VPN service."
+  adb_cmd shell input keyevent KEYCODE_BACK
+  sleep 1
+  tap_text "종료"
+
+  # Android renders Toasts in a short-lived system-owned window. UIAutomator
+  # dumps the app's accessibility hierarchy and can finish after the Toast has
+  # expired, so it is not a reliable visibility assertion. Confirm that the
+  # Activity issued Toast.show() through its post-show log, then independently
+  # verify the VPN service and DNS counters below.
+  local notice_requested=0 notice_log
+  for attempt in $(seq 1 10); do
+    notice_log="$(adb_poll logcat -d -t 3000 2>/dev/null)"
+    if grep -Fq "Window-close notice displayed; requesting VPN continuity check" <<<"$notice_log"; then
+      notice_requested=1
+      break
+    fi
+    sleep 0.25
+  done
+  if [[ "$notice_requested" -ne 1 ]]; then
+    echo "Activity finish did not issue the exit-notice Toast request."
+    adb_cmd logcat -d -t 3000 | grep -E 'GuardianProtection|Toast|FATAL EXCEPTION' | tail -120 || true
+    exit 1
+  fi
+  echo "Activity-finish exit-notice Toast request was confirmed by the Guardian log.";
+
+  local continuity_logged=0
+  for attempt in $(seq 1 30); do
+    prefs="$(read_prefs)"
+    if grep -q 'name="protection_active"[^>]*value="true"' <<<"$prefs" &&
+       grep -q 'name="protection_restore_requested"[^>]*value="true"' <<<"$prefs"; then
+      local exit_log
+      exit_log="$(adb_poll logcat -d -t 3000 2>/dev/null)"
+      if grep -Fq "Window-close notice displayed; requesting VPN continuity check" <<<"$exit_log" &&
+         grep -Fq "Exit continuity check passed; existing VPN tunnel remains active" <<<"$exit_log"; then
+        continuity_logged=1
+        break
+      fi
+    fi
+    sleep 1
+  done
+  if [[ "$continuity_logged" -ne 1 ]]; then
+    echo "Activity finish did not produce the expected continuity-check log while preserving active protection."
+    read_prefs
+    adb_cmd logcat -d -t 5000 | grep -E 'GuardianProtection|GuardianVpn|FATAL EXCEPTION' | tail -220 || true
+    dump_vpn_diagnostics
+    exit 1
+  fi
+
+  adb_cmd shell ping -c 1 -W 5 "guardian-exit-${GITHUB_RUN_ID:-test}.example.com" >/tmp/guardian-after-activity-exit-allowed-dns.txt 2>&1 || true
+  sleep 2
+  prefs="$(read_prefs)"
+  after_dns="$(sed -n 's/.*name="dns_queries"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
+  after_dns="${after_dns:-0}"
+  if (( after_dns <= before_dns )); then
+    echo "Allowed DNS processing stopped after Guardian Activity finished."
+    read_prefs
+    cat /tmp/guardian-after-activity-exit-allowed-dns.txt || true
+    exit 1
+  fi
+
+  before_blocked="$(sed -n 's/.*name="dns_blocked"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
+  before_blocked="${before_blocked:-0}"
+  adb_cmd shell ping -c 1 -W 5 "guardian-exit-${GITHUB_RUN_ID:-test}.doubleclick.net" >/tmp/guardian-after-activity-exit-blocked-dns.txt 2>&1 || true
+  sleep 2
+  prefs="$(read_prefs)"
+  after_blocked="$(sed -n 's/.*name="dns_blocked"[^>]*value="\([0-9]*\)".*/\1/p' <<<"$prefs" | tail -1)"
+  after_blocked="${after_blocked:-0}"
+  if (( after_blocked <= before_blocked )) ||
+     grep -Eq 'PING guardian-exit-[^ ]*\.doubleclick\.net \([^)]*\)' /tmp/guardian-after-activity-exit-blocked-dns.txt; then
+    echo "DNS ad blocking stopped after Guardian Activity finished."
+    read_prefs
+    cat /tmp/guardian-after-activity-exit-blocked-dns.txt || true
+    dump_vpn_diagnostics
+    exit 1
+  fi
+
+  echo "Activity finish continuity passed: foreground VPN remained active, allowed DNS resolved, and the ad test domain stayed blocked."
+  adb_cmd shell monkey -p "$PACKAGE" 1 >/dev/null
+  sleep 2
+}
+
 run_android_reboot_recovery() {
   echo "Verifying automatic VPN protection recovery after a full Android device reboot."
   adb_cmd shell monkey -p "$PACKAGE" 1 >/dev/null
   sleep 1
-  if ! tap_text "보호 시작"; then
-    echo "Could not start Guardian protection before the reboot recovery check."
-    exit 1
-  fi
   local prefs protection_started=0 before_restore_at before_dns before_blocked after_restore_at after_dns after_blocked
+  prefs="$(read_prefs)"
+  # The preceding Activity-exit phase intentionally leaves protection running.
+  # Do not tap the start/stop toggle blindly: on an already-protected device
+  # that tap can explicitly stop the VPN and clear the durable restore intent.
+  if ! grep -q 'name="protection_active"[^>]*value="true"' <<<"$prefs"; then
+    if ! tap_text "보호 시작"; then
+      echo "Could not start Guardian protection before the reboot recovery check."
+      exit 1
+    fi
+  fi
   for attempt in $(seq 1 30); do
     prefs="$(read_prefs)"
     if grep -q 'name="protection_active"[^>]*value="true"' <<<"$prefs" &&
+       grep -q 'name="protection_restore_requested"[^>]*value="true"' <<<"$prefs" &&
        ! grep -q 'name="protection_recovery_pending"[^>]*value="true"' <<<"$prefs"; then
       protection_started=1
       break
@@ -3322,4 +3441,5 @@ guardian_e2e_run_phase "encrypted_dns_dot_doh_live_queries" "run_encrypted_dns_u
 guardian_e2e_run_phase "hagezi_pro_profile_download_parse_and_dns_block" "run_hagezi_pro_profile_dns"
 guardian_e2e_run_phase "foreground_app_vpn_pause_and_resume" "run_foreground_app_vpn_pause_resume"
 guardian_e2e_run_phase "home_protection_stop_toggle" "run_home_protection_stop_toggle"
+guardian_e2e_run_phase "activity_exit_vpn_dns_continuity" "run_activity_exit_vpn_continuity"
 guardian_e2e_run_phase "android_reboot_vpn_recovery" "run_android_reboot_recovery"
