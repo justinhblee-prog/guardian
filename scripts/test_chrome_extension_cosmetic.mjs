@@ -47,9 +47,26 @@ function matchesSelector(selector, element) {
   if (selector.startsWith(".")) {
     return classTokens(element).includes(selector.slice(1));
   }
-  const attr = /^\[([a-z-]+)(\^=|\$=|\*=|=)"([^"]*)"(\s+i)?\]$/i.exec(selector);
+  const tag = element.tagName ? element.tagName.toLowerCase() : undefined;
+  const taggedClass = /^([a-z0-9]+)\.([a-z0-9_-]+)$/i.exec(selector);
+  if (taggedClass) {
+    return tag === taggedClass[1].toLowerCase() && classTokens(element).includes(taggedClass[2]);
+  }
+  if (/^[a-z0-9]+(-[a-z0-9]+)*$/i.test(selector)) {
+    return tag === selector.toLowerCase();
+  }
+  let attrPart = selector;
+  const taggedAttr = /^([a-z0-9]+)(\[.*\])$/i.exec(selector);
+  if (taggedAttr) {
+    if (tag !== taggedAttr[1].toLowerCase()) return false;
+    attrPart = taggedAttr[2];
+  }
+  const presence = /^\[([a-z-]+)\]$/i.exec(attrPart);
+  if (presence) {
+    return element[presence[1]] !== undefined;
+  }
+  const attr = /^\[([a-z-]+)(\^=|\$=|\*=|=)"([^"]*)"(\s+i)?\]$/i.exec(attrPart);
   if (!attr) {
-    if (/^iframe\[/.test(selector)) return false;
     throw new Error(`Unsupported selector in cosmetic.css test: ${selector}`);
   }
   const [, name, operator, needle, caseFlag] = attr;
@@ -74,10 +91,17 @@ for (const selector of [
   ".ad-banner",
   ".ad-placeholder",
   ".ad-placement",
+  ".ad-slot-container",
+  ".advertisement-container",
+  ".google-auto-placed",
+  "ins.adsbygoogle",
+  "amp-ad",
   '[class^="ad-banner" i]',
   '[class*="-ad-placement" i]',
   '[id^="ad-placeholder" i]',
   '[id*="-ad-slot" i]',
+  '[data-ad-slot]',
+  '[data-ad-status="empty"]',
   'iframe[src*="doubleclick.net"]',
   'iframe[src*="googlesyndication.com"]'
 ]) {
@@ -118,8 +142,13 @@ const normalUiSamples = [
   { id: "head-placement" },
   { id: "download-placement" },
   { ariaLabel: "advertisement-free plan" },
+  { "aria-label": "Ads-free plan" },
   { title: "Advertisement policy" },
-  { title: "Non-advertisement" }
+  { title: "Non-advertisement" },
+  { className: "adapter" },
+  { className: "download-container" },
+  { "data-ad-status": "filled" },
+  { "data-ad-status": "served" }
 ];
 for (const sample of normalUiSamples) {
   const element = {
@@ -161,8 +190,31 @@ const adSamples = [
   { id: "x-ad-banner-y" },
   { "aria-label": "Advertisement" },
   { "aria-label": "Sponsored advertisement" },
-  { title: "Advertisement space" }
+  { title: "Advertisement space" },
+  { className: "adunit" },
+  { className: "advertisement-container" },
+  { className: "advertising-slot" },
+  { className: "ads-container" },
+  { className: "google-auto-placed" },
+  { tagName: "ins", className: "adsbygoogle" },
+  { tagName: "amp-ad" },
+  { "aria-label": "Ads" },
+  { "data-ad": "true" },
+  { "data-ad-slot": "123" },
+  { "data-ad-status": "empty" },
+  { "data-ad-status": "blocked" },
+  { "data-ad-status": "unfilled" },
+  { "data-google-query-id": "abc" },
+  { id: "google_ads_iframe_1", tagName: "iframe" },
+  { id: "google_ads_iframe_1", tagName: "div" },
+  { id: "aswift_2_host" }
 ];
+// Tag-qualified ad frame selectors must not hide the wrong tag.
+assert.equal(
+  isHiddenByCosmeticCss({ id: "google_ads_iframe_1", tagName: "span" }),
+  false,
+  "Tag-qualified ad frame selectors must not hide unrelated tags"
+);
 for (const sample of adSamples) {
   assert.equal(
     isHiddenByCosmeticCss(sample),
