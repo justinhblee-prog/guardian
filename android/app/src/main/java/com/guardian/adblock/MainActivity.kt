@@ -1841,7 +1841,7 @@ class MainActivity : Activity() {
     private fun buildUpdates(body: LinearLayout) {
         body.addView(text("프로그램 업데이트", 25f, white, true))
         body.addView(text("Guardian 앱 자체 업데이트입니다. 광고·보안 필터 목록 갱신과 별개입니다.", 13f, muted, false).withTop(5))
-        body.addView(text("업데이트 서버 조회는 ‘업데이트 확인’ 버튼을 눌렀을 때만 실행됩니다. 새 APK 설치는 직접 승인해야 합니다.", 12f, muted, false).withTop(5))
+        body.addView(text("화면 진입 시 최신 업데이트를 자동 조회하고, 새 APK는 자동 다운로드·검증합니다. 설치는 직접 승인해야 합니다.", 12f, muted, false).withTop(5))
         val versionName = try {
             packageManager.getPackageInfo(packageName, 0).versionName ?: "확인 불가"
         } catch (_: Exception) { "확인 불가" }
@@ -2217,9 +2217,10 @@ class MainActivity : Activity() {
             text("업데이트 설치는 새 APK 다운로드와 서명 검증이 완료된 경우에만 활성화됩니다.", 11f, muted, false)
                 .withTop(5)
         )
-        if (!developmentBuild && stableUpdaterEnabled) {
-            val initialChannel = selectedUpdateChannel.lowercase()
-            // Update discovery is deliberately manual: opening this screen never queries the server.
+        // Discover the latest build on entry. A verified APK enables the explicit install button;
+        // Android's package installer still requires the user to approve installation.
+        checkButton.post {
+            if (checkButton.isEnabled) checkButton.performClick()
         }
 
     }
