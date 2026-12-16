@@ -102,6 +102,69 @@ class CosmeticFilterEngineTest {
         assertEquals(5, rules.ignored)
     }
 
+    @Test fun downloadedBroadAdSubstringSelectorsAreIgnored() {
+        val rules = CosmeticFilterEngine.parse(listOf(
+            "##[class*='ad-banner']",
+            "##[id*='ad-slot']",
+            "##[class*='ad']",
+            "##[class*='ad-container']",
+            "news.example##[class$='ad-banner']",
+            "##[aria-label*='advertisement']",
+            "##[title*='advertisement']",
+            "##div[class*='ad-unit'] > span"
+        ))
+
+        assertTrue(rules.genericHide.isEmpty())
+        assertTrue(rules.domainHideRules.isEmpty())
+        assertEquals(8, rules.ignored)
+    }
+
+    @Test fun tokenBoundaryAndAnchoredSelectorsRemainAccepted() {
+        val rules = CosmeticFilterEngine.parse(listOf(
+            "##[class^='ad-banner']",
+            "##[class*=' ad-slot']",
+            "##[class*='-ad-unit']",
+            "##[id^='ad-container']",
+            "##[class$='-ad']",
+            "##[class*='my-ad-slot']",
+            "##[class*='banner-ad']",
+            "##[class*='adapter']",
+            "##.ad-slot",
+            "news.example##[data-ad-slot]"
+        ))
+
+        assertEquals(0, rules.ignored)
+        assertEquals(setOf(
+            "[class^='ad-banner']",
+            "[class*=' ad-slot']",
+            "[class*='-ad-unit']",
+            "[id^='ad-container']",
+            "[class$='-ad']",
+            "[class*='my-ad-slot']",
+            "[class*='banner-ad']",
+            "[class*='adapter']",
+            ".ad-slot",
+            "[data-ad-slot]"
+        ), CosmeticFilterEngine.selectorsForHost(rules, "news.example"))
+    }
+
+    @Test fun cachedFeedCannotReintroduceBroadAdSubstringSelectors() {
+        val downloaded = CosmeticFilterEngine.parse(listOf(
+            "##[class*='ad-banner']",
+            "##[id*='ad-slot']",
+            "news.example##[title*='advertisement']",
+            "news.example##.site-sponsored"
+        ))
+        val combined = CosmeticFilterEngine.withBuiltInDefaults(downloaded)
+        val selectors = CosmeticFilterEngine.selectorsForHost(combined, "news.example")
+
+        assertFalse(selectors.contains("[class*='ad-banner']"))
+        assertFalse(selectors.contains("[id*='ad-slot']"))
+        assertFalse(selectors.contains("[title*='advertisement']"))
+        assertTrue(selectors.contains(".site-sponsored"))
+        assertEquals(3, combined.ignored)
+    }
+
     @Test fun producesCssOnlyHideDeclarations() {
         val rules = CosmeticFilterEngine.parse(listOf("example.com##.ad-container"))
         val css = CosmeticFilterEngine.cssForHost(rules, "www.example.com")

@@ -150,7 +150,7 @@ object CosmeticFilterEngine {
             val parts = line.split(marker, limit = 2)
             if (parts.size != 2) { ignored++; continue }
             val selector = parts[1].trim()
-            if (!isSafeCssSelector(selector)) { ignored++; continue }
+            if (!isSafeCssSelector(selector) || hasBroadAdSubstringSelector(selector)) { ignored++; continue }
 
             val domainTokens = if (parts[0].isBlank()) emptyList() else parts[0].split(",").map { it.trim().lowercase() }
             val included = domainTokens.filterNot { it.startsWith("~") }.toSet()
@@ -256,6 +256,35 @@ object CosmeticFilterEngine {
         ":min-text-length(",
         ":max-text-length("
     )
+
+    private val attributeSubstringSelector = Regex(
+        """\[\s*([a-z-]+)\s*(\*=|\${'$'}=)\s*(?:"([^"]*)"|'([^']*)'|([^\]]*?))\s*[isIS]?\s*\]"""
+    )
+
+    /** Ad tokens that collide with unrelated names when matched mid-word. */
+    private val broadAdToken = Regex(
+        "^(?:ad|ads|adv|advert|adverts|advertise|advertised|advertisement|advertising|adbox|adslot|adunit)(?:$|[-_.\\s].*)"
+    )
+
+    private val substringMatchAttributes = setOf("class", "id", "aria-label", "title")
+
+    /**
+     * Downloaded cosmetic feeds must not reintroduce broad substring selectors such as
+     * `[class*='ad-banner']`, `[id*='ad-slot']` or `[title*='advertisement']`. A needle that
+     * begins with whitespace or a hyphen carries a token boundary and stays accepted, as do
+     * `^=` prefix selectors and exact class/id/attribute selectors.
+     */
+    private fun hasBroadAdSubstringSelector(value: String): Boolean {
+        for (match in attributeSubstringSelector.findAll(value)) {
+            val attribute = match.groupValues[1].lowercase()
+            if (attribute !in substringMatchAttributes) continue
+            val needle = match.groupValues[3].ifEmpty { match.groupValues[4] }
+                .ifEmpty { match.groupValues[5] }
+            if (needle.isEmpty() || needle.first() in charArrayOf(' ', '\t', '-', '_')) continue
+            if (broadAdToken.containsMatchIn(needle.lowercase())) return true
+        }
+        return false
+    }
 
     private fun isSafeCssSelector(value: String): Boolean {
         if (value.isBlank() || value.length > 512) return false
