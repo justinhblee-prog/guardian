@@ -49,11 +49,12 @@ name: Guardian AdBlock Production Release
         description: "Optional version name override, for example 1.0.0-beta.1."
         required: false
         type: string
+        default: "1.0.2"
       version_code:
-        description: "Production versionCode (minimum 2000000); override only when a higher value is required."
+        description: "Production versionCode; must be greater than every version already published to any update channel."
         required: false
         type: string
-        default: "2000000"
+        default: "2000003"
 permissions:
   contents: read
 # Keep only the latest commit's validation for a given PR and workflow.
