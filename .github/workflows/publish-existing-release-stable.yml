@@ -1,0 +1,187 @@
+name: Guardian Publish Existing Release to STABLE
+"on":
+  workflow_dispatch:
+    inputs:
+      confirm_publish:
+        description: "Publish the existing immutable GitHub release to STABLE FREE and PAID."
+        required: true
+        type: boolean
+        default: false
+      version_name:
+        description: "Existing GitHub release version."
+        required: true
+        type: string
+        default: "1.0.2"
+      version_code:
+        description: "Existing production versionCode."
+        required: true
+        type: string
+        default: "2000003"
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: guardian-stable-existing-release
+  cancel-in-progress: false
+
+jobs:
+  publish-existing-release:
+    if: ${{ github.ref == 'refs/heads/main' && inputs.confirm_publish == true }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
+      GUARDIAN_VERSION_NAME: ${{ inputs.version_name }}
+      GUARDIAN_VERSION_CODE: ${{ inputs.version_code }}
+    steps:
+      - name: Validate dispatch inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GUARDIAN_VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          [[ "$GUARDIAN_VERSION_CODE" =~ ^[1-9][0-9]*$ ]]
+          (( GUARDIAN_VERSION_CODE >= 2000000 ))
+          test "$GITHUB_REF" = "refs/heads/main"
+
+      - name: Download and verify existing immutable release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG="v${GUARDIAN_VERSION_NAME}"
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null
+          mkdir -p release
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir release
+          test -s release/guardian-android.apk
+          test -s release/guardian-android.json
+          test -s release/SHA256SUMS.txt
+          test -s release/signature-verification.txt
+          test -s release/signer-certificate.txt
+          (cd release && sha256sum --check SHA256SUMS.txt)
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const crypto = require('node:crypto');
+          const manifest = JSON.parse(fs.readFileSync('release/guardian-android.json', 'utf8'));
+          const name = process.env.GUARDIAN_VERSION_NAME;
+          const code = Number(process.env.GUARDIAN_VERSION_CODE);
+          const apk = fs.readFileSync('release/guardian-android.apk');
+          const digest = crypto.createHash('sha256').update(apk).digest('hex');
+          if (manifest.versionName !== name) throw new Error('Release manifest versionName mismatch');
+          if (Number(manifest.versionCode) !== code) throw new Error('Release manifest versionCode mismatch');
+          if (String(manifest.sha256).toLowerCase() !== digest) throw new Error('Release manifest APK SHA-256 mismatch');
+          if (!/^[a-f0-9]{64}$/i.test(String(manifest.signerSha256 || ''))) throw new Error('Release manifest signer fingerprint missing');
+          console.log('Existing release APK, metadata, checksums and signer fingerprint verified.');
+          NODE
+
+      - name: Obtain GitHub OIDC token for Guardian update publisher
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}"
+          test -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}"
+          STATUS="$(curl --silent --show-error --output "$RUNNER_TEMP/guardian-oidc.json" --write-out "%{http_code}" \
+            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=guardian-update-publish")"
+          [[ "$STATUS" == "200" ]] || { cat "$RUNNER_TEMP/guardian-oidc.json"; exit 1; }
+          jq -er '.value' "$RUNNER_TEMP/guardian-oidc.json" > "$RUNNER_TEMP/guardian-oidc-token"
+          echo "GUARDIAN_UPDATE_OIDC_TOKEN=$(cat "$RUNNER_TEMP/guardian-oidc-token")" >> "$GITHUB_ENV"
+
+      - name: Confirm live publisher and version monotonicity
+        shell: bash
+        run: |
+          set -euo pipefail
+          API_BASE="${GUARDIAN_LICENSE_API_BASE_URL%/}"
+          STATUS="$(curl --silent --show-error --output "$RUNNER_TEMP/guardian-updates.json" --write-out "%{http_code}" \
+            -H "Authorization: Bearer $GUARDIAN_UPDATE_OIDC_TOKEN" \
+            -H "Accept: application/json" "$API_BASE/v1/admin/updates")"
+          [[ "$STATUS" == "200" ]] || { cat "$RUNNER_TEMP/guardian-updates.json"; exit 1; }
+          node - "$RUNNER_TEMP/guardian-updates.json" "$GUARDIAN_VERSION_CODE" <<'NODE'
+          const fs = require('node:fs');
+          const updates = JSON.parse(fs.readFileSync(process.argv[2], 'utf8')).updates;
+          if (!Array.isArray(updates)) throw new Error('Publisher returned no update history array');
+          const published = updates.filter(x => x.published === true).map(x => Number(x.version_code)).filter(Number.isFinite);
+          const latest = Math.max(0, ...published);
+          const candidate = Number(process.argv[3]);
+          if (candidate <= latest) throw new Error(`VersionCode ${candidate} must exceed latest published versionCode ${latest}; refusing duplicate or downgrade.`);
+          console.log(`Version history validated: candidate ${candidate} > latest ${latest}.`);
+          NODE
+
+      - name: Publish existing APK to STABLE FREE and PAID and verify readback
+        shell: bash
+        run: |
+          set -euo pipefail
+          API_BASE="${GUARDIAN_LICENSE_API_BASE_URL%/}"
+          APK='release/guardian-android.apk'
+          MANIFEST='release/guardian-android.json'
+          for TRACK in FREE PAID; do
+            node - "$MANIFEST" "$APK" "$TRACK" "$GUARDIAN_VERSION_CODE" "$GUARDIAN_VERSION_NAME" "$GITHUB_SHA" > "$RUNNER_TEMP/guardian-stable-$TRACK.json" <<'NODE'
+          const fs = require('node:fs');
+          const crypto = require('node:crypto');
+          const [manifestPath, apkPath, track, code, name, commit] = process.argv.slice(2);
+          const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+          const apk = fs.readFileSync(apkPath);
+          const payload = {
+            channel: 'stable', track, versionCode: Number(code), versionName: name,
+            sha256: crypto.createHash('sha256').update(apk).digest('hex'),
+            signerSha256: String(manifest.signerSha256).toLowerCase(),
+            sizeBytes: apk.length, minSupportedVersionCode: 55,
+            releaseNotes: `Guardian AdBlock ${name} STABLE · existing immutable release · commit ${commit}`,
+            publicToUsers: true
+          };
+          if (manifest.versionName !== name || Number(manifest.versionCode) !== Number(code) || manifest.sha256 !== payload.sha256) {
+            throw new Error('Existing release manifest does not match APK/input metadata');
+          }
+          process.stdout.write(JSON.stringify(payload));
+          NODE
+            curl --silent --show-error --retry 2 --fail-with-body \
+              -H "Authorization: Bearer $GUARDIAN_UPDATE_OIDC_TOKEN" -H "Content-Type: application/json" \
+              --data-binary @"$RUNNER_TEMP/guardian-stable-$TRACK.json" \
+              "$API_BASE/v1/admin/updates/upload-url" > "$RUNNER_TEMP/guardian-stable-$TRACK-upload.json"
+            node - "$TRACK" "$GUARDIAN_VERSION_CODE" "$RUNNER_TEMP" <<'NODE'
+          const fs = require('node:fs');
+          const [track, code, dir] = process.argv.slice(2);
+          const r = JSON.parse(fs.readFileSync(`${dir}/guardian-stable-${track}-upload.json`, 'utf8'));
+          if (r.method !== 'PUT' || !String(r.uploadUrl).startsWith('https://') ||
+              !String(r.objectKey).startsWith(`android/stable/${track.toLowerCase()}/${code}-`)) throw new Error('Invalid STABLE upload target');
+          fs.writeFileSync(`${dir}/guardian-stable-${track}-upload-url`, r.uploadUrl);
+          fs.writeFileSync(`${dir}/guardian-stable-${track}-object-key`, r.objectKey);
+          NODE
+            curl --silent --show-error --retry 2 --fail-with-body -X PUT \
+              -H "Content-Type: application/vnd.android.package-archive" --upload-file "$APK" \
+              "$(cat "$RUNNER_TEMP/guardian-stable-$TRACK-upload-url")"
+            node - "$TRACK" "$RUNNER_TEMP" <<'NODE'
+          const fs = require('node:fs');
+          const [track, dir] = process.argv.slice(2);
+          const p = JSON.parse(fs.readFileSync(`${dir}/guardian-stable-${track}.json`, 'utf8'));
+          p.objectKey = fs.readFileSync(`${dir}/guardian-stable-${track}-object-key`, 'utf8');
+          fs.writeFileSync(`${dir}/guardian-stable-${track}-publish.json`, JSON.stringify(p));
+          NODE
+            curl --silent --show-error --retry 2 --fail-with-body \
+              -H "Authorization: Bearer $GUARDIAN_UPDATE_OIDC_TOKEN" -H "Content-Type: application/json" \
+              --data-binary @"$RUNNER_TEMP/guardian-stable-$TRACK-publish.json" \
+              "$API_BASE/v1/admin/updates/publish" > "$RUNNER_TEMP/guardian-stable-$TRACK-published.json"
+            curl --fail --silent --show-error \
+              -H "Authorization: Bearer $GUARDIAN_UPDATE_OIDC_TOKEN" -H "Accept: application/json" \
+              "$API_BASE/v1/updates/stable?track=$TRACK" > "$RUNNER_TEMP/guardian-stable-$TRACK-readback.json"
+            node - "$TRACK" "$GUARDIAN_VERSION_CODE" "$GUARDIAN_VERSION_NAME" "$RUNNER_TEMP" <<'NODE'
+          const fs = require('node:fs');
+          const [track, code, name, dir] = process.argv.slice(2);
+          const u = JSON.parse(fs.readFileSync(`${dir}/guardian-stable-${track}-readback.json`, 'utf8')).update;
+          if (!u || u.channel !== 'stable' || u.track !== track || Number(u.versionCode) !== Number(code) ||
+              u.versionName !== name || !String(u.apkUrl).startsWith('https://')) throw new Error(`STABLE ${track} readback mismatch`);
+          fs.writeFileSync(`${dir}/guardian-stable-${track}-apk-url`, u.apkUrl);
+          NODE
+            curl --fail --silent --show-error --retry 2 "$(cat "$RUNNER_TEMP/guardian-stable-$TRACK-apk-url")" \
+              --output "$RUNNER_TEMP/guardian-stable-$TRACK-readback.apk"
+            cmp "$APK" "$RUNNER_TEMP/guardian-stable-$TRACK-readback.apk"
+            echo "STABLE $TRACK manifest and APK byte-for-byte readback verified."
+          done
+
+      - name: Report publication verification
+        shell: bash
+        run: |
+          echo "Existing v${GUARDIAN_VERSION_NAME} release reused; no APK rebuild or release-tag overwrite."
+          echo "STABLE FREE and PAID publication and APK readback checks passed."
