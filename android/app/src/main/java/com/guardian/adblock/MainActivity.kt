@@ -4402,15 +4402,12 @@ class MainActivity : Activity() {
             addView(Button(this@MainActivity).apply {
                 text = "Guardian 내부 브라우저로 열기"
                 setOnClickListener {
-                    val raw = browserAddress.text.toString().trim()
-                    val candidate = if (raw.contains("://")) raw else "https://$raw"
-                    val uri = runCatching { Uri.parse(candidate) }.getOrNull()
-                    if (uri == null || uri.scheme !in setOf("http", "https") ||
-                        uri.host.isNullOrBlank() || uri.userInfo != null) {
+                    val normalizedUrl = GuardianBrowserUrlPolicy.normalize(browserAddress.text.toString())
+                    if (normalizedUrl == null) {
                         android.widget.Toast.makeText(this@MainActivity, "올바른 HTTP 또는 HTTPS 주소를 입력하세요.", android.widget.Toast.LENGTH_SHORT).show()
                     } else {
                         startActivity(Intent(this@MainActivity, GuardianBrowserActivity::class.java)
-                            .putExtra(GuardianBrowserActivity.EXTRA_URL, uri.toString()))
+                            .putExtra(GuardianBrowserActivity.EXTRA_URL, normalizedUrl))
                     }
                 }
             }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(9) })
