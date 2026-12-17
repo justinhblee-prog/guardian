@@ -1121,7 +1121,7 @@ async function listLicenses(req) {
      FROM licenses l JOIN products p ON p.id=l.product_id
      LEFT JOIN activations a ON a.license_id=l.id
      LEFT JOIN customers c ON c.id=l.customer_id
-     GROUP BY l.id,c.id ORDER BY l.created_at DESC LIMIT 200`
+     GROUP BY l.id,c.id,p.code,p.entitlement ORDER BY l.created_at DESC LIMIT 200`
   );
   return { licenses: result.rows };
 }
