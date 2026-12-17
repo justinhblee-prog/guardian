@@ -34,7 +34,7 @@ class CosmeticFilterWebViewTest {
                 <body>
                   <div id="class-slot" class="ad-slot-container" style="height:160px">Advertisement</div>
                   <div id="data-slot" data-ad-status="empty" style="height:160px"> </div>
-                  <div id="label-only-slot" class="plain-layout" style="width:320px;height:120px">Advertisement</div>
+                  <div id="label-only-slot" class="plain-layout" style="width:320px;height:120px">ADVERTISEMENT</div>
                   <section id="ad-outer-wrapper" style="width:320px;height:280px;padding:8px">
                     <div id="ad-inner-wrapper" style="width:300px;height:250px">
                       <iframe id="google_ads_iframe_fixture" src="https://securepubads.g.doubleclick.net/gampad/ads"></iframe>
