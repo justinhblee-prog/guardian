@@ -4380,6 +4380,39 @@ class MainActivity : Activity() {
         body.addView(text("일반", 25f, white, true))
         body.addView(text("Guardian 앱 업데이트와 운영 서버 연결을 관리합니다.", 13f, muted, false).withTop(5))
         body.addView(buildThemeSelector().withTop(14))
+        val browserCard = card(panel, 14).apply {
+            setPadding(dp(15), dp(14), dp(15), dp(14))
+            addView(text("Guardian 내부 브라우저", 15f, white, true))
+            addView(text(
+                "광고 요소 숨김은 Guardian 내부 브라우저에서 적용됩니다. Chrome·삼성 인터넷 등 다른 브라우저 화면에는 적용되지 않습니다.",
+                11f, muted, false
+            ).withTop(5))
+            val browserAddress = EditText(this@MainActivity).apply {
+                hint = "https://www.hankyung.com/"
+                setHintTextColor(muted)
+                setTextColor(white)
+                textSize = 14f
+                setSingleLine(true)
+                inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+                setText("https://www.google.com")
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                background = shape(panel2, 10)
+            }
+            addView(browserAddress, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(9) })
+            addView(Button(this@MainActivity).apply {
+                text = "Guardian 내부 브라우저로 열기"
+                setOnClickListener {
+                    val normalizedUrl = GuardianBrowserUrlPolicy.normalize(browserAddress.text.toString())
+                    if (normalizedUrl == null) {
+                        android.widget.Toast.makeText(this@MainActivity, "올바른 HTTP 또는 HTTPS 주소를 입력하세요.", android.widget.Toast.LENGTH_SHORT).show()
+                    } else {
+                        startActivity(Intent(this@MainActivity, GuardianBrowserActivity::class.java)
+                            .putExtra(GuardianBrowserActivity.EXTRA_URL, normalizedUrl))
+                    }
+                }
+            }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(9) })
+        }
+        body.addView(browserCard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
         val updateSection = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(0, 0, 0, 0)
