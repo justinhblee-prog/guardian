@@ -1114,10 +1114,12 @@ async function listLicenses(req) {
   const result = await pool.query(
     `SELECT l.id,l.license_ref,l.status,l.expires_at,l.max_devices,l.created_at,
       l.email_delivery_status,l.email_last_sent_at,
+      p.code AS product_code,p.entitlement AS entitlement,
       ((l.key_ciphertext IS NOT NULL AND l.key_iv IS NOT NULL AND l.key_tag IS NOT NULL) OR EXISTS (SELECT 1 FROM license_applications la WHERE la.license_id=l.id AND la.delivery_status='available' AND la.license_key_ciphertext IS NOT NULL)) AS key_available,
       c.name AS customer_name,c.email AS customer_email,
       count(a.id) FILTER (WHERE a.deactivated_at IS NULL)::int AS active_devices
-     FROM licenses l LEFT JOIN activations a ON a.license_id=l.id
+     FROM licenses l JOIN products p ON p.id=l.product_id
+     LEFT JOIN activations a ON a.license_id=l.id
      LEFT JOIN customers c ON c.id=l.customer_id
      GROUP BY l.id,c.id ORDER BY l.created_at DESC LIMIT 200`
   );
