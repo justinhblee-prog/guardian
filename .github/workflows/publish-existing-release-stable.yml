@@ -60,7 +60,19 @@ jobs:
           test -s release/SHA256SUMS.txt
           test -s release/signature-verification.txt
           test -s release/signer-certificate.txt
-          (cd release && sha256sum --check SHA256SUMS.txt)
+          APK_CHECKSUM="$(awk '
+            {
+              path = $2
+              sub(/^\*/, "", path)
+              count = split(path, parts, "/")
+              if (parts[count] == "guardian-android.apk") {
+                print $1
+                matches++
+              }
+            }
+            END { if (matches != 1) exit 1 }
+          ' release/SHA256SUMS.txt)"
+          printf '%s  %s\\n' "$APK_CHECKSUM" "release/guardian-android.apk" | sha256sum --check
           node - <<'NODE'
           const fs = require('node:fs');
           const crypto = require('node:crypto');
