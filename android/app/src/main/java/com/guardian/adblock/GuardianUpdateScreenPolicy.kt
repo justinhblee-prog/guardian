@@ -25,6 +25,17 @@ internal object GuardianUpdateScreenPolicy {
         else -> "이 배포 유형에서는 인앱 업데이트가 비활성화되어 있습니다."
     }
 
+    fun initialChannel(
+        developmentBuild: Boolean,
+        savedChannel: String?,
+        explicitlySelected: Boolean
+    ): String {
+        val supported = if (developmentBuild) setOf("DEV", "BETA", "STABLE") else setOf("BETA", "STABLE")
+        return savedChannel?.uppercase(Locale.ROOT)
+            ?.takeIf { explicitlySelected && it in supported }
+            ?: "STABLE"
+    }
+
     fun cacheDirectoryName(channel: String): String =
         if (channel.equals("DEV", ignoreCase = true)) DEV_CACHE_DIRECTORY else STABLE_CACHE_DIRECTORY
 

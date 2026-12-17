@@ -1946,11 +1946,16 @@ class MainActivity : Activity() {
             GuardianUpdateTrack.FREE
         }
         val updateChannels = if (developmentBuild) listOf("DEV", "BETA", "STABLE") else listOf("BETA", "STABLE")
-        val savedChannel = getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE)
-            .getString("guardian_update_channel_v1", if (developmentBuild) "DEV" else "STABLE")
-            ?.uppercase()
-        val selectedUpdateChannel = savedChannel?.takeIf { it in updateChannels }
-            ?: if (developmentBuild) "DEV" else "STABLE"
+        val updatePreferences = getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE)
+        val savedChannel = updatePreferences.getString("guardian_update_channel_v1", null)?.uppercase()
+        val hasExplicitChannelSelection = updatePreferences.getBoolean(
+            "guardian_update_channel_user_selected_v1", false
+        )
+        // STABLE is the safe customer-facing default, including on admin DEV builds.
+        // Preserve DEV/BETA only after the user deliberately selects that channel.
+        val selectedUpdateChannel = GuardianUpdateScreenPolicy.initialChannel(
+            developmentBuild, savedChannel, hasExplicitChannelSelection
+        )
         fun cachedUpdateForChannel(channel: String): GuardianUpdateScreenPolicy.CachedApk? =
             GuardianUpdateScreenPolicy.findLatestCachedApk(
                 File(cacheDir, GuardianUpdateScreenPolicy.cacheDirectoryName(channel)),
@@ -2230,10 +2235,13 @@ class MainActivity : Activity() {
             }
         }
         if (developmentBuild || stableUpdaterEnabled) {
+            var initialChannelCallback = true
             channelSelector.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
                 override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
                 override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
-                    val selected = updateChannels.getOrElse(position) { if (developmentBuild) "DEV" else "STABLE" }
+                    val isInitialCallback = initialChannelCallback
+                    initialChannelCallback = false
+                    val selected = updateChannels.getOrElse(position) { "STABLE" }
                     // A downloaded APK belongs to the channel selected when its request began.
                     // Invalidate it whenever the user switches channels, so Install can never
                     // dispatch a DEV APK through the public updater (or vice versa).
@@ -2242,8 +2250,12 @@ class MainActivity : Activity() {
                     downloaded = null
                     downloadedVersionCode = null
                     downloadedVersionName = null
-                    getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE).edit()
-                        .putString("guardian_update_channel_v1", selected).apply()
+                    if (!isInitialCallback) {
+                        getSharedPreferences(UI_STATE_PREFS, MODE_PRIVATE).edit()
+                            .putString("guardian_update_channel_v1", selected)
+                            .putBoolean("guardian_update_channel_user_selected_v1", true)
+                            .apply()
+                    }
                     versionSelectorLabel.visibility = if (developmentBuild) View.VISIBLE else View.GONE
                     versionSelector.visibility = if (developmentBuild) View.VISIBLE else View.GONE
                     val cachedForSelected = cachedUpdateForChannel(selected)
