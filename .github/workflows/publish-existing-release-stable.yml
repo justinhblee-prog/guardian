@@ -5,8 +5,6 @@ name: Guardian Publish Existing Release to STABLE
   # Publication is additionally gated by an exact commit message below.
   push:
     branches: [main]
-    paths:
-      - ".github/workflows/publish-existing-release-stable.yml"
   workflow_dispatch:
     inputs:
       confirm_publish:
