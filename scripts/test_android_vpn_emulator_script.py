@@ -487,5 +487,26 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
                 self.assertEqual(result.stdout.strip(), "not_required")
 
 
+    def test_filter_cache_readiness_uses_the_names_the_app_actually_writes(self):
+        manager = (
+            ROOT / "android/app/src/main/java/com/guardian/adblock/FilterListManager.kt"
+        ).read_text(encoding="utf-8")
+        # Without this the emulator waits for a file the app stopped writing and every
+        # VPN-scoped Android PR fails the preflight phase.
+        for constant in (
+            'internal const val CACHE_FILE = "adguard_dns_filter.txt"',
+            'internal const val SECURITY_CACHE_FILE = "stevenblack_suspicious_hosts.txt"',
+            'internal const val ANDROID_ADS_CACHE_FILE = "awavenue_android_ads.txt"',
+        ):
+            self.assertIn(constant, manager)
+        self.assertIn('SECURITY_CACHE="stevenblack_suspicious_hosts.txt"', SCRIPT)
+        self.assertIn('LEGACY_SECURITY_CACHE="hagezi_threat_intelligence.txt"', SCRIPT)
+        cache_ready = SCRIPT.split("cache_ready() {", 1)[1].split("\n}", 1)[0]
+        self.assertIn('grep -Fxq "$SECURITY_CACHE"', cache_ready)
+        self.assertIn('grep -Fxq "$LEGACY_SECURITY_CACHE"', cache_ready)
+        self.assertIn('grep -Fxq "$MAIN_CACHE"', cache_ready)
+        self.assertIn('grep -Fxq "$ANDROID_CACHE"', cache_ready)
+
+
 if __name__ == "__main__":
     unittest.main()

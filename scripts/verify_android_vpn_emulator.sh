@@ -39,7 +39,11 @@ PACKAGE="com.guardian.adblock"
 APP_DATA="/data/user/0/$PACKAGE"
 PREFS="$APP_DATA/shared_prefs/guardian_settings.xml"
 MAIN_CACHE="adguard_dns_filter.txt"
-SECURITY_CACHE="hagezi_threat_intelligence.txt"
+# The security feed moved from the HaGeZi list to the reviewed Steven Black list
+# (#635). The previous published APK may still hold either file across an
+# upgrade, so the readiness probe accepts both names.
+SECURITY_CACHE="stevenblack_suspicious_hosts.txt"
+LEGACY_SECURITY_CACHE="hagezi_threat_intelligence.txt"
 ANDROID_CACHE="awavenue_android_ads.txt"
 
 # Per-phase diagnostics keep the real emulator session continuous while
@@ -670,7 +674,10 @@ cache_ready() {
 
   # Optional filter sources are required only when enabled in app settings.
   if grep -q 'name="security_filter_enabled"[^>]*value="true"' <<<"$prefs"; then
-    grep -Fxq "$SECURITY_CACHE" <<<"$listing" || return 1
+    if ! grep -Fxq "$SECURITY_CACHE" <<<"$listing" &&
+       ! grep -Fxq "$LEGACY_SECURITY_CACHE" <<<"$listing"; then
+      return 1
+    fi
     grep -q 'name="security_filter_block_count"[^>]*value="[1-9][0-9]*"' <<<"$prefs" || return 1
   fi
   if grep -q 'name="android_ads_filter_enabled"[^>]*value="true"' <<<"$prefs"; then
