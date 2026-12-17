@@ -1,3 +1,10 @@
+export function licenseEntitlementLabel(value) {
+  const normalized = String(value || "").trim().toLowerCase();
+  if (normalized === "pro") return "프리미엄(PRO)";
+  if (normalized === "free") return "무료(FREE)";
+  return "등급 정보 없음";
+}
+
 export function effectiveLicenseStatus(license, now = Date.now()) {
   if (license?.status === "revoked") return "revoked";
   if (license?.status === "expired") return "expired";
@@ -17,7 +24,7 @@ export function filterLicenses(items, query = "", status = "all", now = Date.now
     if (status !== "all" && effectiveLicenseStatus(item, now) !== status) return false;
     if (!needle) return true;
     const haystack = [
-      item.license_ref, item.id, item.status, item.expires_at, item.created_at
+      item.license_ref, item.id, item.status, item.entitlement, item.product_code, item.expires_at, item.created_at
     ].filter(Boolean).join(" ").toLowerCase();
     return haystack.includes(needle);
   });
