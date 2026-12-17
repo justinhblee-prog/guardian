@@ -1,8 +1,19 @@
 const GUARDIAN_AD_LABELS = new Set([
   "advertisement",
   "advertisement space",
+  "advertisement.",
   "sponsored advertisement",
-  "your ad here"
+  "sponsored content",
+  "sponsored links",
+  "sponsored stories",
+  "your ad here",
+  "ad placeholder",
+  "ads by google",
+  // Korean labels used by domestic publishers and ad networks.
+  "광고",
+  "ad",
+  "ads",
+  "sponsored"
 ]);
 
 function normalizeGuardianAdLabel(value) {

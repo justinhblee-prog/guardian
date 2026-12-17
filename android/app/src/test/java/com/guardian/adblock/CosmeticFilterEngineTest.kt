@@ -272,6 +272,53 @@ class CosmeticFilterEngineTest {
         assertTrue(selectors.contains("[aria-label='Ads']"))
     }
 
+    @Test fun bundledWebViewDefaultsCoverKoreanAdNetworkSlots() {
+        val rules = CosmeticFilterEngine.parse(CosmeticFilterEngine.DEFAULT_RULES)
+        val selectors = CosmeticFilterEngine.selectorsForHost(rules, "news.example")
+
+        assertEquals(0, rules.ignored)
+        // Kakao AdFit
+        assertTrue(selectors.contains("ins.kakao_ad_area"))
+        assertTrue(selectors.contains(".kakao_ad_area"))
+        assertTrue(selectors.contains("[id^='kakao_ad_area']"))
+        assertTrue(selectors.contains("[class^='adfit_']"))
+        // Dable
+        assertTrue(selectors.contains("[id^='dablewidget']"))
+        assertTrue(selectors.contains(".dable_area"))
+        assertTrue(selectors.contains("iframe[src^='https://api.dable.io']"))
+        // Taboola and Criteo
+        assertTrue(selectors.contains("[id^='taboola']"))
+        assertTrue(selectors.contains("[class^='taboola']"))
+        assertTrue(selectors.contains("[id^='criteo']"))
+        assertTrue(selectors.contains("iframe[src*='criteo.com']"))
+        // Mobon, Realclick, Widerplanet
+        assertTrue(selectors.contains("[id^='mobonDivBanner']"))
+        assertTrue(selectors.contains("[class^='realclickInner']"))
+        assertTrue(selectors.contains("iframe[src*='realclick.co.kr']"))
+        assertTrue(selectors.contains("[id^='widerplanet']"))
+        // Naver AdPost / SSP ad areas and Adop
+        assertTrue(selectors.contains("[id^='naver_adpost']"))
+        assertTrue(selectors.contains("[id^='ssp-adpost']"))
+        assertTrue(selectors.contains("iframe[src*='veta.naver.com']"))
+        assertTrue(selectors.contains("ins.adsbyadop"))
+    }
+
+    @Test fun koreanSlotRulesAreScopedToVendorNamesOnly() {
+        val selectors = CosmeticFilterEngine.selectorsForHost(
+            CosmeticFilterEngine.parse(CosmeticFilterEngine.DEFAULT_RULES),
+            "news.example"
+        )
+
+        // No rule may key on a bare Korean or English generic word: the wrapper is
+        // hidden only when a vendor marker identifies it as an ad slot.
+        assertEquals(0, selectors.count { it == ".ad" || it == "[id^='ad']" || it.contains("'ad' i") })
+        assertEquals(0, selectors.count { it.startsWith("##") })
+        assertTrue(selectors.none { it.contains("class*='ad'") || it.contains("id*='ad'") })
+        // Classification is preserved for the pre-existing generic tokens.
+        assertTrue(selectors.contains("[class^='ad-banner']"))
+        assertTrue(selectors.contains("[class*='-ad-slot']"))
+    }
+
     @Test fun parsesCachedFeedIncrementallyFromReader() {
         val rules = StringReader(
             "! generated filter\n##.generic-ad\nnews.example##.sponsored\n||ads.example^\n"

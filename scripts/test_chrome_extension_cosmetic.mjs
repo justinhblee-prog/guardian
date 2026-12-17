@@ -103,7 +103,21 @@ for (const selector of [
   '[data-ad-slot]',
   '[data-ad-status="empty"]',
   'iframe[src*="doubleclick.net"]',
-  'iframe[src*="googlesyndication.com"]'
+  'iframe[src*="googlesyndication.com"]',
+  // Korean ad networks (reported as leaving empty boxes behind).
+  'ins.kakao_ad_area',
+  '.kakao_ad_area',
+  '[class^="adfit_" i]',
+  '[id^="dablewidget" i]',
+  '.dable_area',
+  '[id^="taboola" i]',
+  '[id^="criteo" i]',
+  '[id^="mobonDivBanner" i]',
+  '[class^="realclickInner" i]',
+  '[id^="widerplanet" i]',
+  '[id^="ssp-adpost" i]',
+  'iframe[src*="veta.naver.com"]',
+  'ins.adsbyadop'
 ]) {
   assert.ok(css.includes(selector), `Missing cosmetic selector: ${selector}`);
 }
@@ -207,7 +221,21 @@ const adSamples = [
   { "data-google-query-id": "abc" },
   { id: "google_ads_iframe_1", tagName: "iframe" },
   { id: "google_ads_iframe_1", tagName: "div" },
-  { id: "aswift_2_host" }
+  { id: "aswift_2_host" },
+  // Korean ad-network slots.
+  { tagName: "ins", className: "kakao_ad_area" },
+  { className: "kakao_ad_area" },
+  { id: "kakao_ad_area" },
+  { className: "adfit_banner" },
+  { id: "dablewidget_v1" },
+  { className: "dable_area" },
+  { id: "taboola-below-article-thumbnails" },
+  { id: "criteo_ad_top" },
+  { id: "mobonDivBanner_1" },
+  { className: "realclickInner_1" },
+  { id: "widerplanet_ad_1" },
+  { id: "ssp-adpost" },
+  { "data-dable-widget": "true" }
 ];
 // Tag-qualified ad frame selectors must not hide the wrong tag.
 assert.equal(
@@ -229,6 +257,13 @@ assert.equal(shouldHideGuardianAdLabel("Sponsored advertisement", { width: 320, 
 assert.equal(shouldHideGuardianAdLabel("Advertisement", { width: 120, height: 20 }), false);
 assert.equal(shouldHideGuardianAdLabel("Advertisement", { width: 1000, height: 900 }), false);
 assert.equal(shouldHideGuardianAdLabel("Sponsored article", { width: 320, height: 250 }), false);
+// Korean labels sit on the same empty placeholders as the English ones.
+assert.equal(normalizeGuardianAdLabel(" 광고 "), "광고");
+assert.equal(shouldHideGuardianAdLabel("광고", { width: 320, height: 250 }), true);
+assert.equal(shouldHideGuardianAdLabel("광고", { width: 120, height: 20 }), false);
+assert.equal(shouldHideGuardianAdLabel("AD", { width: 300, height: 250 }), true);
+assert.equal(shouldHideGuardianAdLabel("광고 문의", { width: 320, height: 250 }), false);
+assert.equal(shouldHideGuardianAdLabel("Sponsored links", { width: 320, height: 250 }), true);
 assert.match(script, /MutationObserver/);
 assert.match(script, /guardianCosmeticHidden/);
 assert.match(script, /requestAnimationFrame/);

@@ -49,7 +49,10 @@ object CosmeticFilterScript {
               var labels = new Set([
                 'advertisement', 'advertisement space',
                 'sponsored advertisement', 'your ad here',
-                'ad placeholder', 'ads by google'
+                'ad placeholder', 'ads by google', 'advertisement.',
+                // Korean ad labels used by domestic publishers and ad networks.
+                '광고', 'ad', 'ads', 'sponsored',
+                'sponsored content', 'sponsored links', 'sponsored stories'
               ]);
               var adMarkerSelector = [
                 'iframe[src*="doubleclick.net"]',
@@ -58,7 +61,20 @@ object CosmeticFilterScript {
                 'iframe[id^="google_ads_iframe"]',
                 'ins.adsbygoogle', '[data-google-query-id]',
                 '[data-ad-slot]', '[data-ad-client]', '[data-ad-unit]', '[data-ad-status="empty"]',
-                '[id^="aswift_"]'
+                '[id^="aswift_"]',
+                // Korean ad networks. Each marker names one ad platform, so a
+                // wrapper holding only these nodes is positively an ad slot.
+                'ins.kakao_ad_area', '.kakao_ad_area', '[id^="kakao_ad_area"]',
+                '[class^="kakao_ad_"]', '[id^="kakao_ad_"]', '[class^="adfit_"]',
+                '[id^="dablewidget"]', '[id^="dable_widget"]', '.dable_area',
+                '[class^="dable_"]', 'iframe[src*="dable.io"]',
+                '[id^="taboola"]', '[class^="taboola"]',
+                '[id^="criteo"]', '[class^="criteo"]', 'iframe[src*="criteo."]',
+                '[id^="mobon"]', '[class^="mobon"]', 'iframe[src*="mobon.net"]',
+                '[id^="realclick"]', '[class^="realclickInner"]', 'iframe[src*="realclick.co.kr"]',
+                '[id^="widerplanet"]', '[class^="widerplanet"]',
+                '[id^="ssp-adpost"]', '[id^="naver_adpost"]', '[class^="adpost"]',
+                'iframe[src*="veta.naver.com"]', 'ins.adsbyadop'
               ].join(',');
               var normalizeAdLabel = function(value) {
                 return (value || '').replace(/\\s+/g, ' ').trim().toLowerCase();
