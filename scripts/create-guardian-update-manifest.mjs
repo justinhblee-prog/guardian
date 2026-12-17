@@ -11,8 +11,8 @@ export async function createGuardianUpdateManifest({
   versionCode,
   outputPath
 }) {
-  if (typeof versionName !== 'string' || !/^[0-9]+\.[0-9]+\.[0-9]+$/.test(versionName)) {
-    throw new Error('versionName must be a stable semantic version in x.y.z form.');
+  if (typeof versionName !== 'string' || !/^[0-9]+\.[0-9]+\.[0-9]+(-beta(?:\.[0-9]+)?)?$/.test(versionName)) {
+    throw new Error('versionName must be a stable semantic version in x.y.z form or a BETA prerelease in x.y.z-beta(.N) form.');
   }
   const parsedVersionCode = Number(versionCode);
   if (!Number.isSafeInteger(parsedVersionCode) || parsedVersionCode < 1) {
@@ -56,7 +56,7 @@ async function main() {
     outputPath: path.resolve(outputPath)
   });
   process.stdout.write(
-    'Stable update manifest created: ' + manifest.versionName + ' (' +
+    'Update manifest created: ' + manifest.versionName + ' (' +
     manifest.versionCode + '), APK SHA-256 ' + manifest.sha256 + '\\n'
   );
 }
