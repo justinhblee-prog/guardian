@@ -47,6 +47,18 @@ class GuardianUpdateScreenPolicyTest {
     }
 
     @Test
+    fun defaultsToStableUntilTheUserExplicitlyChoosesAnAdminChannel() {
+        assertEquals("STABLE", GuardianUpdateScreenPolicy.initialChannel(true, null, false))
+        assertEquals("STABLE", GuardianUpdateScreenPolicy.initialChannel(false, null, false))
+        // Old installations may have auto-persisted DEV during spinner initialization.
+        assertEquals("STABLE", GuardianUpdateScreenPolicy.initialChannel(true, "DEV", false))
+        assertEquals("STABLE", GuardianUpdateScreenPolicy.initialChannel(false, "DEV", true))
+        assertEquals("DEV", GuardianUpdateScreenPolicy.initialChannel(true, "DEV", true))
+        assertEquals("BETA", GuardianUpdateScreenPolicy.initialChannel(true, "BETA", true))
+        assertEquals("STABLE", GuardianUpdateScreenPolicy.initialChannel(true, "INVALID", true))
+    }
+
+    @Test
     fun selectsCacheDirectoryByUpdateChannel() {
         assertEquals("updates", GuardianUpdateScreenPolicy.cacheDirectoryName("DEV"))
         assertEquals("updates", GuardianUpdateScreenPolicy.cacheDirectoryName("dev"))
