@@ -121,7 +121,7 @@ jobs:
           const fs = require('node:fs');
           const updates = JSON.parse(fs.readFileSync(process.argv[2], 'utf8')).updates;
           if (!Array.isArray(updates)) throw new Error('Publisher returned no update history array');
-          const published = updates.filter(x => x.published === true).map(x => Number(x.version_code)).filter(Number.isFinite);
+          const published = updates.filter(x => x.channel === 'stable' && x.published === true && x.public_to_users === true).map(x => Number(x.version_code)).filter(Number.isFinite);
           const latest = Math.max(0, ...published);
           const candidate = Number(process.argv[3]);
           if (candidate <= latest) throw new Error(`VersionCode ${candidate} must exceed latest published versionCode ${latest}; refusing duplicate or downgrade.`);
