@@ -4392,7 +4392,7 @@ class MainActivity : Activity() {
                 setHintTextColor(muted)
                 setTextColor(white)
                 textSize = 14f
-                singleLine = true
+                setSingleLine(true)
                 inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
                 setText("https://www.google.com")
                 setPadding(dp(10), dp(8), dp(10), dp(8))
