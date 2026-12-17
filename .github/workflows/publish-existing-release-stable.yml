@@ -1,4 +1,5 @@
 name: Guardian Publish Existing Release to STABLE
+# One-shot guarded publication trigger commit.
 "on":
   # Narrow one-shot push bridge for connected environments without workflow_dispatch.
   # Publication is additionally gated by an exact commit message below.
