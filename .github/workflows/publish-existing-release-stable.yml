@@ -35,7 +35,7 @@ concurrency:
 
 jobs:
   publish-existing-release:
-    if: ${{ github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.confirm_publish == true) || (github.event_name == 'push' && github.event.head_commit.message == 'release: publish Guardian 1.0.2 STABLE')) }}
+    if: ${{ github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.confirm_publish == true) || (github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release: publish Guardian 1.0.2 STABLE'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
