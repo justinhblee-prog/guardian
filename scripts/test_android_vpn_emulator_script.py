@@ -508,5 +508,16 @@ class AndroidVpnEmulatorScriptRegressionTests(unittest.TestCase):
         self.assertIn('grep -Fxq "$ANDROID_CACHE"', cache_ready)
 
 
+    def test_home_protection_control_labels_tolerate_rendered_icon_prefixes(self):
+        # The Home control now renders its state icon in the label ("▶  보호 시작"),
+        # which an exact string comparison silently turned into "found []".
+        self.assertIn('"▶  보호 시작"', MAIN_ACTIVITY)
+        self.assertIn('"■  보호 중지"', MAIN_ACTIVITY)
+        self.assertIn('"↻  다시 연결"', MAIN_ACTIVITY)
+        matches = SCRIPT.count('re.sub(r"^[^0-9A-Za-z가-힣]+",')
+        self.assertGreaterEqual(matches, 3)
+        self.assertNotIn('node.attrib.get("text","").strip() in {"보호 시작"', SCRIPT)
+
+
 if __name__ == "__main__":
     unittest.main()

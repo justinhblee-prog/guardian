@@ -879,11 +879,14 @@ fi
 sleep 1
 adb_cmd shell uiautomator dump /sdcard/guardian-protection-controls.xml >/dev/null 2>&1
 protection_controls_xml="$(adb_cmd shell cat /sdcard/guardian-protection-controls.xml | tr -d '\r')"
-python3 -c 'import sys,xml.etree.ElementTree as ET
+python3 -c 'import sys,re,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
+def label(text):
+    # The Home protection control renders a state icon before its label ("▶  보호 시작").
+    return re.sub(r"^[^0-9A-Za-z가-힣]+","",text.strip())
 duplicate=[node.attrib.get("text","") for node in root.iter("node")
     if node.attrib.get("class")=="android.widget.Button"
-    and node.attrib.get("text","").strip() in {"보호 시작","보호 중지","보호 완전 중지","필터 및 사용자 규칙 관리","앱별 보호 제외 관리"}
+    and label(node.attrib.get("text","")) in {"보호 시작","보호 중지","보호 완전 중지","필터 및 사용자 규칙 관리","앱별 보호 제외 관리"}
     and node.attrib.get("visible-to-user","true")=="true"
     and node.attrib.get("clickable")=="true"]
 if duplicate:
@@ -1138,11 +1141,14 @@ else
 fi
 tap_content_description "홈"
 home_controls_xml="$(dump_ui_hierarchy /sdcard/guardian-home-controls.xml)"
-python3 -c 'import sys,xml.etree.ElementTree as ET
+python3 -c 'import sys,re,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
+def label(text):
+    # The Home protection control renders a state icon before its label ("▶  보호 시작").
+    return re.sub(r"^[^0-9A-Za-z가-힣]+","",text.strip())
 controls=[node.attrib.get("text","").strip() for node in root.iter("node")
     if node.attrib.get("class")=="android.widget.Button"
-    and node.attrib.get("text","").strip() in {"보호 시작","보호 중지","보호 완전 중지","다시 연결"}
+    and label(node.attrib.get("text","")) in {"보호 시작","보호 중지","보호 완전 중지","다시 연결"}
     and node.attrib.get("visible-to-user","true")=="true"
     and node.attrib.get("clickable")=="true"]
 if len(controls)!=1:
@@ -1152,14 +1158,14 @@ echo "App-exclusion search, package filtering, Android Auto lookup, and single H
 # Verify the simplified dashboard and all five persistent bottom-navigation destinations.
 echo "Verifying the simplified home dashboard and all five bottom-navigation destinations."
 home_navigation_xml="$(dump_ui_hierarchy /sdcard/guardian-home-navigation.xml)"
-python3 -c 'import sys,xml.etree.ElementTree as ET
+python3 -c 'import sys,re,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 nodes=list(root.iter("node"))
 if any("화면 열기" in node.attrib.get("content-desc","") for node in nodes):
     raise SystemExit("Redundant home shortcut tile remains beside bottom navigation.")
 controls=[node.attrib.get("text","").strip() for node in nodes
     if node.attrib.get("class")=="android.widget.Button"
-    and node.attrib.get("text","").strip() in {"보호 시작","보호 중지","보호 완전 중지","다시 연결"}
+    and re.sub(r"^[^0-9A-Za-z가-힣]+","",node.attrib.get("text","").strip()) in {"보호 시작","보호 중지","보호 완전 중지","다시 연결"}
     and node.attrib.get("visible-to-user","true")=="true"
     and node.attrib.get("clickable")=="true"]
 if len(controls)!=1:
