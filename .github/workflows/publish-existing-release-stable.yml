@@ -40,7 +40,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$GUARDIAN_VERSION_NAME" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]]
+          [[ "$GUARDIAN_VERSION_NAME" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           [[ "$GUARDIAN_VERSION_CODE" =~ ^[1-9][0-9]*$ ]]
           (( GUARDIAN_VERSION_CODE >= 2000000 ))
           test "$GITHUB_REF" = "refs/heads/main"
@@ -82,8 +82,8 @@ jobs:
           set -euo pipefail
           test -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}"
           test -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}"
-          STATUS="$(curl --silent --show-error --output "$RUNNER_TEMP/guardian-oidc.json" --write-out "%{http_code}" \\
-            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \\
+          STATUS="$(curl --silent --show-error --output "$RUNNER_TEMP/guardian-oidc.json" --write-out "%{http_code}" \
+            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
             "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=guardian-update-publish")"
           [[ "$STATUS" == "200" ]] || { cat "$RUNNER_TEMP/guardian-oidc.json"; exit 1; }
           jq -er '.value' "$RUNNER_TEMP/guardian-oidc.json" > "$RUNNER_TEMP/guardian-oidc-token"
@@ -94,8 +94,8 @@ jobs:
         run: |
           set -euo pipefail
           API_BASE="${GUARDIAN_LICENSE_API_BASE_URL%/}"
-          STATUS="$(curl --silent --show-error --output "$RUNNER_TEMP/guardian-updates.json" --write-out "%{http_code}" \\
-            -H "Authorization: Bearer $GUARDIAN_UPDATE_OIDC_TOKEN" \\
+          STATUS="$(curl --silent --show-error --output "$RUNNER_TEMP/guardian-updates.json" --write-out "%{http_code}" \
+            -H "Authorization: Bearer $GUARDIAN_UPDATE_OIDC_TOKEN" \
             -H "Accept: application/json" "$API_BASE/v1/admin/updates")"
           [[ "$STATUS" == "200" ]] || { cat "$RUNNER_TEMP/guardian-updates.json"; exit 1; }
           node - "$RUNNER_TEMP/guardian-updates.json" "$GUARDIAN_VERSION_CODE" <<'NODE'
@@ -136,9 +136,9 @@ jobs:
           }
           process.stdout.write(JSON.stringify(payload));
           NODE
-            curl --silent --show-error --retry 2 --fail-with-body \\
-              -H "Authorization: Bearer $GUARDIAN_UPDATE_OIDC_TOKEN" -H "Content-Type: application/json" \\
-              --data-binary @"$RUNNER_TEMP/guardian-stable-$TRACK.json" \\
+            curl --silent --show-error --retry 2 --fail-with-body \
+              -H "Authorization: Bearer $GUARDIAN_UPDATE_OIDC_TOKEN" -H "Content-Type: application/json" \
+              --data-binary @"$RUNNER_TEMP/guardian-stable-$TRACK.json" \
               "$API_BASE/v1/admin/updates/upload-url" > "$RUNNER_TEMP/guardian-stable-$TRACK-upload.json"
             node - "$TRACK" "$GUARDIAN_VERSION_CODE" "$RUNNER_TEMP" <<'NODE'
           const fs = require('node:fs');
@@ -149,8 +149,8 @@ jobs:
           fs.writeFileSync(`${dir}/guardian-stable-${track}-upload-url`, r.uploadUrl);
           fs.writeFileSync(`${dir}/guardian-stable-${track}-object-key`, r.objectKey);
           NODE
-            curl --silent --show-error --retry 2 --fail-with-body -X PUT \\
-              -H "Content-Type: application/vnd.android.package-archive" --upload-file "$APK" \\
+            curl --silent --show-error --retry 2 --fail-with-body -X PUT \
+              -H "Content-Type: application/vnd.android.package-archive" --upload-file "$APK" \
               "$(cat "$RUNNER_TEMP/guardian-stable-$TRACK-upload-url")"
             node - "$TRACK" "$RUNNER_TEMP" <<'NODE'
           const fs = require('node:fs');
@@ -159,12 +159,12 @@ jobs:
           p.objectKey = fs.readFileSync(`${dir}/guardian-stable-${track}-object-key`, 'utf8');
           fs.writeFileSync(`${dir}/guardian-stable-${track}-publish.json`, JSON.stringify(p));
           NODE
-            curl --silent --show-error --retry 2 --fail-with-body \\
-              -H "Authorization: Bearer $GUARDIAN_UPDATE_OIDC_TOKEN" -H "Content-Type: application/json" \\
-              --data-binary @"$RUNNER_TEMP/guardian-stable-$TRACK-publish.json" \\
+            curl --silent --show-error --retry 2 --fail-with-body \
+              -H "Authorization: Bearer $GUARDIAN_UPDATE_OIDC_TOKEN" -H "Content-Type: application/json" \
+              --data-binary @"$RUNNER_TEMP/guardian-stable-$TRACK-publish.json" \
               "$API_BASE/v1/admin/updates/publish" > "$RUNNER_TEMP/guardian-stable-$TRACK-published.json"
-            curl --fail --silent --show-error \\
-              -H "Authorization: Bearer $GUARDIAN_UPDATE_OIDC_TOKEN" -H "Accept: application/json" \\
+            curl --fail --silent --show-error \
+              -H "Authorization: Bearer $GUARDIAN_UPDATE_OIDC_TOKEN" -H "Accept: application/json" \
               "$API_BASE/v1/updates/stable?track=$TRACK" > "$RUNNER_TEMP/guardian-stable-$TRACK-readback.json"
             node - "$TRACK" "$GUARDIAN_VERSION_CODE" "$GUARDIAN_VERSION_NAME" "$RUNNER_TEMP" <<'NODE'
           const fs = require('node:fs');
@@ -174,7 +174,7 @@ jobs:
               u.versionName !== name || !String(u.apkUrl).startsWith('https://')) throw new Error(`STABLE ${track} readback mismatch`);
           fs.writeFileSync(`${dir}/guardian-stable-${track}-apk-url`, u.apkUrl);
           NODE
-            curl --fail --silent --show-error --retry 2 "$(cat "$RUNNER_TEMP/guardian-stable-$TRACK-apk-url")" \\
+            curl --fail --silent --show-error --retry 2 "$(cat "$RUNNER_TEMP/guardian-stable-$TRACK-apk-url")" \
               --output "$RUNNER_TEMP/guardian-stable-$TRACK-readback.apk"
             cmp "$APK" "$RUNNER_TEMP/guardian-stable-$TRACK-readback.apk"
             echo "STABLE $TRACK manifest and APK byte-for-byte readback verified."
