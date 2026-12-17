@@ -201,3 +201,15 @@ test("customer history and audited license extension are wired to the current AP
   assert.match(js, /\/extend/);
   assert.match(js, /기간 연장/);
 });
+
+
+test("admin license list returns and displays the product entitlement tier", async () => {
+  const runtime = await readFile(new URL("../src/license-api-runtime.mjs", import.meta.url), "utf8");
+  const js = await readFile(new URL("../admin/admin.js", import.meta.url), "utf8");
+  const model = await readFile(new URL("../admin/admin-model.mjs", import.meta.url), "utf8");
+  assert.match(runtime, /p\.code AS product_code,p\.entitlement AS entitlement/);
+  assert.match(runtime, /JOIN products p ON p\.id=l\.product_id/);
+  assert.match(js, /라이선스 등급:/);
+  assert.match(js, /licenseEntitlementLabel\(item\.entitlement\)/);
+  assert.match(model, /normalized === "pro"[\s\S]*프리미엄\(PRO\)/);
+});

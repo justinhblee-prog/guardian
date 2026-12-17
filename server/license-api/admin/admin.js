@@ -1,5 +1,5 @@
 import {
-  effectiveLicenseStatus, filterLicenses, sortLicenses, summarizeLicenses, validateIssueInput
+  effectiveLicenseStatus, filterLicenses, sortLicenses, summarizeLicenses, validateIssueInput, licenseEntitlementLabel
 } from "./admin-model.mjs";
 
 let adminSession = false;
@@ -219,6 +219,8 @@ function renderLicenses() {
 
     const meta = document.createElement("div");
     meta.className = "license-meta";
+    const entitlement = document.createElement("span");
+    entitlement.textContent = `라이선스 등급: ${licenseEntitlementLabel(item.entitlement)}`;
     const expiry = document.createElement("span");
     expiry.textContent = `만료: ${item.expires_at == null ? "영구" : dateLabel(item.expires_at)}`;
     const devices = document.createElement("span");
@@ -233,7 +235,7 @@ function renderLicenses() {
     const deliveryLabel = item.email_delivery_status === "sent" ? "전송 완료"
       : item.email_delivery_status === "failed" ? "전송 실패" : "미전송";
     delivery.textContent = `발급 이메일: ${deliveryLabel}${item.email_last_sent_at ? " · " + dateLabel(item.email_last_sent_at) : ""}`;
-    meta.append(expiry, devices, created, customer, delivery);
+    meta.append(entitlement, expiry, devices, created, customer, delivery);
 
     const actions = document.createElement("div");
     actions.className = "actions";

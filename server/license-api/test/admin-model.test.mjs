@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { effectiveLicenseStatus, sortLicenses, validateIssueInput } from "../admin/admin-model.mjs";
+import { effectiveLicenseStatus, licenseEntitlementLabel, sortLicenses, validateIssueInput } from "../admin/admin-model.mjs";
 
 test("fixed license plans preserve their explicit commercial duration", () => {
   assert.deepEqual(validateIssueInput("30", "2", "monthly_30d"), {
@@ -48,4 +48,12 @@ test("lifetime licenses remain active and sort after dated licenses by expiry", 
   const dated = { id: "dated", status: "active", expires_at: "2027-01-01T00:00:00Z", created_at: "2026-01-02T00:00:00Z" };
   assert.equal(effectiveLicenseStatus(lifetime, Date.parse("2035-01-01T00:00:00Z")), "active");
   assert.deepEqual(sortLicenses([lifetime, dated], "expiry").map(item => item.id), ["dated", "lifetime"]);
+});
+
+
+test("license entitlement labels distinguish PRO, FREE and missing values", () => {
+  assert.equal(licenseEntitlementLabel("pro"), "프리미엄(PRO)");
+  assert.equal(licenseEntitlementLabel("PRO"), "프리미엄(PRO)");
+  assert.equal(licenseEntitlementLabel("free"), "무료(FREE)");
+  assert.equal(licenseEntitlementLabel(null), "등급 정보 없음");
 });
