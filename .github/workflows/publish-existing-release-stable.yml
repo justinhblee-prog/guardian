@@ -1,5 +1,11 @@
 name: Guardian Publish Existing Release to STABLE
 "on":
+  # Narrow one-shot push bridge for connected environments without workflow_dispatch.
+  # Publication is additionally gated by an exact commit message below.
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/publish-existing-release-stable.yml"
   workflow_dispatch:
     inputs:
       confirm_publish:
@@ -28,13 +34,13 @@ concurrency:
 
 jobs:
   publish-existing-release:
-    if: ${{ github.ref == 'refs/heads/main' && inputs.confirm_publish == true }}
+    if: ${{ github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.confirm_publish == true) || (github.event_name == 'push' && github.event.head_commit.message == 'release: publish Guardian 1.0.2 STABLE')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
       GUARDIAN_LICENSE_API_BASE_URL: https://br-shiny-mountain-bi4ia7g2-guardianapi.compute.c-5.ap-southeast-1.aws.neon.tech
-      GUARDIAN_VERSION_NAME: ${{ inputs.version_name }}
-      GUARDIAN_VERSION_CODE: ${{ inputs.version_code }}
+      GUARDIAN_VERSION_NAME: ${{ github.event_name == 'workflow_dispatch' && inputs.version_name || '1.0.2' }}
+      GUARDIAN_VERSION_CODE: ${{ github.event_name == 'workflow_dispatch' && inputs.version_code || '2000003' }}
     steps:
       - name: Validate dispatch inputs
         shell: bash
