@@ -303,6 +303,46 @@ class CosmeticFilterEngineTest {
         assertTrue(selectors.contains("ins.adsbyadop"))
     }
 
+    @Test fun bundledWebViewDefaultsCollapseNaverFirstPartyAdSlotsOnNaverHostsOnly() {
+        val rules = CosmeticFilterEngine.parse(CosmeticFilterEngine.DEFAULT_RULES)
+        assertEquals(0, rules.ignored)
+
+        val naver = CosmeticFilterEngine.selectorsForHost(rules, "m.naver.com")
+        // Naver serves display ads from its own hosts, so each ad component is marked.
+        assertTrue(naver.any { it.contains("_tgtLREC") })
+        assertTrue(naver.contains("[id^='nmap_' i]"))
+        assertTrue(naver.contains("[id^='gfp_ad_' i]"))
+        assertTrue(naver.contains("[id^='MM_homefeed_ad' i]"))
+        assertTrue(naver.any { it.contains("_AD' i]") })
+        assertTrue(naver.contains(".ISSUE-BANNER-AD"))
+        assertTrue(naver.contains(".MM_DA_BRANDING_BANNER_INNER"))
+        assertTrue(naver.contains("[data-block-code='AD-SMART-CHANNEL']"))
+        assertTrue(naver.contains("iframe[src*='recoshopping.naver.com' i]"))
+        assertTrue(naver.contains("a[href^='https://siape.veta.naver.com/' i]"))
+        assertTrue(naver.contains("[data-slog-content*=':nad-' i]"))
+        assertTrue(naver.contains("[id^='pc-main-ad-' i]"))
+        assertTrue(naver.contains("[id^='right-ad-' i]"))
+        assertTrue(naver.contains("[id^='ad_premium_area' i]"))
+        assertTrue(naver.contains("[id^='ad_timeboard' i]"))
+        assertTrue(naver.contains("[id^='da_public_' i]"))
+        assertTrue(naver.contains("[id^='glad_ad_' i]"))
+        assertTrue(naver.contains("[class^='comp_news_ad' i]"))
+
+        // The same markers must not leak onto other sites visited in the built-in browser.
+        val otherSite = CosmeticFilterEngine.selectorsForHost(rules, "news.example")
+        assertTrue(otherSite.none { it.contains("_tgtLREC") || it.contains("nmap_") || it.contains("gfp_ad_") })
+        assertTrue(CosmeticFilterEngine.selectorsForHost(rules, "notnaver.com")
+            .none { it.contains("nmap_") })
+
+        // Ordinary Naver page areas keep no hide rule of their own.
+        assertTrue(naver.none {
+            it.contains("cc_clip_list") || it.contains("MM_home_menu") ||
+                it.contains("MM_DO_NOT_AD") || it.contains("view_type_") || it.contains("newsstand")
+        })
+        val css = CosmeticFilterEngine.cssForHost(rules, "www.naver.com")
+        assertTrue(css.contains("[id^='pc-main-ad-' i] { display: none !important; }"))
+    }
+
     @Test fun koreanSlotRulesAreScopedToVendorNamesOnly() {
         val selectors = CosmeticFilterEngine.selectorsForHost(
             CosmeticFilterEngine.parse(CosmeticFilterEngine.DEFAULT_RULES),

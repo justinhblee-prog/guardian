@@ -32,6 +32,33 @@ class BrowserRequestFilterTest {
         assertFalse(filter.blocksHost("allowed.example"))
     }
 
+    @Test fun bundledBaselineBlocksNaverFirstPartyAdHostsButNotNaverContent() {
+        val filter = BrowserRequestFilter.fromParsed(
+            FilterRuleParser.parse(
+                listOf(
+                    "block=veta.naver.com",
+                    "block=tivan.naver.com",
+                    "block=ader.naver.com",
+                    "block=recoshopping.naver.com"
+                )
+            )
+        )
+
+        // Display-ad serving, SSP tracking, click redirection and the right-rail
+        // shopping ad frame are all ad-only hosts.
+        assertTrue(filter.blocksHost("siape.veta.naver.com"))
+        assertTrue(filter.blocksHost("nam.veta.naver.com"))
+        assertTrue(filter.blocksHost("tivan.naver.com"))
+        assertTrue(filter.blocksHost("ader.naver.com"))
+        assertTrue(filter.blocksHost("recoshopping.naver.com"))
+        // Naver itself, its sign-in and its content CDNs must keep working.
+        assertFalse(filter.blocksHost("m.naver.com"))
+        assertFalse(filter.blocksHost("www.naver.com"))
+        assertFalse(filter.blocksHost("nid.naver.com"))
+        assertFalse(filter.blocksHost("s.pstatic.net"))
+        assertFalse(filter.blocksHost("pstatic.net"))
+    }
+
     @Test fun hostMatchingIsCaseInsensitiveAndIgnoresTheRootLabel() {
         val filter = BrowserRequestFilter.fromParsed(sharedRules())
 

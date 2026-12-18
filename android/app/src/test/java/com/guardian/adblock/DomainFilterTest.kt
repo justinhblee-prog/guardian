@@ -13,6 +13,16 @@ class DomainFilterTest {
         assertEquals(DomainFilter.BlockCategory.OTHER, DomainFilter.classifyBlockedDomain("malware.example"))
     }
 
+    @Test fun bootstrapFallbackCoversNaverAdHostsWithoutCoveringNaverContent() {
+        val lines = DomainFilter.bootstrapRuleLines()
+
+        assertTrue(lines.contains("block=veta.naver.com"))
+        assertTrue(lines.contains("block=tivan.naver.com"))
+        assertTrue(lines.contains("block=ader.naver.com"))
+        assertTrue(lines.contains("block=recoshopping.naver.com"))
+        assertTrue(lines.none { it == "block=naver.com" || it == "block=pstatic.net" })
+    }
+
     @Test fun blocksKnownInews24AdHostWithoutBlockingTheNewsSite() {
         DomainFilter.loadRules(listOf("block=ad00.inews24.com"))
         assertTrue(DomainFilter.isBlocked("ad00.inews24.com"))

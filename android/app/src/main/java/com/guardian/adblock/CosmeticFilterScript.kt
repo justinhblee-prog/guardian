@@ -74,7 +74,19 @@ object CosmeticFilterScript {
                 '[id^="realclick"]', '[class^="realclickInner"]', 'iframe[src*="realclick.co.kr"]',
                 '[id^="widerplanet"]', '[class^="widerplanet"]',
                 '[id^="ssp-adpost"]', '[id^="naver_adpost"]', '[class^="adpost"]',
-                'iframe[src*="veta.naver.com"]', 'ins.adsbyadop'
+                'iframe[src*="veta.naver.com"]', 'ins.adsbyadop',
+                // Naver first-party display-ad slots. Naver serves these ads from its
+                // own hosts, so the slot itself is the marker: DA creative frames
+                // (`*_tgtLREC`), the mobile `nmap_` ad platform, home-feed `gfp_ad_`
+                // and `MM_homefeed_ad` slots, the `#HOME_AD` banner, the news ad card
+                // (`glad_ad_`, `comp_news_ad`) and search `:nad-` ad items.
+                'iframe[id$="_tgtLREC"]', '[id^="nmap_"]', '[id^="gfp_ad_"]',
+                '[id^="MM_homefeed_ad"]', '[id^="HOME_AD"]',
+                '[id^="pc-main-ad-"]', '[id^="right-ad-"]', '[id^="veta_"]',
+                '[id^="ad_timeboard"]', '[id^="da_public_"]', '[id^="glad_ad_"]',
+                'iframe[src*="recoshopping.naver.com"]',
+                'a[href^="https://siape.veta.naver.com/"]',
+                '[data-slog-content*=":nad-"]', '[data-slog-content*=":pmax-"]'
               ].join(',');
               var normalizeAdLabel = function(value) {
                 return (value || '').replace(/\\s+/g, ' ').trim().toLowerCase();

@@ -87,6 +87,63 @@ object CosmeticFilterEngine {
         "##amp-embed"
     )
 
+    /**
+     * Naver serves its own display ads from naver.com itself, so the ad markup is part
+     * of the page: blocking the ad hosts empties the slot but leaves its box behind.
+     * Every marker below names a Naver ad component - the DA/Veta `_tgtLREC` creative
+     * frames, the mobile `nmap_` ad platform, home-feed `gfp_ad_` and `MM_homefeed_ad`
+     * slots, the `#HOME_AD` search-area banner, news ad cards, the right-rail shopping
+     * recommendation frame and the search `:nad-` ad document id - and each rule is
+     * scoped to naver.com, so articles, the newsstand, menus, shortcuts and ordinary
+     * search results stay visible.
+     */
+    private val NAVER_AD_SLOT_RULES = listOf(
+        // Display-ad (DA) creative frames carry an `_tgtLREC` id suffix on every
+        // Naver surface: mobile home, news, search and the footer banners.
+        "naver.com##iframe[id$='_tgtLREC' i]",
+        // Mobile ad-platform slots: nmap_home_r4, nmap_home_feed_1st,
+        // nmap_news_channel_top, nmap_c____1.
+        "naver.com##[id^='nmap_' i]",
+        // Mobile and desktop home-feed ad wrappers (gfp_ad_m_naver_home_feed_1..6,
+        // MM_homefeed_ad_promotion).
+        "naver.com##[id^='gfp_ad_' i]",
+        "naver.com##[id^='MM_homefeed_ad' i]",
+        // m.naver.com #HOME_AD search-area banner and any other `_AD` slot id.
+        "naver.com##div[id$='_AD' i]",
+        // Home issue-banner ad placeholder.
+        "naver.com##.ISSUE-BANNER-AD",
+        // News smart-channel branding banner and its ad block.
+        "naver.com##.MM_DA_BRANDING_BANNER_INNER",
+        "naver.com##[data-block-code='AD-SMART-CHANNEL']",
+        // www.naver.com right-rail shopping recommendation ad frame.
+        "naver.com##iframe[src*='recoshopping.naver.com' i]",
+        // Shortcut-row ad: its link points at the Veta click tracker.
+        "naver.com##a[href^='https://siape.veta.naver.com/' i]",
+        // Search results mark Naver ads with a `:nad-` (business/place ads) or
+        // `:pmax-` (shopping Performance Max ads) document id.
+        "naver.com##[data-slog-content*=':nad-' i]",
+        "naver.com##[data-slog-content*=':pmax-' i]",
+        // www.naver.com premium, timeboard and footer banner slots.
+        "naver.com##[id^='pc-main-ad-' i]",
+        "naver.com##[id^='right-ad-' i]",
+        "naver.com##[id^='veta_' i]",
+        "naver.com##[id^='ad_premium_area' i]",
+        "naver.com##[id^='ad_timeboard' i]",
+        "naver.com##[class*='type_ad_timeboard' i]",
+        "naver.com##[id^='da_public_' i]",
+        // news.naver.com side-box ad cards.
+        "naver.com##[id^='glad_ad_' i]",
+        "naver.com##[class^='comp_news_ad' i]",
+        "naver.com##[class*='_AD_WRAP' i]",
+        "naver.com##[class*='_da_banner' i]",
+        // Remaining Naver search ad units listed in the Korean filter corpus.
+        "naver.com##[data-meta-area*='_ad' i]",
+        "naver.com##[data-slog-container*='_ad' i]",
+        "naver.com##[id^='power_link_together_' i]",
+        "naver.com##._shopAdRoot",
+        "naver.com##._pwl_video_container"
+    )
+
     private fun boundarySafeSelectors(token: String): List<String> = listOf(
         "##[class^='$token']",
         "##[class*=' $token']",
@@ -154,7 +211,7 @@ object CosmeticFilterEngine {
             "##amp-ad",
             "##ins.adsbygoogle",
             "##[aria-label='Ads']"
-        ) + KOREAN_AD_SLOT_RULES + BOUNDARY_SAFE_TOKENS.flatMap(::boundarySafeSelectors)
+        ) + KOREAN_AD_SLOT_RULES + NAVER_AD_SLOT_RULES + BOUNDARY_SAFE_TOKENS.flatMap(::boundarySafeSelectors)
     ).distinct()
 
     /** Retain bundled ad-slot coverage when an optional downloaded cosmetic feed is present. */
