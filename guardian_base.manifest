@@ -1,7 +1,7 @@
 manifestVersion=1
-generatedAt=1797547770
+generatedAt=1797555975
 sourceId=guardian_base
-sourceVersion=guardian-144c89435243
-url=https://raw.githubusercontent.com/justinhblee-prog/guardian/guardian-filter-data/filters/guardian_base/guardian-144c89435243.txt
-sha256=51cdc054cc50d190dedac2c7c8c94dc866acad4d1a4a5ba070655c4512114892
+sourceVersion=guardian-d6bcf19de5cf
+url=https://raw.githubusercontent.com/justinhblee-prog/guardian/guardian-filter-data/filters/guardian_base/guardian-d6bcf19de5cf.txt
+sha256=66e8d1549c37087f45f1eb1d11d7495c592c0b38ca683506a3428f71453fdeb4
 minimumRules=10
