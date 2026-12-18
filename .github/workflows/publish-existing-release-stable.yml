@@ -33,7 +33,7 @@ concurrency:
 
 jobs:
   publish-existing-release:
-    if: ${{ github.ref == 'refs/heads/main' && ((github.event_name == 'workflow_dispatch' && inputs.confirm_publish == true) || (github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release: publish Guardian 1.0.2 STABLE'))) }}
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -41,7 +41,24 @@ jobs:
       GUARDIAN_VERSION_NAME: ${{ github.event_name == 'workflow_dispatch' && inputs.version_name || '1.0.2' }}
       GUARDIAN_VERSION_CODE: ${{ github.event_name == 'workflow_dispatch' && inputs.version_code || '2000003' }}
     steps:
+      - name: Guard publication request
+        id: publication_guard
+        shell: bash
+        env:
+          DISPATCH_CONFIRM: ${{ inputs.confirm_publish }}
+        run: |
+          set -euo pipefail
+          publish=false
+          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+            message="$(jq -r '.head_commit.message // ""' "$GITHUB_EVENT_PATH")"
+            [[ "$message" == "release: publish Guardian 1.0.2 STABLE"* ]] && publish=true
+          elif [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$DISPATCH_CONFIRM" == "true" ]]; then
+            publish=true
+          fi
+          echo "publish=$publish" >> "$GITHUB_OUTPUT"
+          echo "Guardian STABLE publication requested: $publish"
       - name: Validate dispatch inputs
+        if: steps.publication_guard.outputs.publish == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -51,6 +68,7 @@ jobs:
           test "$GITHUB_REF" = "refs/heads/main"
 
       - name: Download and verify existing immutable release assets
+        if: steps.publication_guard.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -94,6 +112,7 @@ jobs:
           NODE
 
       - name: Obtain GitHub OIDC token for Guardian update publisher
+        if: steps.publication_guard.outputs.publish == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -107,6 +126,7 @@ jobs:
           echo "GUARDIAN_UPDATE_OIDC_TOKEN=$(cat "$RUNNER_TEMP/guardian-oidc-token")" >> "$GITHUB_ENV"
 
       - name: Confirm live publisher and version monotonicity
+        if: steps.publication_guard.outputs.publish == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -127,6 +147,7 @@ jobs:
           NODE
 
       - name: Publish existing APK to STABLE FREE and PAID and verify readback
+        if: steps.publication_guard.outputs.publish == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -198,6 +219,7 @@ jobs:
           done
 
       - name: Report publication verification
+        if: steps.publication_guard.outputs.publish == 'true'
         shell: bash
         run: |
           echo "Existing v${GUARDIAN_VERSION_NAME} release reused; no APK rebuild or release-tag overwrite."
