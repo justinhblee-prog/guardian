@@ -2563,23 +2563,21 @@ fi
 # A plain-text search for "일반" is ambiguous and may leave the previous detail pane active.
 tap_content_description "일반 설정"
 sleep 1
-# The General pane now opens with the in-app browser card, so a single dump can
-# catch the pane mid-transition before the updater accordion is laid out. Poll
-# for the pane and its accordion instead of failing on the first read.
-general_xml=""
-for attempt in $(seq 1 10); do
-  general_xml="$(dump_ui_hierarchy /sdcard/guardian-general-settings.xml)"
-  if grep -Fq 'Guardian 앱 업데이트와 운영 서버 연결을 관리합니다.' <<<"$general_xml" &&
-     grep -Fq '프로그램 업데이트 확인 펼치기' <<<"$general_xml"; then
-    break
-  fi
-  sleep 1
-done
+general_xml="$(dump_ui_hierarchy /sdcard/guardian-general-settings.xml)"
 if ! grep -Fq 'Guardian 앱 업데이트와 운영 서버 연결을 관리합니다.' <<<"$general_xml"; then
   echo "Settings > General category did not become the active detail pane."
   echo "$general_xml"
   exit 1
 fi
+# The General pane now opens with the in-app browser card, so the updater
+# accordion starts below the fold and is missing from a single UI dump. Scroll
+# the detail pane until its heading is present before asserting the accordion.
+if ! ensure_text_visible "프로그램 업데이트 확인"; then
+  echo "Settings > General does not expose the agreed update accordion."
+  echo "$general_xml"
+  exit 1
+fi
+general_xml="$(dump_ui_hierarchy /sdcard/guardian-general-settings.xml)"
 if ! grep -Fq '프로그램 업데이트 확인 펼치기' <<<"$general_xml"; then
   echo "Settings > General does not expose the agreed update accordion."
   echo "$general_xml"
