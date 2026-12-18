@@ -11,6 +11,7 @@ import android.view.inputmethod.EditorInfo
 import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -20,6 +21,8 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import java.io.ByteArrayInputStream
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 
 /**
@@ -35,10 +38,16 @@ class GuardianBrowserActivity : Activity() {
     private var hideEmptyAdSlots = true
     @Volatile private var cosmeticRules = CosmeticFilterEngine.parse(CosmeticFilterEngine.DEFAULT_RULES)
     @Volatile private var cosmeticRuleCount = 0
+    @Volatile private var requestFilter: BrowserRequestFilter? = null
+    private val blockedRequests = AtomicInteger(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         hideEmptyAdSlots = getPreferences(MODE_PRIVATE).getBoolean(KEY_HIDE_EMPTY_SLOTS, true)
+        // The bundled baseline is a single small asset, so it is installed before the
+        // first navigation: waiting for the background load would let the first page's
+        // ad frames through.
+        requestFilter = runCatching { BrowserRequestFilter.load(applicationContext) }.getOrNull()
         buildScreen()
         loadCosmeticRules()
         webView.loadUrl(intent.getStringExtra(EXTRA_URL) ?: "https://www.google.com")
@@ -128,12 +137,34 @@ class GuardianBrowserActivity : Activity() {
                 val scheme = request.url.scheme?.lowercase()
                 return scheme != "http" && scheme != "https"
             }
+            /**
+             * Drop ad and tracker sub-resource requests inside this WebView. DNS blocking
+             * only covers lookups that go through the tunnel, so without this the browser
+             * still pulled ad frames over HTTPS and left their empty slots on the page.
+             */
+            override fun shouldInterceptRequest(
+                view: WebView,
+                request: WebResourceRequest
+            ): WebResourceResponse? {
+                val filter = requestFilter ?: return null
+                val url = request.url ?: return null
+                val blocked = runCatching {
+                    filter.shouldBlockRequest(
+                        isForMainFrame = request.isForMainFrame,
+                        scheme = url.scheme,
+                        hostname = url.host
+                    )
+                }.getOrDefault(false)
+                if (!blocked) return null
+                blockedRequests.incrementAndGet()
+                return blockedResponse()
+            }
             override fun onPageFinished(view: WebView, url: String) {
                 address.setText(url)
                 status.text = if (hideEmptyAdSlots) {
-                    "지원 CSS 규칙 ${DnsStatsNumberFormatter.format(cosmeticRuleCount.toLong())}개 · Guardian 내부 브라우저 전용"
+                    "지원 CSS 규칙 ${DnsStatsNumberFormatter.format(cosmeticRuleCount.toLong())}개 · 광고 요청 차단 ${blockedRequests.get()}건 · Guardian 내부 브라우저 전용"
                 } else {
-                    "코스메틱 숨김 꺼짐 · Guardian 내부 브라우저"
+                    "코스메틱 숨김 꺼짐 · 광고 요청 차단 ${blockedRequests.get()}건 · Guardian 내부 브라우저"
                 }
                 applyCosmeticStyles()
             }
@@ -177,17 +208,33 @@ class GuardianBrowserActivity : Activity() {
             }.getOrElse {
                 CosmeticFilterEngine.parse(CosmeticFilterEngine.DEFAULT_RULES)
             }
+            val filter = if (requestFilter == null) {
+                runCatching { BrowserRequestFilter.load(applicationContext) }.getOrNull()
+            } else null
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 cosmeticRules = loaded
                 cosmeticRuleCount = loaded.genericHideRules.size + loaded.domainHideRules.size
+                // Requests start flowing as soon as the page loads, so keep the filter
+                // installed even if the synchronous load failed.
+                if (requestFilter == null) requestFilter = filter
                 if (::webView.isInitialized && webView.url != null && hideEmptyAdSlots) {
-                    status.text = "지원 CSS 규칙 ${DnsStatsNumberFormatter.format(cosmeticRuleCount.toLong())}개 · Guardian 내부 브라우저 전용"
+                    status.text = "지원 CSS 규칙 ${DnsStatsNumberFormatter.format(cosmeticRuleCount.toLong())}개 · 광고 요청 차단 ${blockedRequests.get()}건 · Guardian 내부 브라우저 전용"
                     applyCosmeticStyles()
                 }
             }
         }
     }
+
+    /** A 204 keeps the frame layout intact while nothing is fetched. */
+    private fun blockedResponse(): WebResourceResponse = WebResourceResponse(
+        "text/plain",
+        "utf-8",
+        204,
+        "No Content",
+        mapOf("Cache-Control" to "no-store", "Access-Control-Allow-Origin" to "*"),
+        ByteArrayInputStream(ByteArray(0))
+    )
 
     private fun applyCosmeticStyles() {
         if (!::webView.isInitialized || !hideEmptyAdSlots) {

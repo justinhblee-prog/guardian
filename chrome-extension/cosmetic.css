@@ -1,7 +1,10 @@
 /* Cosmetic filtering complements request blocking by collapsing common empty ad slots.
    Attribute substring selectors require a token boundary (start of attribute, whitespace,
    or hyphen) so normal UI such as "download-banner", "head-slot" or "thread-unit" is not
-   hidden just because its name contains "ad-banner", "ad-slot" or "ad-unit". */
+   hidden just because its name contains "ad-banner", "ad-slot" or "ad-unit".
+   The vendor markers after `amp-ad` cover Korean ad networks (Kakao AdFit, Dable,
+   Taboola, Criteo, Mobon, Realclick, Widerplanet, Naver AdPost, Adop, MediaCategory);
+   each names one ad platform, so no generic word such as "ad" or "banner" is matched. */
 :where(
   .adsbygoogle,
   .ad-slot,
@@ -74,7 +77,43 @@
   iframe[src*="googlesyndication.com"],
   iframe[src*="adservice.google"],
   iframe[id^="google_ads_iframe"],
-  div[id^="google_ads_iframe"]
+  div[id^="google_ads_iframe"],
+  ins.kakao_ad_area,
+  .kakao_ad_area,
+  [id^="kakao_ad_area" i],
+  [id^="kakao_ad_" i],
+  [class^="kakao_ad_" i],
+  [class^="adfit_" i],
+  [id^="dablewidget" i],
+  [id^="dable_widget" i],
+  [class^="dable_" i],
+  .dable_area,
+  [data-dable-widget],
+  [id^="taboola" i],
+  [class^="taboola" i],
+  [class*=" taboola" i],
+  [data-taboola],
+  [id^="criteo" i],
+  [class^="criteo" i],
+  [class*=" criteo" i],
+  iframe[src*="criteo.com"],
+  iframe[src*="criteo.net"],
+  [id^="mobonDivBanner" i],
+  [id^="mobon" i],
+  [class^="mobon" i],
+  iframe[src*="mobon.net"],
+  [class^="realclickInner" i],
+  [id^="realclick" i],
+  iframe[src*="realclick.co.kr"],
+  [id^="widerplanet" i],
+  [class^="widerplanet" i],
+  [id^="naver_adpost" i],
+  [id^="ssp-adpost" i],
+  [class^="adpost" i],
+  iframe[src*="veta.naver.com"],
+  ins.adsbyadop,
+  iframe[src*="//www.mediacategory.com/servlet/"],
+  amp-embed
 ) {
   display: none !important;
 }

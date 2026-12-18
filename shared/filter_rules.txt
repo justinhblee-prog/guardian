@@ -13,3 +13,29 @@ block=scorecardresearch.com
 block=quantserve.com
 # iNews24 advertising host confirmed in the Korean ad-filter corpus.
 block=ad00.inews24.com
+# Korean ad networks. Each entry is an ad-serving host (never a shared CDN), and
+# each is listed as an ad/tracker domain in List-KR (Korean filters for AdGuard
+# and uBlock Origin): filterslists/adblocking/filters-share/3rd_domains.txt and
+# filterslists/adblocking/filters-share/1st_domains.txt.
+# Kakao AdFit ad request host.
+block=adfit.kakao.com
+# Daum ad serving and measurement host (covers analytics.ad.daum.net).
+block=ad.daum.net
+# Dable native/recommendation ads (api.dable.io).
+block=dable.io
+# Mobon display ads.
+block=mobon.net
+# Realclick DSP ads (realdsp.realclick.co.kr).
+block=realclick.co.kr
+# Widerplanet / TargetingGate SSP ads (tg.widerplanet.com).
+block=widerplanet.com
+# Exelbid SSP ads.
+block=exelbid.com
+# Adop ad platform (ins.adsbyadop).
+block=adop.cc
+# Naver ad click and impression tracking host.
+block=adcr.naver.com
+# Naver search-ad creative host (dedicated ad host, not the shared CDN).
+block=searchad-phinf.pstatic.net
+# Korean web analytics and visitor-tracking collector.
+block=acecounter.com

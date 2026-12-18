@@ -30,6 +30,63 @@ object CosmeticFilterEngine {
         "ad-box"
     )
 
+    /**
+     * Korean ad-network slots carry vendor-specific ids and classes rather than the
+     * generic `ad-*` naming used by English-language sites, so shipping only the Google
+     * markers left their empty wrappers behind in Guardian's own browser. Each marker
+     * below names a single ad platform (never a generic word such as `ad` or `banner`),
+     * which keeps the positive-identification rule intact.
+     */
+    private val KOREAN_AD_SLOT_RULES = listOf(
+        // Kakao AdFit: `ins.kakao_ad_area`, `div[id^="kakao_ad_"]`, `div[class^="adfit_"]`.
+        "##ins.kakao_ad_area",
+        "##.kakao_ad_area",
+        "##[id^='kakao_ad_area']",
+        "##[id^='kakao_ad_']",
+        "##[class^='kakao_ad_']",
+        "##[class^='adfit_']",
+        // Dable: `div[id^="dablewidget_"]`, `div.dable_area`, `iframe[src^="https://api.dable.io"]`.
+        "##[id^='dablewidget']",
+        "##[id^='dable_widget']",
+        "##[class^='dable_']",
+        "##.dable_area",
+        "##[data-dable-widget]",
+        "##iframe[src^='https://api.dable.io']",
+        // Taboola recommendation slots.
+        "##[id^='taboola']",
+        "##[class^='taboola']",
+        "##[class*=' taboola']",
+        "##[data-taboola]",
+        // Criteo display slots.
+        "##[id^='criteo']",
+        "##[class^='criteo']",
+        "##[class*=' criteo']",
+        "##iframe[src*='criteo.com']",
+        "##iframe[src*='criteo.net']",
+        // Mobon: `div[id^="mobonDivBanner_"]`.
+        "##[id^='mobonDivBanner']",
+        "##[id^='mobon']",
+        "##[class^='mobon']",
+        "##iframe[src*='mobon.net']",
+        // Realclick: `div[class^="realclickInner_"]`, `realdsp.realclick.co.kr` frames.
+        "##[class^='realclickInner']",
+        "##[id^='realclick']",
+        "##iframe[src*='realclick.co.kr']",
+        // Widerplanet / TargetingGate SSP slots.
+        "##[id^='widerplanet']",
+        "##[class^='widerplanet']",
+        // Naver ad areas: AdPost, SSP AdPost and `veta.naver.com` ad frames.
+        "##[id^='naver_adpost']",
+        "##[id^='ssp-adpost']",
+        "##[class^='adpost']",
+        "##iframe[src*='veta.naver.com']",
+        // Adop (`ins.adsbyadop`) and MediaCategory ad servlets.
+        "##ins.adsbyadop",
+        "##iframe[src*='//www.mediacategory.com/servlet/']",
+        // Korean AMP ad slots.
+        "##amp-embed"
+    )
+
     private fun boundarySafeSelectors(token: String): List<String> = listOf(
         "##[class^='$token']",
         "##[class*=' $token']",
@@ -97,7 +154,7 @@ object CosmeticFilterEngine {
             "##amp-ad",
             "##ins.adsbygoogle",
             "##[aria-label='Ads']"
-        ) + BOUNDARY_SAFE_TOKENS.flatMap(::boundarySafeSelectors)
+        ) + KOREAN_AD_SLOT_RULES + BOUNDARY_SAFE_TOKENS.flatMap(::boundarySafeSelectors)
     ).distinct()
 
     /** Retain bundled ad-slot coverage when an optional downloaded cosmetic feed is present. */

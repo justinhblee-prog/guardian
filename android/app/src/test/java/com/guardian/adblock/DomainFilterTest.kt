@@ -59,6 +59,22 @@ class DomainFilterTest {
         }
     }
 
+    @Test fun reportsAllowRulesSeparatelyForWebViewRequestBlocking() {
+        DomainFilter.loadRules(listOf(
+            "block=dable.io",
+            "allow=cdn.dable.io"
+        ))
+
+        assertTrue(DomainFilter.isAllowed("cdn.dable.io"))
+        assertTrue(DomainFilter.isAllowed("img.cdn.dable.io"))
+        assertFalse(DomainFilter.isAllowed("api.dable.io"))
+        assertFalse(DomainFilter.isAllowed("dable.io"))
+        assertFalse(DomainFilter.isAllowed(""))
+        // The bundle ships Korean ad-network hosts in the bootstrap set as well.
+        assertTrue(DomainFilter.bootstrapRuleLines().contains("block=adfit.kakao.com"))
+        assertTrue(DomainFilter.bootstrapRuleLines().contains("block=dable.io"))
+    }
+
     @Test fun blocksExactAndSubdomains() {
         // DomainFilter keeps process-wide rules; do not depend on another test's state.
         DomainFilter.loadRules(listOf("block=doubleclick.net"))

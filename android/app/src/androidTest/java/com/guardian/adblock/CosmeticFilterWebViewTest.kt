@@ -101,6 +101,84 @@ class CosmeticFilterWebViewTest {
     }
 
     @Test
+    fun koreanAdNetworkSlotsAndKoreanLabelsCollapseInTheWebView() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val webViewReady = CountDownLatch(1)
+        lateinit var webView: WebView
+
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            webView = WebView(context)
+            webView.settings.javaScriptEnabled = true
+            webView.webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView, url: String) {
+                    webViewReady.countDown()
+                }
+            }
+            val html = """
+                <!doctype html>
+                <html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+                <body>
+                  <div id="kakao-slot" class="kakao_ad_area" style="width:320px;height:120px"></div>
+                  <div id="adfit-outer" style="width:320px;height:280px;padding:8px">
+                    <div id="adfit-inner" class="adfit_banner" style="width:300px;height:250px"></div>
+                  </div>
+                  <div id="dable-slot" style="width:320px;height:260px">
+                    <div id="dablewidget_v1" style="width:300px;height:250px"></div>
+                  </div>
+                  <div id="korean-label-slot" style="width:320px;height:120px">광고</div>
+                  <section id="article-body" class="article-content" style="width:360px;height:400px">
+                    본문 기사 내용입니다. 광고가 아닌 일반 기사 본문은 그대로 보여야 합니다.
+                  </section>
+                </body></html>
+            """.trimIndent()
+            webView.loadDataWithBaseURL("https://news.example/", html, "text/html", "UTF-8", null)
+        }
+
+        try {
+            assertTrue("WebView fixture did not finish loading", webViewReady.await(20, TimeUnit.SECONDS))
+            val rules = CosmeticFilterEngine.parse(CosmeticFilterEngine.DEFAULT_RULES)
+            val css = CosmeticFilterEngine.cssForHost(rules, "news.example")
+            val evaluated = CountDownLatch(1)
+            var rawResult: String? = null
+
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                webView.evaluateJavascript(CosmeticFilterScript.build(css)) {
+                    webView.evaluateJavascript(
+                        """
+                        [
+                          getComputedStyle(document.getElementById('kakao-slot')).display,
+                          getComputedStyle(document.getElementById('adfit-outer')).display,
+                          getComputedStyle(document.getElementById('dable-slot')).display,
+                          getComputedStyle(document.getElementById('korean-label-slot')).display,
+                          getComputedStyle(document.getElementById('article-body')).display,
+                          document.getElementById('article-body').textContent.includes('일반 기사 본문')
+                        ].join('|')
+                        """.trimIndent()
+                    ) { value ->
+                        rawResult = value
+                        evaluated.countDown()
+                    }
+                }
+            }
+
+            assertTrue("Korean ad-slot evaluation timed out", evaluated.await(10, TimeUnit.SECONDS))
+            val decoded = JSONTokener(rawResult ?: error("WebView returned no result")).nextValue() as String
+            val values = decoded.split('|')
+            assertEquals("Kakao AdFit slot must collapse", "none", values[0])
+            assertEquals("The empty AdFit wrapper must collapse too", "none", values[1])
+            assertEquals("The empty Dable wrapper must collapse too", "none", values[2])
+            assertEquals("A Korean 광고 label placeholder must collapse", "none", values[3])
+            assertEquals("Korean article content must remain visible", "block", values[4])
+            assertEquals("Korean article text must remain intact", "true", values[5])
+        } finally {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                webView.stopLoading()
+                webView.destroy()
+            }
+        }
+    }
+
+    @Test
     fun disablingCosmeticFilteringRestoresSlotsAndStopsDynamicHiding() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val webViewReady = CountDownLatch(1)

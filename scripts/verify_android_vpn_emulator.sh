@@ -39,7 +39,11 @@ PACKAGE="com.guardian.adblock"
 APP_DATA="/data/user/0/$PACKAGE"
 PREFS="$APP_DATA/shared_prefs/guardian_settings.xml"
 MAIN_CACHE="adguard_dns_filter.txt"
-SECURITY_CACHE="hagezi_threat_intelligence.txt"
+# The security feed moved from the HaGeZi list to the reviewed Steven Black list
+# (#635). The previous published APK may still hold either file across an
+# upgrade, so the readiness probe accepts both names.
+SECURITY_CACHE="stevenblack_suspicious_hosts.txt"
+LEGACY_SECURITY_CACHE="hagezi_threat_intelligence.txt"
 ANDROID_CACHE="awavenue_android_ads.txt"
 
 # Per-phase diagnostics keep the real emulator session continuous while
@@ -670,7 +674,10 @@ cache_ready() {
 
   # Optional filter sources are required only when enabled in app settings.
   if grep -q 'name="security_filter_enabled"[^>]*value="true"' <<<"$prefs"; then
-    grep -Fxq "$SECURITY_CACHE" <<<"$listing" || return 1
+    if ! grep -Fxq "$SECURITY_CACHE" <<<"$listing" &&
+       ! grep -Fxq "$LEGACY_SECURITY_CACHE" <<<"$listing"; then
+      return 1
+    fi
     grep -q 'name="security_filter_block_count"[^>]*value="[1-9][0-9]*"' <<<"$prefs" || return 1
   fi
   if grep -q 'name="android_ads_filter_enabled"[^>]*value="true"' <<<"$prefs"; then
@@ -872,11 +879,14 @@ fi
 sleep 1
 adb_cmd shell uiautomator dump /sdcard/guardian-protection-controls.xml >/dev/null 2>&1
 protection_controls_xml="$(adb_cmd shell cat /sdcard/guardian-protection-controls.xml | tr -d '\r')"
-python3 -c 'import sys,xml.etree.ElementTree as ET
+python3 -c 'import sys,re,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
+def label(text):
+    # The Home protection control renders a state icon before its label ("▶  보호 시작").
+    return re.sub(r"^[^0-9A-Za-z가-힣]+","",text.strip())
 duplicate=[node.attrib.get("text","") for node in root.iter("node")
     if node.attrib.get("class")=="android.widget.Button"
-    and node.attrib.get("text","").strip() in {"보호 시작","보호 중지","보호 완전 중지","필터 및 사용자 규칙 관리","앱별 보호 제외 관리"}
+    and label(node.attrib.get("text","")) in {"보호 시작","보호 중지","보호 완전 중지","필터 및 사용자 규칙 관리","앱별 보호 제외 관리"}
     and node.attrib.get("visible-to-user","true")=="true"
     and node.attrib.get("clickable")=="true"]
 if duplicate:
@@ -1131,11 +1141,14 @@ else
 fi
 tap_content_description "홈"
 home_controls_xml="$(dump_ui_hierarchy /sdcard/guardian-home-controls.xml)"
-python3 -c 'import sys,xml.etree.ElementTree as ET
+python3 -c 'import sys,re,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
+def label(text):
+    # The Home protection control renders a state icon before its label ("▶  보호 시작").
+    return re.sub(r"^[^0-9A-Za-z가-힣]+","",text.strip())
 controls=[node.attrib.get("text","").strip() for node in root.iter("node")
     if node.attrib.get("class")=="android.widget.Button"
-    and node.attrib.get("text","").strip() in {"보호 시작","보호 중지","보호 완전 중지","다시 연결"}
+    and label(node.attrib.get("text","")) in {"보호 시작","보호 중지","보호 완전 중지","다시 연결"}
     and node.attrib.get("visible-to-user","true")=="true"
     and node.attrib.get("clickable")=="true"]
 if len(controls)!=1:
@@ -1145,14 +1158,14 @@ echo "App-exclusion search, package filtering, Android Auto lookup, and single H
 # Verify the simplified dashboard and all five persistent bottom-navigation destinations.
 echo "Verifying the simplified home dashboard and all five bottom-navigation destinations."
 home_navigation_xml="$(dump_ui_hierarchy /sdcard/guardian-home-navigation.xml)"
-python3 -c 'import sys,xml.etree.ElementTree as ET
+python3 -c 'import sys,re,xml.etree.ElementTree as ET
 root=ET.fromstring(sys.stdin.read())
 nodes=list(root.iter("node"))
 if any("화면 열기" in node.attrib.get("content-desc","") for node in nodes):
     raise SystemExit("Redundant home shortcut tile remains beside bottom navigation.")
 controls=[node.attrib.get("text","").strip() for node in nodes
     if node.attrib.get("class")=="android.widget.Button"
-    and node.attrib.get("text","").strip() in {"보호 시작","보호 중지","보호 완전 중지","다시 연결"}
+    and re.sub(r"^[^0-9A-Za-z가-힣]+","",node.attrib.get("text","").strip()) in {"보호 시작","보호 중지","보호 완전 중지","다시 연결"}
     and node.attrib.get("visible-to-user","true")=="true"
     and node.attrib.get("clickable")=="true"]
 if len(controls)!=1:
@@ -2556,6 +2569,15 @@ if ! grep -Fq 'Guardian 앱 업데이트와 운영 서버 연결을 관리합니
   echo "$general_xml"
   exit 1
 fi
+# The General pane now opens with the in-app browser card, so the updater
+# accordion starts below the fold and is missing from a single UI dump. Scroll
+# the detail pane until its heading is present before asserting the accordion.
+if ! ensure_text_visible "프로그램 업데이트 확인"; then
+  echo "Settings > General does not expose the agreed update accordion."
+  echo "$general_xml"
+  exit 1
+fi
+general_xml="$(dump_ui_hierarchy /sdcard/guardian-general-settings.xml)"
 if ! grep -Fq '프로그램 업데이트 확인 펼치기' <<<"$general_xml"; then
   echo "Settings > General does not expose the agreed update accordion."
   echo "$general_xml"

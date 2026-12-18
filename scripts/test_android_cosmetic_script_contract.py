@@ -4,16 +4,42 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 BROWSER = ROOT / "android/app/src/main/java/com/guardian/adblock/GuardianBrowserActivity.kt"
+REQUEST_FILTER = ROOT / "android/app/src/main/java/com/guardian/adblock/BrowserRequestFilter.kt"
 SCRIPT = ROOT / "android/app/src/main/java/com/guardian/adblock/CosmeticFilterScript.kt"
+ENGINE = ROOT / "android/app/src/main/java/com/guardian/adblock/CosmeticFilterEngine.kt"
 WEBVIEW_TEST = ROOT / "android/app/src/androidTest/java/com/guardian/adblock/CosmeticFilterWebViewTest.kt"
+SHARED_RULES = ROOT / "shared/filter_rules.txt"
+CHROME_CSS = ROOT / "chrome-extension/cosmetic.css"
+CHROME_JS = ROOT / "chrome-extension/cosmetic.js"
+
+# Ad-serving hosts of the Korean ad networks users reported as still visible.
+# Each one is a dedicated ad host; shared content CDNs are deliberately absent.
+KOREAN_AD_HOSTS = (
+    "adfit.kakao.com",
+    "ad.daum.net",
+    "dable.io",
+    "mobon.net",
+    "realclick.co.kr",
+    "widerplanet.com",
+    "exelbid.com",
+    "adop.cc",
+    "adcr.naver.com",
+    "searchad-phinf.pstatic.net",
+    "acecounter.com",
+)
 
 
 class AndroidCosmeticScriptContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.browser = BROWSER.read_text(encoding="utf-8")
+        cls.request_filter = REQUEST_FILTER.read_text(encoding="utf-8")
         cls.script = SCRIPT.read_text(encoding="utf-8")
+        cls.engine = ENGINE.read_text(encoding="utf-8")
         cls.webview_test = WEBVIEW_TEST.read_text(encoding="utf-8")
+        cls.shared_rules = SHARED_RULES.read_text(encoding="utf-8")
+        cls.chrome_css = CHROME_CSS.read_text(encoding="utf-8")
+        cls.chrome_js = CHROME_JS.read_text(encoding="utf-8")
 
     def test_browser_uses_the_same_injection_script_as_instrumentation(self):
         self.assertIn("CosmeticFilterScript.build(css =", self.browser)
@@ -33,6 +59,96 @@ class AndroidCosmeticScriptContractTests(unittest.TestCase):
         self.assertIn("Expected unclassified Advertisement label placeholder to collapse", self.webview_test)
         self.assertIn("The empty outer ad wrapper must collapse too", self.webview_test)
         self.assertIn('id="ad-outer-wrapper"', self.webview_test)
+
+    def test_korean_ad_labels_and_networks_are_recognized_by_the_script(self):
+        # Korean publishers label empty placeholders "광고"/"AD" instead of "Advertisement".
+        self.assertIn("'광고', 'ad', 'ads', 'sponsored',", self.script)
+        # Empty-slot collapse must recognize Korean ad-network markers, not only Google's.
+        for marker in (
+            "'ins.kakao_ad_area'",
+            "'.kakao_ad_area'",
+            "'[id^=\"kakao_ad_area\"]'",
+            "'[id^=\"dablewidget\"]'",
+            "'iframe[src*=\"dable.io\"]'",
+            "'[id^=\"taboola\"]'",
+            "'[id^=\"criteo\"]'",
+            "'[id^=\"mobon\"]'",
+            "'[id^=\"realclick\"]'",
+            "'[id^=\"widerplanet\"]'",
+            "'[id^=\"ssp-adpost\"]'",
+            "'iframe[src*=\"veta.naver.com\"]'",
+        ):
+            self.assertIn(marker, self.script)
+
+    def test_engine_ships_korean_ad_slot_selectors_without_generic_words(self):
+        for selector in (
+            '"##ins.kakao_ad_area"',
+            '"##[id^=\'kakao_ad_area\']"',
+            '"##[class^=\'adfit_\']"',
+            '"##[id^=\'dablewidget\']"',
+            '"##[class^=\'dable_\']"',
+            '"##iframe[src^=\'https://api.dable.io\']"',
+            '"##[id^=\'taboola\']"',
+            '"##[id^=\'criteo\']"',
+            '"##[id^=\'mobonDivBanner\']"',
+            '"##[class^=\'realclickInner\']"',
+            '"##[id^=\'widerplanet\']"',
+            '"##[id^=\'ssp-adpost\']"',
+            '"##ins.adsbyadop"',
+        ):
+            self.assertIn(selector, self.engine)
+        # A bare "ad"/"광고" selector would hide real page sections.
+        self.assertNotIn("\"##.ad\"", self.engine)
+        self.assertNotIn("\"##[id^='ad']\"", self.engine)
+        self.assertNotIn("##[class*='ad'", self.engine)
+
+    def test_built_in_browser_blocks_ad_requests_inside_the_webview(self):
+        self.assertIn("shouldInterceptRequest", self.browser)
+        self.assertIn("BrowserRequestFilter.load(applicationContext)", self.browser)
+        self.assertIn("filter.shouldBlockRequest(", self.browser)
+        self.assertIn("isForMainFrame = request.isForMainFrame", self.browser)
+        self.assertIn("WebResourceResponse", self.browser)
+        self.assertIn("blockedResponse()", self.browser)
+        # The bundled baseline is installed before the first navigation.
+        self.assertIn("requestFilter = runCatching { BrowserRequestFilter.load(applicationContext) }", self.browser)
+
+    def test_request_filter_keeps_allow_rules_and_explicit_navigation_safe(self):
+        self.assertIn("if (isForMainFrame) return false", self.request_filter)
+        self.assertIn("protocol != \"http\" && protocol != \"https\"", self.request_filter)
+        self.assertIn("matchesDomainOrParent(host, userAllowed)", self.request_filter)
+        self.assertIn("DomainFilter.isAllowed(host)", self.request_filter)
+        self.assertIn("DomainFilter.isBlocked(host)", self.request_filter)
+        self.assertIn("\"filter_rules.txt\"", self.request_filter)
+
+    def test_shared_baseline_ships_korean_ad_hosts_but_no_shared_cdns(self):
+        blocked = {
+            line.strip().split("=", 1)[1]
+            for line in self.shared_rules.splitlines()
+            if line.strip().startswith("block=")
+        }
+        for host in KOREAN_AD_HOSTS:
+            self.assertIn(host, blocked)
+        # Shared CDNs and portals stay out: blocking them breaks ordinary browsing.
+        for shared in ("daumcdn.net", "t1.daumcdn.net", "pstatic.net", "naver.com", "daum.net"):
+            self.assertNotIn(shared, blocked)
+
+    def test_chrome_extension_cosmetic_css_matches_the_android_baseline(self):
+        for selector in (
+            "ins.kakao_ad_area",
+            ".kakao_ad_area",
+            '[id^="dablewidget" i]',
+            ".dable_area",
+            '[id^="taboola" i]',
+            '[id^="criteo" i]',
+            '[id^="mobonDivBanner" i]',
+            '[class^="realclickInner" i]',
+            '[id^="widerplanet" i]',
+            '[id^="ssp-adpost" i]',
+            'iframe[src*="veta.naver.com"]',
+            "ins.adsbyadop",
+        ):
+            self.assertIn(selector, self.chrome_css)
+        self.assertIn('"광고",', self.chrome_js)
 
     def test_late_dom_mutations_are_scanned_without_replacing_existing_observer(self):
         self.assertIn("window.__guardianAdLabelObserver.disconnect()", self.script)

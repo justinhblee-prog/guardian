@@ -5,7 +5,10 @@ object DomainFilter {
     private val bootstrapBlocked = setOf(
         "doubleclick.net", "googlesyndication.com", "googleadservices.com",
         "adnxs.com", "adform.net", "taboola.com", "outbrain.com",
-        "criteo.com", "scorecardresearch.com", "quantserve.com"
+        "criteo.com", "scorecardresearch.com", "quantserve.com",
+        "ad00.inews24.com", "adfit.kakao.com", "ad.daum.net", "dable.io",
+        "mobon.net", "realclick.co.kr", "widerplanet.com", "exelbid.com",
+        "adop.cc", "adcr.naver.com", "searchad-phinf.pstatic.net", "acecounter.com"
     )
     private data class RuleSet(val blocked: Set<String>, val allowed: Set<String>, val importantBlocked: Set<String>)
     @Volatile private var activeRules = RuleSet(bootstrapBlocked, emptySet(), emptySet())
@@ -130,6 +133,9 @@ object DomainFilter {
     fun blockedRuleCount(): Int = activeRules.blocked.size + activeRules.importantBlocked.size
     fun allowedRuleCount(): Int = activeRules.allowed.size
 
+    /** The always-shipped bootstrap domains, in shared-rule syntax. */
+    fun bootstrapRuleLines(): List<String> = bootstrapBlocked.map { "block=$it" }
+
     /** Normalize a user-entered hostname. Only ASCII DNS labels are accepted. */
     fun normalizeRuleDomain(raw: String): String? {
         val domain = raw.trim().trimEnd('.').lowercase(java.util.Locale.ROOT)
@@ -155,6 +161,18 @@ object DomainFilter {
         if (matchesDomainOrParent(d, snapshot.importantBlocked)) return true
         if (matchesDomainOrParent(d, snapshot.allowed)) return false
         return matchesDomainOrParent(d, snapshot.blocked)
+    }
+
+    /**
+     * Reports whether an allow rule (user or feed) covers this host.
+     *
+     * Guardian's WebView blocker adds its own bundled rules on top of the active
+     * VPN rule set, so it must know when an explicit allow must win over those.
+     */
+    fun isAllowed(domain: String): Boolean {
+        val d = domain.trim().trimEnd('.').lowercase(java.util.Locale.ROOT)
+        if (d.isEmpty() || d.length > 253) return false
+        return matchesDomainOrParent(d, activeRules.allowed)
     }
 
     private fun matchesDomainOrParent(domain: String, rules: Set<String>): Boolean {
