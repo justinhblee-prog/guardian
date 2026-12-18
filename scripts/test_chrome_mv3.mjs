@@ -18,13 +18,14 @@ const shared=await readFile(resolve(root,"shared/filter_rules.txt"),"utf8");
 const bundled=await readFile(resolve(root,"chrome-extension/rules.txt"),"utf8");
 const parsed=worker.parseSharedRules(shared);
 assert.deepEqual(worker.parseSharedRules(bundled),parsed);
-assert.equal(parsed.length,22);
+assert.equal(parsed.length,26);
 assert.ok(parsed.some(rule=>rule.domain==="ad00.inews24.com"),"iNews24 ad host must be included in Chrome DNR rules");
 // Korean ad networks reported as unblocked by users must reach the Chrome DNR rules too.
 for(const domain of [
   "adfit.kakao.com","ad.daum.net","dable.io","mobon.net","realclick.co.kr",
   "widerplanet.com","exelbid.com","adop.cc","adcr.naver.com",
-  "searchad-phinf.pstatic.net","acecounter.com"
+  "searchad-phinf.pstatic.net","acecounter.com",
+  "veta.naver.com","tivan.naver.com","ader.naver.com","recoshopping.naver.com"
 ]){
   assert.ok(parsed.some(rule=>rule.domain===domain&&rule.action==="block"),
     `Korean ad domain must be blocked in Chrome DNR rules: ${domain}`);
@@ -32,6 +33,8 @@ for(const domain of [
 // Shared content CDNs must never be blocked wholesale.
 assert.ok(!parsed.some(rule=>rule.domain==="daumcdn.net"),"Shared Daum CDN must not be blocked");
 assert.ok(!parsed.some(rule=>rule.domain==="pstatic.net"),"Shared Naver CDN must not be blocked");
+assert.ok(!parsed.some(rule=>rule.domain==="naver.com"||rule.domain==="nid.naver.com"),"The Naver portal and its sign-in must not be blocked");
+assert.ok(!parsed.some(rule=>rule.domain==="s.pstatic.net"),"Naver content CDN must not be blocked");
 const rules=worker.toDynamicRules(parsed);
 assert.equal(rules.length,parsed.length);
 assert.equal(rules[0].action.type,"block");

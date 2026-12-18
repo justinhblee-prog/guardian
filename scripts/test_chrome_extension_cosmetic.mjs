@@ -117,7 +117,21 @@ for (const selector of [
   '[id^="widerplanet" i]',
   '[id^="ssp-adpost" i]',
   'iframe[src*="veta.naver.com"]',
-  'ins.adsbyadop'
+  'ins.adsbyadop',
+  // Naver first-party display-ad slots (the ad markup is part of the page).
+  'iframe[id$="_tgtLREC" i]',
+  '[id^="nmap_" i]',
+  '[id^="gfp_ad_" i]',
+  'div[id$="_AD" i]',
+  ".ISSUE-BANNER-AD",
+  ".MM_DA_BRANDING_BANNER_INNER",
+  'iframe[src*="recoshopping.naver.com" i]',
+  'a[href^="https://siape.veta.naver.com/" i]',
+  '[data-slog-content*=":nad-" i]',
+  '[id^="ad_premium_area" i]',
+  '[id^="ad_timeboard" i]',
+  '[id^="da_public_" i]',
+  '[id^="glad_ad_" i]'
 ]) {
   assert.ok(css.includes(selector), `Missing cosmetic selector: ${selector}`);
 }
@@ -222,6 +236,21 @@ const adSamples = [
   { id: "google_ads_iframe_1", tagName: "iframe" },
   { id: "google_ads_iframe_1", tagName: "div" },
   { id: "aswift_2_host" },
+  // Naver first-party display-ad slots.
+  { id: "main_search_specialda_1_tgtLREC", tagName: "iframe" },
+  { id: "gfp_ad_m_naver_home_feed_1" },
+  { id: "HOME_AD", tagName: "div" },
+  { id: "nmap_news_channel_top" },
+  { id: "pc-main-ad-div-p_main_beauty-0" },
+  { id: "veta_time2" },
+  { id: "ad_timeboard" },
+  { id: "da_public_left" },
+  { id: "glad_ad_sidebox" },
+  { className: "ISSUE-BANNER-AD" },
+  { className: "MM_DA_BRANDING_BANNER_INNER" },
+  { "data-slog-content": "shp_fnd:nad-a001-02", tagName: "li" },
+  { href: "https://siape.veta.naver.com/fxclick?eu=EU1", tagName: "a" },
+  { src: "https://recoshopping.naver.com/", tagName: "iframe" },
   // Korean ad-network slots.
   { tagName: "ins", className: "kakao_ad_area" },
   { className: "kakao_ad_area" },

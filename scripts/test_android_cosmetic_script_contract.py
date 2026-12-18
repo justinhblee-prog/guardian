@@ -25,6 +25,10 @@ KOREAN_AD_HOSTS = (
     "adop.cc",
     "adcr.naver.com",
     "searchad-phinf.pstatic.net",
+    "veta.naver.com",
+    "tivan.naver.com",
+    "ader.naver.com",
+    "recoshopping.naver.com",
     "acecounter.com",
 )
 
@@ -129,7 +133,8 @@ class AndroidCosmeticScriptContractTests(unittest.TestCase):
         for host in KOREAN_AD_HOSTS:
             self.assertIn(host, blocked)
         # Shared CDNs and portals stay out: blocking them breaks ordinary browsing.
-        for shared in ("daumcdn.net", "t1.daumcdn.net", "pstatic.net", "naver.com", "daum.net"):
+        for shared in ("daumcdn.net", "t1.daumcdn.net", "pstatic.net", "naver.com", "daum.net",
+                       "s.pstatic.net", "nid.naver.com", "nlog.naver.com"):
             self.assertNotIn(shared, blocked)
 
     def test_chrome_extension_cosmetic_css_matches_the_android_baseline(self):
@@ -149,6 +154,82 @@ class AndroidCosmeticScriptContractTests(unittest.TestCase):
         ):
             self.assertIn(selector, self.chrome_css)
         self.assertIn('"광고",', self.chrome_js)
+
+    def test_naver_first_party_ad_slots_are_named_in_engine_script_and_chrome(self):
+        # Naver serves its display ads from naver.com, so the slot itself is the marker
+        # and the rule must be scoped to naver.com (a generic rule would leak elsewhere).
+        for selector in (
+            "iframe[id$='_tgtLREC' i]",
+            "[id^='nmap_' i]",
+            "[id^='gfp_ad_' i]",
+            "[id^='MM_homefeed_ad' i]",
+            "div[id$='_AD' i]",
+            ".ISSUE-BANNER-AD",
+            ".MM_DA_BRANDING_BANNER_INNER",
+            "[data-block-code='AD-SMART-CHANNEL']",
+            "iframe[src*='recoshopping.naver.com' i]",
+            "a[href^='https://siape.veta.naver.com/' i]",
+            "[data-slog-content*=':nad-' i]",
+            "[data-slog-content*=':pmax-' i]",
+            "[id^='pc-main-ad-' i]",
+            "[id^='right-ad-' i]",
+            "[id^='ad_premium_area' i]",
+            "[id^='ad_timeboard' i]",
+            "[id^='da_public_' i]",
+            "[id^='glad_ad_' i]",
+            "[class^='comp_news_ad' i]",
+        ):
+            self.assertIn(f"naver.com##{selector}", self.engine)
+
+        # Ordinary Naver page areas are never named: articles, menus, the news
+        # correction banner and the shared shopping-result ids.
+        for content in (
+            "cc_clip_list",
+            "MM_home_menu_container",
+            "MM_DO_NOT_AD_POSITION",
+            "view_type_list_finder_",
+        ):
+            self.assertNotIn(content, self.engine)
+
+        for marker in (
+            "'iframe[id$=\"_tgtLREC\"]'",
+            "'[id^=\"nmap_\"]'",
+            "'[id^=\"gfp_ad_\"]'",
+            "'[id^=\"MM_homefeed_ad\"]'",
+            "'[id^=\"pc-main-ad-\"]'",
+            "'[id^=\"right-ad-\"]'",
+            "'[id^=\"ad_timeboard\"]'",
+            "'[id^=\"da_public_\"]'",
+            "'[id^=\"glad_ad_\"]'",
+            "'iframe[src*=\"recoshopping.naver.com\"]'",
+            "'a[href^=\"https://siape.veta.naver.com/\"]'",
+            "'[data-slog-content*=\":nad-\"]'",
+            "'[data-slog-content*=\":pmax-\"]'",
+        ):
+            self.assertIn(marker, self.script)
+
+        for selector in (
+            'iframe[id$="_tgtLREC" i]',
+            '[id^="nmap_" i]',
+            '[id^="gfp_ad_" i]',
+            '[id^="MM_homefeed_ad" i]',
+            'div[id$="_AD" i]',
+            ".ISSUE-BANNER-AD",
+            ".MM_DA_BRANDING_BANNER_INNER",
+            '[data-block-code="AD-SMART-CHANNEL"]',
+            'iframe[src*="recoshopping.naver.com" i]',
+            'a[href^="https://siape.veta.naver.com/" i]',
+            '[data-slog-content*=":nad-" i]',
+            '[data-slog-content*=":pmax-" i]',
+            '[id^="pc-main-ad-" i]',
+            '[id^="right-ad-" i]',
+            '[id^="ad_premium_area" i]',
+            '[id^="ad_timeboard" i]',
+            '[id^="da_public_" i]',
+            '[id^="glad_ad_" i]',
+            '[class^="comp_news_ad" i]',
+        ):
+            self.assertIn(selector, self.chrome_css)
 
     def test_late_dom_mutations_are_scanned_without_replacing_existing_observer(self):
         self.assertIn("window.__guardianAdLabelObserver.disconnect()", self.script)

@@ -179,6 +179,112 @@ class CosmeticFilterWebViewTest {
     }
 
     @Test
+    fun naverFirstPartyAdSlotsCollapseWithoutHidingNaverContent() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val webViewReady = CountDownLatch(1)
+        lateinit var webView: WebView
+
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            webView = WebView(context)
+            webView.settings.javaScriptEnabled = true
+            webView.webViewClient = object : WebViewClient() {
+                override fun onPageFinished(view: WebView, url: String) {
+                    webViewReady.countDown()
+                }
+            }
+            // Naver serves its display ads from naver.com itself, so the fixture keeps
+            // the real slot ids next to the page areas that must stay visible.
+            val html = """
+                <!doctype html>
+                <html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+                <body>
+                  <div id="HOME_AD" style="width:392px;height:192px">
+                    <div id="main_search_specialda_1" style="width:392px;height:192px">
+                      <div><iframe id="main_search_specialda_1_tgtLREC" style="width:392px;height:164px"></iframe></div>
+                    </div>
+                  </div>
+                  <div id="gfp_ad_m_naver_home_feed_1" style="width:412px;height:534px">
+                    <div><iframe id="gfp_ad_m_naver_home_feed_1_tgtLREC" style="width:412px;height:534px"></iframe></div>
+                  </div>
+                  <div id="nmap_home_r4" style="width:191px;height:241px">
+                    <div><iframe id="nmap_home_r4_tgtLREC"></iframe></div>
+                  </div>
+                  <div id="shortcut-ad" style="width:64px;height:64px">
+                    <a id="shortcut-ad-link" href="https://siape.veta.naver.com/fxclick?eu=EU1"
+                       style="display:block;width:64px;height:64px">경희사이버대학</a>
+                  </div>
+                  <ul id="news-list">
+                    <li id="search-ad-item" data-slog-content="shp_fnd:nad-a001-02-000000314783627"
+                        style="width:412px;height:238px">광고 상품</li>
+                    <li id="search-result-item" data-slog-content="shp_lis:a001-02-000000314783627"
+                        style="width:412px;height:120px">일반 상품</li>
+                  </ul>
+                  <div id="correction-banner" class="grid1 MM_DO_NOT_AD_POSITION"
+                       style="width:412px;height:107px">정정 보도 안내</div>
+                  <ul id="feed-list" class="cc_clip_list">
+                    <li id="feed-item" class="cc_clip_item" style="width:191px;height:241px">기사 제목</li>
+                  </ul>
+                </body></html>
+            """.trimIndent()
+            webView.loadDataWithBaseURL("https://m.naver.com/", html, "text/html", "UTF-8", null)
+        }
+
+        try {
+            assertTrue("WebView fixture did not finish loading", webViewReady.await(20, TimeUnit.SECONDS))
+            val rules = CosmeticFilterEngine.parse(CosmeticFilterEngine.DEFAULT_RULES)
+            val css = CosmeticFilterEngine.cssForHost(rules, "m.naver.com")
+            val evaluated = CountDownLatch(1)
+            var rawResult: String? = null
+
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                webView.evaluateJavascript(CosmeticFilterScript.build(css)) {
+                    webView.evaluateJavascript(
+                        """
+                        (function() {
+                          var hidden = function(id) {
+                            return String(getComputedStyle(document.getElementById(id)).display === 'none');
+                          };
+                          return [
+                            hidden('HOME_AD'),
+                            hidden('gfp_ad_m_naver_home_feed_1'),
+                            hidden('nmap_home_r4'),
+                            hidden('shortcut-ad-link'),
+                            hidden('search-ad-item'),
+                            hidden('search-result-item'),
+                            hidden('correction-banner'),
+                            hidden('feed-item'),
+                            String(document.getElementById('feed-item').textContent.includes('기사 제목'))
+                          ].join('|');
+                        })()
+                        """.trimIndent()
+                    ) { value ->
+                        rawResult = value
+                        evaluated.countDown()
+                    }
+                }
+            }
+
+            assertTrue("Naver ad-slot evaluation timed out", evaluated.await(10, TimeUnit.SECONDS))
+            val decoded = JSONTokener(rawResult ?: error("WebView returned no result")).nextValue() as String
+            val values = decoded.split('|')
+            assertEquals("m.naver.com #HOME_AD banner must collapse", "true", values[0])
+            assertEquals("The gfp_ad_ home-feed slot must collapse", "true", values[1])
+            assertEquals("The nmap_ mobile ad slot must collapse", "true", values[2])
+            assertEquals("The Veta shortcut ad link must collapse", "true", values[3])
+            assertEquals("A Naver search ad item (:nad-) must collapse", "true", values[4])
+            assertEquals("An ordinary search result must stay visible", "false", values[5])
+            assertEquals("The MM_DO_NOT_AD_POSITION banner must stay visible", "false", values[6])
+            assertEquals("The home-feed content card must stay visible", "false", values[7])
+            assertEquals("Home-feed content text must stay intact", "true", values[8])
+        } finally {
+            InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                webView.stopLoading()
+                webView.destroy()
+            }
+        }
+    }
+
+    @Test
     fun disablingCosmeticFilteringRestoresSlotsAndStopsDynamicHiding() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val webViewReady = CountDownLatch(1)

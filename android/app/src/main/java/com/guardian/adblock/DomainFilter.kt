@@ -8,7 +8,9 @@ object DomainFilter {
         "criteo.com", "scorecardresearch.com", "quantserve.com",
         "ad00.inews24.com", "adfit.kakao.com", "ad.daum.net", "dable.io",
         "mobon.net", "realclick.co.kr", "widerplanet.com", "exelbid.com",
-        "adop.cc", "adcr.naver.com", "searchad-phinf.pstatic.net", "acecounter.com"
+        "adop.cc", "adcr.naver.com", "searchad-phinf.pstatic.net", "acecounter.com",
+        // Naver's own ad-serving hosts. Never the portal or its content CDNs.
+        "veta.naver.com", "tivan.naver.com", "ader.naver.com", "recoshopping.naver.com"
     )
     private data class RuleSet(val blocked: Set<String>, val allowed: Set<String>, val importantBlocked: Set<String>)
     @Volatile private var activeRules = RuleSet(bootstrapBlocked, emptySet(), emptySet())

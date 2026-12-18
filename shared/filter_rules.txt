@@ -37,5 +37,23 @@ block=adop.cc
 block=adcr.naver.com
 # Naver search-ad creative host (dedicated ad host, not the shared CDN).
 block=searchad-phinf.pstatic.net
+# Naver display-ad (DA/Veta) serving and impression hosts. List-KR blocks the
+# parent host (`||veta.naver.com^` in filters-share/1st_domains.txt), which also
+# covers siape.veta.naver.com and nam.veta.naver.com, the two subdomains that
+# m.naver.com, news.naver.com and search.naver.com call for their ad payloads.
+block=veta.naver.com
+# Naver SSP (Tivan) impression, click and render tracking host
+# (`||tivan.naver.com^` in filters-share/3rd_domains.txt).
+block=tivan.naver.com
+# Naver ad click-through and creative landing redirect wrapper
+# (`ader.naver.com/collection/...`). Korean filter lists use a link to this host
+# as an ad marker, so it serves ads only.
+block=ader.naver.com
+# Right-rail "많이 찾는 상품" shopping recommendation ad iframe on www.naver.com
+# (`||recoshopping.naver.com^` in filters-share/3rd_domains.txt).
+block=recoshopping.naver.com
 # Korean web analytics and visitor-tracking collector.
 block=acecounter.com
+# Kept out of this list on purpose: s.pstatic.net, nid.naver.com, nlog.naver.com,
+# naverpa-phinf.pstatic.net and the portals themselves carry page content,
+# images, sign-in and article bodies. Blocking them breaks ordinary browsing.

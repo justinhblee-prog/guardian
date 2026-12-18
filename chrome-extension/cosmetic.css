@@ -4,7 +4,12 @@
    hidden just because its name contains "ad-banner", "ad-slot" or "ad-unit".
    The vendor markers after `amp-ad` cover Korean ad networks (Kakao AdFit, Dable,
    Taboola, Criteo, Mobon, Realclick, Widerplanet, Naver AdPost, Adop, MediaCategory);
-   each names one ad platform, so no generic word such as "ad" or "banner" is matched. */
+   each names one ad platform, so no generic word such as "ad" or "banner" is matched.
+   The Naver block at the end covers Naver's own first-party display ads: Naver serves
+   them from naver.com itself, so request blocking alone leaves the empty slot box on
+   the page. Every marker there names a Naver ad component (DA/Veta `_tgtLREC` frames,
+   the mobile `nmap_` ad platform, home-feed `gfp_ad_` slots, news ad cards, the
+   search `:nad-` ad log id), never an article, menu, newsstand or search result. */
 :where(
   .adsbygoogle,
   .ad-slot,
@@ -113,7 +118,35 @@
   iframe[src*="veta.naver.com"],
   ins.adsbyadop,
   iframe[src*="//www.mediacategory.com/servlet/"],
-  amp-embed
+  amp-embed,
+  iframe[id$="_tgtLREC" i],
+  [id^="nmap_" i],
+  [id^="gfp_ad_" i],
+  [id^="MM_homefeed_ad" i],
+  div[id$="_AD" i],
+  .ISSUE-BANNER-AD,
+  .MM_DA_BRANDING_BANNER_INNER,
+  [data-block-code="AD-SMART-CHANNEL"],
+  iframe[src*="recoshopping.naver.com" i],
+  a[href^="https://siape.veta.naver.com/" i],
+  [data-slog-content*=":nad-" i],
+  [data-slog-content*=":pmax-" i],
+  [id^="pc-main-ad-" i],
+  [id^="right-ad-" i],
+  [id^="veta_" i],
+  [id^="ad_premium_area" i],
+  [id^="ad_timeboard" i],
+  [class*="type_ad_timeboard" i],
+  [id^="da_public_" i],
+  [id^="glad_ad_" i],
+  [class^="comp_news_ad" i],
+  [class*="_AD_WRAP" i],
+  [class*="_da_banner" i],
+  [data-meta-area*="_ad" i],
+  [data-slog-container*="_ad" i],
+  [id^="power_link_together_" i],
+  ._shopAdRoot,
+  ._pwl_video_container
 ) {
   display: none !important;
 }
