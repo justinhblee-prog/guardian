@@ -11,27 +11,27 @@ enum class GuardianTheme(
 ) {
     WHITE(
         "white",
-        "화이트",
-        "밝은 배경 · 흰색 글자",
-        0xFFF5F7FA.toInt(),
-        0xFFFFFFFF.toInt(),
-        0xFF087F68.toInt()
+        "라이트",
+        "밝은 배경 · 어두운 글자",
+        0xFFF1F5F9.toInt(),
+        0xFF0F172A.toInt(),
+        0xFF15803D.toInt()
     ),
     BLACK(
         "black",
-        "블랙",
-        "차콜 배경 · 밝은 글자",
-        0xFF111820.toInt(),
-        0xFFF5F5F5.toInt(),
-        0xFF62E6B4.toInt()
+        "OLED 블랙",
+        "순수 검정 배경 · OLED 절전",
+        0xFF000000.toInt(),
+        0xFFF8FAFC.toInt(),
+        0xFF4ADE80.toInt()
     ),
     GUARDIAN(
         "guardian",
-        "Guardian 기본",
-        "기존 에메랄드 · 블루 디자인",
-        0xFF0A101E.toInt(),
-        0xFFF1F6FF.toInt(),
-        0xFF48DCAE.toInt()
+        "다크",
+        "Guardian 기본 · 네이비 배경",
+        0xFF0F172A.toInt(),
+        0xFFF8FAFC.toInt(),
+        0xFF22C55E.toInt()
     );
 
     companion object {
@@ -58,40 +58,40 @@ data class GuardianThemePalette(
     companion object {
         fun forTheme(theme: GuardianTheme): GuardianThemePalette = when (theme) {
             GuardianTheme.WHITE -> GuardianThemePalette(
-                background = 0xFFF5F7FA.toInt(),
+                background = 0xFFF1F5F9.toInt(),
                 panel = 0xFFFFFFFF.toInt(),
-                panelElevated = 0xFFE8EDF3.toInt(),
-                inputSurface = 0xFFF0F3F7.toInt(),
-                inputStroke = 0xFFBEC9D6.toInt(),
-                selectionSurface = 0xFF087F68.toInt(),
-                accent = 0xFF087F68.toInt(),
-                muted = 0xFF536171.toInt(),
-                text = 0xFF18212B.toInt(),
-                danger = 0xFFBE2A37.toInt()
+                panelElevated = 0xFFE2E8F0.toInt(),
+                inputSurface = 0xFFF1F5F9.toInt(),
+                inputStroke = 0xFFCBD5E1.toInt(),
+                selectionSurface = 0xFF15803D.toInt(),
+                accent = 0xFF15803D.toInt(),
+                muted = 0xFF475569.toInt(),
+                text = 0xFF0F172A.toInt(),
+                danger = 0xFFB91C1C.toInt()
             )
             GuardianTheme.BLACK -> GuardianThemePalette(
-                background = 0xFF111820.toInt(),
-                panel = 0xFF1A2430.toInt(),
-                panelElevated = 0xFF253242.toInt(),
-                inputSurface = 0xFF202D3B.toInt(),
-                inputStroke = 0xFF526579.toInt(),
-                selectionSurface = 0xFF29443F.toInt(),
-                accent = 0xFF62E6B4.toInt(),
-                muted = 0xFFB5B5B5.toInt(),
-                text = 0xFFF6F6F6.toInt(),
-                danger = 0xFFFF707D.toInt()
+                background = 0xFF000000.toInt(),
+                panel = 0xFF0B0F17.toInt(),
+                panelElevated = 0xFF161C28.toInt(),
+                inputSurface = 0xFF111827.toInt(),
+                inputStroke = 0xFF334155.toInt(),
+                selectionSurface = 0xFF14532D.toInt(),
+                accent = 0xFF4ADE80.toInt(),
+                muted = 0xFFA3AEC2.toInt(),
+                text = 0xFFF8FAFC.toInt(),
+                danger = 0xFFFCA5A5.toInt()
             )
             GuardianTheme.GUARDIAN -> GuardianThemePalette(
-                background = 0xFF0A101E.toInt(),
-                panel = 0xFF141D30.toInt(),
-                panelElevated = 0xFF1B273D.toInt(),
-                inputSurface = 0xFF273851.toInt(),
-                inputStroke = 0xFF4B607E.toInt(),
-                selectionSurface = 0xFF275352.toInt(),
-                accent = 0xFF48DCAE.toInt(),
-                muted = 0xFF97A6BE.toInt(),
-                text = 0xFFF1F6FF.toInt(),
-                danger = 0xFFFF707D.toInt()
+                background = 0xFF0F172A.toInt(),
+                panel = 0xFF192134.toInt(),
+                panelElevated = 0xFF222E45.toInt(),
+                inputSurface = 0xFF1E293B.toInt(),
+                inputStroke = 0xFF475569.toInt(),
+                selectionSurface = 0xFF14532D.toInt(),
+                accent = 0xFF22C55E.toInt(),
+                muted = 0xFF94A3B8.toInt(),
+                text = 0xFFF8FAFC.toInt(),
+                danger = 0xFFF87171.toInt()
             )
         }
 
