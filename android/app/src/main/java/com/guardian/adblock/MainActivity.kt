@@ -1020,7 +1020,7 @@ class MainActivity : Activity() {
     private fun buildHome(body: LinearLayout) {
         val homeBg = panel
         val homePanel = panel2
-        val homeGreen = if (guardianTheme == GuardianTheme.GUARDIAN) Color.rgb(105, 179, 132) else accent
+        val homeGreen = accent
         val homeOrange = if (guardianTheme == GuardianTheme.GUARDIAN) Color.rgb(244, 116, 74) else red
         val wideDashboard = ResponsiveLayoutPolicy.usesTwoColumnDashboard(resources.configuration.screenWidthDp)
 
@@ -1033,10 +1033,10 @@ class MainActivity : Activity() {
             background = if (guardianTheme == GuardianTheme.GUARDIAN) {
                 GradientDrawable(
                     GradientDrawable.Orientation.TL_BR,
-                    intArrayOf(Color.rgb(22, 38, 56), Color.rgb(34, 48, 64))
+                    intArrayOf(panel, panel2)
                 ).apply {
                     cornerRadius = dp(22).toFloat()
-                    setStroke(dp(1), Color.rgb(65, 91, 116))
+                    setStroke(dp(1), inputStroke)
                 }
             } else {
                 shape(panel2, 22).apply { setStroke(dp(1), inputStroke) }
