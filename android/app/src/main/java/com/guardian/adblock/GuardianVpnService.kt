@@ -211,6 +211,12 @@ class GuardianVpnService : VpnService() {
     private val premiumProfileAutomationExecutor = Executors.newSingleThreadExecutor { task ->
         Thread(task, "guardian-profile-automation").apply { isDaemon = true }
     }
+    // Keep filter reload requests off ad-hoc threads. Startup loading is also
+    // serialized by loadConfiguredRules(), so a large feed is never parsed twice
+    // concurrently within this service instance.
+    private val ruleReloadExecutor = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "guardian-filter-reload").apply { isDaemon = true }
+    }
     @Volatile private var lastStartId = 0
     @Volatile private var foregroundAppMonitor: ForegroundAppMonitor? = null
     private val compatibilityResumeInProgress = AtomicBoolean(false)
@@ -290,7 +296,13 @@ class GuardianVpnService : VpnService() {
             }
             ACTION_RELOAD_RULES -> {
                 syncPremiumProfileAutomationCallback()
-                thread(name = "guardian-vpn-rule-reload") { reloadUserRules() }
+                runCatching { ruleReloadExecutor.execute { reloadUserRules() } }
+                    .onFailure { error ->
+                        android.util.Log.w(
+                            "Guardian",
+                            "Filter reload request could not be queued: ${SafeFailureSummary.codeFor(error)}"
+                        )
+                    }
             }
             ACTION_CONTEXT_PROFILE_REFRESH -> {
                 syncPremiumProfileAutomationCallback()
@@ -1409,6 +1421,7 @@ class GuardianVpnService : VpnService() {
         if (underlyingCallback != null) runCatching { connectivity?.unregisterNetworkCallback(underlyingCallback) }
     }
 
+    @Synchronized
     private fun loadConfiguredRules() {
         val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
         val selectedProfile = FilterListManager.selectedProfile(this)
@@ -1999,6 +2012,7 @@ class GuardianVpnService : VpnService() {
         }
         stopPremiumProfileAutomationCallback()
         premiumProfileAutomationExecutor.shutdownNow()
+        ruleReloadExecutor.shutdownNow()
         // Process/service teardown is not an explicit user stop. Preserve the durable
         // restore request so MY_PACKAGE_REPLACED and START_STICKY can rebuild the tunnel.
         stopProtection(preserveRestoreIntent = true)
