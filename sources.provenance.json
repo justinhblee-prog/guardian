@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "generatedAt": "2026-12-22T23:38:23.049Z",
+  "generatedAt": "2026-12-23T23:36:47.043Z",
   "sourceCount": 1,
   "sources": [
     {
@@ -30,7 +30,7 @@
         "description": "No content transformation; the exact validated upstream bytes are published."
       },
       "artifact": {
-        "path": "filters/security/20261222-9c1d914ea770.txt",
+        "path": "filters/security/20261223-9c1d914ea770.txt",
         "sha256": "9c1d914ea770a5fbe51deef675b7ed2f5d5a832c8901f914a7df358223c0ad42",
         "bytes": 104146,
         "ruleCount": 3129
