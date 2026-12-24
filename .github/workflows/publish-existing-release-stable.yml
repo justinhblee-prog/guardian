@@ -95,7 +95,7 @@ jobs:
             }
             END { if (matches != 1) exit 1 }
           ' release/SHA256SUMS.txt)"
-          printf '%s  %s\\n' "$APK_CHECKSUM" "release/guardian-android.apk" | sha256sum --check
+          printf '%s  %s\n' "$APK_CHECKSUM" "release/guardian-android.apk" | sha256sum --check
           node - <<'NODE'
           const fs = require('node:fs');
           const crypto = require('node:crypto');
