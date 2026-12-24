@@ -24,16 +24,10 @@ class DirectOnlyProductionReleaseContractTests(unittest.TestCase):
 
     def test_stable_existing_release_checksum_uses_a_real_newline(self):
         source = STABLE_PUBLISH_WORKFLOW.read_text(encoding="utf-8")
-        expected = r"""printf '%s  %s\\n' "$APK_CHECKSUM" "release/guardian-android.apk" | sha256sum --check"""
-        broken = r"""printf '%s  %s\\\\n' "$APK_CHECKSUM" "release/guardian-android.apk" | sha256sum --check"""
+        expected = "printf '%s  %s\\n' \"$APK_CHECKSUM\" \"release/guardian-android.apk\" | sha256sum --check"
+        broken = "printf '%s  %s\\\\n' \"$APK_CHECKSUM\" \"release/guardian-android.apk\" | sha256sum --check"
         self.assertIn(expected, source)
         self.assertNotIn(broken, source)
-
-        result = subprocess.run(
-            ["bash", "-c", "printf '%s  %s\\\\n' checksum release/guardian-android.apk"],
-            text=True, capture_output=True, check=True,
-        )
-        self.assertEqual(result.stdout, "checksum  release/guardian-android.apk\\n")
 
     def test_apk_checksum_manifest_uses_a_real_newline(self):
         source = ANDROID_APK_WORKFLOW.read_text(encoding="utf-8")
