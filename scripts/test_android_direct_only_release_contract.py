@@ -6,6 +6,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github/workflows/android-production-release.yml"
 ANDROID_APK_WORKFLOW = ROOT / ".github/workflows/android-apk.yml"
+STABLE_PUBLISH_WORKFLOW = ROOT / ".github/workflows/publish-existing-release-stable.yml"
 GRADLE = ROOT / "android/app/build.gradle.kts"
 
 
@@ -20,6 +21,19 @@ class DirectOnlyProductionReleaseContractTests(unittest.TestCase):
         self.assertIn("guardian-android.apk", source)
         self.assertIn("guardian-android.json", source)
         self.assertIn("Publish immutable GitHub direct APK production release", source)
+
+    def test_stable_existing_release_checksum_uses_a_real_newline(self):
+        source = STABLE_PUBLISH_WORKFLOW.read_text(encoding="utf-8")
+        expected = r"""printf '%s  %s\\n' "$APK_CHECKSUM" "release/guardian-android.apk" | sha256sum --check"""
+        broken = r"""printf '%s  %s\\\\n' "$APK_CHECKSUM" "release/guardian-android.apk" | sha256sum --check"""
+        self.assertIn(expected, source)
+        self.assertNotIn(broken, source)
+
+        result = subprocess.run(
+            ["bash", "-c", "printf '%s  %s\\\\n' checksum release/guardian-android.apk"],
+            text=True, capture_output=True, check=True,
+        )
+        self.assertEqual(result.stdout, "checksum  release/guardian-android.apk\\n")
 
     def test_apk_checksum_manifest_uses_a_real_newline(self):
         source = ANDROID_APK_WORKFLOW.read_text(encoding="utf-8")
