@@ -27,7 +27,7 @@ class DirectOnlyProductionReleaseContractTests(unittest.TestCase):
 
     def test_stable_existing_release_checksum_uses_a_real_newline(self):
         source = STABLE_PUBLISH_WORKFLOW.read_text(encoding="utf-8")
-        expected = "printf '%s  %s\\n' \"$APK_CHECKSUM\" \"release/guardian-android.apk\" | sha256sum --check"
+                "printf '%s  %s\n' \"$APK_CHECKSUM\" "
         broken = "printf '%s  %s\\\\n' \"$APK_CHECKSUM\" \"release/guardian-android.apk\" | sha256sum --check"
         self.assertIn(expected, source)
         self.assertNotIn(broken, source)
