@@ -27,8 +27,8 @@ class DirectOnlyProductionReleaseContractTests(unittest.TestCase):
 
     def test_stable_existing_release_checksum_uses_a_real_newline(self):
         source = STABLE_PUBLISH_WORKFLOW.read_text(encoding="utf-8")
-                "printf '%s  %s\n' \"$APK_CHECKSUM\" "
-        broken = "printf '%s  %s\\\\n' \"$APK_CHECKSUM\" \"release/guardian-android.apk\" | sha256sum --check"
+        expected = r"""printf '%s  %s\n' "$APK_CHECKSUM" "release/guardian-android.apk" | sha256sum --check"""
+        broken = r"""printf '%s  %s\\n' "$APK_CHECKSUM" "release/guardian-android.apk" | sha256sum --check"""
         self.assertIn(expected, source)
         self.assertNotIn(broken, source)
 
@@ -39,10 +39,7 @@ class DirectOnlyProductionReleaseContractTests(unittest.TestCase):
             apk = release_dir / "guardian-android.apk"
             apk.write_bytes(b"guardian stable checksum fixture")
             checksum = hashlib.sha256(apk.read_bytes()).hexdigest()
-            command = (
-                "printf '%s  %s\\\\n' \"$APK_CHECKSUM\" "
-                "\"release/guardian-android.apk\" | sha256sum --check"
-            )
+            command = r"""printf '%s  %s\n' "$APK_CHECKSUM" "release/guardian-android.apk" | sha256sum --check"""
             environment = dict(os.environ, APK_CHECKSUM=checksum)
             result = subprocess.run(
                 ["bash", "-euo", "pipefail", "-c", command],
@@ -53,7 +50,6 @@ class DirectOnlyProductionReleaseContractTests(unittest.TestCase):
             )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertIn("release/guardian-android.apk: OK", result.stdout)
-
 
     def test_apk_checksum_manifest_uses_a_real_newline(self):
         source = ANDROID_APK_WORKFLOW.read_text(encoding="utf-8")
