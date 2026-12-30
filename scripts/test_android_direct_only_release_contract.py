@@ -1,11 +1,15 @@
 from pathlib import Path
+import hashlib
+import os
 import subprocess
+import tempfile
 import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKFLOW = ROOT / ".github/workflows/android-production-release.yml"
 ANDROID_APK_WORKFLOW = ROOT / ".github/workflows/android-apk.yml"
+STABLE_PUBLISH_WORKFLOW = ROOT / ".github/workflows/publish-existing-release-stable.yml"
 GRADLE = ROOT / "android/app/build.gradle.kts"
 
 
@@ -20,6 +24,32 @@ class DirectOnlyProductionReleaseContractTests(unittest.TestCase):
         self.assertIn("guardian-android.apk", source)
         self.assertIn("guardian-android.json", source)
         self.assertIn("Publish immutable GitHub direct APK production release", source)
+
+    def test_stable_existing_release_checksum_uses_a_real_newline(self):
+        source = STABLE_PUBLISH_WORKFLOW.read_text(encoding="utf-8")
+        expected = r"""printf '%s  %s\n' "$APK_CHECKSUM" "release/guardian-android.apk" | sha256sum --check"""
+        broken = r"""printf '%s  %s\\n' "$APK_CHECKSUM" "release/guardian-android.apk" | sha256sum --check"""
+        self.assertIn(expected, source)
+        self.assertNotIn(broken, source)
+
+    def test_stable_checksum_command_accepts_real_file_and_digest(self):
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            release_dir = Path(temporary_directory) / "release"
+            release_dir.mkdir()
+            apk = release_dir / "guardian-android.apk"
+            apk.write_bytes(b"guardian stable checksum fixture")
+            checksum = hashlib.sha256(apk.read_bytes()).hexdigest()
+            command = r"""printf '%s  %s\n' "$APK_CHECKSUM" "release/guardian-android.apk" | sha256sum --check"""
+            environment = dict(os.environ, APK_CHECKSUM=checksum)
+            result = subprocess.run(
+                ["bash", "-euo", "pipefail", "-c", command],
+                cwd=temporary_directory,
+                env=environment,
+                text=True,
+                capture_output=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn("release/guardian-android.apk: OK", result.stdout)
 
     def test_apk_checksum_manifest_uses_a_real_newline(self):
         source = ANDROID_APK_WORKFLOW.read_text(encoding="utf-8")

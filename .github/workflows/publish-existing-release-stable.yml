@@ -1,10 +1,6 @@
 name: Guardian Publish Existing Release to STABLE
 # One-shot guarded publication trigger commit.
 "on":
-  # Narrow one-shot push bridge for connected environments without workflow_dispatch.
-  # Publication is additionally gated by an exact commit message below.
-  push:
-    branches: [main]
   workflow_dispatch:
     inputs:
       confirm_publish:
@@ -33,7 +29,7 @@ concurrency:
 
 jobs:
   publish-existing-release:
-    if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+    if: ${{ github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -49,10 +45,7 @@ jobs:
         run: |
           set -euo pipefail
           publish=false
-          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
-            message="$(jq -r '.head_commit.message // ""' "$GITHUB_EVENT_PATH")"
-            [[ "$message" == "release: publish Guardian 1.0.2 STABLE"* ]] && publish=true
-          elif [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$DISPATCH_CONFIRM" == "true" ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" && "$DISPATCH_CONFIRM" == "true" ]]; then
             publish=true
           fi
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
@@ -95,7 +88,7 @@ jobs:
             }
             END { if (matches != 1) exit 1 }
           ' release/SHA256SUMS.txt)"
-          printf '%s  %s\\n' "$APK_CHECKSUM" "release/guardian-android.apk" | sha256sum --check
+          printf '%s  %s\n' "$APK_CHECKSUM" "release/guardian-android.apk" | sha256sum --check
           node - <<'NODE'
           const fs = require('node:fs');
           const crypto = require('node:crypto');
